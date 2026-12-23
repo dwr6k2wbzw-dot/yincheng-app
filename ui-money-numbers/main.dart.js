@@ -457,7 +457,7 @@ break
 default:s=null}s=A.R(s,t.N)
 return s},
 dEz(){var s=A.i6().b,r=s==null?null:s.canvasKitVariant
-s=A.dKH(A.deT(B.aHm,r==null?"auto":r))
+s=A.dKH(A.deT(B.aHn,r==null?"auto":r))
 return new A.an(s,new A.cPY(),A.N(s).i("an<1,e>"))},
 dJa(a,b){return b+a},
 aEM(){var s=0,r=A.k(t.m),q,p,o,n
@@ -9689,7 +9689,7 @@ return s.charCodeAt(0)==0?s:s},
 dHz(a){B.b.aJ(a.Q,new A.cTe(a))},
 Jh(a,b){var s=b===B.Bp?null:b
 return new A.Rk(s,a!=null?A.aEf(a.glA()):null)},
-dKG(a){return A.KM(B.aHX,new A.cYE(a))},
+dKG(a){return A.KM(B.aHY,new A.cYE(a))},
 ddG(a){var s=A.dks(a)
 return new A.hr(s.a,s.b)},
 eG(a,b,c,d,e,f,g,h,i,j,k,a0,a1,a2,a3,a4,a5,a6,a7,a8){var s,r,q,p,o,n,m,l=null
@@ -14401,8 +14401,8 @@ break
 case 5:s=l.a
 s===$&&A.f()
 s=A.eg(A.UB(s+240),40)
-r=A.eg(A.aUZ(l,B.Ra,B.aMx),24)
-q=A.eg(A.aUZ(l,B.Ra,B.aMz),32)
+r=A.eg(A.aUZ(l,B.Ra,B.aMw),24)
+q=A.eg(A.aUZ(l,B.Ra,B.aMy),32)
 p=A.eg(l.a+15,8)
 o=A.eg(l.a+15,12)
 l.d===$&&A.f()
@@ -26236,7 +26236,7 @@ r.toString
 A.fV(r)
 q=a.h(0,"swipeEdge")
 q.toString
-return new A.Ax(s,r,B.aGQ[A.eh(q)])},
+return new A.Ax(s,r,B.aGR[A.eh(q)])},
 Ye:function Ye(a,b){this.a=a
 this.b=b},
 Ax:function Ax(a,b,c){this.a=a
@@ -37456,7 +37456,7 @@ return s},
 dPg(a,b,c,d,e){var s,r,q,p,o="\u9019\u500b\u6708\u8cfa\u591a\u5c11\uff1f\u8ddf\u4e0a\u500b\u6708\u6bd4\u8d77\u4f86\u5982\u4f55\uff1f"
 if(c&&d===B.b_)return B.aEZ
 if(c&&d===B.bn)return B.aKe
-if(d===B.b_)return B.aHw
+if(d===B.b_)return B.aHx
 if(d===B.bn)return B.aEf
 if(a&&c)return b?B.aEv:B.aBv
 if(a)return b?B.aNT:B.aFc
@@ -38160,7 +38160,7 @@ s=$.drT()
 if(s.b.test(a))return b+a
 return null},
 dMB(a){var s,r=A.a3("^(\\d{1,3})% (\\d{1,3})%$",!0,!1,!1),q=r.dK(a==null?"":a)
-if(q==null)return B.aZT
+if(q==null)return B.aZR
 r=q.b
 s=r[1]
 s.toString
@@ -38323,7 +38323,7 @@ abJ:function abJ(a,b){this.a=a
 this.b=b},
 ddT(a,b,c,d,e,f){return new A.zh(e,a,f,d,b,c)},
 dJm(a){var s,r=a.gfu(),q=r.h(0,"cloud"),p=r.h(0,"provider"),o=r.h(0,"cs")
-if(q==null||!B.b.j(B.aLt,q))return null
+if(q==null||!B.b.j(B.aLs,q))return null
 if(p!=="google"&&p!=="dropbox")return null
 if(o!=null){s=$.dtf()
 s=!s.b.test(o)}else s=!0
@@ -38796,7 +38796,7 @@ a6=t.a
 a7=B.h.kd(1000*Date.now(),36)
 a8=B.h.kd(A.vQ(new A.at()),36)
 a9=t.Jo
-b0=A.aw(["yc",B.aZD,"xc",B.b_t],d9,t.uX)
+b0=A.aw(["yc",B.aZD,"xc",B.b_r],d9,t.uX)
 b1=t.MZ
 b2=A.aw(["yc",A.a([new A.xs("demo-rev-batch-old",new A.K(Date.now(),0,!1).ag(-2664e8),"\u820a\u7cfb\u7d71\u532f\u51fa_\u8a66\u532f.csv",31,30,1,A.P(A.y(new A.K(Date.now(),0,!1))-1,1,1,0,0,0,0),A.P(A.y(new A.K(Date.now(),0,!1))-1,1,31,0,0,0,0),new A.K(Date.now(),0,!1).ag(-2592e8),30,0)],t.Li)],d9,t._A)
 b3=A.aw(["p1",1380,"p2",920,"p3",760,"p5",8],d9,t.PM)
@@ -39914,7 +39914,7 @@ aW5:function aW5(){},
 aW8:function aW8(){},
 cZw:function cZw(){},
 dHe(a1,a2,a3,a4){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b,a=A.a3("[\\s\uff0c\u3002\u3001\uff1f\uff01?!,.\uff1a:\uff1b;\uff08\uff09()\u300c\u300d0-9a-z]+",!0,!1,!1),a0=A.av(a3.toLowerCase(),a," ")
-for(s=0;s<39;++s){r=B.aGC[s]
+for(s=0;s<39;++s){r=B.aGD[s]
 a0=A.av(a0,r," ")}a=t.N
 q=A.ag(a)
 p=A.ag(a)
@@ -39965,13 +39965,13 @@ if(A.dlg(c.$1(n),d))r.push(n)}if(r.length!==0)return s.$2(r,new A.cTc(d))
 return A.dHe(a,c,d,e)},
 dFn(a){return a.a+" "+a.b},
 day(a,b){var s,r,q,p,o=A.a([],t.Gq)
-for(s=!a,r=0;r<11;++r){q=B.aKQ[r]
+for(s=!a,r=0;r<11;++r){q=B.aFy[r]
 p=q.a
 if(!s||!B.a6N.j(0,p))p=!(b?B.a6K:B.zW).j(0,p)
 else p=!1
 if(p)o.push(q)}return o},
 dax(a,b){var s,r,q,p,o,n=t.L,m=A.a([],n)
-for(s=!a,r=b!=null,q=0;q<56;++q){p=B.aL7[q]
+for(s=!a,r=b!=null,q=0;q<56;++q){p=B.aKX[q]
 o=p.a
 if(!s||!B.a6N.j(0,o))if(r)o=!(b?B.a6K:B.zW).j(0,o)
 else o=!0
@@ -40049,9 +40049,9 @@ switch(a.a){case 2:s=B.aNs
 break
 case 3:s=B.aCL
 break
-case 6:s=B.aI0
+case 6:s=B.aI1
 break
-case 5:s=B.aM2
+case 5:s=B.aM1
 break
 default:s=B.t
 break}return s},
@@ -40925,9 +40925,9 @@ switch(a){case"bar":s=B.aKH
 break
 case"cafe":s=B.aCo
 break
-case"restaurant":s=B.aGL
+case"restaurant":s=B.aGM
 break
-default:s=B.aMi
+default:s=B.aMh
 break}return s},
 IU(a){var s=B.c.A(a).toLowerCase(),r=s.length
 if(r===0)return"\u8acb\u586b\u8a02\u4f4d\u7db2\u5740\u4ee3\u865f"
@@ -41067,7 +41067,7 @@ return r==null?s.$1(new A.cW8()):r},
 dbj(a,b,c){var s,r,q,p=A.d9M(b),o=A.a3("\\s+",!0,!1,!1),n=J.a_(c,A.av(a,o,"").toLowerCase())
 if(n!=null&&B.b.Z(p,new A.d2i(n)))return new A.A(n,B.aWW)
 s=A.dKP(a,b)
-if(s==null)return B.b2u
+if(s==null)return B.b2t
 o=s.a
 r=s.c
 q=A.a3("\\s+",!0,!1,!1)
@@ -42959,10 +42959,10 @@ q=e==null
 if(q&&r.length===0)return a2
 q=q?-1:e
 p=f==e?a2:f
-d=n.$2$not(B.aGq,A.cn([i],s))
+d=n.$2$not(B.aGr,A.cn([i],s))
 c=o.$2$not(B.aB1,A.cn([i],s))
 b=n.$2$not(B.aKk,A.cn([i],s))
-a=n.$2$not(B.aGt,A.cn([i],s))
+a=n.$2$not(B.aGu,A.cn([i],s))
 if(a3)s=a2
 else if(a7.length===0)s=n.$2$not(B.aDm,A.cn([i],s))
 else{a0=A.a([],t.t)
@@ -43378,7 +43378,7 @@ dbP(a){var s,r,q=A.a([],t.WM)
 for(s=J.V(a);s.m();){r=s.gv(s)
 if(r.a!=="\u5176\u4ed6\u5dee\u984d\uff08\u904b\u8cbb\u3001\u7a05\u3001\u6298\u8b93\uff09")q.push(r)}return q},
 aF3(a){var s=A.yD(a)
-return A.a([new A.A("drink",s.a),new A.A("food",s.b),B.b2i],t.L)},
+return A.a([new A.A("drink",s.a),new A.A("food",s.b),B.b2g],t.L)},
 d16(a,b){return B.b.iN(A.aF3(b),new A.d17(a),new A.d18(a)).b},
 cVO(b6,b7,b8){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,b0,b1,b2,b3=null,b4=t.N,b5=A.v(b4,t._c)
 for(s=J.V(b6);s.m();){r=s.gv(s)
@@ -43597,7 +43597,7 @@ s.toString
 s=new A.h6(B.c.A(s))}return s},
 a8(a){var s,r="\u5230\u300c\u65b9\u6848\u8207\u4ed8\u6b3e\u300d\u4ed8\u6b3e\u5f8c\u99ac\u4e0a\u6062\u5fa9",q=J.ep(a),p=A.a3("message: ([^,]+)",!0,!1,!1).dK(q),o=p==null?null:p.b[1]
 if(o==null)o=q
-s=B.c.fj(o,A.a3("^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF)\uff1a",!0,!1,!1),"")
+s=B.c.fj(o,A.a3("^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|DRAWER_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF)\uff1a",!0,!1,!1),"")
 o=B.c.j(s,r)
 if(o)return B.c.fj(s,r,"\u5230\u300c\u65b9\u6848\u8207\u4ed8\u6b3e\u300d\u806f\u7d61\u6211\u5011\u958b\u901a")
 if(B.c.j(s,"\u300cAI \u8a2d\u5b9a\u300d"))return A.av(s,"\u300cAI \u8a2d\u5b9a\u300d","\u300cAI \u71df\u904b\u9577 \u2192 App \u7528\u6211\u7684\u91d1\u9470\u300d")
@@ -43947,8 +43947,8 @@ if(J.c9(a.a)){o=A.a([B.a5O,B.a5N],o)
 for(s=a.wi("pay"),r=s.length,q=0;q<s.length;s.length===r||(0,A.n)(s),++q){p=s[q]
 o.push(new A.A("pay:"+p.a,p.c))}for(s=a.wi("sale"),r=s.length,q=0;q<s.length;s.length===r||(0,A.n)(s),++q){p=s[q]
 o.push(new A.A("sale:"+p.a,p.c))}o.push(B.a5V)
-o.push(B.a5L)}else{s=A.a([B.a5O,B.a5N,B.b_Y,B.b3_,B.b1m,B.b0M,B.b1y,B.b2p,B.b0a],o)
-if(b)B.b.n(s,A.a([B.b2H,B.b02],o))
+o.push(B.a5L)}else{s=A.a([B.a5O,B.a5N,B.b_V,B.b3_,B.b1j,B.b0J,B.b1v,B.b2n,B.b07],o)
+if(b)B.b.n(s,A.a([B.b2G,B.b0_],o))
 s.push(B.a5L)
 o=s}return o},
 daw(a){var s,r=0,q=-1,p=0
@@ -44524,9 +44524,9 @@ break
 default:s=""
 break}return s},
 yD(a){var s
-A:{if("cafe"===a){s=B.b2A
-break A}if("restaurant"===a||"other"===a||"drink"===a){s=B.b2S
-break A}s=B.b_9
+A:{if("cafe"===a){s=B.b2z
+break A}if("restaurant"===a||"other"===a||"drink"===a){s=B.b2R
+break A}s=B.b_7
 break A}return s},
 dad(a){var s=A.yD(a),r=t.N
 return A.aw(["drink",s.a,"food",s.b,"other","\u96dc\u9805"],r,r)},
@@ -44547,7 +44547,7 @@ break}return s},
 dNY(a){var s,r=new A.d2l()
 switch(a){case"cafe":s=A.R(B.ET,t.eR)
 s.push(B.zE)
-s=r.$2(s,A.a([B.b_A,B.b20,B.b_F,B.b0T],t.L))
+s=r.$2(s,A.a([B.b_y,B.b1Y,B.b_D,B.b0R],t.L))
 break
 case"restaurant":s=A.R(B.ET,t.eR)
 s.push(B.zE)
@@ -44557,22 +44557,22 @@ case"other":s=t.L
 s=r.$2(A.a([B.G7,B.G6,B.zE],s),A.a([B.G4,B.a5P],s))
 break
 case"drink":s=t.L
-s=r.$2(A.a([B.G7,B.G6,B.zE],s),A.a([B.G4,B.b_C],s))
+s=r.$2(A.a([B.G7,B.G6,B.zE],s),A.a([B.G4,B.b_A],s))
 break
 default:s=A.R(B.ET,t.eR)
-s.push(B.b1e)
-s=r.$2(s,A.a([B.b0A,B.b2r],t.L))
+s.push(B.b1b)
+s=r.$2(s,A.a([B.b0x,B.b2p],t.L))
 break}return s},
 dac(a){var s
 switch(a){case"cafe":s=B.aAq
 break
 case"restaurant":s=B.aEb
 break
-case"other":s=B.aFz
+case"other":s=B.aFA
 break
-case"drink":s=B.aNb
+case"drink":s=B.aNa
 break
-default:s=B.aMZ
+default:s=B.aMY
 break}return s},
 f_:function f_(a,b,c,d,e,f,g){var _=this
 _.a=a
@@ -44669,7 +44669,7 @@ rf(a,b,c){var s,r,q=B.c.A(a),p=A.a3("\\s",!0,!1,!1),o=A.av(q,p,"")
 if(c){q=A.a3("[\uff0d\u2212\u2013\u2014]",!0,!1,!1)
 o=A.av(o,q,"-")}for(s=0;s<10;++s){q="\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19"[s]
 o=A.av(o,q,""+s)}o=A.av(o,"\uff0e",".")
-if(o.length===0)return B.b2F
+if(o.length===0)return B.b2E
 q=A.a3("[\u5929\u4eba\u865f\u65e5]$",!0,!1,!1)
 r=A.cN(A.av(o,q,""))
 if(r!=null)q=r<0&&!c||!isFinite(r)
@@ -44978,7 +44978,7 @@ cZl:function cZl(){},
 aFg(a,b){var s,r=A.a([],t.s)
 if(!A.c2(a).e)B.b.n(r,B.mJ)
 if(b!=null){s=b.ga2S()
-B.b.n(r,new A.an(s,new A.d4j(),A.N(s).i("an<1,e>")))}B.b.n(r,B.aGD)
+B.b.n(r,new A.an(s,new A.d4j(),A.N(s).i("an<1,e>")))}B.b.n(r,B.aGE)
 return r},
 Cw(a,b){var s,r,q,p,o,n=t.N
 n=A.v(n,n)
@@ -46352,7 +46352,7 @@ _.e=e
 _.f=f},
 dP0(a){var s,r,q=A.a([],t.L)
 for(s=0;s<6;++s){r=B.aDE[s]
-if(!a||r.a!=="walkin")q.push(r.a==="booking"&&a?B.b1X:r)}return q},
+if(!a||r.a!=="walkin")q.push(r.a==="booking"&&a?B.b1U:r)}return q},
 IQ(a){return A.dLO(a)},
 dLO(a){var s=0,r=A.k(t.H),q=1,p=[],o,n
 var $async$IQ=A.l(function(b,c){if(b===1){p.push(c)
@@ -46499,7 +46499,7 @@ if(!q.b.test(r))return null
 s=A.cN(r)
 return s!=null&&isFinite(s)&&s>=0&&s<=9999?s:null},
 Cv(a){var s,r,q,p,o=A.c2(a.a).z
-if(o==null||o==="bar")s=B.aGZ
+if(o==null||o==="bar")s=B.aH_
 else{s=A.a([],t.s)
 for(r=A.dac(o),q=r.length,p=0;p<q;++p)s.push(r[p].c)}return s},
 dP4(a){var s
@@ -47204,7 +47204,7 @@ p=A.a([new A.A("\u5230 "+r,"\u514d\u8cbb\u8a66\u7528\uff0c\u6240\u6709\u529f\u80
 if(s!=null)r=b
 else r=!1
 if(r)p.push(new A.A(A.IF(s,null)+"\u8d77","\u5ba2\u4eba\u7684\u7dda\u4e0a\u8a02\u4f4d\u9801\u66ab\u505c\uff0c\u5ba2\u4eba\u6703\u770b\u5230\u300c\u8acb\u76f4\u63a5\u806f\u7d61\u5e97\u5bb6\u300d"))
-p.push(B.b00)
+p.push(B.b_Y)
 return p},
 dIN(a){var s,r=a.as,q=a.a
 if(!q||a.z||r==null)return null
@@ -48892,7 +48892,7 @@ case 2:s=new A.tE(A.P(A.y(r),A.r(r)-1,1,0,0,0,0),A.P(A.y(r),A.r(r),0,0,0,0,0))
 break
 default:s=null}return s},
 dlO(a,b){var s,r,q,p,o,n,m=null,l=A.a([],t.p)
-for(s=[B.b_k,B.b2D,B.b_7],r=s.length,q=0;q<r;++q){p={}
+for(s=[B.b_i,B.b2C,B.b_5],r=s.length,q=0;q<r;++q){p={}
 o=s[q]
 p.a=null
 n=o.a
@@ -49123,7 +49123,7 @@ case 3:s=new A.tE(A.P(A.y(r),A.r(r)-1,1,0,0,0,0),A.P(A.y(r),A.r(r),0,0,0,0,0))
 break
 default:s=null}return s},
 d9Q(a,b){var s,r,q,p,o,n,m=null,l=A.a([],t.p)
-for(s=[B.b2s,B.b31,B.b_L,B.b0q],r=s.length,q=0;q<r;++q){p={}
+for(s=[B.b2r,B.b31,B.b_J,B.b0o],r=s.length,q=0;q<r;++q){p={}
 o=s[q]
 p.a=null
 n=o.a
@@ -63221,7 +63221,7 @@ k.lQ("Sheet1","\u9032\u8ca8")
 k.hE("\u9032\u8ca8")
 s=k.x.h(0,"\u9032\u8ca8")
 s.toString
-A.dl0(s,B.aM6,B.aHA)
+A.dl0(s,B.aM5,B.aHB)
 r=t.OM
 q=A.R(a,r)
 B.b.az(q,new A.cVM())
@@ -63420,7 +63420,7 @@ n=new A.cVz(a3)
 m=new A.cVB(a3,s,n)
 m.$3(0,new A.bU(new A.c5(a6.a,a2,a2)),A.eG(B.bY,!1,a2,a2,!1,!1,B.aX,a2,a2,20,B.bA,!1,a2,B.bJ,a2,0,a2,a2,B.b0,B.bi))
 s.aP7(n.$1(0),new A.hr(a3.a,2));++a3.a
-for(l=[B.aZz,B.b37,B.b2R],k=l.length,j=0;j<k;++j){i=l[j]
+for(l=[B.aZz,B.b37,B.b2Q],k=l.length,j=0;j<k;++j){i=l[j]
 m.$3(i.a,new A.bU(new A.c5(i.b,a2,a2)),A.eG(r,!1,a2,a2,!1,!1,B.aX,a2,a2,a2,B.t3,!1,a2,B.bJ,a2,0,a2,a2,B.b0,B.bi))}++a3.a
 h=new A.cVC(a3,m,s,n)
 g=new A.cVA(a3,new A.ap("#595959",a2,a2),m)
@@ -63589,13 +63589,13 @@ r=s.h(0,g)
 r.toString
 q=A.eG(new A.ap("#E8E2D6",i,i),!0,i,i,!1,!1,B.aX,i,i,i,B.bA,!1,i,B.bJ,i,0,i,i,B.b0,B.bi)
 for(p=0;p<8;++p){r.hf(p,B.aDT[p])
-r.lR(new A.hr(0,p),new A.bU(new A.c5(B.aHq[p],i,i)),q)}o=t.s
+r.lR(new A.hr(0,p),new A.bU(new A.c5(B.aHr[p],i,i)),q)}o=t.s
 n=[A.a([e,"19:00","4","\u738b \u5148\u751f","0912-345-678","wang@example.com","\u9760\u7a97\u3001\u6176\u751f","\u4e2d\u6587"],o),A.a([d,"20:30","2","Emily Chen","","emily@example.com","","\u82f1\u6587"],o)]
 for(m=0;m<2;m=l)for(l=m+1,p=0;p<8;++p)r.DF(new A.hr(l,p),new A.bU(new A.c5(n[m][p],i,i)))
 c.hE("\u8aaa\u660e")
 k=s.h(0,"\u8aaa\u660e")
 k.hf(0,90)
-for(j=0;j<12;++j){s=B.aHN[j]
+for(j=0;j<12;++j){s=B.aHO[j]
 r=j===0?A.eG(B.bY,!0,i,i,!1,!1,B.aX,i,i,i,B.bA,!1,i,B.bJ,i,0,i,i,B.b0,B.bi):i
 k.lR(new A.hr(j,0),new A.bU(new A.c5(s,i,i)),r)}c.pt(g)
 s=c.mb()
@@ -64107,7 +64107,7 @@ for(o=0;o<2;o=n)for(n=o+1,m=0;m<11;++m)r.DF(new A.hr(n,m),new A.bU(new A.c5(p[o]
 f.hE("\u8aaa\u660e")
 l=s.h(0,"\u8aaa\u660e")
 l.hf(0,90)
-for(k=0;k<19;++k){s=B.aMJ[k]
+for(k=0;k<19;++k){s=B.aMI[k]
 r=k===0?A.eG(B.bY,!0,j,j,!1,!1,B.aX,j,j,j,B.bA,!1,j,B.bJ,j,0,j,j,B.b0,B.bi):j
 l.lR(new A.hr(k,0),new A.bU(new A.c5(s,j,j)),r)}f.pt(i)
 s=f.mb()
@@ -65757,7 +65757,7 @@ case 3:case 4:case 5:return A.eb(null,t.H)}},
 dF9(){return A.v(t.N,t.fs)},
 dF8(){return A.v(t.N,t.GU)},
 dJW(){var s=null
-return A.aw(["en_ISO",A.aM(B.aZ,B.aGN,B.aF1,B.cq,B.bB,0,3,B.b8,"en_ISO",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.aKp,B.be,B.I,s),"af",A.aM(B.R7,B.T5,B.an,B.ON,B.RD,6,5,B.yh,"af",B.a2,B.vz,B.Rz,B.uc,B.dB,B.y3,B.yh,B.a2,B.vz,B.uc,B.y3,B.wc,B.ak,B.wc,B.I,s),"am",A.aM(B.RG,B.jC,B.an,B.O2,B.U4,6,5,B.xj,"am",B.xx,B.tW,B.OS,B.v0,B.QI,B.xB,B.xj,B.xx,B.tW,B.v0,B.xB,B.tS,B.cw,B.tS,B.I,s),"ar",A.aM(B.vE,B.wT,B.vu,B.vp,B.ww,5,4,B.fD,"ar",B.mR,B.jn,B.ji,B.fD,B.ji,B.eb,B.fD,B.mR,B.jn,B.fD,B.eb,B.eb,B.cw,B.eb,B.kP,s),"ar_DZ",A.aM(B.vE,B.wT,B.vu,B.vp,B.ww,5,4,B.xo,"ar_DZ",B.SW,B.jn,B.ji,B.xo,B.ji,B.eb,B.xo,B.SW,B.jn,B.xo,B.eb,B.eb,B.cw,B.eb,B.kP,s),"ar_EG",A.aM(B.vE,B.wT,B.vu,B.vp,B.ww,5,4,B.fD,"ar_EG",B.mR,B.jn,B.ji,B.fD,B.ji,B.eb,B.fD,B.mR,B.jn,B.fD,B.eb,B.eb,B.cw,B.eb,B.kP,"\u0660"),"as",A.aM(B.aL3,B.Ug,B.an,B.SY,B.Um,6,5,B.uw,"as",B.tK,B.wl,B.Wv,B.wR,B.VN,B.vV,B.uw,B.tK,B.wl,B.wR,B.vV,B.wF,B.Oj,B.wF,B.cY,"\u09e6"),"az",A.aM(B.df,B.UK,B.an,B.VI,B.W9,0,6,B.vo,"az",B.bl,B.xu,B.Sy,B.xK,B.Rb,B.Pj,B.vo,B.bl,B.xu,B.xK,B.Wh,B.xy,B.ak,B.xy,B.I,s),"be",A.aM(B.co,B.UT,B.am,B.Qk,B.QA,0,6,B.W8,"be",B.ym,B.ub,B.Rk,B.Sb,B.UM,B.uC,B.Su,B.ym,B.ub,B.OF,B.uC,B.wr,B.QQ,B.wr,B.I,s),"bg",A.aM(B.co,B.OD,B.am,B.VD,B.SQ,0,3,B.uT,"bg",B.xr,B.jH,B.UR,B.wJ,B.QG,B.jK,B.uT,B.xr,B.jH,B.wJ,B.jK,B.wE,B.SD,B.wE,B.I,s),"bm",A.aM(B.aZ,B.aEq,B.an,B.aDU,B.aFL,0,6,B.Vs,"bm",B.PY,B.W6,B.aMI,B.QO,B.aFA,B.TY,B.Vs,B.PY,B.W6,B.QO,B.TY,B.QZ,B.ak,B.QZ,B.I,s),"bn",A.aM(B.aZ,B.hC,B.an,B.aKK,B.Od,6,5,B.Ul,"bn",B.xt,B.uR,B.yx,B.Vv,B.yx,B.uJ,B.Ul,B.xt,B.uR,B.aCG,B.uJ,B.xs,B.cw,B.xs,B.I,"\u09e6"),"br",A.aM(B.aDF,B.jC,B.hv,B.aHt,B.aKS,0,6,B.Rd,"br",B.Px,B.Pk,B.aDc,B.Qv,B.aHy,B.QU,B.Rd,B.Px,B.Pk,B.Qv,B.QU,B.Vp,B.ak,B.Vp,B.I,s),"bs",A.aM(B.ik,B.T3,B.xO,B.OZ,B.uv,0,6,B.yF,"bs",B.aIm,B.tI,B.Wn,B.xF,B.Qy,B.jj,B.yF,B.et,B.ju,B.xF,B.jj,B.jv,B.ak,B.jv,B.I,s),"ca",A.aM(B.ik,B.Pu,B.hv,B.UL,B.SK,0,3,B.OC,"ca",B.wB,B.js,B.Ur,B.NQ,B.U2,B.js,B.UE,B.wB,B.js,B.PD,B.js,B.xe,B.pd,B.xe,B.I,s),"chr",A.aM(B.aMT,B.eS,B.am,B.aAC,B.bB,0,6,B.OA,"chr",B.Sm,B.O5,B.aI_,B.Ry,B.aQ,B.Ww,B.OA,B.Sm,B.O5,B.Ry,B.Ww,B.TS,B.cw,B.TS,B.I,s),"cs",A.aM(B.U5,B.Rv,B.an,B.Qg,B.UI,0,3,B.Vt,"cs",B.bl,B.y0,B.Q1,B.yi,B.aQ,B.tN,B.P1,B.bl,B.y0,B.yi,B.tN,B.x_,B.Oy,B.x_,B.I,s),"cy",A.aM(B.SS,B.w9,B.xO,B.UD,B.Pw,0,3,B.vt,"cy",B.xq,B.xR,B.U7,B.Or,B.PB,B.Sw,B.vt,B.xq,B.xR,B.PZ,B.T9,B.u4,B.ak,B.u4,B.I,s),"da",A.aM(B.df,B.PE,B.an,B.P3,B.fT,0,3,B.ua,"da",B.a2,B.dz,B.fU,B.wa,B.SE,B.vc,B.ua,B.a2,B.dz,B.wa,B.vc,B.eN,B.kV,B.eN,B.I,s),"de",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.jm,"de",B.a2,B.eP,B.kW,B.xH,B.aQ,B.oU,B.jm,B.a2,B.eP,B.jo,B.pe,B.hH,B.ak,B.hH,B.I,s),"de_AT",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.Wa,"de_AT",B.a2,B.eP,B.kW,B.aGm,B.aQ,B.oU,B.Wa,B.a2,B.eP,B.aD6,B.pe,B.hH,B.ak,B.hH,B.I,s),"de_CH",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.jm,"de_CH",B.a2,B.eP,B.kW,B.xH,B.aQ,B.oU,B.jm,B.a2,B.eP,B.jo,B.pe,B.hH,B.ak,B.hH,B.I,s),"el",A.aM(B.SJ,B.oY,B.TW,B.Vo,B.S7,0,3,B.SF,"el",B.yK,B.wX,B.U9,B.Oa,B.VY,B.uk,B.V6,B.yK,B.wX,B.Sh,B.uk,B.tZ,B.c1,B.tZ,B.I,s),"en",A.aM(B.aZ,B.eS,B.am,B.cq,B.bB,6,5,B.b8,"en",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,s),"en_AU",A.aM(B.co,B.ip,B.am,B.cq,B.bB,0,6,B.b8,"en_AU",B.a2,B.St,B.cO,B.Ee,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,s),"en_CA",A.aM(B.cN,B.RB,B.am,B.cq,B.bB,6,5,B.b8,"en_CA",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,s),"en_GB",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,3,B.b8,"en_GB",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,s),"en_IE",A.aM(B.cN,B.jC,B.am,B.cq,B.bB,0,3,B.b8,"en_IE",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,s),"en_IN",A.aM(B.co,B.w9,B.am,B.cq,B.bB,6,5,B.b8,"en_IN",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.cY,s),"en_MY",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,6,B.b8,"en_MY",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,s),"en_NZ",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,6,B.b8,"en_NZ",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,s),"en_SG",A.aM(B.co,B.ip,B.am,B.cq,B.bB,6,5,B.b8,"en_SG",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,s),"en_US",A.aM(B.aZ,B.eS,B.am,B.cq,B.bB,6,5,B.b8,"en_US",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,s),"en_ZA",A.aM(B.co,B.Q2,B.am,B.cq,B.bB,6,5,B.b8,"en_ZA",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,s),"es",A.aM(B.ik,B.p_,B.am,B.io,B.Eq,0,3,B.dF,"es",B.dA,B.mU,B.Eb,B.eR,B.cv,B.dC,B.dF,B.dA,B.mU,B.eR,B.dC,B.dE,B.pd,B.dE,B.I,s),"es_419",A.aM(B.cN,B.p_,B.am,B.io,B.ea,0,3,B.dF,"es_419",B.dA,B.ch,B.jr,B.eR,B.cv,B.dC,B.dF,B.dA,B.ch,B.eR,B.dC,B.dE,B.c1,B.dE,B.I,s),"es_ES",A.aM(B.ik,B.p_,B.am,B.io,B.Eq,0,3,B.dF,"es_ES",B.dA,B.mU,B.Eb,B.eR,B.cv,B.dC,B.dF,B.dA,B.mU,B.eR,B.dC,B.dE,B.pd,B.dE,B.I,s),"es_MX",A.aM(B.ik,B.PM,B.am,B.io,B.ea,6,5,B.dF,"es_MX",B.dA,B.ch,B.jr,B.vq,B.cv,B.dC,B.dF,B.dA,B.ch,B.vq,B.dC,B.dE,B.c1,B.dE,B.I,s),"es_US",A.aM(B.cN,B.Tf,B.am,B.io,B.ea,6,5,B.dF,"es_US",B.dA,B.ch,B.aMg,B.eR,B.cv,B.dC,B.dF,B.dA,B.ch,B.eR,B.dC,B.dE,B.c1,B.dE,B.I,s),"et",A.aM(B.aZ,B.Ti,B.an,B.T_,B.Te,0,3,B.uF,"et",B.vY,B.jN,B.fU,B.yP,B.dB,B.jN,B.uF,B.vY,B.jN,B.yP,B.jN,B.tM,B.ak,B.tM,B.I,s),"eu",A.aM(B.U3,B.NX,B.OP,B.VP,B.Qq,0,3,B.uB,"eu",B.vN,B.yH,B.PH,B.uV,B.Qz,B.va,B.uB,B.vN,B.yH,B.uV,B.va,B.wf,B.w5,B.wf,B.I,s),"fa",A.aM(B.TZ,B.Vd,B.Qe,B.OT,B.S8,5,4,B.Rm,"fa",B.wA,B.tH,B.Uk,B.mC,B.W0,B.jE,B.mC,B.wA,B.tH,B.mC,B.jE,B.jE,B.y7,B.jE,B.Om,"\u06f0"),"fi",A.aM(B.PF,B.VM,B.an,B.Wi,B.T0,0,3,B.Ql,"fi",B.tR,B.y2,B.RA,B.u0,B.Sa,B.tY,B.Pr,B.tR,B.y2,B.u0,B.tY,B.Tg,B.Q3,B.aLM,B.I,s),"fil",A.aM(B.co,B.eS,B.am,B.cq,B.bB,6,5,B.jO,"fil",B.fA,B.ec,B.uZ,B.fA,B.aQ,B.ec,B.jO,B.yn,B.ec,B.fA,B.ec,B.jy,B.c1,B.jy,B.I,s),"fr",A.aM(B.aZ,B.jC,B.hv,B.pc,B.oW,0,3,B.hu,"fr",B.a2,B.ch,B.ph,B.mD,B.cv,B.hD,B.hu,B.a2,B.ch,B.mD,B.hD,B.hw,B.ak,B.hw,B.I,s),"fr_CA",A.aM(B.cN,B.xl,B.hv,B.pc,B.oW,6,5,B.hu,"fr_CA",B.a2,B.ch,B.ph,B.uE,B.cv,B.hD,B.hu,B.a2,B.ch,B.uE,B.hD,B.hw,B.Ol,B.hw,B.I,s),"fr_CH",A.aM(B.aZ,B.OB,B.hv,B.pc,B.oW,0,3,B.hu,"fr_CH",B.a2,B.ch,B.ph,B.mD,B.cv,B.hD,B.hu,B.a2,B.ch,B.mD,B.hD,B.hw,B.aF3,B.hw,B.I,s),"fur",A.aM(B.aE0,B.aF4,B.an,B.Vi,B.Vi,0,6,B.QC,"fur",B.OV,B.ch,B.aBz,B.RP,B.cv,B.Se,B.QC,B.OV,B.ch,B.RP,B.Se,B.Vx,B.ak,B.Vx,B.I,s),"ga",A.aM(B.Rl,B.oY,B.an,B.Vb,B.RL,0,3,B.v3,"ga",B.yN,B.yE,B.Oi,B.us,B.RJ,B.yQ,B.v3,B.yN,B.yE,B.us,B.yQ,B.xZ,B.ak,B.xZ,B.I,s),"gl",A.aM(B.cN,B.Oz,B.am,B.Re,B.ea,0,3,B.u1,"gl",B.Sr,B.VR,B.jr,B.vw,B.cv,B.wo,B.u1,B.Qh,B.Rr,B.vw,B.wo,B.ye,B.ak,B.ye,B.I,s),"gsw",A.aM(B.OM,B.kR,B.an,B.eQ,B.eQ,0,3,B.xi,"gsw",B.a2,B.eP,B.kW,B.jo,B.aQ,B.ud,B.xi,B.a2,B.eP,B.jo,B.ud,B.xI,B.ak,B.xI,B.I,s),"gu",A.aM(B.aZ,B.hC,B.an,B.RX,B.SB,6,5,B.v_,"gu",B.ve,B.y5,B.Qr,B.xU,B.aQ,B.xw,B.v_,B.ve,B.y5,B.xU,B.xw,B.uA,B.wG,B.uA,B.cY,s),"haw",A.aM(B.aZ,B.ip,B.an,B.Pi,B.Pi,6,5,B.Pv,"haw",B.bl,B.aK,B.aQ,B.Th,B.aQ,B.S1,B.Pv,B.bl,B.aK,B.Th,B.S1,B.VK,B.c1,B.VK,B.I,s),"he",A.aM(B.aZ,B.EQ,B.am,B.Ea,B.Ej,6,5,B.mN,"he",B.bl,B.mA,B.E7,B.mH,B.aQ,B.mS,B.mN,B.bl,B.mA,B.mH,B.mS,B.mM,B.kY,B.mM,B.kP,s),"hi",A.aM(B.co,B.ip,B.am,B.Ve,B.Ov,6,5,B.Oo,"hi",B.vS,B.jD,B.UG,B.Qc,B.Uw,B.uH,B.Oo,B.vS,B.jD,B.Qc,B.uH,B.vb,B.cw,B.vb,B.cY,s),"hr",A.aM(B.aZ,B.Pl,B.an,B.On,B.Sv,0,6,B.UY,"hr",B.uf,B.tI,B.fU,B.yd,B.VT,B.jj,B.Ux,B.uf,B.ju,B.yd,B.jj,B.jv,B.ST,B.jv,B.I,s),"hu",A.aM(B.Qt,B.RR,B.an,B.V8,B.Qu,0,3,B.tO,"hu",B.wD,B.tQ,B.Oh,B.vn,B.Oq,B.w_,B.tO,B.wD,B.tQ,B.vn,B.w_,B.yA,B.kY,B.yA,B.I,s),"hy",A.aM(B.OW,B.UB,B.am,B.Rh,B.R3,0,6,B.Pz,"hy",B.vJ,B.uN,B.OG,B.w8,B.Rt,B.wk,B.Uh,B.vJ,B.uN,B.w8,B.wk,B.uQ,B.ak,B.uQ,B.I,s),"id",A.aM(B.aZ,B.ES,B.an,B.EZ,B.El,6,5,B.mT,"id",B.a2,B.mF,B.Ep,B.my,B.dB,B.mY,B.mT,B.a2,B.mF,B.my,B.mY,B.mK,B.kV,B.mK,B.I,s),"in",A.aM(B.aZ,B.ES,B.an,B.EZ,B.El,6,5,B.mT,"in",B.a2,B.mF,B.Ep,B.my,B.dB,B.mY,B.mT,B.a2,B.mF,B.my,B.mY,B.mK,B.kV,B.mK,B.I,s),"is",A.aM(B.Q9,B.UH,B.am,B.RE,B.fT,0,3,B.xP,"is",B.w4,B.x0,B.Wj,B.yU,B.PO,B.xk,B.xP,B.w4,B.x0,B.yU,B.xk,B.vg,B.ak,B.vg,B.I,s),"it",A.aM(B.Ec,B.R2,B.fd,B.E8,B.ea,0,3,B.n_,"it",B.mG,B.mV,B.mZ,B.mz,B.cv,B.mx,B.n_,B.mG,B.mV,B.mz,B.mx,B.mL,B.ak,B.mL,B.I,s),"it_CH",A.aM(B.Ec,B.OB,B.fd,B.E8,B.ea,0,3,B.n_,"it_CH",B.mG,B.mV,B.mZ,B.mz,B.cv,B.mx,B.n_,B.mG,B.mV,B.mz,B.mx,B.mL,B.ak,B.mL,B.I,s),"iw",A.aM(B.aZ,B.EQ,B.am,B.Ea,B.Ej,6,5,B.mN,"iw",B.bl,B.mA,B.E7,B.mH,B.aQ,B.mS,B.mN,B.bl,B.mA,B.mH,B.mS,B.mM,B.kY,B.mM,B.kP,s),"ja",A.aM(B.NV,B.Uf,B.an,B.vd,B.vd,6,5,B.c5,"ja",B.bl,B.jF,B.Si,B.c5,B.aQ,B.jF,B.c5,B.bl,B.jF,B.c5,B.jF,B.v5,B.SU,B.v5,B.I,s),"ka",A.aM(B.df,B.RO,B.am,B.UX,B.Ue,0,6,B.ut,"ka",B.wM,B.u_,B.OY,B.vQ,B.PV,B.xT,B.ut,B.wM,B.u_,B.vQ,B.xT,B.yG,B.ak,B.yG,B.I,s),"kk",A.aM(B.aZ,B.Ob,B.am,B.Pf,B.Og,0,6,B.QK,"kk",B.y6,B.tG,B.UP,B.tP,B.TR,B.uP,B.O_,B.y6,B.tG,B.tP,B.uP,B.v8,B.ak,B.v8,B.I,s),"km",A.aM(B.df,B.oY,B.am,B.P9,B.Sc,6,5,B.jp,"km",B.yO,B.uL,B.tU,B.jp,B.tU,B.vi,B.jp,B.yO,B.uL,B.jp,B.vi,B.Qd,B.cw,B.Up,B.I,s),"kn",A.aM(B.df,B.V0,B.an,B.VO,B.Qn,6,5,B.wu,"kn",B.ui,B.uq,B.PX,B.xg,B.Qf,B.xv,B.wu,B.ui,B.uq,B.xg,B.xv,B.vy,B.wG,B.vy,B.cY,s),"ko",A.aM(B.P_,B.VL,B.an,B.UA,B.bB,6,5,B.fB,"ko",B.fB,B.jL,B.Ow,B.fB,B.W1,B.jL,B.fB,B.fB,B.jL,B.fB,B.jL,B.vI,B.Sp,B.vI,B.I,s),"ky",A.aM(B.RH,B.U6,B.an,B.Uu,B.QT,0,6,B.v6,"ky",B.jA,B.uj,B.UC,B.PL,B.S5,B.yB,B.V7,B.jA,B.uj,B.QF,B.yB,B.w2,B.ak,B.w2,B.I,s),"ln",A.aM(B.aAI,B.aKj,B.an,B.aFj,B.aH4,0,6,B.Qa,"ln",B.Wd,B.S2,B.aLk,B.TU,B.aGI,B.OL,B.Qa,B.Wd,B.S2,B.TU,B.OL,B.OJ,B.ak,B.OJ,B.I,s),"lo",A.aM(B.QJ,B.SI,B.am,B.Ud,B.PK,6,5,B.u5,"lo",B.bl,B.uy,B.W4,B.tL,B.RQ,B.v9,B.u5,B.bl,B.uy,B.tL,B.v9,B.u7,B.Uq,B.u7,B.I,s),"lt",A.aM(B.Qp,B.O8,B.an,B.Po,B.uo,0,3,B.Vq,"lt",B.yg,B.u8,B.PQ,B.xN,B.Ua,B.yR,B.Rp,B.yg,B.u8,B.xN,B.yR,B.xm,B.ak,B.xm,B.I,s),"lv",A.aM(B.RN,B.QR,B.an,B.TT,B.V_,0,6,B.u2,"lv",B.a2,B.vW,B.Ps,B.xY,B.W5,B.QS,B.u2,B.a2,B.vW,B.xY,B.PT,B.Uy,B.ak,B.Pg,B.I,s),"mg",A.aM(B.aZ,B.aCt,B.an,B.aGl,B.bB,0,6,B.PW,"mg",B.a2,B.UF,B.aG8,B.RV,B.cv,B.V2,B.PW,B.a2,B.UF,B.RV,B.V2,B.Vu,B.ak,B.Vu,B.I,s),"mk",A.aM(B.Uv,B.aEh,B.am,B.Pe,B.Wt,0,6,B.wh,"mk",B.jB,B.jH,B.Of,B.tF,B.O3,B.v7,B.wh,B.jB,B.jH,B.tF,B.v7,B.w3,B.ak,B.w3,B.I,s),"ml",A.aM(B.aZ,B.aNi,B.am,B.SZ,B.aGd,6,5,B.yf,"ml",B.wQ,B.QH,B.xQ,B.vL,B.xQ,B.vr,B.yf,B.wQ,B.PI,B.vL,B.vr,B.SN,B.aKP,B.Wr,B.cY,s),"mn",A.aM(B.V3,B.RY,B.an,B.SM,B.OH,0,6,B.Q4,"mn",B.un,B.jx,B.Q5,B.uW,B.Pn,B.jx,B.UU,B.un,B.jx,B.uW,B.jx,B.Wo,B.w5,B.Vm,B.I,s),"mr",A.aM(B.df,B.hC,B.am,B.VX,B.PU,6,5,B.yw,"mr",B.w0,B.jD,B.Ub,B.xG,B.O6,B.xh,B.yw,B.w0,B.jD,B.xG,B.xh,B.wb,B.cw,B.wb,B.cY,"\u0966"),"ms",A.aM(B.Ro,B.SA,B.fd,B.yC,B.yC,0,6,B.wt,"ms",B.ux,B.yz,B.Q0,B.uK,B.RT,B.wZ,B.wt,B.ux,B.yz,B.uK,B.wZ,B.vf,B.c1,B.vf,B.I,s),"mt",A.aM(B.co,B.aDA,B.an,B.aCr,B.aGo,6,5,B.Vh,"mt",B.aHd,B.aFq,B.aGR,B.Vk,B.dB,B.VQ,B.Vh,B.aHU,B.aLH,B.Vk,B.VQ,B.Q6,B.ak,B.Q6,B.I,s),"my",A.aM(B.S0,B.Uj,B.an,B.OK,B.UW,6,5,B.vh,"my",B.wj,B.vR,B.RI,B.ul,B.aQ,B.jI,B.vh,B.wj,B.vR,B.ul,B.jI,B.jI,B.Op,B.jI,B.I,"\u1040"),"nb",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"nb",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,s),"ne",A.aM(B.Wy,B.Ok,B.fd,B.wL,B.wL,6,5,B.jM,"ne",B.Sj,B.yD,B.wy,B.jM,B.wy,B.tJ,B.jM,B.Ox,B.yD,B.jM,B.tJ,B.tX,B.ak,B.tX,B.I,"\u0966"),"nl",A.aM(B.cN,B.Rx,B.am,B.V1,B.P6,0,3,B.yq,"nl",B.a2,B.wC,B.Qs,B.w7,B.dB,B.uO,B.yq,B.a2,B.wC,B.w7,B.uO,B.wp,B.ak,B.wp,B.I,s),"no",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"no",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,s),"no_NO",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"no_NO",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,s),"nyn",A.aM(B.aZ,B.jz,B.an,B.aFo,B.bB,0,6,B.VB,"nyn",B.a2,B.Vn,B.aIV,B.Rw,B.dB,B.V5,B.VB,B.a2,B.Vn,B.Rw,B.V5,B.SG,B.ak,B.SG,B.I,s),"or",A.aM(B.aZ,B.eS,B.am,B.Ta,B.bB,6,5,B.jG,"or",B.v2,B.ug,B.QM,B.jG,B.aQ,B.wS,B.jG,B.v2,B.ug,B.jG,B.wS,B.y8,B.cw,B.y8,B.cY,s),"pa",A.aM(B.aZ,B.ip,B.fd,B.OR,B.SO,6,5,B.wm,"pa",B.xD,B.vA,B.R6,B.wn,B.VW,B.OO,B.wm,B.xD,B.vA,B.wn,B.OO,B.T6,B.cw,B.T6,B.cY,s),"pl",A.aM(B.df,B.T4,B.fd,B.TQ,B.Uc,0,3,B.P2,"pl",B.Uz,B.W_,B.Ut,B.vU,B.Sg,B.xX,B.Sn,B.Py,B.Rs,B.vU,B.xX,B.uD,B.ak,B.uD,B.I,s),"ps",A.aM(B.Vg,B.Rj,B.an,B.Sz,B.Sf,5,4,B.u9,"ps",B.P0,B.aK,B.wK,B.u9,B.wK,B.jh,B.RS,B.aCH,B.aK,B.OU,B.jh,B.jh,B.y7,B.jh,B.Oc,"\u06f0"),"pt",A.aM(B.aZ,B.E6,B.an,B.pi,B.ea,6,5,B.hz,"pt",B.a2,B.hA,B.mZ,B.hG,B.cv,B.mW,B.hz,B.a2,B.hA,B.hG,B.mW,B.hI,B.ak,B.hI,B.I,s),"pt_BR",A.aM(B.aZ,B.E6,B.an,B.pi,B.ea,6,5,B.hz,"pt_BR",B.a2,B.hA,B.mZ,B.hG,B.cv,B.mW,B.hz,B.a2,B.hA,B.hG,B.mW,B.hI,B.ak,B.hI,B.I,s),"pt_PT",A.aM(B.cN,B.Wc,B.am,B.pi,B.ea,6,2,B.hz,"pt_PT",B.a2,B.hA,B.jr,B.hG,B.cv,B.wz,B.hz,B.a2,B.hA,B.hG,B.wz,B.hI,B.ak,B.hI,B.I,s),"ro",A.aM(B.cN,B.S4,B.am,B.QB,B.Pb,0,6,B.xJ,"ro",B.vD,B.ch,B.UN,B.ur,B.Vy,B.vP,B.xJ,B.vD,B.ch,B.ur,B.vP,B.wH,B.ak,B.wH,B.I,s),"ru",A.aM(B.aZ,B.S_,B.am,B.W7,B.NS,0,3,B.Wk,"ru",B.jA,B.wP,B.vv,B.VV,B.yt,B.ws,B.v6,B.jA,B.wP,B.Wf,B.ws,B.y4,B.ak,B.y4,B.I,s),"si",A.aM(B.VH,B.Vw,B.an,B.NT,B.Vc,0,6,B.xL,"si",B.RK,B.yo,B.US,B.xL,B.S6,B.uS,B.xL,B.RK,B.yo,B.xL,B.uS,B.we,B.kV,B.we,B.I,s),"sk",A.aM(B.aZ,B.SH,B.hv,B.PJ,B.Pq,0,3,B.Vj,"sk",B.et,B.uu,B.VS,B.yI,B.aQ,B.y9,B.Ph,B.et,B.uu,B.yI,B.y9,B.wY,B.kY,B.wY,B.I,s),"sl",A.aM(B.S9,B.aCF,B.fd,B.Uo,B.uo,0,6,B.yS,"sl",B.et,B.y1,B.PP,B.v1,B.R_,B.xV,B.yS,B.et,B.y1,B.v1,B.xV,B.wx,B.ak,B.wx,B.I,s),"sq",A.aM(B.Qi,B.Un,B.am,B.Rn,B.R1,0,6,B.yv,"sq",B.xA,B.tT,B.R4,B.yp,B.Ss,B.xf,B.yv,B.xA,B.tT,B.yp,B.xf,B.uU,B.U_,B.uU,B.I,s),"sr",A.aM(B.aZ,B.vC,B.an,B.Ws,B.TV,0,6,B.xn,"sr",B.jB,B.yc,B.PG,B.ya,B.OQ,B.yu,B.xn,B.jB,B.yc,B.ya,B.yu,B.xp,B.ak,B.xp,B.I,s),"sr_Latn",A.aM(B.aZ,B.vC,B.an,B.QW,B.uv,0,6,B.uM,"sr_Latn",B.et,B.ju,B.Us,B.up,B.S3,B.ue,B.uM,B.et,B.ju,B.up,B.ue,B.wg,B.ak,B.wg,B.I,s),"sv",A.aM(B.TX,B.xl,B.an,B.Vl,B.fT,0,3,B.wN,"sv",B.a2,B.dz,B.PR,B.xW,B.dB,B.vm,B.wN,B.a2,B.dz,B.xW,B.vm,B.yJ,B.ak,B.yJ,B.I,s),"sw",A.aM(B.co,B.jz,B.an,B.VG,B.Qx,0,6,B.vs,"sw",B.a2,B.aK,B.vG,B.vB,B.vG,B.jk,B.vs,B.a2,B.aK,B.vB,B.jk,B.jk,B.ak,B.jk,B.I,s),"ta",A.aM(B.aZ,B.hC,B.am,B.NZ,B.P7,6,5,B.vj,"ta",B.wd,B.uh,B.Wq,B.uI,B.Oe,B.xM,B.vj,B.wd,B.uh,B.uI,B.xM,B.vF,B.cw,B.vF,B.cY,s),"te",A.aM(B.aZ,B.NW,B.an,B.Pc,B.NY,6,5,B.xz,"te",B.w6,B.yb,B.QL,B.yl,B.R9,B.vK,B.xz,B.w6,B.yb,B.yl,B.vK,B.vZ,B.cw,B.vZ,B.cY,s),"th",A.aM(B.df,B.Qo,B.an,B.Q8,B.VJ,6,5,B.uY,"th",B.jJ,B.vM,B.uz,B.jJ,B.uz,B.Pd,B.uY,B.jJ,B.vM,B.jJ,B.Pd,B.uG,B.TP,B.uG,B.I,s),"tl",A.aM(B.co,B.eS,B.am,B.cq,B.bB,6,5,B.jO,"tl",B.fA,B.ec,B.uZ,B.fA,B.aQ,B.ec,B.jO,B.yn,B.ec,B.fA,B.ec,B.jy,B.c1,B.jy,B.I,s),"tr",A.aM(B.Qm,B.Ru,B.an,B.O9,B.Sd,0,6,B.yk,"tr",B.wI,B.vT,B.Ot,B.uX,B.PA,B.u6,B.yk,B.wI,B.vT,B.uX,B.u6,B.wO,B.ak,B.wO,B.I,s),"uk",A.aM(B.SR,B.VZ,B.am,B.UV,B.Pt,0,6,B.PS,"uk",B.Sx,B.xS,B.vv,B.vl,B.yt,B.jK,B.Os,B.R0,B.xS,B.vl,B.jK,B.xC,B.ak,B.xC,B.I,s),"ur",A.aM(B.df,B.P5,B.an,B.vX,B.vX,6,5,B.jl,"ur",B.a2,B.aK,B.wv,B.jl,B.wv,B.jw,B.jl,B.a2,B.aK,B.jl,B.jw,B.jw,B.cw,B.jw,B.I,s),"uz",A.aM(B.RZ,B.Sk,B.am,B.Vr,B.QD,0,6,B.Ui,"uz",B.vH,B.wU,B.Q7,B.Wb,B.We,B.vx,B.Vz,B.vH,B.wU,B.Sl,B.vx,B.yy,B.Td,B.yy,B.I,s),"vi",A.aM(B.RU,B.hC,B.NR,B.U8,B.RW,0,6,B.Rf,"vi",B.bl,B.vO,B.Wm,B.QV,B.aQ,B.Qw,B.yM,B.bl,B.vO,B.yM,B.Qw,B.um,B.ak,B.um,B.I,s),"zh",A.aM(B.kX,B.E3,B.an,B.hE,B.hE,0,6,B.mX,"zh",B.bl,B.d8,B.Et,B.c5,B.E5,B.mI,B.mX,B.bl,B.d8,B.c5,B.mI,B.eO,B.Eh,B.eO,B.I,s),"zh_CN",A.aM(B.kX,B.E3,B.an,B.hE,B.hE,0,6,B.mX,"zh_CN",B.bl,B.d8,B.Et,B.c5,B.E5,B.mI,B.mX,B.bl,B.d8,B.c5,B.mI,B.eO,B.Eh,B.eO,B.I,s),"zh_HK",A.aM(B.kX,B.Rc,B.QY,B.hE,B.hE,6,5,B.c5,"zh_HK",B.bl,B.d8,B.mE,B.c5,B.aQ,B.jt,B.c5,B.bl,B.d8,B.c5,B.jt,B.eO,B.Wl,B.eO,B.I,s),"zh_TW",A.aM(B.kX,B.Vf,B.QY,B.w1,B.w1,6,5,B.c5,"zh_TW",B.bl,B.d8,B.mE,B.c5,B.mE,B.jt,B.c5,B.bl,B.d8,B.c5,B.jt,B.eO,B.So,B.eO,B.I,s),"zu",A.aM(B.df,B.eS,B.an,B.bB,B.bB,6,5,B.u3,"zu",B.Rg,B.yr,B.Qj,B.tV,B.aQ,B.xE,B.u3,B.a2,B.yr,B.tV,B.xE,B.wi,B.ak,B.wi,B.I,s)],t.N,t.fs)},
+return A.aw(["en_ISO",A.aM(B.aZ,B.aGO,B.aF1,B.cq,B.bB,0,3,B.b8,"en_ISO",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.aKp,B.be,B.I,s),"af",A.aM(B.R7,B.T5,B.an,B.ON,B.RD,6,5,B.yh,"af",B.a2,B.vz,B.Rz,B.uc,B.dB,B.y3,B.yh,B.a2,B.vz,B.uc,B.y3,B.wc,B.ak,B.wc,B.I,s),"am",A.aM(B.RG,B.jC,B.an,B.O2,B.U4,6,5,B.xj,"am",B.xx,B.tW,B.OS,B.v0,B.QI,B.xB,B.xj,B.xx,B.tW,B.v0,B.xB,B.tS,B.cw,B.tS,B.I,s),"ar",A.aM(B.vE,B.wT,B.vu,B.vp,B.ww,5,4,B.fD,"ar",B.mR,B.jn,B.ji,B.fD,B.ji,B.eb,B.fD,B.mR,B.jn,B.fD,B.eb,B.eb,B.cw,B.eb,B.kP,s),"ar_DZ",A.aM(B.vE,B.wT,B.vu,B.vp,B.ww,5,4,B.xo,"ar_DZ",B.SW,B.jn,B.ji,B.xo,B.ji,B.eb,B.xo,B.SW,B.jn,B.xo,B.eb,B.eb,B.cw,B.eb,B.kP,s),"ar_EG",A.aM(B.vE,B.wT,B.vu,B.vp,B.ww,5,4,B.fD,"ar_EG",B.mR,B.jn,B.ji,B.fD,B.ji,B.eb,B.fD,B.mR,B.jn,B.fD,B.eb,B.eb,B.cw,B.eb,B.kP,"\u0660"),"as",A.aM(B.aL3,B.Ug,B.an,B.SY,B.Um,6,5,B.uw,"as",B.tK,B.wl,B.Wv,B.wR,B.VN,B.vV,B.uw,B.tK,B.wl,B.wR,B.vV,B.wF,B.Oj,B.wF,B.cY,"\u09e6"),"az",A.aM(B.df,B.UK,B.an,B.VI,B.W9,0,6,B.vo,"az",B.bl,B.xu,B.Sy,B.xK,B.Rb,B.Pj,B.vo,B.bl,B.xu,B.xK,B.Wh,B.xy,B.ak,B.xy,B.I,s),"be",A.aM(B.co,B.UT,B.am,B.Qk,B.QA,0,6,B.W8,"be",B.ym,B.ub,B.Rk,B.Sb,B.UM,B.uC,B.Su,B.ym,B.ub,B.OF,B.uC,B.wr,B.QQ,B.wr,B.I,s),"bg",A.aM(B.co,B.OD,B.am,B.VD,B.SQ,0,3,B.uT,"bg",B.xr,B.jH,B.UR,B.wJ,B.QG,B.jK,B.uT,B.xr,B.jH,B.wJ,B.jK,B.wE,B.SD,B.wE,B.I,s),"bm",A.aM(B.aZ,B.aEq,B.an,B.aDU,B.aFM,0,6,B.Vs,"bm",B.PY,B.W6,B.aMH,B.QO,B.aFB,B.TY,B.Vs,B.PY,B.W6,B.QO,B.TY,B.QZ,B.ak,B.QZ,B.I,s),"bn",A.aM(B.aZ,B.hC,B.an,B.aKK,B.Od,6,5,B.Ul,"bn",B.xt,B.uR,B.yx,B.Vv,B.yx,B.uJ,B.Ul,B.xt,B.uR,B.aCG,B.uJ,B.xs,B.cw,B.xs,B.I,"\u09e6"),"br",A.aM(B.aDF,B.jC,B.hv,B.aHu,B.aKR,0,6,B.Rd,"br",B.Px,B.Pk,B.aDc,B.Qv,B.aHz,B.QU,B.Rd,B.Px,B.Pk,B.Qv,B.QU,B.Vp,B.ak,B.Vp,B.I,s),"bs",A.aM(B.ik,B.T3,B.xO,B.OZ,B.uv,0,6,B.yF,"bs",B.aIm,B.tI,B.Wn,B.xF,B.Qy,B.jj,B.yF,B.et,B.ju,B.xF,B.jj,B.jv,B.ak,B.jv,B.I,s),"ca",A.aM(B.ik,B.Pu,B.hv,B.UL,B.SK,0,3,B.OC,"ca",B.wB,B.js,B.Ur,B.NQ,B.U2,B.js,B.UE,B.wB,B.js,B.PD,B.js,B.xe,B.pd,B.xe,B.I,s),"chr",A.aM(B.aMS,B.eS,B.am,B.aAC,B.bB,0,6,B.OA,"chr",B.Sm,B.O5,B.aI0,B.Ry,B.aQ,B.Ww,B.OA,B.Sm,B.O5,B.Ry,B.Ww,B.TS,B.cw,B.TS,B.I,s),"cs",A.aM(B.U5,B.Rv,B.an,B.Qg,B.UI,0,3,B.Vt,"cs",B.bl,B.y0,B.Q1,B.yi,B.aQ,B.tN,B.P1,B.bl,B.y0,B.yi,B.tN,B.x_,B.Oy,B.x_,B.I,s),"cy",A.aM(B.SS,B.w9,B.xO,B.UD,B.Pw,0,3,B.vt,"cy",B.xq,B.xR,B.U7,B.Or,B.PB,B.Sw,B.vt,B.xq,B.xR,B.PZ,B.T9,B.u4,B.ak,B.u4,B.I,s),"da",A.aM(B.df,B.PE,B.an,B.P3,B.fT,0,3,B.ua,"da",B.a2,B.dz,B.fU,B.wa,B.SE,B.vc,B.ua,B.a2,B.dz,B.wa,B.vc,B.eN,B.kV,B.eN,B.I,s),"de",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.jm,"de",B.a2,B.eP,B.kW,B.xH,B.aQ,B.oU,B.jm,B.a2,B.eP,B.jo,B.pe,B.hH,B.ak,B.hH,B.I,s),"de_AT",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.Wa,"de_AT",B.a2,B.eP,B.kW,B.aGn,B.aQ,B.oU,B.Wa,B.a2,B.eP,B.aD6,B.pe,B.hH,B.ak,B.hH,B.I,s),"de_CH",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.jm,"de_CH",B.a2,B.eP,B.kW,B.xH,B.aQ,B.oU,B.jm,B.a2,B.eP,B.jo,B.pe,B.hH,B.ak,B.hH,B.I,s),"el",A.aM(B.SJ,B.oY,B.TW,B.Vo,B.S7,0,3,B.SF,"el",B.yK,B.wX,B.U9,B.Oa,B.VY,B.uk,B.V6,B.yK,B.wX,B.Sh,B.uk,B.tZ,B.c1,B.tZ,B.I,s),"en",A.aM(B.aZ,B.eS,B.am,B.cq,B.bB,6,5,B.b8,"en",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,s),"en_AU",A.aM(B.co,B.ip,B.am,B.cq,B.bB,0,6,B.b8,"en_AU",B.a2,B.St,B.cO,B.Ee,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,s),"en_CA",A.aM(B.cN,B.RB,B.am,B.cq,B.bB,6,5,B.b8,"en_CA",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,s),"en_GB",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,3,B.b8,"en_GB",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,s),"en_IE",A.aM(B.cN,B.jC,B.am,B.cq,B.bB,0,3,B.b8,"en_IE",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,s),"en_IN",A.aM(B.co,B.w9,B.am,B.cq,B.bB,6,5,B.b8,"en_IN",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.cY,s),"en_MY",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,6,B.b8,"en_MY",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,s),"en_NZ",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,6,B.b8,"en_NZ",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,s),"en_SG",A.aM(B.co,B.ip,B.am,B.cq,B.bB,6,5,B.b8,"en_SG",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,s),"en_US",A.aM(B.aZ,B.eS,B.am,B.cq,B.bB,6,5,B.b8,"en_US",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,s),"en_ZA",A.aM(B.co,B.Q2,B.am,B.cq,B.bB,6,5,B.b8,"en_ZA",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,s),"es",A.aM(B.ik,B.p_,B.am,B.io,B.Eq,0,3,B.dF,"es",B.dA,B.mU,B.Eb,B.eR,B.cv,B.dC,B.dF,B.dA,B.mU,B.eR,B.dC,B.dE,B.pd,B.dE,B.I,s),"es_419",A.aM(B.cN,B.p_,B.am,B.io,B.ea,0,3,B.dF,"es_419",B.dA,B.ch,B.jr,B.eR,B.cv,B.dC,B.dF,B.dA,B.ch,B.eR,B.dC,B.dE,B.c1,B.dE,B.I,s),"es_ES",A.aM(B.ik,B.p_,B.am,B.io,B.Eq,0,3,B.dF,"es_ES",B.dA,B.mU,B.Eb,B.eR,B.cv,B.dC,B.dF,B.dA,B.mU,B.eR,B.dC,B.dE,B.pd,B.dE,B.I,s),"es_MX",A.aM(B.ik,B.PM,B.am,B.io,B.ea,6,5,B.dF,"es_MX",B.dA,B.ch,B.jr,B.vq,B.cv,B.dC,B.dF,B.dA,B.ch,B.vq,B.dC,B.dE,B.c1,B.dE,B.I,s),"es_US",A.aM(B.cN,B.Tf,B.am,B.io,B.ea,6,5,B.dF,"es_US",B.dA,B.ch,B.aMf,B.eR,B.cv,B.dC,B.dF,B.dA,B.ch,B.eR,B.dC,B.dE,B.c1,B.dE,B.I,s),"et",A.aM(B.aZ,B.Ti,B.an,B.T_,B.Te,0,3,B.uF,"et",B.vY,B.jN,B.fU,B.yP,B.dB,B.jN,B.uF,B.vY,B.jN,B.yP,B.jN,B.tM,B.ak,B.tM,B.I,s),"eu",A.aM(B.U3,B.NX,B.OP,B.VP,B.Qq,0,3,B.uB,"eu",B.vN,B.yH,B.PH,B.uV,B.Qz,B.va,B.uB,B.vN,B.yH,B.uV,B.va,B.wf,B.w5,B.wf,B.I,s),"fa",A.aM(B.TZ,B.Vd,B.Qe,B.OT,B.S8,5,4,B.Rm,"fa",B.wA,B.tH,B.Uk,B.mC,B.W0,B.jE,B.mC,B.wA,B.tH,B.mC,B.jE,B.jE,B.y7,B.jE,B.Om,"\u06f0"),"fi",A.aM(B.PF,B.VM,B.an,B.Wi,B.T0,0,3,B.Ql,"fi",B.tR,B.y2,B.RA,B.u0,B.Sa,B.tY,B.Pr,B.tR,B.y2,B.u0,B.tY,B.Tg,B.Q3,B.aLL,B.I,s),"fil",A.aM(B.co,B.eS,B.am,B.cq,B.bB,6,5,B.jO,"fil",B.fA,B.ec,B.uZ,B.fA,B.aQ,B.ec,B.jO,B.yn,B.ec,B.fA,B.ec,B.jy,B.c1,B.jy,B.I,s),"fr",A.aM(B.aZ,B.jC,B.hv,B.pc,B.oW,0,3,B.hu,"fr",B.a2,B.ch,B.ph,B.mD,B.cv,B.hD,B.hu,B.a2,B.ch,B.mD,B.hD,B.hw,B.ak,B.hw,B.I,s),"fr_CA",A.aM(B.cN,B.xl,B.hv,B.pc,B.oW,6,5,B.hu,"fr_CA",B.a2,B.ch,B.ph,B.uE,B.cv,B.hD,B.hu,B.a2,B.ch,B.uE,B.hD,B.hw,B.Ol,B.hw,B.I,s),"fr_CH",A.aM(B.aZ,B.OB,B.hv,B.pc,B.oW,0,3,B.hu,"fr_CH",B.a2,B.ch,B.ph,B.mD,B.cv,B.hD,B.hu,B.a2,B.ch,B.mD,B.hD,B.hw,B.aF3,B.hw,B.I,s),"fur",A.aM(B.aE0,B.aF4,B.an,B.Vi,B.Vi,0,6,B.QC,"fur",B.OV,B.ch,B.aBz,B.RP,B.cv,B.Se,B.QC,B.OV,B.ch,B.RP,B.Se,B.Vx,B.ak,B.Vx,B.I,s),"ga",A.aM(B.Rl,B.oY,B.an,B.Vb,B.RL,0,3,B.v3,"ga",B.yN,B.yE,B.Oi,B.us,B.RJ,B.yQ,B.v3,B.yN,B.yE,B.us,B.yQ,B.xZ,B.ak,B.xZ,B.I,s),"gl",A.aM(B.cN,B.Oz,B.am,B.Re,B.ea,0,3,B.u1,"gl",B.Sr,B.VR,B.jr,B.vw,B.cv,B.wo,B.u1,B.Qh,B.Rr,B.vw,B.wo,B.ye,B.ak,B.ye,B.I,s),"gsw",A.aM(B.OM,B.kR,B.an,B.eQ,B.eQ,0,3,B.xi,"gsw",B.a2,B.eP,B.kW,B.jo,B.aQ,B.ud,B.xi,B.a2,B.eP,B.jo,B.ud,B.xI,B.ak,B.xI,B.I,s),"gu",A.aM(B.aZ,B.hC,B.an,B.RX,B.SB,6,5,B.v_,"gu",B.ve,B.y5,B.Qr,B.xU,B.aQ,B.xw,B.v_,B.ve,B.y5,B.xU,B.xw,B.uA,B.wG,B.uA,B.cY,s),"haw",A.aM(B.aZ,B.ip,B.an,B.Pi,B.Pi,6,5,B.Pv,"haw",B.bl,B.aK,B.aQ,B.Th,B.aQ,B.S1,B.Pv,B.bl,B.aK,B.Th,B.S1,B.VK,B.c1,B.VK,B.I,s),"he",A.aM(B.aZ,B.EQ,B.am,B.Ea,B.Ej,6,5,B.mN,"he",B.bl,B.mA,B.E7,B.mH,B.aQ,B.mS,B.mN,B.bl,B.mA,B.mH,B.mS,B.mM,B.kY,B.mM,B.kP,s),"hi",A.aM(B.co,B.ip,B.am,B.Ve,B.Ov,6,5,B.Oo,"hi",B.vS,B.jD,B.UG,B.Qc,B.Uw,B.uH,B.Oo,B.vS,B.jD,B.Qc,B.uH,B.vb,B.cw,B.vb,B.cY,s),"hr",A.aM(B.aZ,B.Pl,B.an,B.On,B.Sv,0,6,B.UY,"hr",B.uf,B.tI,B.fU,B.yd,B.VT,B.jj,B.Ux,B.uf,B.ju,B.yd,B.jj,B.jv,B.ST,B.jv,B.I,s),"hu",A.aM(B.Qt,B.RR,B.an,B.V8,B.Qu,0,3,B.tO,"hu",B.wD,B.tQ,B.Oh,B.vn,B.Oq,B.w_,B.tO,B.wD,B.tQ,B.vn,B.w_,B.yA,B.kY,B.yA,B.I,s),"hy",A.aM(B.OW,B.UB,B.am,B.Rh,B.R3,0,6,B.Pz,"hy",B.vJ,B.uN,B.OG,B.w8,B.Rt,B.wk,B.Uh,B.vJ,B.uN,B.w8,B.wk,B.uQ,B.ak,B.uQ,B.I,s),"id",A.aM(B.aZ,B.ES,B.an,B.EZ,B.El,6,5,B.mT,"id",B.a2,B.mF,B.Ep,B.my,B.dB,B.mY,B.mT,B.a2,B.mF,B.my,B.mY,B.mK,B.kV,B.mK,B.I,s),"in",A.aM(B.aZ,B.ES,B.an,B.EZ,B.El,6,5,B.mT,"in",B.a2,B.mF,B.Ep,B.my,B.dB,B.mY,B.mT,B.a2,B.mF,B.my,B.mY,B.mK,B.kV,B.mK,B.I,s),"is",A.aM(B.Q9,B.UH,B.am,B.RE,B.fT,0,3,B.xP,"is",B.w4,B.x0,B.Wj,B.yU,B.PO,B.xk,B.xP,B.w4,B.x0,B.yU,B.xk,B.vg,B.ak,B.vg,B.I,s),"it",A.aM(B.Ec,B.R2,B.fd,B.E8,B.ea,0,3,B.n_,"it",B.mG,B.mV,B.mZ,B.mz,B.cv,B.mx,B.n_,B.mG,B.mV,B.mz,B.mx,B.mL,B.ak,B.mL,B.I,s),"it_CH",A.aM(B.Ec,B.OB,B.fd,B.E8,B.ea,0,3,B.n_,"it_CH",B.mG,B.mV,B.mZ,B.mz,B.cv,B.mx,B.n_,B.mG,B.mV,B.mz,B.mx,B.mL,B.ak,B.mL,B.I,s),"iw",A.aM(B.aZ,B.EQ,B.am,B.Ea,B.Ej,6,5,B.mN,"iw",B.bl,B.mA,B.E7,B.mH,B.aQ,B.mS,B.mN,B.bl,B.mA,B.mH,B.mS,B.mM,B.kY,B.mM,B.kP,s),"ja",A.aM(B.NV,B.Uf,B.an,B.vd,B.vd,6,5,B.c5,"ja",B.bl,B.jF,B.Si,B.c5,B.aQ,B.jF,B.c5,B.bl,B.jF,B.c5,B.jF,B.v5,B.SU,B.v5,B.I,s),"ka",A.aM(B.df,B.RO,B.am,B.UX,B.Ue,0,6,B.ut,"ka",B.wM,B.u_,B.OY,B.vQ,B.PV,B.xT,B.ut,B.wM,B.u_,B.vQ,B.xT,B.yG,B.ak,B.yG,B.I,s),"kk",A.aM(B.aZ,B.Ob,B.am,B.Pf,B.Og,0,6,B.QK,"kk",B.y6,B.tG,B.UP,B.tP,B.TR,B.uP,B.O_,B.y6,B.tG,B.tP,B.uP,B.v8,B.ak,B.v8,B.I,s),"km",A.aM(B.df,B.oY,B.am,B.P9,B.Sc,6,5,B.jp,"km",B.yO,B.uL,B.tU,B.jp,B.tU,B.vi,B.jp,B.yO,B.uL,B.jp,B.vi,B.Qd,B.cw,B.Up,B.I,s),"kn",A.aM(B.df,B.V0,B.an,B.VO,B.Qn,6,5,B.wu,"kn",B.ui,B.uq,B.PX,B.xg,B.Qf,B.xv,B.wu,B.ui,B.uq,B.xg,B.xv,B.vy,B.wG,B.vy,B.cY,s),"ko",A.aM(B.P_,B.VL,B.an,B.UA,B.bB,6,5,B.fB,"ko",B.fB,B.jL,B.Ow,B.fB,B.W1,B.jL,B.fB,B.fB,B.jL,B.fB,B.jL,B.vI,B.Sp,B.vI,B.I,s),"ky",A.aM(B.RH,B.U6,B.an,B.Uu,B.QT,0,6,B.v6,"ky",B.jA,B.uj,B.UC,B.PL,B.S5,B.yB,B.V7,B.jA,B.uj,B.QF,B.yB,B.w2,B.ak,B.w2,B.I,s),"ln",A.aM(B.aAI,B.aKj,B.an,B.aFj,B.aH5,0,6,B.Qa,"ln",B.Wd,B.S2,B.aLj,B.TU,B.aGJ,B.OL,B.Qa,B.Wd,B.S2,B.TU,B.OL,B.OJ,B.ak,B.OJ,B.I,s),"lo",A.aM(B.QJ,B.SI,B.am,B.Ud,B.PK,6,5,B.u5,"lo",B.bl,B.uy,B.W4,B.tL,B.RQ,B.v9,B.u5,B.bl,B.uy,B.tL,B.v9,B.u7,B.Uq,B.u7,B.I,s),"lt",A.aM(B.Qp,B.O8,B.an,B.Po,B.uo,0,3,B.Vq,"lt",B.yg,B.u8,B.PQ,B.xN,B.Ua,B.yR,B.Rp,B.yg,B.u8,B.xN,B.yR,B.xm,B.ak,B.xm,B.I,s),"lv",A.aM(B.RN,B.QR,B.an,B.TT,B.V_,0,6,B.u2,"lv",B.a2,B.vW,B.Ps,B.xY,B.W5,B.QS,B.u2,B.a2,B.vW,B.xY,B.PT,B.Uy,B.ak,B.Pg,B.I,s),"mg",A.aM(B.aZ,B.aCt,B.an,B.aGm,B.bB,0,6,B.PW,"mg",B.a2,B.UF,B.aG9,B.RV,B.cv,B.V2,B.PW,B.a2,B.UF,B.RV,B.V2,B.Vu,B.ak,B.Vu,B.I,s),"mk",A.aM(B.Uv,B.aEh,B.am,B.Pe,B.Wt,0,6,B.wh,"mk",B.jB,B.jH,B.Of,B.tF,B.O3,B.v7,B.wh,B.jB,B.jH,B.tF,B.v7,B.w3,B.ak,B.w3,B.I,s),"ml",A.aM(B.aZ,B.aNh,B.am,B.SZ,B.aGe,6,5,B.yf,"ml",B.wQ,B.QH,B.xQ,B.vL,B.xQ,B.vr,B.yf,B.wQ,B.PI,B.vL,B.vr,B.SN,B.aKP,B.Wr,B.cY,s),"mn",A.aM(B.V3,B.RY,B.an,B.SM,B.OH,0,6,B.Q4,"mn",B.un,B.jx,B.Q5,B.uW,B.Pn,B.jx,B.UU,B.un,B.jx,B.uW,B.jx,B.Wo,B.w5,B.Vm,B.I,s),"mr",A.aM(B.df,B.hC,B.am,B.VX,B.PU,6,5,B.yw,"mr",B.w0,B.jD,B.Ub,B.xG,B.O6,B.xh,B.yw,B.w0,B.jD,B.xG,B.xh,B.wb,B.cw,B.wb,B.cY,"\u0966"),"ms",A.aM(B.Ro,B.SA,B.fd,B.yC,B.yC,0,6,B.wt,"ms",B.ux,B.yz,B.Q0,B.uK,B.RT,B.wZ,B.wt,B.ux,B.yz,B.uK,B.wZ,B.vf,B.c1,B.vf,B.I,s),"mt",A.aM(B.co,B.aDA,B.an,B.aCr,B.aGp,6,5,B.Vh,"mt",B.aHe,B.aFq,B.aGS,B.Vk,B.dB,B.VQ,B.Vh,B.aHV,B.aLG,B.Vk,B.VQ,B.Q6,B.ak,B.Q6,B.I,s),"my",A.aM(B.S0,B.Uj,B.an,B.OK,B.UW,6,5,B.vh,"my",B.wj,B.vR,B.RI,B.ul,B.aQ,B.jI,B.vh,B.wj,B.vR,B.ul,B.jI,B.jI,B.Op,B.jI,B.I,"\u1040"),"nb",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"nb",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,s),"ne",A.aM(B.Wy,B.Ok,B.fd,B.wL,B.wL,6,5,B.jM,"ne",B.Sj,B.yD,B.wy,B.jM,B.wy,B.tJ,B.jM,B.Ox,B.yD,B.jM,B.tJ,B.tX,B.ak,B.tX,B.I,"\u0966"),"nl",A.aM(B.cN,B.Rx,B.am,B.V1,B.P6,0,3,B.yq,"nl",B.a2,B.wC,B.Qs,B.w7,B.dB,B.uO,B.yq,B.a2,B.wC,B.w7,B.uO,B.wp,B.ak,B.wp,B.I,s),"no",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"no",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,s),"no_NO",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"no_NO",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,s),"nyn",A.aM(B.aZ,B.jz,B.an,B.aFo,B.bB,0,6,B.VB,"nyn",B.a2,B.Vn,B.aIV,B.Rw,B.dB,B.V5,B.VB,B.a2,B.Vn,B.Rw,B.V5,B.SG,B.ak,B.SG,B.I,s),"or",A.aM(B.aZ,B.eS,B.am,B.Ta,B.bB,6,5,B.jG,"or",B.v2,B.ug,B.QM,B.jG,B.aQ,B.wS,B.jG,B.v2,B.ug,B.jG,B.wS,B.y8,B.cw,B.y8,B.cY,s),"pa",A.aM(B.aZ,B.ip,B.fd,B.OR,B.SO,6,5,B.wm,"pa",B.xD,B.vA,B.R6,B.wn,B.VW,B.OO,B.wm,B.xD,B.vA,B.wn,B.OO,B.T6,B.cw,B.T6,B.cY,s),"pl",A.aM(B.df,B.T4,B.fd,B.TQ,B.Uc,0,3,B.P2,"pl",B.Uz,B.W_,B.Ut,B.vU,B.Sg,B.xX,B.Sn,B.Py,B.Rs,B.vU,B.xX,B.uD,B.ak,B.uD,B.I,s),"ps",A.aM(B.Vg,B.Rj,B.an,B.Sz,B.Sf,5,4,B.u9,"ps",B.P0,B.aK,B.wK,B.u9,B.wK,B.jh,B.RS,B.aCH,B.aK,B.OU,B.jh,B.jh,B.y7,B.jh,B.Oc,"\u06f0"),"pt",A.aM(B.aZ,B.E6,B.an,B.pi,B.ea,6,5,B.hz,"pt",B.a2,B.hA,B.mZ,B.hG,B.cv,B.mW,B.hz,B.a2,B.hA,B.hG,B.mW,B.hI,B.ak,B.hI,B.I,s),"pt_BR",A.aM(B.aZ,B.E6,B.an,B.pi,B.ea,6,5,B.hz,"pt_BR",B.a2,B.hA,B.mZ,B.hG,B.cv,B.mW,B.hz,B.a2,B.hA,B.hG,B.mW,B.hI,B.ak,B.hI,B.I,s),"pt_PT",A.aM(B.cN,B.Wc,B.am,B.pi,B.ea,6,2,B.hz,"pt_PT",B.a2,B.hA,B.jr,B.hG,B.cv,B.wz,B.hz,B.a2,B.hA,B.hG,B.wz,B.hI,B.ak,B.hI,B.I,s),"ro",A.aM(B.cN,B.S4,B.am,B.QB,B.Pb,0,6,B.xJ,"ro",B.vD,B.ch,B.UN,B.ur,B.Vy,B.vP,B.xJ,B.vD,B.ch,B.ur,B.vP,B.wH,B.ak,B.wH,B.I,s),"ru",A.aM(B.aZ,B.S_,B.am,B.W7,B.NS,0,3,B.Wk,"ru",B.jA,B.wP,B.vv,B.VV,B.yt,B.ws,B.v6,B.jA,B.wP,B.Wf,B.ws,B.y4,B.ak,B.y4,B.I,s),"si",A.aM(B.VH,B.Vw,B.an,B.NT,B.Vc,0,6,B.xL,"si",B.RK,B.yo,B.US,B.xL,B.S6,B.uS,B.xL,B.RK,B.yo,B.xL,B.uS,B.we,B.kV,B.we,B.I,s),"sk",A.aM(B.aZ,B.SH,B.hv,B.PJ,B.Pq,0,3,B.Vj,"sk",B.et,B.uu,B.VS,B.yI,B.aQ,B.y9,B.Ph,B.et,B.uu,B.yI,B.y9,B.wY,B.kY,B.wY,B.I,s),"sl",A.aM(B.S9,B.aCF,B.fd,B.Uo,B.uo,0,6,B.yS,"sl",B.et,B.y1,B.PP,B.v1,B.R_,B.xV,B.yS,B.et,B.y1,B.v1,B.xV,B.wx,B.ak,B.wx,B.I,s),"sq",A.aM(B.Qi,B.Un,B.am,B.Rn,B.R1,0,6,B.yv,"sq",B.xA,B.tT,B.R4,B.yp,B.Ss,B.xf,B.yv,B.xA,B.tT,B.yp,B.xf,B.uU,B.U_,B.uU,B.I,s),"sr",A.aM(B.aZ,B.vC,B.an,B.Ws,B.TV,0,6,B.xn,"sr",B.jB,B.yc,B.PG,B.ya,B.OQ,B.yu,B.xn,B.jB,B.yc,B.ya,B.yu,B.xp,B.ak,B.xp,B.I,s),"sr_Latn",A.aM(B.aZ,B.vC,B.an,B.QW,B.uv,0,6,B.uM,"sr_Latn",B.et,B.ju,B.Us,B.up,B.S3,B.ue,B.uM,B.et,B.ju,B.up,B.ue,B.wg,B.ak,B.wg,B.I,s),"sv",A.aM(B.TX,B.xl,B.an,B.Vl,B.fT,0,3,B.wN,"sv",B.a2,B.dz,B.PR,B.xW,B.dB,B.vm,B.wN,B.a2,B.dz,B.xW,B.vm,B.yJ,B.ak,B.yJ,B.I,s),"sw",A.aM(B.co,B.jz,B.an,B.VG,B.Qx,0,6,B.vs,"sw",B.a2,B.aK,B.vG,B.vB,B.vG,B.jk,B.vs,B.a2,B.aK,B.vB,B.jk,B.jk,B.ak,B.jk,B.I,s),"ta",A.aM(B.aZ,B.hC,B.am,B.NZ,B.P7,6,5,B.vj,"ta",B.wd,B.uh,B.Wq,B.uI,B.Oe,B.xM,B.vj,B.wd,B.uh,B.uI,B.xM,B.vF,B.cw,B.vF,B.cY,s),"te",A.aM(B.aZ,B.NW,B.an,B.Pc,B.NY,6,5,B.xz,"te",B.w6,B.yb,B.QL,B.yl,B.R9,B.vK,B.xz,B.w6,B.yb,B.yl,B.vK,B.vZ,B.cw,B.vZ,B.cY,s),"th",A.aM(B.df,B.Qo,B.an,B.Q8,B.VJ,6,5,B.uY,"th",B.jJ,B.vM,B.uz,B.jJ,B.uz,B.Pd,B.uY,B.jJ,B.vM,B.jJ,B.Pd,B.uG,B.TP,B.uG,B.I,s),"tl",A.aM(B.co,B.eS,B.am,B.cq,B.bB,6,5,B.jO,"tl",B.fA,B.ec,B.uZ,B.fA,B.aQ,B.ec,B.jO,B.yn,B.ec,B.fA,B.ec,B.jy,B.c1,B.jy,B.I,s),"tr",A.aM(B.Qm,B.Ru,B.an,B.O9,B.Sd,0,6,B.yk,"tr",B.wI,B.vT,B.Ot,B.uX,B.PA,B.u6,B.yk,B.wI,B.vT,B.uX,B.u6,B.wO,B.ak,B.wO,B.I,s),"uk",A.aM(B.SR,B.VZ,B.am,B.UV,B.Pt,0,6,B.PS,"uk",B.Sx,B.xS,B.vv,B.vl,B.yt,B.jK,B.Os,B.R0,B.xS,B.vl,B.jK,B.xC,B.ak,B.xC,B.I,s),"ur",A.aM(B.df,B.P5,B.an,B.vX,B.vX,6,5,B.jl,"ur",B.a2,B.aK,B.wv,B.jl,B.wv,B.jw,B.jl,B.a2,B.aK,B.jl,B.jw,B.jw,B.cw,B.jw,B.I,s),"uz",A.aM(B.RZ,B.Sk,B.am,B.Vr,B.QD,0,6,B.Ui,"uz",B.vH,B.wU,B.Q7,B.Wb,B.We,B.vx,B.Vz,B.vH,B.wU,B.Sl,B.vx,B.yy,B.Td,B.yy,B.I,s),"vi",A.aM(B.RU,B.hC,B.NR,B.U8,B.RW,0,6,B.Rf,"vi",B.bl,B.vO,B.Wm,B.QV,B.aQ,B.Qw,B.yM,B.bl,B.vO,B.yM,B.Qw,B.um,B.ak,B.um,B.I,s),"zh",A.aM(B.kX,B.E3,B.an,B.hE,B.hE,0,6,B.mX,"zh",B.bl,B.d8,B.Et,B.c5,B.E5,B.mI,B.mX,B.bl,B.d8,B.c5,B.mI,B.eO,B.Eh,B.eO,B.I,s),"zh_CN",A.aM(B.kX,B.E3,B.an,B.hE,B.hE,0,6,B.mX,"zh_CN",B.bl,B.d8,B.Et,B.c5,B.E5,B.mI,B.mX,B.bl,B.d8,B.c5,B.mI,B.eO,B.Eh,B.eO,B.I,s),"zh_HK",A.aM(B.kX,B.Rc,B.QY,B.hE,B.hE,6,5,B.c5,"zh_HK",B.bl,B.d8,B.mE,B.c5,B.aQ,B.jt,B.c5,B.bl,B.d8,B.c5,B.jt,B.eO,B.Wl,B.eO,B.I,s),"zh_TW",A.aM(B.kX,B.Vf,B.QY,B.w1,B.w1,6,5,B.c5,"zh_TW",B.bl,B.d8,B.mE,B.c5,B.mE,B.jt,B.c5,B.bl,B.d8,B.c5,B.jt,B.eO,B.So,B.eO,B.I,s),"zu",A.aM(B.df,B.eS,B.an,B.bB,B.bB,6,5,B.u3,"zu",B.Rg,B.yr,B.Qj,B.tV,B.aQ,B.xE,B.u3,B.a2,B.yr,B.tV,B.xE,B.wi,B.ak,B.wi,B.I,s)],t.N,t.fs)},
 dJV(){return A.aw(["af",B.aQ8,"am",B.aRV,"ar",B.z8,"ar_DZ",B.z8,"ar_EG",B.z8,"as",B.aR8,"az",B.aRM,"be",B.aRE,"bg",B.aRg,"bn",B.a0M,"br",B.aRe,"bs",B.aRU,"ca",B.aQi,"chr",B.Fj,"cs",B.aQz,"cy",B.aRi,"da",B.aQX,"de",B.pz,"de_AT",B.pz,"de_CH",B.pz,"el",B.a0L,"en",B.iq,"en_AU",B.a0O,"en_CA",B.a0N,"en_GB",B.aRn,"en_IE",B.aR0,"en_IN",B.a0J,"en_SG",B.Fi,"en_US",B.iq,"en_ZA",B.aQj,"es",B.a13,"es_419",B.a0T,"es_ES",B.a13,"es_MX",B.a0P,"es_US",B.a0G,"et",B.aQY,"eu",B.aQI,"fa",B.aRd,"fi",B.aQV,"fil",B.iq,"fr",B.a11,"fr_CA",B.aRA,"ga",B.aRk,"gl",B.aQF,"gsw",B.aQh,"gu",B.a0K,"haw",B.aQM,"he",B.a10,"hi",B.a0S,"hr",B.aQb,"hu",B.aQS,"hy",B.aQx,"id",B.a17,"in",B.a17,"is",B.aQu,"it",B.aRY,"iw",B.a10,"ja",B.a0Y,"ka",B.aRy,"kk",B.aR5,"km",B.a14,"kn",B.a0H,"ko",B.a0X,"ky",B.aQZ,"ln",B.aQA,"lo",B.aRZ,"lt",B.aRz,"lv",B.aQd,"mk",B.aRf,"ml",B.aRQ,"mn",B.aQo,"mo",B.a0V,"mr",B.a0U,"ms",B.a0Z,"mt",B.aR1,"my",B.a0Q,"nb",B.py,"ne",B.aRR,"nl",B.aQJ,"no",B.py,"no_NO",B.py,"or",B.Fj,"pa",B.a0R,"pl",B.aR2,"pt",B.a12,"pt_BR",B.a12,"pt_PT",B.aQm,"ro",B.a0V,"ru",B.aRC,"sh",B.Fh,"si",B.aRs,"sk",B.aQk,"sl",B.aQH,"sq",B.a1_,"sr",B.Fh,"sr_Latn",B.Fh,"sv",B.aQs,"sw",B.aRF,"ta",B.aQO,"te",B.a16,"th",B.aQp,"tl",B.iq,"tr",B.aS2,"uk",B.aQP,"ur",B.a0W,"uz",B.aQL,"vi",B.aS1,"zh",B.Fk,"zh_CN",B.Fk,"zh_HK",B.aRN,"zh_TW",B.aQf,"zu",B.aRt,"en_ISO",B.aQC,"en_MY",B.Fi,"fr_CH",B.aQ4,"it_CH",B.aRT,"ps",B.aQQ,"fur",B.aQq,"bm",B.aQc,"mg",B.aQn,"en_NZ",B.a0I,"nyn",B.aS_],t.N,t.GU)},
 cX8(){var s=A.bu($.bY.h(0,B.baE))
 return s==null?$.d9n:s},
@@ -65807,7 +65807,7 @@ aYL(a){var s=a/100
 return(s<=0.0031308?s*12.92:1.055*Math.pow(s,0.4166666666666667)-0.055)*255},
 d6Y(a){var s=Math.pow(Math.abs(a),0.42)
 return A.EC(a)*400*s/(s+27.13)},
-d6Z(a){var s=A.d7g(a,B.aMr),r=A.d6Y(s[0]),q=A.d6Y(s[1]),p=A.d6Y(s[2])
+d6Z(a){var s=A.d7g(a,B.aMq),r=A.d6Y(s[0]),q=A.d6Y(s[1]),p=A.d6Y(s[2])
 return Math.atan2((r+q-2*p)/9,(11*r+-12*q+p)/11)},
 dxo(a,b){var s,r,q,p,o,n=B.h.a0(b,4)<=1?0:100,m=(b&1)===0?0:100
 if(b<4){s=(a-n*0.7152-m*0.0722)/0.2126
@@ -66143,7 +66143,7 @@ case 5:return A.i(null,r)
 case 1:return A.h(p.at(-1),r)}})
 return A.j($async$baj,r)},
 l5(a){var s,r,q
-for(s=a,r=0;r<10;++r){q=B.aLw[r]
+for(s=a,r=0;r<10;++r){q=B.aLv[r]
 s=A.av(s,q.a,q.b)}return s},
 dnp(a){var s,r=A.a3("[\\x00-\\x20]",!0,!1,!1)
 r=A.av(a,r,"")
@@ -66456,7 +66456,7 @@ r=s.h(0,e)
 r.toString
 q=A.R(B.Qb,t.N)
 if(a)q.push("\u6210\u672c\u50f9")
-for(p=0;p<q.length;++p)r.hf(p,B.aHD[p])
+for(p=0;p<q.length;++p)r.hf(p,B.aHE[p])
 o=t.nb
 n=A.a([],o)
 for(m=q.length,l=0;l<q.length;q.length===m||(0,A.n)(q),++l)n.push(new A.bU(new A.c5(q[l],f,f)))
@@ -67577,7 +67577,7 @@ l.push(new A.kr(n[0],n[1],n[2],n[3],B.Em[m]))}return l},
 he(a){var s,r,q=this.a
 q===$&&A.f()
 s=q.a.getGlyphPositionAtCoordinate(a.a,a.b)
-r=B.aH1[J.cg(s.affinity.value)]
+r=B.aH2[J.cg(s.affinity.value)]
 return new A.bX(J.cg(s.pos),r)},
 apZ(a){var s=this.a
 s===$&&A.f()
@@ -85713,7 +85713,7 @@ return}}},
 buw(a){var s,r,q,p
 for(s=!0,r=!0,q=0;q<6;++q){p=a.hP(8)
 if(p!==B.aND[q])r=!1
-if(p!==B.aGf[q])s=!1
+if(p!==B.aGg[q])s=!1
 if(!s&&!r)throw A.p(A.fW("Invalid Block Signature"))}return r?0:2},
 buz(d6,d7){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,b0,b1,b2,b3,b4,b5,b6,b7,b8,b9,c0,c1,c2,c3,c4,c5,c6,c7,c8,c9,d0=this,d1="Data error",d2=4294967295,d3="Data Error",d4=d6.hP(1),d5=((d6.hP(8)<<8|d6.hP(8))<<8|d6.hP(8))>>>0
 d0.c=new Uint8Array(16)
@@ -88274,10 +88274,10 @@ if(r<0||r>285)return-1
 if(r===256)break
 if(r<256){s.eD(r&255)
 continue}q=r-257
-p=B.aLZ[q]+l.oy(B.aNA[q])
+p=B.aLY[q]+l.oy(B.aNA[q])
 o=l.af4(b)
 if(o<0||o>29)return-1
-n=B.aM1[o]+l.oy(B.v4[o])
+n=B.aM0[o]+l.oy(B.v4[o])
 for(m=-n;p>n;){s.w5(s.ark(m))
 p-=n}if(p===n)s.w5(s.ark(m))
 else s.w5(s.wl(m,p-n))}while(s=l.e,s>=8){l.e=s-8
@@ -90993,7 +90993,7 @@ q=j.b.x
 q===$&&A.f()
 p=B.f.eV(8*q)
 for(q=j.e,o=8*q,n=j.f,q=q<1,m=j.c,l=0;l<o;++l){k=B.h.a0(l-p,8)
-s.r=m.fS(q?147:B.aLo[k]).gD(0)
+s.r=m.fS(q?147:B.aLn[k]).gD(0)
 a.ff(n,s)
 r.rotate(45,0,0)}r.restore()},
 fF(a){return a.b!==this.b||!a.c.q(0,this.c)||a.e!==this.e}}
@@ -91720,7 +91720,7 @@ r=A.n9(B.aV6,B.B,r==null?1:r)
 r.toString
 q=p.aE(0,q.gD(q))
 if(q==null)q=1
-return A.bgV(A.dgY(null,B.q,new A.L4(q,B.aGw,new A.ex(B.abs,this.e)),s,1,B.b8V),r)}}
+return A.bgV(A.dgY(null,B.q,new A.L4(q,B.aGx,new A.ex(B.abs,this.e)),s,1,B.b8V),r)}}
 A.a8q.prototype={
 t(){var s=this,r=s.ci$
 if(r!=null)r.X(0,s.giu())
@@ -99702,7 +99702,7 @@ A.ayf.prototype={
 qs(){return this.cy},
 vj(a){this.au()},
 nS(a){a.toString
-return B.aHG[A.eh(a)]},
+return B.aHH[A.eh(a)]},
 oa(){var s=this.y
 return(s==null?A.B(this).i("bC.T").a(s):s).a}}
 A.aye.prototype={
@@ -103092,7 +103092,7 @@ r.toString
 a.$1(r)}},
 b7V(a,b,c){var s,r,q,p,o,n,m,l,k,j,i,h=null,g=this.eo$,f=g.h(0,B.h9)
 A:{if(f instanceof A.ah){f=new A.A(c.$2(f,a),b.$2(f,a))
-break A}if(f==null){f=B.b0N
+break A}if(f==null){f=B.b0K
 break A}f=h}s=f.a
 r=h
 q=f.b
@@ -103543,7 +103543,7 @@ A.cc7.prototype={
 $0(){return A.a([],t.q1)},
 $S:753}
 A.ask.prototype={
-gpv(){return B.aFC},
+gpv(){return B.aFD},
 aiY(a){var s,r=this
 switch(a.a){case 0:s=r.d.ax
 break
@@ -104374,7 +104374,7 @@ return s.b}}
 A.tC.prototype={
 Y(){return"_ListTileSlot."+this.b}}
 A.av0.prototype={
-gpv(){return B.aHr},
+gpv(){return B.aHs},
 aiY(a){var s,r=this
 switch(a.a){case 0:s=r.d
 break
@@ -105604,7 +105604,7 @@ $R:3,
 $S:560}
 A.Vl.prototype={
 aaf(a){var s=t.Tr
-s=A.R(new A.an(B.aHZ,new A.b4y(a),s),s.i("b3.E"))
+s=A.R(new A.an(B.aI_,new A.b4y(a),s),s.i("b3.E"))
 return s},
 q(a,b){var s,r=this
 if(b==null)return!1
@@ -110766,7 +110766,7 @@ gep(){return new A.c8(new A.cKC(this),t.mN)},
 ga1X(){return 14},
 ga4K(){return 14},
 ga66(){return 14},
-ga75(){return B.aN8},
+ga75(){return B.aN7},
 gK9(){return 31},
 gKb(){return 51},
 ga7d(){return B.a7o},
@@ -113885,7 +113885,7 @@ p=new A.xU(new A.es(o,m,m,B.aU,m,m,m,m,m,m,b),B.x,B.N,p,m,m,m,m,B.bM,m,B.dm)
 p.qO()
 l.push(new A.r5(q.a,!1,p,new A.bBO(n,q)))}return l},
 atC(a,b){var s,r,q,p,o,n=null,m=A.a([],t.sK)
-for(s=t.l,r=0;r<12;++r){q=B.aGF[r]
+for(s=t.l,r=0;r<12;++r){q=B.aGG[r]
 p=this.e
 p===$&&A.f()
 p=p.CN(q)
@@ -122551,12 +122551,12 @@ l=s>r!==(B.bQ===m)
 k=A.f1(B.a_,s,r,!1)
 j=A.a([],t.AO)
 for(q=q.z6(k),m=q.length,i=0;i<q.length;q.length===m||(0,A.n)(q),++i){h=q[i]
-j.push(new A.af(h.a,h.b,h.c,h.d))}A:{if(a0){q=B.aZN
+j.push(new A.af(h.a,h.b,h.c,h.d))}A:{if(a0){q=B.aZM
 break A}q=l
 g=q
 if(q){q=B.b2X
 break A}q=!1===g
-if(q){q=B.b1q
+if(q){q=B.b1n
 break A}q=a}f=q.a
 e=a
 d=q.b
@@ -130677,7 +130677,7 @@ i8(a){return this.c.$1(a)}}
 A.aG9.prototype={
 aOb(a,b,c){return a.Nq(b,c)},
 bRA(a,b,c){if(a.Nr(b,c))return new A.A(!0,a.Nq(b,c))
-return B.b1N}}
+return B.b1K}}
 A.CB.prototype={
 S(){return new A.ZK(A.ag(t.od),new A.at())}}
 A.aGa.prototype={
@@ -136482,13 +136482,13 @@ A.O5.prototype={}
 A.asD.prototype={}
 A.aUf.prototype={
 aML(a,b){var s,r,q={},p=a.gtu().gDD().eC(0),o=q.a=q.b=null
-switch(b.a){case 0:o=B.b2U
+switch(b.a){case 0:o=B.b2T
 break
-case 2:o=B.b2V
+case 2:o=B.b2U
 break
-case 3:o=B.b1M
+case 3:o=B.b1J
 break
-case 1:o=B.b1O
+case 1:o=B.b1L
 break}s=o.a
 q.b=s
 r=o.b
@@ -145440,13 +145440,13 @@ return!1}return!0},
 Rd(){this.fr.Rd()
 this.ahp()},
 ahp(){var s,r,q,p,o,n,m=this,l=m.w
-switch(l.a.c.a){case 0:s=B.b2x
+switch(l.a.c.a){case 0:s=B.b2w
 break
-case 2:s=B.b1V
+case 2:s=B.b1S
 break
-case 3:s=B.b1F
+case 3:s=B.b1C
 break
-case 1:s=B.b1z
+case 1:s=B.b1w
 break
 default:s=null}r=s.a
 q=null
@@ -161350,7 +161350,7 @@ if(!g)g=k&&j&&2<=i&&i<=4
 else g=f}else g=f
 if(g)s[p][h]=!0
 else s[p][h]=!1}}},
-bzH(){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e=B.aFS[this.b-1]
+bzH(){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e=B.aFT[this.b-1]
 for(s=e.length,r=this.e,q=0;q<s;++q)for(p=0;p<s;++p){o=e[q]
 n=e[p]
 if(r[o][n]!=null)continue
@@ -163854,7 +163854,7 @@ default:s="\u4fee\u6539"
 break}return s},
 gjl(a){var s,r,q,p,o=this.e,n=0
 for(;;){if(!(n<8)){s=null
-break}r=o.h(0,B.aI2[n])
+break}r=o.h(0,B.aI3[n])
 if(typeof r=="string"&&B.c.A(r).length!==0){s=B.c.A(r)
 break}++n}q=this.b
 p=B.aPO.h(0,q)
@@ -164396,7 +164396,7 @@ l=!m
 k=p.a
 j=a3==="owner"
 if(j){i=A.a([],t.sL)
-for(h=0;h<2;++h){g=B.aMH[h]
+for(h=0;h<2;++h){g=B.aMG[h]
 f=g.a
 i.push(new A.ach(f,g.b,n.j(0,f)))}}else i=B.Tx
 g=m?B.K4:p.bEj(a5)
@@ -164602,7 +164602,7 @@ n=A.a([new A.mB(n,"\u6211\u5011\u60f3\u4e00\u8d77\u505a\u8056\u8a95\u5957\u9910\
 k=$.dS+1
 $.dS=k
 r=A.a([],m)
-for(o=A.bS(B.aN5,0,t.eR),l=J.V(o.a),j=o.b,o=new A.aF(l,j,A.B(o).i("aF<1>"));o.m();){i=o.c
+for(o=A.bS(B.aN4,0,t.eR),l=J.V(o.a),j=o.b,o=new A.aF(l,j,A.B(o).i("aF<1>"));o.m();){i=o.c
 i=i>=0?new A.A(j+i,l.gv(l)):A.a9(A.b5())
 d=i.b
 c=$.dS+1
@@ -165408,7 +165408,7 @@ k.byl()
 if(B.c.j(k.r,"new"))k.aG2()},
 byl(){var s,r,q,p,o,n,m=this,l=null,k="demo-cafe-beans",j=-108e8
 for(s=0;r=m.gWJ(),s<r.length;++s){q=r[s]
-r[s]=new A.fn(q.a,q.b,"\u793a\u7bc4\u9152\u5427",q.d,q.e,q.f,q.r,l)}for(p=0;p<5;++p){o=B.aLQ[p].a
+r[s]=new A.fn(q.a,q.b,"\u793a\u7bc4\u9152\u5427",q.d,q.e,q.f,q.r,l)}for(p=0;p<5;++p){o=B.aLP[p].a
 r.push(new A.fn(o[0],o[1],l,o[2],o[3],!0,l,"xc"))}r=new A.aO3()
 n=A.a([r.$5("cx1",1,k,"\u793a\u7bc4\u5496\u5561\u8c46\u5546",4800),r.$5("cx2",2,"demo-cafe-milk","\u793a\u7bc4\u4e73\u54c1\u884c",1680),r.$5("cx3",3,"demo-cafe-food","\u793a\u7bc4\u70d8\u7119\u574a",2250),r.$7$memo$paidBy("cx4",5,"demo-cafe-misc",l,980,"\u5916\u5e36\u676f\u3001\u676f\u84cb","petty_cash"),r.$6$reconciled("cx5",8,k,"\u793a\u7bc4\u5496\u5561\u8c46\u5546",5200,!0)],t.ea)
 B.b.n(m.gjs(),n)
@@ -166121,7 +166121,7 @@ m=a.c
 l=new A.K(Date.now(),0,!1).i2().em()
 f=p.k3.h(0,c)
 f=f==null?null:J.b0(f)
-b.l(0,c,A.dhv(m,e,n,null,B.aFJ,f==null?1:f,l,"ready",B.aEe))
+b.l(0,c,A.dhv(m,e,n,null,B.aFK,f==null?1:f,l,"ready",B.aEe))
 b=b.h(0,c)
 b.toString
 s=4
@@ -169452,7 +169452,7 @@ k=new A.aNJ()
 a9=t.N
 b0=t.z
 j=A.v(a9,b0)
-for(b1=0;b1<18;++b1){i=B.aLE[b1]
+for(b1=0;b1<18;++b1){i=B.aLD[b1]
 if(b8.h(0,i)!=null)J.bW(j,i,b8.h(0,i))}h=j
 if(J.a_(h,"slot_times")==null){g=A.hT(A.a9T(b8.h(0,"first_slot")))
 f=A.hT(A.a9T(b8.h(0,"last_slot")))
@@ -170727,7 +170727,7 @@ for(s=A.bS(B.p1,0,t.eR),r=J.V(s.a),q=s.b,s=new A.aF(r,q,A.B(s).i("aF<1>")),p=!a;
 o=o>=0?new A.A(q+o,r.gv(r)):A.a9(A.b5())
 n=o.a
 m=o.b
-if(!p||n===1)l.push(new A.tm(B.aMX[n],"demo",m.a,m.b))}return l},
+if(!p||n===1)l.push(new A.tm(B.aMW[n],"demo",m.a,m.b))}return l},
 JZ(){var s=0,r=A.k(t.B4),q,p=this,o,n,m,l
 var $async$JZ=A.l(function(a,b){if(a===1)return A.h(b,r)
 for(;;)switch(s){case 0:l=p.akS
@@ -174196,7 +174196,7 @@ for(;;)switch(s){case 0:p.aa()
 o=p.a3Y
 if(o.a1(0,a))throw A.p(A.a5("message: \u9019\u4e00\u6b21\u5df2\u7d93\u6539\u56de\u904e\u4e86,"))
 o.l(0,a,new A.K(Date.now(),0,!1))
-q=B.b1A
+q=B.b1x
 s=1
 break
 case 1:return A.i(q,r)}})
@@ -174259,7 +174259,7 @@ var $async$ajf=A.l(function(d,e){if(d===1)return A.h(e,r)
 for(;;)switch(s){case 0:if(p.gd6()||p.fJ(a))A.a9(A.a5("message: \u4fe1\u7bb1\u8207\u96f2\u7aef\u53ea\u6709\u8001\u95c6\u80fd\u8a2d\u5b9a,"))
 o=b==="google"
 n=o?"shop.demo@gmail.com":"shop.demo@example.com"
-o=!o?B.t:B.aHY
+o=!o?B.t:B.aHZ
 p.a3X.l(0,a+"|"+b,A.ddT(n,null,null,new A.K(Date.now(),0,!1),b,o))
 q=""
 s=1
@@ -174891,7 +174891,7 @@ if(!p.gd6())if(!p.ch)B.c.j(p.r,"staff")
 c=p.gZr()
 c=A.cA(c,B.jR.h(0,c))
 b=b?"11/3 \u652f\u63f4\u793a\u7bc4\u5496\u5561\u9928\u4e00\u5929":null
-q=A.a([A.d7y(l,500,d,k,0,null,new A.uP(h,f,g,0,0,a,B.aLY),B.f.bg(e+500+h+600-(f+g+300)),B.mO,j,0,B.n0,o,b,0,0,"fixed",200,m,0,c,null,A.P(A.y(o),A.r(o)+1,5,0,0,0,0),"\u793a\u7bc4\u9152\u5427")],t.HJ)
+q=A.a([A.d7y(l,500,d,k,0,null,new A.uP(h,f,g,0,0,a,B.aLX),B.f.bg(e+500+h+600-(f+g+300)),B.mO,j,0,B.n0,o,b,0,0,"fixed",200,m,0,c,null,A.P(A.y(o),A.r(o)+1,5,0,0,0,0),"\u793a\u7bc4\u9152\u5427")],t.HJ)
 s=1
 break
 case 1:return A.i(q,r)}})
@@ -177097,7 +177097,7 @@ A.aKF.prototype={
 $0(){var s,r,q,p,o,n,m
 if(this.a==="demo-new")return A.a([],t.Xr)
 s=A.a([],t.Xr)
-for(r=A.bS(B.aMu,0,t.Qn),q=J.V(r.a),p=r.b,r=new A.aF(q,p,A.B(r).i("aF<1>"));r.m();){o=r.c
+for(r=A.bS(B.aMt,0,t.Qn),q=J.V(r.a),p=r.b,r=new A.aF(q,p,A.B(r).i("aF<1>"));r.m();){o=r.c
 o=o>=0?new A.A(p+o,q.gv(q)):A.a9(A.b5())
 n=o.a
 m=o.b
@@ -183923,7 +183923,7 @@ s=p.d
 if(s!=null&&s!==q)o.RG$.push(new A.cPn(p))
 if(p.d!==q)A.dIf(q)
 $.d=p.d=q
-return A.dg5(new A.cPo(p),!1,null,B.WA,B.aMR,p.e,new A.cPp(),A.dLJ(),B.aMF,A.dJ7(q),"\u638c\u71c8\uff08\u793a\u7bc4\u7248\uff09")},
+return A.dg5(new A.cPo(p),!1,null,B.WA,B.aMQ,p.e,new A.cPp(),A.dLJ(),B.aME,A.dJ7(q),"\u638c\u71c8\uff08\u793a\u7bc4\u7248\uff09")},
 $S:1227}
 A.cPn.prototype={
 $1(a){return this.a.bvq()},
@@ -189673,7 +189673,7 @@ m=s.a
 l=m[1]
 l=l.aw(r?0:0.1)
 k=m[1]
-n.push(A.oU(i,new A.aX(i,i,i,i,i,new A.n6(B.f0,B.fM,B.fl,A.a([l,k.aw(r?0:0.85)],t.t_),B.aLs,i),B.L),B.e5))
+n.push(A.oU(i,new A.aX(i,i,i,i,i,new A.n6(B.f0,B.fM,B.fl,A.a([l,k.aw(r?0:0.85)],t.t_),B.aLr,i),B.L),B.e5))
 o=A.a([],o)
 if(g!=null)o.push(new A.H(B.hn,A.d71(B.ae,new A.boL(),B.lR,56,g),i))
 o.push(A.b(e,i,2,B.a0,i,i,A.m(i,i,m[3],i,i,i,i,i,i,i,i,20,i,i,B.aP,i,1.25,!0,i,i,i,i,i,i,i,i),i,i,i))
@@ -191824,15 +191824,15 @@ r=s==="accepted"
 if(r&&n.d!=null){s=n.d
 s.toString
 return new A.JM(s,m)}if(r){s=a.c
-return A.de0(n.z,n.x,B.bzu,m,"\u5beb\u8a0a\u606f\u7d66"+s.b,1000,m,n.gb7m(),m,B.bC8)}switch(s){case"invited_out":r=B.b_X
+return A.de0(n.z,n.x,B.bzu,m,"\u5beb\u8a0a\u606f\u7d66"+s.b,1000,m,n.gb7m(),m,B.bC8)}switch(s){case"invited_out":r=B.b_U
 break
 case"invited_in":r=new A.A(a.c.b+"\u60f3\u8ddf\u4f60\u804a","\u63a5\u53d7\u4e4b\u5f8c\u624d\u80fd\u56de\u8986\uff1b\u5a49\u62d2\u7684\u8a71\uff0c\u5c0d\u65b9 30 \u5929\u5167\u4e0d\u80fd\u518d\u9080\u8acb\u4f60\u3002")
 break
-case"declined":r=B.aZZ
+case"declined":r=B.aZX
 break
-case"expired":r=B.b0s
+case"expired":r=B.b0q
 break
-default:r=a.c.f?B.b1K:B.b0V
+default:r=a.c.f?B.b1H:B.b0T
 break}q=$.d
 p=t.p
 r=A.a([A.b(r.a,m,m,m,m,m,B.av,m,m,m),B.G,A.b(r.b,m,m,m,m,m,A.m(m,m,q.Q,m,m,m,m,m,m,m,m,14,m,m,m,m,1.5,!0,m,m,m,m,m,m,m,m),m,m,m)],p)
@@ -192528,7 +192528,7 @@ if(!b.a.f){n=b.gAB()
 m=$.d
 l=A.ac(B.atF,n?m.w:m.r,a,a,16)
 p=A.a([new A.H(B.dP,A.aX3(l,B.bAN,B.bs3,B.dZ.Ia(b.gAB()?m.w:m.as,B.J),new A.bte(b),b.gAB(),m.r,B.iD,!1,"\u53ea\u770b\u8ddf\u672c\u5e97\u540c\u4e00\u5340\u7684\u5e97\u5bb6"),a),A.aW(a,a,B.q,$.d.f,a,a,a,22,a,B.dP,a,a,a,1)],p)
-for(n=A.a([B.b1L],t.Og),m=B.n3.gdt(B.n3),B.b.n(n,m.jD(m,new A.btf(),t.eR)),m=n.length,l=t.O,k=0;k<n.length;n.length===m||(0,A.n)(n),++k){j={}
+for(n=A.a([B.b1I],t.Og),m=B.n3.gdt(B.n3),B.b.n(n,m.jD(m,new A.btf(),t.eR)),m=n.length,l=t.O,k=0;k<n.length;n.length===m||(0,A.n)(n),++k){j={}
 i=n[k]
 j.a=null
 h=j.a=i.a
@@ -194304,7 +194304,7 @@ g=f==null
 s=g?0:h.ari(f)
 r=h.gaX0()
 q=g?"":new A.nP("",f,"",i,!0,i,i,i).gpu()
-if(r===0)p=B.b0J
+if(r===0)p=B.b0G
 else if(s>0){h=new A.A(q+"\u5df2\u7d93\u6709 "+s+" \u5bb6\u5e97","\u6574\u500b\u5546\u5708\u6709 "+r+" \u5bb6\u3002\u7f3a\u4eba\u624b\u3001\u627e\u5408\u4f5c\uff0c\u76f4\u63a5\u554f\u9644\u8fd1\u7684\u5e97\u3002")
 p=h}else{h=""+r
 h=!g?new A.A(q+"\u4f60\u662f\u7b2c\u4e00\u5bb6","\u6574\u500b\u5546\u5708\u6709 "+h+" \u5bb6\u5e97\uff0c\u7f3a\u4eba\u624b\u3001\u627e\u5408\u4f5c\u90fd\u53ef\u4ee5\u76f4\u63a5\u554f\u3002"):new A.A("\u5546\u5708\u88e1\u6709 "+h+" \u5bb6\u5e97","\u7f3a\u4eba\u624b\u3001\u627e\u5408\u4f5c\uff0c\u76f4\u63a5\u554f\u9644\u8fd1\u7684\u5e97\u3002")
@@ -194312,7 +194312,7 @@ p=h}if(s>0)h=s
 else h=g?r:0
 g=t.p
 h=A.a([new A.ack(h,i),B.aI,A.b(p.a,B.bDs,i,i,i,i,B.bcw,i,i,i),B.Q,A.b(p.b,i,i,i,i,i,A.m(i,i,$.d.Q,i,i,i,i,i,i,i,i,i,i,i,i,i,1.55,!0,i,i,i,i,i,i,i,i),i,i,i),B.bK],g)
-for(o=0;o<4;++o){n=B.aMa[o]
+for(o=0;o<4;++o){n=B.aM9[o]
 m=$.d
 l=A.ac(n.a,m.r,i,i,24)
 k=A.b(n.b,i,i,i,i,i,B.av,i,i,i)
@@ -194435,7 +194435,7 @@ A.d37.prototype={
 $1(a){var s,r,q,p,o,n,m,l=null,k=this.a,j=A.b(k?"\u5546\u5708\u4f7f\u7528\u898f\u7bc4\uff08\u65b0\u7248\uff09":"\u5546\u5708\u4f7f\u7528\u898f\u7bc4",l,l,l,l,l,B.a8b,l,l,l),i=k?"\u5171 11 \u9ede\uff0c\u9019\u6b21\u591a\u4e86 "+B.Gz.gB(B.Gz)+" \u9ede":"\u5171 11 \u9ede",h=t.p
 i=A.I(A.a([j,A.bz(B.a1,A.a([A.b(i,l,l,l,l,l,A.m(l,l,$.d.Q,l,l,l,l,l,l,l,l,14,l,l,l,l,l,!0,l,l,l,l,l,l,l,l),l,l,l),A.cj(B.jf,B.bAn,B.bjE,new A.d33(),A.fU(l,l,l,l,l,l,l,l,l,l,l,l,l,B.r,l,l,l,l,l,l,l))],h),B.eC,0,12)],h),B.l,l,B.d,B.e,0,B.i)
 j=A.a([],h)
-for(s=A.bS(B.aGU,0,t.N),r=J.V(s.a),q=s.b,s=new A.aF(r,q,A.B(s).i("aF<1>"));s.m();){p=s.c
+for(s=A.bS(B.aGV,0,t.N),r=J.V(s.a),q=s.b,s=new A.aF(r,q,A.B(s).i("aF<1>"));s.m();){p=s.c
 p=p>=0?new A.A(q+p,r.gv(r)):A.a9(A.b5())
 o=p.a
 n=$.d
@@ -196182,7 +196182,7 @@ r.push(B.aG)
 if(d6.gui())r.push(d6.aCP(d9,d8))
 return r},
 b7D(a,b){var s,r,q,p,o,n,m,l,k,j,i=null
-if(J.nK(a.ay,new A.bxi()))return B.b1W
+if(J.nK(a.ay,new A.bxi()))return B.b1T
 if(J.iE(a.ay)==null)s=i
 else{r=J.iE(a.ay)
 r.toString
@@ -196342,7 +196342,7 @@ if(a2.length!==0)a3.push(new A.H(B.cu,A.bN(!1,b,!0,A.b("\u5c1a\u672a\u8f38\u5165
 if(a8.gDh()!=null)a3.push(new A.H(B.cu,A.b("\u4eba\u4e8b\u9810\u4f30\u4e0d\u5b8c\u6574\uff1a"+A.D(a8.gDh()),b,b,b,b,b,A.m(b,b,$.d.y,b,b,b,b,b,b,b,b,14,b,b,b,b,b,!0,b,b,b,b,b,b,b,b),b,b,b),b))
 a2=a8.y
 if(a2!=null&&a2.f>0){a2=t.y
-B.b.n(a3,A.a([B.a9,A.hn(b,new A.bzV(f),B.aMk,A.cn([f.ay],a2),!1,B.adA,a2)],a6))}a3.push(B.a9)
+B.b.n(a3,A.a([B.a9,A.hn(b,new A.bzV(f),B.aMj,A.cn([f.ay],a2),!1,B.adA,a2)],a6))}a3.push(B.a9)
 a3.push(a4.$3$minus("\u71df\u696d\u6536\u5165",m,!1))
 a2=a9.k2
 if(a2>0)a3.push(new A.H(B.rv,A.b("\u5df2\u6263\u9000\u6b3e\uff0f\u6298\u8b93 "+A.aI(a5.G(Math.abs(a2)),a2),B.bAx,b,b,b,b,A.m(b,b,$.d.Q,b,b,b,b,b,b,b,b,12,b,b,b,b,b,!0,b,b,b,b,b,b,b,b),b,b,b),b))
@@ -196623,7 +196623,7 @@ if(J.cS(a.r))return null
 s=a.aJs(b)
 r=s==null
 if(r)if(!(J.dK(a.d,new A.bxf())||J.dK(a.e,new A.bxg())))return null
-return r?B.b0H:new A.A(s.b,!1)},
+return r?B.b0E:new A.A(s.b,!1)},
 abZ(a,b,c,d,e,f){var s,r,q,p=null,o=$.d,n=A.aJ(8),m=A.aJ(8),l=o.r.aw(0.25),k=A.aJ(8)
 k=A.aW(p,A.b(a,p,p,p,p,p,B.lC,p,p,p),B.q,p,p,new A.aX(l,p,p,k,p,p,B.L),p,p,p,p,B.j6,p,p,p)
 l=d==null
@@ -199309,7 +199309,7 @@ $1(a){var s=this.a,r=this.b
 return a==="edit"?s.MJ(r):s.Mr(r)},
 $S:4}
 A.bGN.prototype={
-$1(a){return B.aL8},
+$1(a){return B.aL7},
 $S:120}
 A.bGP.prototype={
 $0(){return this.a.bA4(this.b)},
@@ -199427,7 +199427,7 @@ $1(a){var s=this
 return new A.cZ(new A.bG3(s.a,s.b,s.c,s.d,s.e,s.f),null)},
 $S:10}
 A.bG3.prototype={
-$2(a,b){var s,r,q,p,o,n,m,l,k=this,j=null,i=A.aQ(a,j,t.l).w,h=k.c==null,g=k.d,f=k.a,e=t.N,d=t.p,c=A.a([A.b(h?"\u65b0\u589e\u63d0\u9192":"\u4fee\u6539\u63d0\u9192",j,j,j,j,j,B.iI,j,j,j),B.p,A.aY(j,B.t,!1,j,!0,B.v,j,A.b_(),g,j,j,j,j,j,2,A.bo(j,j,j,j,j,j,j,j,!0,j,j,j,j,j,f.r,j,j,j,j,j,j,j,j,j,j,j,j,j,j,j,j,"\u4f8b\uff1a\u8ddf\u5ee0\u5546\u53eb\u8ca8",j,j,j,j,j,j,j,j,"\u8981\u505a\u4ec0\u9ebc",!0,!0,!1,j,j,j,j,j,j,j,j,j,j,j,j,j,j),B.m,!0,j,!0,j,!1,j,B.C,j,j,j,j,j,j,j,60,j,1,j,j,!1,"\u2022",j,new A.bFQ(f,b),j,j,j,!1,j,j,!1,j,!0,j,B.E,j,j,j,j,j,j,j,j,j,j,j,j,!0,B.x,j,B.F,j,j,j,j),A.aY(j,B.t,!1,j,!0,B.v,j,A.b_(),k.e,j,j,j,j,j,2,B.axG,B.m,!0,j,!0,j,!1,j,B.C,j,j,j,j,j,j,j,500,j,3,1,j,!1,"\u2022",j,j,j,j,j,!1,j,j,!1,j,!0,j,B.E,j,j,j,j,j,j,j,j,j,j,j,j,!0,B.x,j,B.F,j,j,j,j),B.p,A.hn(j,new A.bFR(f,b),B.aG6,A.cn([f.a],e),!0,j,e),B.a9],d)
+$2(a,b){var s,r,q,p,o,n,m,l,k=this,j=null,i=A.aQ(a,j,t.l).w,h=k.c==null,g=k.d,f=k.a,e=t.N,d=t.p,c=A.a([A.b(h?"\u65b0\u589e\u63d0\u9192":"\u4fee\u6539\u63d0\u9192",j,j,j,j,j,B.iI,j,j,j),B.p,A.aY(j,B.t,!1,j,!0,B.v,j,A.b_(),g,j,j,j,j,j,2,A.bo(j,j,j,j,j,j,j,j,!0,j,j,j,j,j,f.r,j,j,j,j,j,j,j,j,j,j,j,j,j,j,j,j,"\u4f8b\uff1a\u8ddf\u5ee0\u5546\u53eb\u8ca8",j,j,j,j,j,j,j,j,"\u8981\u505a\u4ec0\u9ebc",!0,!0,!1,j,j,j,j,j,j,j,j,j,j,j,j,j,j),B.m,!0,j,!0,j,!1,j,B.C,j,j,j,j,j,j,j,60,j,1,j,j,!1,"\u2022",j,new A.bFQ(f,b),j,j,j,!1,j,j,!1,j,!0,j,B.E,j,j,j,j,j,j,j,j,j,j,j,j,!0,B.x,j,B.F,j,j,j,j),A.aY(j,B.t,!1,j,!0,B.v,j,A.b_(),k.e,j,j,j,j,j,2,B.axG,B.m,!0,j,!0,j,!1,j,B.C,j,j,j,j,j,j,j,500,j,3,1,j,!1,"\u2022",j,j,j,j,j,!1,j,j,!1,j,!0,j,B.E,j,j,j,j,j,j,j,j,j,j,j,j,!0,B.x,j,B.F,j,j,j,j),B.p,A.hn(j,new A.bFR(f,b),B.aG7,A.cn([f.a],e),!0,j,e),B.a9],d)
 if(f.a==="once")c.push(A.dd(B.mr,j,A.b(A.b8("yyyy/M/d\uff08E\uff09","zh_TW").G(f.b),j,j,j,j,j,j,j,j,j),new A.bFS(f,a,b),j))
 if(f.a==="once")c.push(new A.H(B.bz,A.b(A.dNN(f.b,A.cR(new A.K(Date.now(),0,!1))),B.bxO,j,j,j,j,A.m(j,j,$.d.Q,j,j,j,j,j,j,j,j,14,j,j,j,j,1.4,!0,j,j,j,j,j,j,j,j),j,j,j),j))
 if(f.a==="weekly"){s=A.a([],d)
@@ -199823,7 +199823,7 @@ if(g==="pos")l.push(new A.A(new A.Au(r,!1,new A.t("pos-"+s,h)),B.aT9))
 else l.push(new A.A(new A.qG(r,a5,!0,!0,new A.t("rv-"+s,h)),B.aT6))
 if(!m||p===B.K||p===B.bn)l.push(new A.A(new A.FN(r,a4.f,new A.bHL(a4),new A.t("r-"+s,h)),B.aT8))
 if(!m||p===B.K)l.push(new A.A(new A.MM(r,a5,!1,new A.t("led-"+s,h)),B.aTb))
-l.push(new A.A(A.dfR(new A.t("ps-"+s,h),r,a4.x,B.aLF),B.aT5))
+l.push(new A.A(A.dfR(new A.t("ps-"+s,h),r,a4.x,B.aLE),B.aT5))
 B.b.n(i,l)
 j=i}}l=!1
 if(n)if(!k){a4.a.toString
@@ -200620,7 +200620,7 @@ $S:0}
 A.KS.prototype={
 F(a){var s,r,q,p,o,n=null,m=t.p,l=A.a([],m)
 for(s=0;s<3;s=r){r=s+1
-l.push(new A.H(B.bc,A.b(""+r+". "+B.aGh[s],n,n,n,n,n,B.eX,n,n,n),n))}l.push(B.G)
+l.push(new A.H(B.bc,A.b(""+r+". "+B.aGi[s],n,n,n,n,n,B.eX,n,n,n),n))}l.push(B.G)
 q=$.d
 p=A.aJ(12)
 o=this.c
@@ -201630,7 +201630,7 @@ k=p.x
 if(k){k=t.y
 j=A.cn([p.Q],k)
 s=A.q0(o,o,o,o,o,o,o,o,new A.c8(new A.bN6(),t.b),o,o,o,o,B.bH9,o,o,o,o,o,o,o,o,o,o,o)
-k=A.a([A.hn(o,p.w?o:new A.bN7(p),B.aHp,j,!1,s,k)],m)
+k=A.a([A.hn(o,p.w?o:new A.bN7(p),B.aHq,j,!1,s,k)],m)
 if(p.Q)B.b.n(k,A.a([B.a9,A.b(n,B.bBq,o,o,o,o,A.m(o,o,$.d.Q,o,o,o,o,o,o,o,o,14,o,o,o,o,1.5,!0,o,o,o,o,o,o,o,o),B.X,o,o)],m))
 k.push(B.U)
 B.b.n(l,k)}l.push(A.aY(o,B.Tj,!1,o,!0,B.v,o,A.b_(),p.d,o,o,o,o,o,2,A.bo(o,o,o,o,o,o,o,o,!0,o,o,o,o,o,p.ax,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,"Email",!0,!0,!1,o,B.DU,o,o,o,o,o,o,o,o,o,o,o,o),B.m,!0,o,!0,o,!1,o,B.C,o,o,o,o,o,B.qi,o,o,o,1,o,o,!1,"\u2022",o,new A.bN8(p),o,o,o,!1,o,o,!1,o,!0,o,B.E,o,o,o,o,o,o,o,o,o,o,o,o,!0,B.x,o,B.F,o,o,o,o))
@@ -203774,7 +203774,7 @@ for(q=0;q<4;++q){p=A.a([],s)
 if(q>0)p.push(B.aV)
 o=new A.bO(2,2)
 if(q===h)n=$.d.r
-else{n=i[B.aMC[B.h.b_(q,0,4)]]
+else{n=i[B.aMB[B.h.b_(q,0,4)]]
 m=$.d
 n=n?m.r.aw(0.45):m.f}p.push(new A.br(1,B.Z,new A.w9(new A.dr(o,o,o,o),B.b6,A.J4(l,l,n,l,B.b1,l,B.cM,l,4,l,l,l),l),l))
 B.b.n(r,p)}return new A.H(B.al3,A.cq(new A.bP(B.Bq,A.I(A.a([f,B.G,j,B.n,A.bg(l,l,l,A.T(r,B.k,l,B.d,B.e,0,l,l),!1,l,l,l,l,!1,l,!1,l,l,l,l,l,l,l,l,l,l,l,k,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,l,B.P,l)],s),B.l,l,B.d,B.e,0,B.i),l),l,l,l),l)}}
@@ -204317,7 +204317,7 @@ j=$.d
 l=A.b(l.a,c,c,c,c,c,new A.S(!0,j.Q,c,c,c,c,14,c,c,c,c,c,1.5,c,c,c,c,c,c,c,c,c,c,c,c,c),c,c,c)
 r.push(A.I(A.a([l,A.b(k==null?"\u2014":A.e4(k),c,c,c,c,c,B.bfG,c,c,c)],p),B.l,c,B.d,B.e,0,B.i))}r=A.bz(B.a1,r,B.a5,8,24)
 o=A.a([],p)
-for(n=[B.aZR,B.b13],l=n.length,j=t.O,m=0;m<l;++m){i={}
+for(n=[B.aZP,B.b11],l=n.length,j=t.O,m=0;m<l;++m){i={}
 h=n[m]
 i.a=i.b=null
 g=i.b=h.a
@@ -204464,7 +204464,7 @@ return s.b.gzJ().aoz(s.c,s.a.b,s.d)},
 $S:287}
 A.aAb.prototype={
 F(a){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d=null,c=$.d,b=A.a([],t.p)
-for(s=A.bS(A.a([B.aZV,B.b2t,B.b1U],t.L),0,t.eR),r=J.V(s.a),q=s.b,s=new A.aF(r,q,A.B(s).i("aF<1>")),p=this.c,o=t.O,n=this.d,m=n>0,n=n;s.m();){l={}
+for(s=A.bS(A.a([B.aZT,B.b2s,B.b1R],t.L),0,t.eR),r=J.V(s.a),q=s.b,s=new A.aF(r,q,A.B(s).i("aF<1>")),p=this.c,o=t.O,n=this.d,m=n>0,n=n;s.m();){l={}
 k=s.c
 k=k>=0?new A.A(q+k,r.gv(r)):A.a9(A.b5())
 l.a=null
@@ -205661,7 +205661,7 @@ A.bS0.prototype={
 $2(a,b){var s,r,q,p,o,n,m,l,k,j,i,h=this,g=null,f=h.a,e=f.a
 e=A.b(e==null?"\u624b\u52d5\u52a0\u4e00\u7b46":"\u6539\u300c"+e.d+"\u300d",g,g,g,g,g,g,g,g,g)
 s=t.N
-s=A.hn(B.bF0,new A.bRW(f,b),B.aMN,A.cn([f.c],s),!1,g,s)
+s=A.hn(B.bF0,new A.bRW(f,b),B.aMM,A.cn([f.c],s),!1,g,s)
 r=h.b
 q=r.aA8(B.bvK)
 p=h.c
@@ -207498,7 +207498,7 @@ if(a===q.gwT()){r=q.ej(a)
 r=!A.aEQ(r==null?0:r)}else r=!1
 if(r)return"\u8acb\u586b\u6574\u5929\u6216\u534a\u5929\uff0c\u4f8b\u5982 16\u300116.5"
 return null},
-gaEl(){var s=this,r=s.gq5(),q=s.a.f.e==="daily"?B.G1:B.aZI
+gaEl(){var s=this,r=s.gq5(),q=s.a.f.e==="daily"?B.G1:B.aZH
 return A.aw([r,q,s.gnr(),B.jX,s.gpV(),B.jX,s.gww(),B.iw,s.gov(),B.iw,s.gwM(),B.iw,s.gEC(),B.iw,s.gx3(),B.iw,s.guf(),B.iw,s.gu8(),B.iw,s.gHp(),B.iw,s.gwT(),B.G1,s.guu(),B.iw,s.gAt(),B.jX,s.gAu(),B.jX,s.gAv(),B.jX,s.gAw(),B.jX,s.gAx(),B.jX,s.gAs(),B.jX,s.guj(),B.G1],t.QX,t.BC)},
 guk(){var s=this.a.f
 return s.e!=="daily"&&s.cx!==0},
@@ -208793,7 +208793,7 @@ if(c.e)m=B.a7w
 else{if(a&&!c.y)m="\u5bc6\u78bc\u9023\u932f 5 \u6b21\uff0c\u8acb "+r+" \u79d2\u5f8c\u518d\u8a66"
 else{m=c.w
 if(m==null)m=""}m=A.b(m,b,b,b,b,b,A.m(b,b,$.d.z,b,b,b,b,b,b,b,b,14*a0,b,b,b,b,b,!0,b,b,b,b,b,b,b,b),B.X,b,b)}m=A.a([s,new A.au(b,6*a0,b,b),p,new A.au(b,20*a0,b,b),o,new A.au(b,64*a0,A.cq(m,b,b,b),b)],n)
-for(e=0;e<3;++e){d=B.aN4[e]
+for(e=0;e<3;++e){d=B.aN3[e]
 s=A.a([],n)
 for(p=B.b.gM(d);p.m();)s.push(q.$1(p.gv(0)))
 m.push(new A.cb(B.V,B.d_,B.e,B.k,b,B.i,b,0,s,b))}s=!a
@@ -209419,7 +209419,7 @@ for(s=J.V(this.as);s.m();)i.C(0,s.gv(s).b)
 s=A.b("\u91d1\u984d\u4e0d\u56fa\u5b9a\u53ef\u5148\u586b\u5e73\u5747\uff0c\u518d\u5230\u7e3d\u89bd\u8abf\u6574\u3002",j,j,j,j,j,A.m(j,j,$.d.Q,j,j,j,j,j,j,j,j,12,j,j,j,j,1.5,!0,j,j,j,j,j,j,j,j),j,j,j)
 r=t.p
 q=A.a([],r)
-for(p=t.O,o=0;o<6;++o){n=B.aFN[o]
+for(p=t.O,o=0;o<6;++o){n=B.aFO[o]
 m=A.ac(i.j(0,n)?B.dQ:B.hq,j,j,j,18)
 l=A.b(n,j,j,j,j,j,j,j,j,j)
 k=i.j(0,n)?j:new A.bXc(this,n)
@@ -212350,7 +212350,7 @@ $2(a4,a5){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c=this,b=null,a=A.aQ(a4,B.d2,t.l).
 a1=A.a([new A.j1(a1,b),A.aY(b,B.t,!1,b,!0,B.v,b,A.b_(),a2,b,b,b,b,b,2,B.axv,B.m,!0,b,!0,b,!1,b,B.C,b,b,b,B.bDd,b,b,b,20,b,1,b,b,!1,"\u2022",b,b,b,b,b,!1,b,b,!1,b,!0,b,B.E,b,b,b,b,b,b,b,b,b,b,b,b,!0,B.x,b,B.F,b,b,b,b)],a3)
 s=c.a
 if(!s.c){r=t.y
-r=A.hn(B.bwi,new A.bZX(s,a5),B.aM8,A.cn([s.d],r),!1,b,r)
+r=A.hn(B.bwi,new A.bZX(s,a5),B.aM7,A.cn([s.d],r),!1,b,r)
 if(s.d)q=s.e?"\u4f8b\u5982\u751c\u5ea6\u3001\u51b0\u584a":"\u4f8b\u5982\u51b0\u91cf\u3001\u4efd\u91cf\uff1a\u9ede\u7684\u6642\u5019\u5148\u5e6b\u4f60\u9078\u7b2c\u4e00\u500b"
 else q="\u4f8b\u5982\u52a0\u6599\u3001\u8981\u6c42\uff08\u4e0d\u8981\u91ac\u3001\u5207\u958b\uff09\uff1a\u53ef\u4ee5\u4e0d\u9078\u3001\u4e5f\u53ef\u4ee5\u9078\u597d\u5e7e\u500b"
 B.b.n(a1,A.a([B.G,r,B.G,A.b(q,b,b,b,b,b,A.m(b,b,$.d.Q,b,b,b,b,b,b,b,b,14,b,b,b,b,b,!0,b,b,b,b,b,b,b,b),b,b,b),new A.ca(B.as,b,b,A.a7(B.boq,B.bE5,b,b,new A.bZY(s,a5,c.d),b,b),b)],a3))}else{r=s.a
@@ -214418,10 +214418,10 @@ s=a4.ga3U()
 r=a4.gyx()
 q=a4.gbZ2()
 p=A.a([],t.L)
-if(s.length!==0)p.push(B.b2h)
-if(J.c9(a2.k2))p.push(B.b2f)
+if(s.length!==0)p.push(B.b2f)
+if(J.c9(a2.k2))p.push(B.b2d)
 for(o=r.length,n=0;n<r.length;r.length===o||(0,A.n)(r),++n){m=r[n]
-p.push(new A.A(m.a,m.b))}if(q.length!==0)p.push(B.aZQ)
+p.push(new A.A(m.a,m.b))}if(q.length!==0)p.push(B.aZO)
 if(B.b.Z(p,new A.c1K(a2)))l=a2.cx
 else{o=A.aC(p)
 l=o==null?a3:o.a}switch(l){case"_fav":o=s
@@ -214989,7 +214989,7 @@ for(s=e.length,j=0;j<e.length;e.length===s||(0,A.n)(e),++j)d.push(new A.H(B.bc,i
 d=A.be(d,h,h,B.alK,h,h,B.u,!1)}p.push(A.Y(A.eZ(d,i.ga_p()),1))}return A.I(p,B.A,h,B.d,B.e,0,B.i)},
 atm(){var s,r,q,p,o,n,m,l=this,k=null,j=A.bx(k),i=l.a.d?l.k3:B.FY,h=A.a([],t.p),g=i.a
 if(!g.ga6(g))h.push(new A.H(B.fQ,A.jP(B.awa,!1,B.bAD,A.b("\u53ea\u770b "+l.gaGa(),k,k,k,k,k,k,k,k,k),!0,new A.c1b(l),!1,k,k,k,k),k))
-for(s=t.O,r=0;r<4;++r){q=B.aGT[r]
+for(s=t.O,r=0;r<4;++r){q=B.aGU[r]
 if(g.ga6(g)||q===B.dW||q===B.li){p=l.a.d
 o=A.b(new A.c1c(l,q,j,i).$0(),k,k,k,k,k,k,k,k,k)
 n=l.w
@@ -217385,7 +217385,7 @@ $S:0}
 A.VF.prototype={
 F(a){var s,r,q,p,o,n,m,l=this,k=null,j=l.c,i=new A.b6v(),h=t.N
 h=A.a([i.$1("\u4ec0\u9ebc\u6642\u5019\u6536\u9322\uff1f"),new A.t5(j.x,new A.b6q(l,j),B.agU,k,t.HF),i.$1("\u5ba2\u4eba\u5927\u591a"),A.hn(B.bFM,new A.b6r(l,j),B.aCK,A.cn([j.Q],h),!1,k,h),i.$1("\u6536\u54ea\u4e9b\u9322\uff1f"),A.iF(k,B.r,k,k,k,k,k,B.Hy,!0)],t.p)
-for(s=t.O,r=j.z,q=0;q<3;++q){p=B.aLG[q]
+for(s=t.O,r=j.z,q=0;q<3;++q){p=B.aLF[q]
 o=B.b.j(r,p)
 switch(p){case"mobile":n="\u884c\u52d5\u652f\u4ed8\uff08LINE Pay\u3001\u8857\u53e3\u2026\uff09"
 break
@@ -221870,7 +221870,7 @@ q=0
 for(;q<s.length;s.length===r||(0,A.n)(s),++q)o.C(0,s[q].Q)
 p=A.R(o,o.$ti.c)
 B.b.dd(p)
-return p.length===0?B.aMo:p},
+return p.length===0?B.aMn:p},
 gbvI(){var s,r,q,p,o,n,m,l=this,k=l.gacd(),j=$.cdH
 if(j!=null&&B.b.j(k,j)){j=$.cdH
 j.toString
@@ -222003,7 +222003,7 @@ p=p===k.d}}if(p){o=q.split(":")
 q=A.bf(o[0],j)*60+A.bf(o[1],j)
 h.push(q<$.et?q+1440:q)}}B.b.dd(h)
 s=A.a([],t.HA)
-if(k.a.e)s.push(B.b_u)
+if(k.a.e)s.push(B.b_s)
 for(r=h.length,m=0;m<h.length;h.length===r||(0,A.n)(h),++m){l=h[m]
 s.push(new A.A(l,A.re(l)))}return new A.au(j,36,A.Eu(j,new A.ce3(k,s,k.d),s.length,j,j,j,B.V,new A.ce4(),!1),j)},
 bvJ(){var s=new A.cdL()
@@ -222194,7 +222194,7 @@ $1(a){return new A.cZ(new A.cdB(this.a,this.b,this.c),null)},
 $S:10}
 A.cdB.prototype={
 $2(a,b){var s,r,q,p,o,n,m,l=null,k=A.b(this.c.b+"\u30fb\u684c\u5f62\u8207\u5927\u5c0f",l,l,l,l,l,B.a6,l,l,l),j=A.b("\u5713\uff1d\u5427\u53f0\u3001\u5c0f\u5713\u684c\uff1b\u65b9\uff1d\u65b9\u684c\u3001\u6c99\u767c\u5340\u3002\u9577\u684c\u53ef\u4ee5\u62c9\u6210 2\uff5e3 \u683c\u5bec\u3002",l,l,l,l,l,A.m(l,l,$.d.Q,l,l,l,l,l,l,l,l,14,l,l,l,l,l,!0,l,l,l,l,l,l,l,l),l,l,l),i=this.a,h=t.y
-h=A.hn(l,new A.cdw(i,b),B.aHs,A.cn([i.c],h),!1,l,h)
+h=A.hn(l,new A.cdw(i,b),B.aHt,A.cn([i.c],h),!1,l,h)
 s=A.a([],t.CK)
 for(r=t.F,q=0;q<3;++q){p=B.EX[q]
 s.push(new A.db(p,l,A.b(p,l,l,l,l,l,l,l,l,l),r))}r=B.b.j(B.EX,i.d)?i.d:B.b.gR(B.EX)
@@ -226248,7 +226248,7 @@ B.b.dd(r)
 s=g.Ph(A.a([s,B.Q,A.T(A.a([A.Y(A.b(new A.kY(r,f,f,B.lc).ga2P(),f,f,f,f,f,f,f,f,f),1),A.a7(B.bgO,B.bD3,f,f,g.gbpY(),f,f)],b),B.k,f,B.d,B.e,0,f,f),B.n,g.aDS(B.kK,new A.cf7(g,a2),"\u5305\u5834\u3001\u6539\u540d\u984d\uff1b\u67d0\u4e00\u5929\u516c\u4f11\u4e5f\u5728\u9019\u88e1","\u7279\u6b8a\u65e5\u671f")],b),B.kK,"\u516c\u4f11\u8207\u7279\u6b8a\u65e5\u671f")
 r=g.gabc()
 r=A.a([A.aY(f,B.t,!1,f,!0,B.v,f,A.b_(),r,f,f,f,f,f,2,A.bo(f,f,f,f,f,f,f,f,!0,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,2,f,g.a.d.fr!=null?"\u986f\u793a\u65bc\u8a02\u4f4d\u9801\u548c\u78ba\u8a8d\u4fe1\u3002\u8acb\u540c\u6b65\u66f4\u65b0\u82f1\u6587\u3001\u65e5\u6587\u3002":"\u986f\u793a\u65bc\u8a02\u4f4d\u9801\u548c\u78ba\u8a8d\u4fe1\u3002",f,f,f,f,f,f,f,f,f,f,f,f,f,"\u5176\u4ed6\u5e97\u5bb6\u8cc7\u8a0a",!0,!0,!1,f,f,f,f,f,f,f,f,f,f,f,f,f,f),B.m,!0,f,!0,f,!1,f,B.C,f,f,f,f,f,f,f,300,f,3,f,f,!1,e,f,f,f,f,f,!1,f,f,!1,f,!0,f,B.E,f,f,f,f,f,f,f,f,f,f,f,f,!0,B.x,f,B.F,f,f,f,f)],b)
-if(g.a.d.fr!=null)for(q=[B.b1n,B.b2L],m=q.length,p=0;p<m;++p){l=q[p]
+if(g.a.d.fr!=null)for(q=[B.b1k,B.b2K],m=q.length,p=0;p<m;++p){l=q[p]
 B.b.n(r,A.a([B.n,A.aY(f,B.t,!1,f,!0,B.v,f,A.b_(),g.gXb().h(0,l.a),f,f,f,f,f,2,new A.bs(f,f,f,"\u5176\u4ed6\u5e97\u5bb6\u8cc7\u8a0a\uff08"+l.b+"\uff09",f,f,f,"\u7559\u7a7a\u5247\u986f\u793a\u4e2d\u6587",f,f,f,f,f,f,f,f,!0,!0,!1,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,f,!0,f,f,f,f),B.m,!0,f,!0,f,!1,f,B.C,f,f,f,f,f,f,f,300,f,3,f,f,!1,e,f,f,f,f,f,!1,f,f,!1,f,!0,f,B.E,f,f,f,f,f,f,f,f,f,f,f,f,!0,B.x,f,B.F,f,f,f,f)],b))}r.push(B.p)
 r.push(g.aDS(B.th,new A.cf8(g,a2),"logo\u3001\u5c01\u9762\u7167\u3001\u4ecb\u7d39\u3001\u4f4e\u6d88","\u8a02\u4f4d\u9801\u7684\u6a23\u5b50"))
 r.push(A.hi($.d.f,f,1,f,f,f))
@@ -227893,7 +227893,7 @@ r=t.p
 s=A.a([f,B.Q,A.b(s,g,g,g,g,g,A.m(g,g,$.d.Q,g,g,g,g,g,g,g,g,14,g,g,g,g,1.5,!0,g,g,g,g,g,g,g,g),g,g,g)],r)
 if(h.gq0()){f=A.b("\u5831\u8868\u4f86\u81ea",g,g,g,g,g,A.m(g,g,$.d.Q,g,g,g,g,g,g,g,g,14,g,g,B.a7,g,g,!0,g,g,g,g,g,g,g,g),g,g,g)
 q=A.a([],r)
-for(p=t.O,o=0;o<5;++o){n=B.aMw[o]
+for(p=t.O,o=0;o<5;++o){n=B.aMv[o]
 m=A.b(A.akj(n),g,g,g,g,g,g,g,g,g)
 l=h.at
 k=h.fr?g:new A.ckP(h,n)
@@ -228893,7 +228893,7 @@ h=A.b("\u6536\u6b3e\uff1a\u73fe\u91d1\u3001\u5237\u5361\u3001AE\u3001\u8a02\u91d
 s=A.b("\u4f60\u7684\u5e97\u6bd4\u8f03\u50cf\u54ea\u4e00\u7a2e\uff1f",i,i,i,i,i,A.m(i,i,$.d.Q,i,i,i,i,i,i,i,i,14,i,i,i,i,i,!0,i,i,i,i,i,i,i,i),i,i,i)
 r=t.p
 q=A.a([],r)
-for(p=0;p<5;++p){o=B.aM0[p]
+for(p=0;p<5;++p){o=B.aM_[p]
 n=A.b(A.d4i(o),i,i,i,i,i,i,i,i,i)
 m=j.w
 if(m===$){l=j.a.c.a
@@ -229225,7 +229225,7 @@ a0.push(A.aY(e,B.t,p==null,e,!0,B.v,e,A.b_(),r,e,e,e,e,e,2,A.bo(e,e,e,e,e,e,e,e,
 a0.push(B.G)
 if(f.a.d==="pay"){r=A.b("\u7b97\u5728\u54ea\u4e00\u7a2e",e,e,e,e,e,d,e,e,e)
 q=A.a([],s)
-for(p=[B.b1T,B.b2y,B.b_a],o=p.length,n=t.O,m=0;m<o;++m){l={}
+for(p=[B.b1Q,B.b2x,B.b_8],o=p.length,n=t.O,m=0;m<o;++m){l={}
 k=p[m]
 l.a=null
 j=l.a=k.a
@@ -229242,7 +229242,7 @@ break}p=A.a([r,B.p,q,B.p,A.b(p,e,e,e,e,e,d,e,e,e)],s)
 if(f.gpH()==="delivery")B.b.n(p,A.a([B.n,A.fQ(!1,f.gN4(),!0,B.ayY,!0,!1,!1,B.bGf,5,"\u4e0d\u80fd\u6253\u8ca0\u865f",new A.cmj(f),e,!1,e,e,"\u62bd\u6210\u6700\u591a\u5230\u5c0f\u6578\u5169\u4f4d"),B.G,A.b("\u65b0\u62bd\u6210\u53ea\u9069\u7528\u65bc\u4e4b\u5f8c\u65b0\u589e\u6216\u4fee\u6539\u7684\u71df\u6536\u3002",e,e,e,e,e,d,e,e,e)],s))
 B.b.n(a0,p)}else{r=A.b("\u6210\u672c\u7387\u7b97\u5728",e,e,e,e,e,d,e,e,e)
 q=A.a([],s)
-for(p=c.a,o=c.b,n=[new A.A("drink",p),new A.A("food",o),B.b18],l=n.length,k=t.O,m=0;m<l;++m){i={}
+for(p=c.a,o=c.b,n=[new A.A("drink",p),new A.A("food",o),B.b15],l=n.length,k=t.O,m=0;m<l;++m){i={}
 h=n[m]
 i.a=null
 j=i.a=h.a
@@ -241363,7 +241363,7 @@ aFV(a){var s=A.R(a,a.$ti.i("O.E"))
 B.b.az(s,new A.cCw())
 return s},
 aeD(a){var s,r=a.c
-if(r===B.o)return B.b10
+if(r===B.o)return B.b0Z
 s=a.f
 if(s.ga6(s))return new A.A("\u6b0a\u9650\u7167\u300c"+A.k3(r)+"\u300d\u9810\u8a2d",!1)
 r=this.c
@@ -242070,11 +242070,11 @@ $0(){A.E(this.b,!1).E(null)
 this.a.GH(this.c)},
 $S:0}
 A.cAY.prototype={
-$0(){A.E(this.a,!1).E(B.b2v)
+$0(){A.E(this.a,!1).E(B.b2u)
 return null},
 $S:0}
 A.cAZ.prototype={
-$0(){A.E(this.a,!1).E(B.b2w)
+$0(){A.E(this.a,!1).E(B.b2v)
 return null},
 $S:0}
 A.cB3.prototype={
@@ -244242,7 +244242,7 @@ o.push(new A.dx(A.b(l,i,i,i,i,i,i,i,i,i),!1,!1,B.c.A(s.a.a)===l,new A.c6i(j,l),i
 f=j.a.c.c
 if(f===B.o||f===B.K){f=A.b("\u91cd\u9ede\u54c1\u9805\uff08\u591a\u4e45\u76e4\u4e00\u6b21\uff09",i,i,i,i,i,A.m(i,i,$.d.Q,i,i,i,i,i,i,i,i,i,i,i,i,i,i,!0,i,i,i,i,i,i,i,i),i,i,i)
 d=A.a([],e)
-for(q=0;q<3;++q){k=B.aNh[q]
+for(q=0;q<3;++q){k=B.aNg[q]
 d.push(new A.dx(A.b(k.b,i,i,i,i,i,i,i,i,i),!1,!1,j.gF3()==k.a,new A.c6j(j,k),i,i,i,i))}B.b.n(g,A.a([B.fF,f,B.Q,A.bz(B.a1,d,B.a5,0,8)],e))}else if(j.gF3()!=null)B.b.n(g,A.a([B.aG,A.b("\u91cd\u9ede\u54c1\u9805\uff1a"+A.cX2(j.gF3())+"\uff08\u8001\u95c6\u3001\u5e97\u9577\u8a2d\u5b9a\uff09",i,i,i,i,i,A.m(i,i,$.d.Q,i,i,i,i,i,i,i,i,14,i,i,i,i,i,!0,i,i,i,i,i,i,i,i),i,i,i)],e))
 g.push(B.bK)
 f=j.as?i:j.gbBg()
@@ -245200,7 +245200,7 @@ aGn(a){this.k(new A.cbv(this,a))},
 aGo(){var s,r,q,p,o,n,m=this,l=null
 if(m.gQ9()){s=m.c
 s.toString
-A.E(s,!1).E(B.b0m)
+A.E(s,!1).E(B.b0k)
 return}s=new A.cbB(m)
 if(m.goD()){r=B.c.A(m.gQ7().a.a)
 q=A.pH(r).a
@@ -247210,7 +247210,7 @@ o=a2.w
 if(o.length===0||p.d===o)r.push(p)}s=r}if(a2.w==="statement")B.b.az(s,A.dp8())
 if(a5)n=B.t
 else{r=A.a([],t.s)
-for(q=J.b6(a4),m=0;m<7;++m){l=B.aMh[m]
+for(q=J.b6(a4),m=0;m<7;++m){l=B.aMg[m]
 if(q.Z(a4,new A.cGM(l)))r.push(l)}n=r}k=a2.w.length===0&&!a5?A.dP1(a4):a3
 r=t.p
 j=A.a([],r)
@@ -249750,9 +249750,9 @@ m=n.h(0,m.toLowerCase())
 n=m==null?null:m.length
 return(n==null?1:n)>1?"\u5df2\u532f\u6b3e\uff0c\u9084\u8981\u88dc\u532f":"\u5df2\u532f\u6b3e\uff0c\u9084\u5dee "+A.aI($.aT().G(Math.abs(o)),o)},
 bFC(a,b,c,d,e){var s,r,q,p,o,n,m
-if(e)return B.b_p
+if(e)return B.b_n
 if(b==null)return B.aZE
-if(!d)return B.b1Y
+if(!d)return B.b1V
 s=B.f.V(c*100)
 r=b.c
 q=s===r?"":"\u6574\u5bb6\u5171 "+A.e4(r/100)+"\u30fb"
@@ -252969,7 +252969,7 @@ gaJ5(){var s,r=this.a
 if(r.d!=null)return A.a([this.gqg()],t.s)
 s=r.e
 A:{if("alias"===s){r=B.aIx
-break A}if("list_alias"===s||"list_hide"===s||"list_add"===s){r=B.aLu
+break A}if("list_alias"===s||"list_hide"===s||"list_add"===s){r=B.aLt
 break A}r=B.aKr
 break A}return r},
 t(){var s=this.gahH(),r=$.a2()
@@ -255143,7 +255143,7 @@ $2(a,b){var s,r,q,p,o,n=null,m=this.a,l=this.b,k=new A.cUT(m,l,b,a),j=A.b(this.c
 m=A.fQ(!0,l,!1,A.bo(n,n,n,n,n,n,n,n,!0,n,n,n,n,n,m.a,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,n,!0,!0,!1,n,n,n,n,n,n,n,n,n,n,n,n,n,n),!0,!1,!1,B.bEH,2,"\u4e0d\u80fd\u6253\u8ca0\u865f",new A.cUN(m,b),new A.cUO(k),!0,n,n,"\u4e00\u6a23\u6700\u591a 99 \u4efd")
 l=t.p
 s=A.a([],l)
-for(r=t.O,q=0;q<5;++q){p=B.aHF[q]
+for(r=t.O,q=0;q<5;++q){p=B.aHG[q]
 o=""+p
 s.push(new A.dx(A.b(o,n,n,n,n,n,n,n,n,n),!0,!1,!1,new A.cUP(a,p),n,n,n,new A.t("pos-qty-"+o,r)))}m=A.I(A.a([m,B.n,A.bz(B.a1,s,B.a5,8,8)],l),B.A,n,B.d,B.y,0,B.i)
 return A.aU(A.a([A.a7(B.W,n,n,n,new A.cUQ(a),n,n),A.am(B.iL,B.bxD,k,n)],l),n,m,n,n,n,!1,j)},
@@ -255236,7 +255236,7 @@ $1(a){return new A.cZ(new A.cUJ(this.a,this.b),null)},
 $S:10}
 A.cUJ.prototype={
 $2(a,b){var s,r,q,p,o,n,m=null,l=this.a,k=this.b,j=new A.cUK(l,k,b,a),i=t.y
-i=A.hn(m,new A.cUD(l,b,k),B.aHz,A.cn([l.a],i),!1,m,i)
+i=A.hn(m,new A.cUD(l,b,k),B.aHA,A.cn([l.a],i),!1,m,i)
 s=l.a
 r=s?2:5
 q=s?m:"$"
@@ -260049,16 +260049,16 @@ B.aSG=new A.ab(B.it,["\u6bcf\u4eba\u4e00\u676f\u98f2\u54c1\n{amount}","One drink
 B.a1p=new A.ab(B.it,["\u71df\u696d\u6642\u9593","Hours"],t.w)
 B.aSF=new A.ab(B.it,["\u6bcf\u5929 19:00\uff5e01:00","Daily 19:00\u201301:00"],t.w)
 B.abp=new A.rq(B.a1p,B.aSF)
-B.aFD=s([B.abp],t.ND)
-B.Bm=new A.lb(B.Wx,B.aSB,B.aL,B.aSH,B.aSs,B.aL,600,B.aSG,B.aFD,null,null,null,null,"dark")
+B.aFE=s([B.abp],t.ND)
+B.Bm=new A.lb(B.Wx,B.aSB,B.aL,B.aSH,B.aSs,B.aL,600,B.aSG,B.aFE,null,null,null,null,"dark")
 B.aSD=new A.ab(B.it,["\u793a\u7bc4\u5496\u5561\u9928","Demo Caf\xe9"],t.w)
 B.aSI=new A.ab(B.it,["\u8f49\u89d2\u7684\u5c0f\u5496\u5561\u9928","A small caf\xe9 on the corner"],t.w)
 B.aSt=new A.ab(B.a1I,["No. 21, Demo Rd., Taipei"],t.w)
 B.aSE=new A.ab(B.it,["\u6bcf\u4eba\u4e00\u4efd\u98f2\u54c1\n{amount}","One drink per person.\n{amount}"],t.w)
 B.aSC=new A.ab(B.it,["\u6bcf\u5929 08:00\uff5e18:00","Daily 08:00\u201318:00"],t.w)
 B.abo=new A.rq(B.a1p,B.aSC)
-B.aGc=s([B.abo],t.ND)
-B.Bn=new A.lb(B.Wx,B.aSD,B.aL,B.aSI,B.aSt,B.aL,150,B.aSE,B.aGc,null,null,null,null,"dark")
+B.aGd=s([B.abo],t.ND)
+B.Bn=new A.lb(B.Wx,B.aSD,B.aL,B.aSI,B.aSt,B.aL,150,B.aSE,B.aGd,null,null,null,null,"dark")
 B.lj=new A.bO(8,8)
 B.qE=new A.dr(B.lj,B.lj,B.lj,B.lj)
 B.zB=new A.bO(40,40)
@@ -260653,8 +260653,8 @@ B.aZq=new A.qC("fixed",null,null,B.bjD,B.biB,null,B.r,null,null,t.GW)
 B.bhE=new A.w("\u4f9d\u52de\u57fa\u6cd5\u8a08\u7b97",null,null,null,null,null,null,null,null,null,null)
 B.bnY=new A.w("\u6708\u85aa\xf7240\uff0c\u6bcf\u6b21\u524d 2 \u5c0f\u6642 \xd71.34\u3001\u7b2c 3 \u5c0f\u6642\u8d77 \xd71.67\uff1b\u6642\u85aa\u3001\u65e5\u85aa\u7684\u4eba\u4e5f\u7167\u52de\u57fa\u6cd5\u7b97\u5e73\u65e5\u52a0\u73ed\u3001\u4f11\u606f\u65e5",null,null,null,null,null,null,null,null,null,null)
 B.aZs=new A.qC("lsa",null,null,B.bhE,B.bnY,null,B.r,null,null,t.GW)
-B.aLS=s([B.aZq,B.aZs],t.p)
-B.agV=new A.kH(B.u,B.d,B.e,B.k,null,B.i,null,0,B.aLS,null)
+B.aLR=s([B.aZq,B.aZs],t.p)
+B.agV=new A.kH(B.u,B.d,B.e,B.k,null,B.i,null,0,B.aLR,null)
 B.rf=new A.zj(0,"visibility")
 B.hk=new A.zj(1,"posts")
 B.oe=new A.zj(2,"inbox")
@@ -261285,8 +261285,8 @@ B.ov=new A.SU(2,"disabled")
 B.alU=new A.afg(null)
 B.aDN=s([0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0,0,0,1,0],t.n)
 B.alV=new A.zE(null,null,B.aDN,B.BI)
-B.aGn=s([-1,0,0,1,0,0,-1,0,1,0,0,0,-1,1,0,1,1,1,1,0],t.n)
-B.alW=new A.zE(null,null,B.aGn,B.BI)
+B.aGo=s([-1,0,0,1,0,0,-1,0,1,0,0,0,-1,1,0,1,1,1,1,0],t.n)
+B.alW=new A.zE(null,null,B.aGo,B.BI)
 B.alX=new A.zG(B.bv,5)
 B.alY=new A.zG(B.bv,8)
 B.La=new A.eN(0,"incrementable")
@@ -262610,10 +262610,10 @@ B.aAz=s([0,0],t.t)
 B.aAA=s([0,1,2],t.t)
 B.aAB=s([0,1,2,3],t.t)
 B.aAC=s(["\u13e7\u13d3\u13b7\u13b8 \u13a4\u13b7\u13af\u13cd\u13d7 \u13a6\u13b6\u13c1\u13db","\u13a0\u13c3 \u13d9\u13bb\u13c2"],t.s)
-B.b_1=new A.A(40,30)
-B.b_6=new A.A(50,30)
-B.b_8=new A.A(57,40)
-B.aAD=s([B.b_1,B.b_6,B.b_8],t.gX)
+B.b__=new A.A(40,30)
+B.b_4=new A.A(50,30)
+B.b_6=new A.A(57,40)
+B.aAD=s([B.b__,B.b_4,B.b_6],t.gX)
 B.E3=s(["y\u5e74M\u6708d\u65e5EEEE","y\u5e74M\u6708d\u65e5","y\u5e74M\u6708d\u65e5","y/M/d"],t.s)
 B.aAG=s([1],t.t)
 B.aAH=s([10,15,20,30],t.t)
@@ -262625,9 +262625,9 @@ B.NV=s(["\u5348\u524d","\u5348\u5f8c"],t.s)
 B.tI=s(["N","P","U","S","\u010c","P","S"],t.s)
 B.E4=s([15,30,60],t.t)
 B.aIt=s([1373.2198709594231,-1100.4251190754821,-7.278681089101213],t.n)
-B.aGp=s([-271.815969077903,559.6580465940733,-32.46047482791194],t.n)
+B.aGq=s([-271.815969077903,559.6580465940733,-32.46047482791194],t.n)
 B.aNP=s([1.9622899599665666,-57.173814538844006,308.7233197812385],t.n)
-B.aAM=s([B.aIt,B.aGp,B.aNP],t.zg)
+B.aAM=s([B.aIt,B.aGq,B.aNP],t.zg)
 B.NW=s(["d, MMMM y, EEEE","d MMMM, y","d MMM, y","dd-MM-yy"],t.s)
 B.NX=s(["y('e')'ko' MMMM'ren' d('a'), EEEE","y('e')'ko' MMMM'ren' d('a')","y('e')'ko' MMM d('a')","yy/M/d"],t.s)
 B.NY=s(["\u0c15\u0c4d\u0c30\u0c40\u0c2a\u0c42","\u0c15\u0c4d\u0c30\u0c40\u0c36"],t.s)
@@ -262724,14 +262724,14 @@ B.u5=s(["\u0ea1\u0eb1\u0e87\u0e81\u0ead\u0e99","\u0e81\u0eb8\u0ea1\u0e9e\u0eb2",
 B.On=s(["prije Krista","poslije Krista"],t.s)
 B.u6=s(["Paz","Pzt","Sal","\xc7ar","Per","Cum","Cmt"],t.s)
 B.Oo=s(["\u091c\u0928\u0935\u0930\u0940","\u092b\u093c\u0930\u0935\u0930\u0940","\u092e\u093e\u0930\u094d\u091a","\u0905\u092a\u094d\u0930\u0948\u0932","\u092e\u0908","\u091c\u0942\u0928","\u091c\u0941\u0932\u093e\u0908","\u0905\u0917\u0938\u094d\u0924","\u0938\u093f\u0924\u0902\u092c\u0930","\u0905\u0915\u094d\u091f\u0942\u092c\u0930","\u0928\u0935\u0902\u092c\u0930","\u0926\u093f\u0938\u0902\u092c\u0930"],t.s)
-B.aLT=s([137,80,78,71,13,10,26,10],t.Z)
+B.aLS=s([137,80,78,71,13,10,26,10],t.Z)
 B.awQ=new A.zV(0,"png")
 B.awY=new A.uw(B.awQ,!1,0,"png")
-B.awO=new A.wH(B.aLT,B.awY,0,"png")
-B.aM3=s([71,73,70,56,55,97],t.Z)
-B.awN=new A.wH(B.aM3,B.tx,1,"gif87a")
-B.aHL=s([71,73,70,56,57,97],t.Z)
-B.awM=new A.wH(B.aHL,B.tx,2,"gif89a")
+B.awO=new A.wH(B.aLS,B.awY,0,"png")
+B.aM2=s([71,73,70,56,55,97],t.Z)
+B.awN=new A.wH(B.aM2,B.tx,1,"gif87a")
+B.aHM=s([71,73,70,56,57,97],t.Z)
+B.awM=new A.wH(B.aHM,B.tx,2,"gif89a")
 B.aB4=s([255,216,255],t.Z)
 B.awR=new A.zV(2,"jpeg")
 B.ax1=new A.uw(B.awR,!1,3,"jpeg")
@@ -262757,10 +262757,10 @@ B.E6=s(["EEEE, d 'de' MMMM 'de' y","d 'de' MMMM 'de' y","d 'de' MMM 'de' y","dd/
 B.Or=s(["Ion","Chwef","Maw","Ebr","Mai","Meh","Gorff","Awst","Medi","Hyd","Tach","Rhag"],t.s)
 B.aCr=s(["Qabel Kristu","Wara Kristu"],t.s)
 B.b8=s(["January","February","March","April","May","June","July","August","September","October","November","December"],t.s)
-B.aGy=s([0.41233895,0.35762064,0.18051042],t.n)
+B.aGz=s([0.41233895,0.35762064,0.18051042],t.n)
 B.aE8=s([0.2126,0.7152,0.0722],t.n)
-B.aN9=s([0.01932141,0.11916382,0.95034478],t.n)
-B.aCs=s([B.aGy,B.aE8,B.aN9],t.zg)
+B.aN8=s([0.01932141,0.11916382,0.95034478],t.n)
+B.aCs=s([B.aGz,B.aE8,B.aN8],t.zg)
 B.aCt=s(["EEEE d MMMM y","d MMMM y","y MMM d","y-MM-dd"],t.s)
 B.I=s([5,6],t.t)
 B.Os=s(["\u0441\u0456\u0447\u0435\u043d\u044c","\u043b\u044e\u0442\u0438\u0439","\u0431\u0435\u0440\u0435\u0437\u0435\u043d\u044c","\u043a\u0432\u0456\u0442\u0435\u043d\u044c","\u0442\u0440\u0430\u0432\u0435\u043d\u044c","\u0447\u0435\u0440\u0432\u0435\u043d\u044c","\u043b\u0438\u043f\u0435\u043d\u044c","\u0441\u0435\u0440\u043f\u0435\u043d\u044c","\u0432\u0435\u0440\u0435\u0441\u0435\u043d\u044c","\u0436\u043e\u0432\u0442\u0435\u043d\u044c","\u043b\u0438\u0441\u0442\u043e\u043f\u0430\u0434","\u0433\u0440\u0443\u0434\u0435\u043d\u044c"],t.s)
@@ -262836,9 +262836,9 @@ B.un=s(["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"],t.s)
 B.uo=s(["pr. Kr.","po Kr."],t.s)
 B.OK=s(["\u1001\u101b\u1005\u103a\u1010\u1031\u102c\u103a \u1019\u1015\u1031\u102b\u103a\u1019\u102e\u1014\u103e\u1005\u103a","\u1001\u101b\u1005\u103a\u1014\u103e\u1005\u103a"],t.s)
 B.up=s(["jan","feb","mar","apr","maj","jun","jul","avg","sep","okt","nov","dec"],t.s)
-B.b01=new A.A(!1,"\u6bcf\u5929\u4e00\u6a23")
-B.b03=new A.A(!0,"\u6bcf\u5929\u4e0d\u540c\u30fb\u5206\u5169\u6bb5")
-B.aDg=s([B.b01,B.b03],A.b1("M<+(x,e)>"))
+B.b_Z=new A.A(!1,"\u6bcf\u5929\u4e00\u6a23")
+B.b00=new A.A(!0,"\u6bcf\u5929\u4e0d\u540c\u30fb\u5206\u5169\u6bb5")
+B.aDg=s([B.b_Z,B.b00],A.b1("M<+(x,e)>"))
 B.OL=s(["eye","ybo","mbl","mst","min","mtn","mps"],t.s)
 B.OM=s(["vorm.","nam."],t.s)
 B.uq=s(["\u0cad\u0cbe","\u0cb8\u0ccb","\u0cae\u0c82","\u0cac\u0cc1","\u0c97\u0cc1","\u0cb6\u0cc1","\u0cb6"],t.s)
@@ -262905,22 +262905,22 @@ B.aKL=s([2.33888662,1.28698796],t.n)
 B.aL2=s([2.48660575,1.36351941],t.n)
 B.aDV=s([2.62226596,1.44717976],t.n)
 B.aEw=s([2.7514899,1.53385819],t.n)
-B.aHv=s([3.36298265,1.98288283],t.n)
-B.aFV=s([4.08649929,2.23811846],t.n)
-B.aH0=s([4.85481134,2.47563463],t.n)
+B.aHw=s([3.36298265,1.98288283],t.n)
+B.aFW=s([4.08649929,2.23811846],t.n)
+B.aH1=s([4.85481134,2.47563463],t.n)
 B.aE5=s([5.62945551,2.72948597],t.n)
-B.aFy=s([6.43023796,2.98020421],t.n)
-B.P4=s([B.aFu,B.aBA,B.aKL,B.aL2,B.aDV,B.aEw,B.aHv,B.aFV,B.aH0,B.aE5,B.aFy],t.zg)
+B.aFz=s([6.43023796,2.98020421],t.n)
+B.P4=s([B.aFu,B.aBA,B.aKL,B.aL2,B.aDV,B.aEw,B.aHw,B.aFW,B.aH1,B.aE5,B.aFz],t.zg)
 B.P5=s(["EEEE\u060c d MMMM\u060c y","d MMMM\u060c y","d MMM\u060c y","d/M/yy"],t.s)
 B.P6=s(["v.Chr.","n.Chr."],t.s)
 B.P7=s(["\u0b95\u0bbf.\u0bae\u0bc1.","\u0b95\u0bbf.\u0baa\u0bbf."],t.s)
-B.b_0=new A.A("booking","\u8b93\u5ba2\u4eba\u7dda\u4e0a\u8a02\u4f4d")
-B.b0R=new A.A("money","\u6bcf\u5929\u8a18\u5e33\u3001\u770b\u6210\u672c")
-B.b1j=new A.A("schedule","\u6392\u73ed")
-B.b1d=new A.A("attendance","\u6253\u5361\u7b97\u5de5\u6642")
-B.b0Q=new A.A("walkin","\u73fe\u5834\u3001\u5916\u5e36\u70ba\u4e3b\uff0c\u5148\u4e0d\u958b\u8a02\u4f4d")
-B.b2k=new A.A("all","\u90fd\u60f3\u5148\u770b\u770b")
-B.aDE=s([B.b_0,B.b0R,B.b1j,B.b1d,B.b0Q,B.b2k],t.L)
+B.aZZ=new A.A("booking","\u8b93\u5ba2\u4eba\u7dda\u4e0a\u8a02\u4f4d")
+B.b0P=new A.A("money","\u6bcf\u5929\u8a18\u5e33\u3001\u770b\u6210\u672c")
+B.b1g=new A.A("schedule","\u6392\u73ed")
+B.b1a=new A.A("attendance","\u6253\u5361\u7b97\u5de5\u6642")
+B.b0N=new A.A("walkin","\u73fe\u5834\u3001\u5916\u5e36\u70ba\u4e3b\uff0c\u5148\u4e0d\u958b\u8a02\u4f4d")
+B.b2i=new A.A("all","\u90fd\u60f3\u5148\u770b\u770b")
+B.aDE=s([B.aZZ,B.b0P,B.b1g,B.b1a,B.b0N,B.b2i],t.L)
 B.a9n=new A.vl(0,"system")
 B.HG=new A.vl(1,"dark")
 B.a9o=new A.vl(2,"light")
@@ -263237,14 +263237,87 @@ B.aFt=s(["\u4ed8\u6b3e\u91d1\u984d","\u652f\u4ed8\u91d1\u984d","\u6536\u6b3e\u91
 B.Qw=s(["CN","Th\u1ee9 2","Th\u1ee9 3","Th\u1ee9 4","Th\u1ee9 5","Th\u1ee9 6","Th\u1ee9 7"],t.s)
 B.mG=s(["G","F","M","A","M","G","L","A","S","O","N","D"],t.s)
 B.dB=s(["K1","K2","K3","K4"],t.s)
+B.aM8=s(["pos"],t.s)
+B.b39=new A.A("\u8a2d\u597d\u83dc\u55ae","\u300c\u9ede\u55ae\u300d\u5206\u9801\u7b2c\u4e00\u6b21\u6253\u958b\u6309\u300c\u958b\u59cb\u8a2d\u5b9a\uff083 \u6b65\uff09\u300d\uff1a\u9078\u7bc4\u672c\u3001\u6539\u50f9\u9322\u3001\u9078\u6536\u9322\u7fd2\u6163\u3002\u4e4b\u5f8c\u5728\u300c\u8a2d\u5b9a \u2192 \u83dc\u55ae\u300d\u6539\u3002")
+B.b_q=new A.A("\u9ede\u9910\u3001\u6536\u9322","\u6309\u9910\u9ede\u52a0\u9032\u4f86\uff0c\u6709\u4e2d\u676f\u3001\u5927\u676f\u7684\u76f4\u63a5\u6309\u90a3\u500b\u50f9\u9322\uff1b\u751c\u5ea6\u3001\u51b0\u584a\u6c92\u9078\u4e0d\u80fd\u7d50\u5e33\uff0c\u7b2c\u4e8c\u676f\u6309\u300c\u8ddf\u4e0a\u4e00\u676f\u4e00\u6a23\u300d\u3002\u6700\u4e0b\u9762\u7684\u5927\u6309\u9215\u4e00\u6309\u5c31\u6536\u597d\u3002")
+B.b_c=new A.A("\u770b\u55ae\u3001\u51fa\u9910","\u300c\u770b\u55ae\u300d\u5148\u4f86\u7684\u5728\u524d\u9762\uff0c\u505a\u597d\u4e00\u6a23\u9ede\u4e00\u6a23\uff0c\u6574\u5f35\u597d\u4e86\u6309\u300c\u5b8c\u6210\u300d\u3002\u300c\u5408\u8a08\u300d\u770b\u6bcf\u4e00\u6a23\u4e00\u5171\u8981\u505a\u5e7e\u4efd\u3002")
+B.aNF=s([B.b39,B.b_q,B.b_c],t.L)
+B.aLw=s(["\u9ede\u9910","\u6536\u9280","\u7d50\u5e33","\u65e9\u9910\u5e97","\u98f2\u6599\u5e97","\u624b\u6416\u98f2","\u51fa\u55ae","\u770b\u55ae"],t.s)
+B.as4=new A.kN("\u9ede\u55ae\u3001\u6536\u9322","\u65e9\u9910\u5e97\u3001\u98f2\u6599\u5e97\u7528\uff1a\u6309\u9910\u9ede\u3001\u6536\u9322\u3001\u770b\u55ae\u51fa\u9910\uff0c\u6536\u7684\u9322\u81ea\u52d5\u8a18\u9032\u71df\u6536\u3002",B.aM8,B.aNF,B.aLw)
+B.aIG=s(["booking"],t.s)
+B.b0Y=new A.A("\u8a2d\u597d\u6642\u6bb5\u548c\u540d\u984d","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b0\u624b\u5f85\u8fa6 \u2192 \u8a2d\u5b9a\u7dda\u4e0a\u8a02\u4f4d\u300d\u4e00\u6b65\u4e00\u6b65\u586b\uff1b\u4e4b\u5f8c\u8981\u6539\u5230\u300c\u8a2d\u5b9a \u2192 \u8a02\u4f4d\u8a2d\u5b9a\u300d\u3002")
+B.b1z=new A.A("\u628a\u7db2\u5740\u653e\u51fa\u53bb","\u300c\u8a02\u4f4d\u300d\u5206\u9801\u4e0a\u9762\u7684\u300c\u8a02\u4f4d\u7db2\u5740\u300d\uff1aGoogle\u3001IG\u3001LINE \u5404\u6709\u4e00\u500b\u7db2\u5740\uff0c\u9084\u6709\u53ef\u4ee5\u5370\u51fa\u4f86\u653e\u5e97\u88e1\u7684 QR\uff0c\u4e4b\u5f8c\u770b\u5f97\u5230\u5ba2\u4eba\u5f9e\u54ea\u88e1\u4f86\u3002")
+B.b3g=new A.A("\u5ba2\u4eba\u5230\u4e86\u6309\u300c\u5165\u5ea7\u300d","\u65b0\u7684\u8a02\u4f4d\u6703\u901a\u77e5\u4f60\u3002\u9ede\u90a3\u4e00\u7d44\u53ef\u4ee5\u6392\u684c\u3001\u6309\u300c\u5165\u5ea7\u300d\u3001\u6a19\u300c\u672a\u5230\u300d\uff1b\u96fb\u8a71\u8a02\u4f4d\u3001\u73fe\u5834\u5ba2\u4e5f\u8a18\u5728\u9019\u88e1\u3002")
+B.aN5=s([B.b0Y,B.b1z,B.b3g],t.L)
+B.aKJ=s(["\u8a02\u4f4d","\u9810\u7d04","\u8a02\u4f4d\u7db2\u5740","QR","\u5165\u5ea7","\u672a\u5230","\u73fe\u5834\u5ba2"],t.s)
+B.as_=new A.kN("\u7dda\u4e0a\u8a02\u4f4d","\u628a\u8a02\u4f4d\u7db2\u5740\u653e\u4e0a IG\u3001Google\uff0c\u5ba2\u4eba\u81ea\u5df1\u8a02\uff0c\u8a02\u597d\u5c31\u51fa\u73fe\u5728\u300c\u8a02\u4f4d\u300d\u3002",B.aIG,B.aN5,B.aKJ)
+B.VA=s(["revenue"],t.s)
+B.b1O=new A.A("\u9ede\u73fe\u91d1","\u300c\u9ede\u55ae\u300d\u53f3\u4e0a\u89d2\u7684\u300c\u4eca\u65e5\u300d\u6309\u300c\u6253\u70ca\u9ede\u73fe\u91d1\u300d\uff08\u300c\u71df\u6536\u300d\u5206\u9801\u53f3\u4e0b\u89d2\u4e5f\u6709\uff09\uff0c\u586b\u62bd\u5c5c\u88e1\u9ede\u5230\u591a\u5c11\uff0c\u5148\u6263\u6389\u5099\u7528\u7684\u627e\u96f6\u91d1\u3002")
+B.b2V=new A.A("\u770b\u5dee\u591a\u5c11","\u61c9\u6709\u73fe\u91d1\u5df2\u7d93\u7b97\u597d\uff0c\u586b\u5b8c\u99ac\u4e0a\u770b\u5230\u6ea2\u6536\u3001\u77ed\u6536\u6216\u5c0d\u5f97\u4e0a\uff0c\u6309\u300c\u5b58\u597d\u300d\u5c31\u8a18\u9032\u672c\u6708\u640d\u76ca\u3002")
+B.b0h=new A.A("\u88dc\u6c92\u6253\u9032\u9ede\u55ae\u7684","\u5fd8\u4e86\u6253\u9032\u4f86\u7684\u6536\u5165\uff0c\u6309\u300c\u6709\u6c92\u6253\u9032\u9ede\u55ae\u7684\u6536\u5165\u8981\u88dc\u300d\uff0c\u5728\u90a3\u500b\u6536\u6b3e\u65b9\u5f0f\u52a0\u4e0a\u53bb\uff1b\u9ede\u55ae\u7684\u90e8\u5206\u4e0d\u6703\u88ab\u84cb\u6389\u3002")
+B.aNj=s([B.b1O,B.b2V,B.b0h],t.L)
+B.aDZ=s(["\u65e5\u7d50","\u71df\u696d\u984d","\u8a18\u71df\u6536","\u767b\u8a18\u71df\u6536","\u6536\u73ed","\u73fe\u91d1","\u77ed\u6536","\u6ea2\u6536","\u627e\u96f6\u91d1","\u88dc\u767b"],t.s)
+B.as3=new A.kN("\u6253\u70ca\u3001\u9ede\u73fe\u91d1","\u9ede\u55ae\u6536\u7684\u9322\u81ea\u52d5\u8a18\u9032\u71df\u6536\uff0c\u6253\u70ca\u53ea\u8981\u9ede\u62bd\u5c5c\u88e1\u7684\u73fe\u91d1\u3002",B.VA,B.aNj,B.aDZ)
+B.b0b=new A.A("\u767b\u8a18\u4eca\u5929\u7684\u71df\u6536","\u300c\u71df\u6536\u300d\u5206\u9801\u6309\u300c\u767b\u8a18\u71df\u6536\u300d\uff0c\u586b\u73fe\u91d1\u3001\u5237\u5361\u3001\u884c\u52d5\u652f\u4ed8\u5404\u6536\u591a\u5c11\u5c31\u80fd\u5132\u5b58\uff1b\u71df\u6536\u5206\u985e\u3001\u4f86\u5ba2\u6578\u60f3\u770b\u5360\u6bd4\u3001\u5ba2\u55ae\u50f9\u518d\u586b\u3002")
+B.b02=new A.A("\u9ede\u73fe\u91d1\u3001\u5c0d\u5dee\u984d","\u6253\u958b\u300c\u6253\u70ca\u9ede\u73fe\u91d1\u3001\u9000\u6b3e\u300d\u586b\u300c\u5be6\u9ede\u73fe\u91d1\u300d\uff0c\u6703\u7b97\u51fa\u6ea2\u6536\u6216\u77ed\u6536\uff1b\u5408\u8a08\u5c0d\u4e0d\u4e0a\u53ef\u4ee5\u5beb\u539f\u56e0\uff0c\u6216\u5148\u6a19\u300c\u5f85\u6838\u5c0d\u300d\u3002")
+B.b0r=new A.A("\u88dc\u767b\u3001\u532f\u5165","\u6f0f\u8a18\u7684\u6309\u300c\u88dc\u767b\u524d\u5e7e\u5929\u300d\uff1b\u624b\u4e0a\u6709 iCHEF\u3001\u809a\u809a\u6216 Excel \u6a94\u6848\uff0c\u6309\u300c\u532f\u5165\u532f\u51fa\u300d\u4e00\u6b21\u5e36\u9032\u4f86\u3002")
+B.aGy=s([B.b0b,B.b02,B.b0r],t.L)
+B.aDu=s(["\u71df\u696d\u984d","\u65e5\u7d50","\u73fe\u91d1","\u5237\u5361","\u77ed\u6536","\u6ea2\u6536","\u88dc\u767b","\u532f\u5165"],t.s)
+B.as2=new A.kN("\u8a18\u71df\u6536","\u6253\u70ca\u5f8c\u82b1\u4e00\u5206\u9418\uff0c\u7167\u6536\u6b3e\u65b9\u5f0f\u586b\u4eca\u5929\u6536\u5230\u7684\u9322\u3002",B.VA,B.aGy,B.aDu)
+B.aMd=s(["purchases"],t.s)
+B.aZK=new A.A("\u65b0\u589e\u9032\u8ca8","\u300c\u9032\u8ca8\u8207\u5eab\u5b58\u300d\u5206\u9801\u6309\u300c\u65b0\u589e\u9032\u8ca8\u300d\uff0c\u62cd\u9001\u8ca8\u55ae\u6216\u81ea\u5df1\u586b\uff1b\u6c92\u6709\u55ae\u64da\u7684\u52fe\u300c\u7121\u55ae\u64da\u624b\u52d5\u8a18\u5e33\u300d\u3002")
+B.aZY=new A.A("\u8981\u76e4\u7684\u9806\u4fbf\u5165\u5eab","\u8b80\u5230\u54c1\u9805\u7684\u55ae\uff0c\u5b58\u597d\u6703\u554f\u8981\u4e0d\u8981\u52a0\u9032\u5eab\u5b58\uff1a\u6309\u300c\u5165\u5eab\u5b58\u300d\u6838\u5c0d\u6578\u91cf\uff0c\u4e0d\u7528\u76e4\u7684\u6309\u300c\u4e0d\u5165\u5eab\u5b58\u300d\u3002")
+B.b1e=new A.A("\u6708\u5e95\u5c0d\u5e33\u3001\u4ed8\u6b3e","\u300c\u5e33\u52d9\u300d\u7684\u6708\u7d50\u5ee0\u5546\uff0c\u8ddf\u8acb\u6b3e\u55ae\u4e00\u6a23\u5c31\u52fe\u300c\u5df2\u6838\u5c0d\u300d\uff0c\u6703\u5217\u5165\u300c\u5f85\u532f\u6b3e\u300d\uff1b\u532f\u5b8c\u518d\u52fe\u300c\u5df2\u532f\u6b3e\u300d\u3002")
+B.aEU=s([B.aZK,B.aZY,B.b1e],t.L)
+B.aIo=s(["\u9001\u8ca8\u55ae","\u55ae\u64da","\u5ee0\u5546","\u53eb\u8ca8","\u6708\u7d50","\u62cd\u7167","\u5165\u5eab"],t.s)
+B.as6=new A.kN("\u8a18\u9032\u8ca8","\u62cd\u9001\u8ca8\u55ae\uff0c\u5ee0\u5546\u3001\u91d1\u984d\u3001\u54c1\u9805\u81ea\u52d5\u8b80\u597d\uff0c\u6838\u5c0d\u5c31\u80fd\u5b58\u3002",B.aMd,B.aEU,B.aIo)
+B.b34=new A.A("\u8a2d\u597d\u6bcf\u5929\u8981\u5e7e\u500b\u4eba","\u300c\u73ed\u8868 \u2192 \u6392\u73ed\u689d\u4ef6\u300d\uff08\u6216\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a\u300d\uff09\uff1a\u6bcf\u500b\u661f\u671f\u5e7e\u3001\u6bcf\u500b\u73ed\u5225\u8981\u5e7e\u500b\u4eba\uff0c\u6b63\u8077\u81f3\u5c11\u5e7e\u500b\uff1b\u6bcf\u500b\u4eba\u4e00\u500b\u6708\u4f11\u5e7e\u5929\u3001\u54ea\u5e7e\u5929\u4e0d\u80fd\u6392\u4e5f\u5728\u9019\u88e1\u8a2d\u3002")
+B.b0g=new A.A("\u5927\u5bb6\u586b\u60f3\u4f11\u7684\u65e5\u5b50","\u5728\u73ed\u8868\u9801\u6309\u300c\u586b \u25cb \u6708\u6307\u4f11\uff0f\u53ef\u4ee5\u4e0a\u7684\u65e5\u5b50\u300d\uff1a\u6b63\u8077\u586b\u6307\u4f11\u3001\u517c\u8077\u586b\u53ef\u4ee5\u4e0a\u7684\u65e5\u5b50\uff0c\u6bcf\u6708\u622a\u6b62\u65e5\uff08\u9810\u8a2d 20 \u865f\uff09\u4ee5\u524d\u586b\u597d\u4e0b\u500b\u6708\u3002")
+B.b0f=new A.A("\u81ea\u52d5\u6392\u3001\u8abf\u6574\u3001\u516c\u5e03","\u6309\u300c\u81ea\u52d5\u6392 \u25cb \u6708\u73ed\u8868\u300d\uff08\u5df2\u7d93\u6392\u904e\u7684\u6708\u4efd\u53eb\u300c\u91cd\u65b0\u81ea\u52d5\u6392 \u25cb \u6708\u300d\uff09\u5148\u51fa\u8349\u7a3f\uff0c\u7d05\u6846\u7684\u683c\u5b50\u6709\u554f\u984c\uff0c\u9ede\u683c\u5b50\u6539\uff1b\u770b\u597d\u4e86\u6309\u300c\u516c\u5e03\u300d\uff0c\u5927\u5bb6\u7684\u624b\u6a5f\u5c31\u770b\u5f97\u5230\u3002")
+B.aIY=s([B.b34,B.b0g,B.b0f],t.L)
+B.aKq=s(["\u73ed\u8868","\u81ea\u52d5\u6392\u73ed","\u6307\u4f11","\u60f3\u4f11","\u53ef\u4ee5\u4e0a","\u4eba\u529b","\u73ed\u5225","\u4f11\u5047"],t.s)
+B.as1=new A.kN("\u6392\u73ed","\u8a2d\u597d\u6bcf\u5929\u8981\u5e7e\u500b\u4eba\uff0c\u5927\u5bb6\u586b\u60f3\u4f11\u7684\u65e5\u5b50\uff0c\u6309\u4e00\u4e0b\u81ea\u52d5\u6392\u3002",B.t,B.aIY,B.aKq)
+B.b1D=new A.A("\u6253\u958b\u6253\u5361","\u8001\u95c6\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b0\u624b\u5f85\u8fa6 \u2192 \u6253\u5361\u300d\u4e00\u6b65\u4e00\u6b65\u505a\uff1a\u6253\u958b\u6253\u5361\u3001\u7522\u751f\u5e73\u677f\u7528\u7684\u9080\u8acb\u78bc\u3002")
+B.b2B=new A.A("\u653e\u4e00\u53f0\u5e73\u677f\u3001\u8a2d\u5bc6\u78bc","\u5e73\u677f\u7528\u9080\u8acb\u78bc\u767b\u5165\u5f8c\uff0c\u756b\u9762\u5c31\u662f\u6253\u5361\u9375\u76e4\u3002\u6bcf\u500b\u4eba\u8a2d\u4e00\u7d44 4 \u4f4d\u6578\u5bc6\u78bc\uff1a\u672c\u4eba\u5728\u81ea\u5df1\u624b\u6a5f\u7684\u73ed\u8868\u9801\u8a2d\uff0c\u6216\u8001\u95c6\u3001\u5e97\u9577\u5728\u300c\u54e1\u5de5\u300d\u9ede\u4eba\u8a2d\uff1b\u5fd8\u8a18\u4e86\u627e\u5e97\u9577\u91cd\u8a2d\u3002")
+B.b_W=new A.A("\u770b\u51fa\u52e4","\u300c\u73ed\u8868 \u2192 \u6253\u5361\u30fb\u85aa\u8cc7 \u2192 \u51fa\u52e4\u7ba1\u7406\u300d\u770b\u6bcf\u500b\u4eba\u7684\u6253\u5361\uff1b\u6f0f\u6253\u5361\u3001\u6bd4\u73ed\u8868\u65e9\u5230\u6216\u665a\u8d70\u8d85\u904e\u8a2d\u5b9a\u7684\u6642\u9593\uff08\u9810\u8a2d 30 \u5206\u9418\uff09\u6703\u5217\u51fa\u4f86\uff0c\u88dc\u767b\u548c\u52a0\u73ed\u7531\u5e97\u9577\u6838\u51c6\u3002")
+B.aN_=s([B.b1D,B.b2B,B.b_W],t.L)
+B.aGK=s(["\u5e73\u677f","\u5bc6\u78bc","\u51fa\u52e4","\u88dc\u767b","\u9072\u5230","\u65e9\u9000","\u52a0\u73ed","\u5de5\u6642"],t.s)
+B.as0=new A.kN("\u6253\u5361","\u5e97\u88e1\u653e\u4e00\u53f0\u5e73\u677f\uff0c\u54e1\u5de5\u8f38\u5165\u81ea\u5df1\u7684 4 \u4f4d\u6578\u5bc6\u78bc\uff0c\u518d\u6309\u300c\u4e0a\u73ed\u300d\u6216\u300c\u4e0b\u73ed\u300d\u3002",B.t,B.aN_,B.aGK)
+B.b0z=new A.A("\u5148\u586b\u6bcf\u500b\u4eba\u7684\u85aa\u7387","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u54e1\u5de5\u300d\u9ede\u4eba\uff0c\u586b\u6708\u85aa\u3001\u6642\u85aa\u6216\u65e5\u85aa\uff0c\u548c\u5f9e\u54ea\u5929\u958b\u59cb\u7b97\u3002")
+B.b20=new A.A("\u5efa\u7acb\u9019\u500b\u6708\u7684\u85aa\u8cc7","\u300c\u73ed\u8868 \u2192 \u6253\u5361\u30fb\u85aa\u8cc7 \u2192 \u85aa\u8cc7\u300d\uff08\u9084\u6c92\u958b\u6253\u5361\u7684\u5e97\uff0c\u90a3\u5f35\u5361\u7247\u53eb\u300c\u85aa\u8cc7\u300d\uff09\u6309\u300c\u5efa\u7acb \u25cb \u6708\u85aa\u8cc7\u300d\u3002\u6708\u85aa\u770b\u5728\u8077\u5929\u6578\uff0c\u6642\u85aa\u770b\u73ed\u8868\u6642\u6578\uff0c\u65e5\u85aa\u770b\u6392\u73ed\u5929\u6578\u52a0\u6709\u85aa\u7279\u4f11\u3002\u6539\u904e\u73ed\u8868\u5f8c\uff0c\u6309\u300c\u7167\u73ed\u8868\u81ea\u52d5\u5e36\u5165\u85aa\u8cc7\u300d\u66f4\u65b0\u8349\u7a3f\uff0c\u624b\u52d5\u8abf\u6574\u6703\u4fdd\u7559\u3002")
+B.b1h=new A.A("\u767c\u5e03\u7d66\u54e1\u5de5","\u6aa2\u67e5\u597d\u6309\u300c\u767c\u5e03\u7d66\u54e1\u5de5\u300d\uff0c\u54e1\u5de5\u5728\u81ea\u5df1\u7684\u624b\u6a5f\u770b\u5f97\u5230\u85aa\u8cc7\u55ae\uff1b\u767c\u5e03\u5f8c\u8981\u6539\uff0c\u8acb\u8001\u95c6\u6309\u300c\u91cd\u65b0\u958b\u555f\u300d\u3002")
+B.aGQ=s([B.b0z,B.b20,B.b1h],t.L)
+B.aFS=s(["\u85aa\u6c34","\u85aa\u8cc7\u55ae","\u52de\u5065\u4fdd","\u52a0\u73ed\u8cbb","\u6642\u85aa","\u6708\u85aa","\u767c\u85aa"],t.s)
+B.as5=new A.kN("\u85aa\u8cc7","\u586b\u597d\u85aa\u7387\uff0c\u6708\u5e95\u5efa\u7acb\u85aa\u8cc7\u3001\u6aa2\u67e5\uff0c\u767c\u5e03\u7d66\u54e1\u5de5\u3002",B.t,B.aGQ,B.aFS)
+B.aML=s(["stock"],t.s)
+B.b2b=new A.A("\u5efa\u597d\u8981\u76e4\u7684\u54c1\u9805","\u300c\u9032\u8ca8\u8207\u5eab\u5b58 \u2192 \u5eab\u5b58 \u2192 \u54c1\u9805\u7ba1\u7406\u300d\u65b0\u589e\u8981\u76e4\u7684\u6771\u897f\uff1a\u540d\u7a31\u3001\u985e\u5225\u3001\u55ae\u4f4d\u3001\u5b89\u5168\u91cf\u3002")
+B.b0p=new A.A("\u76e4\u9ede","\u6309\u300c\u958b\u59cb\u76e4\u9ede\u300d\u4e00\u9805\u4e00\u9805\u586b\u6578\u91cf\uff08\u6574\u74f6\u52a0\u5269\u5e7e\u6210\uff09\uff0c\u9001\u51fa\u5c31\u7b97\u6578\uff1b\u53ea\u76e4\u4e00\u9805\u5c31\u9ede\u90a3\u4e00\u9805\u3002")
+B.b_9=new A.A("\u770b\u7f3a\u8ca8","\u4f4e\u65bc\u5b89\u5168\u91cf\u7684\u6703\u6a19\u51fa\u4f86\uff1b\u5e38\u7528\u7684\u8a2d\u6210\u91cd\u9ede\u54c1\u9805\uff08\u6bcf\u5929\u6216\u6bcf\u9031\u76e4\uff09\uff0c\u8a72\u76e4\u7684\u6392\u5728\u6700\u4e0a\u9762\u3002")
+B.aLm=s([B.b2b,B.b0p,B.b_9],t.L)
+B.aC_=s(["\u5eab\u5b58","\u54c1\u9805","\u5b89\u5168\u91cf","\u7f3a\u8ca8","\u53eb\u8ca8"],t.s)
+B.as7=new A.kN("\u76e4\u9ede","\u5efa\u597d\u54c1\u9805\uff0c\u5b9a\u671f\u76e4\u4e00\u6b21\uff0c\u4f4e\u65bc\u5b89\u5168\u91cf\u5c31\u63d0\u9192\u3002",B.aML,B.aLm,B.aC_)
+B.yj=s(["revenue","purchases"],t.s)
+B.b_k=new A.A("\u6bcf\u5929\u8a18\u71df\u6536\u3001\u9032\u8ca8","\u71df\u6536\u5728\u4e0b\u65b9\u300c\u71df\u6536\u300d\u5206\u9801\u8a18\uff0c\u9032\u8ca8\u5728\u300c\u9032\u8ca8\u8207\u5eab\u5b58\u300d\u5206\u9801\u8a18\uff1b\u7e3d\u89bd\u7684\u6210\u672c\u7387\u3001\u672c\u6708\u640d\u76ca\u6703\u81ea\u52d5\u7b97\u3002")
+B.b_1=new A.A("\u586b\u6bcf\u6708\u7684\u652f\u51fa","\u623f\u79df\u3001\u6c34\u96fb\u3001\u7db2\u8def\u9019\u4e9b\u6bcf\u500b\u6708\u90fd\u6709\u7684\uff0c\u5230\u300c\u8a2d\u5b9a \u2192 \u6bcf\u6708\u56fa\u5b9a\u652f\u51fa\u300d\u8a2d\u4e00\u6b21\uff08\u65b0\u624b\u5f85\u8fa6\u300c\u586b\u6bcf\u6708\u56fa\u5b9a\u652f\u51fa\u300d\u3001\u7e3d\u89bd\u300c\u640d\u76ca\u9084\u4e0d\u5b8c\u6574\u300d\u90a3\u884c\u9ede\u4e86\u4e5f\u6703\u5230\uff09\uff1b\u52de\u5065\u4fdd\u30fb\u52de\u9000\u7684\u516c\u53f8\u8ca0\u64d4\u7167\u6295\u4fdd\u7d1a\u8ddd\u81ea\u52d5\u7b97\u9032\u4eba\u4e8b\uff0c\u4e0d\u7528\u81ea\u5df1\u586b\u3002\u53ea\u6709\u9019\u500b\u6708\u624d\u6709\u7684\u5728\u300c\u5176\u4ed6\u652f\u51fa\u660e\u7d30\u300d\u6309\u300c\u65b0\u589e\u300d\uff1b\u4eba\u4e8b\u6c92\u586b\u6703\u7528\u85aa\u8cc7\u9810\u4f30\u3002")
+B.b18=new A.A("\u770b\u3001\u532f\u51fa","\u672c\u6708\u640d\u76ca\u5361\u7247\u6309\u300c\u532f\u51fa\u640d\u76ca\u8868\u300d\u4e0b\u8f09 Excel \u7d66\u6703\u8a08\uff1b\u6703\u8a08\u79d1\u76ee\u5728\u300c\u640d\u76ca\u8a2d\u5b9a\u300d\u9078\u5e97\u578b\uff0c\u4e00\u9375\u5e36\u5165\u5e38\u7528\u7684\u3002")
+B.aBy=s([B.b_k,B.b_1,B.b18],t.L)
+B.aF6=s(["\u79df\u91d1","\u623f\u79df","\u4eba\u4e8b","\u6210\u672c\u7387","\u5237\u5361\u624b\u7e8c\u8cbb","\u71df\u696d\u7a05","\u652f\u51fa","\u6703\u8a08","\u8cfa","\u56fa\u5b9a\u652f\u51fa","\u6c34\u96fb","\u52de\u5065\u4fdd"],t.s)
+B.arY=new A.kN("\u640d\u76ca","\u6bcf\u5929\u8a18\u71df\u6536\u3001\u9032\u8ca8\uff0c\u586b\u597d\u6bcf\u6708\u652f\u51fa\uff0c\u7e3d\u89bd\u5c31\u7b97\u5f97\u51fa\u9019\u500b\u6708\u8cfa\u591a\u5c11\u3002",B.yj,B.aBy,B.aF6)
+B.aZG=new A.A("\u52a0\u5165","\u8001\u95c6\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u638c\u71c8\u5546\u5708\u300d\u6309\u300c\u505a\u4e00\u5f35\u540d\u7247\uff0c\u52a0\u5165\u5546\u5708\u300d\u3002\u5e97\u9577\u4e5f\u8981\u7528\u7684\u8a71\uff0c\u5728\u300c\u672c\u5e97 \u2192 \u54ea\u4e9b\u5e97\u9577\u4e5f\u80fd\u7528\u5546\u5708\u300d\u6253\u958b\u3002")
+B.b0a=new A.A("\u767c\u6587","\u300c\u52d5\u614b\u300d\u4e0b\u9762\u6309\u300c\u767c\u6587\u300d\uff0c\u9078\u5fb5\u6c42\u3001\u5408\u4f5c\u3001\u5206\u4eab\u6216\u4e8c\u624b\u5668\u6750\u3002\u4e09\u5929\u5167\u8981\u7528\u4eba\u7684\u5fb5\u6c42\uff0c\u540c\u5340\u7684\u5e97\u6703\u6536\u5230\u901a\u77e5\u3002")
+B.b0V=new A.A("\u804a\u804a","\u5728\u8cbc\u6587\u6309\u300c\u6211\u6709\u8208\u8da3\u300d\u6216\u300c\u79c1\u8a0a\u9019\u5bb6\u5e97\u300d\u9001\u51fa\u9080\u8acb\uff0c\u5c0d\u65b9\u63a5\u53d7\u5c31\u80fd\u804a\u3002\u6709\u4eba\u56de\u4f60\uff0c\u300c\u8a0a\u606f\u300d\u6703\u6709\u7d05\u9ede\u3002")
+B.aMz=s([B.aZG,B.b0a,B.b0V],t.L)
+B.aIB=s(["\u5546\u5708","\u9644\u8fd1\u7684\u5e97","\u652f\u63f4","\u501f\u4eba\u624b","\u5408\u4f5c","\u806f\u540d","\u4e8c\u624b","\u540d\u7247","\u5e97\u5bb6\u540d\u9304"],t.s)
+B.arZ=new A.kN("\u638c\u71c8\u5546\u5708","\u8ddf\u9644\u8fd1\u7684\u5e97\u4e92\u76f8\u5e6b\u5fd9\uff1a\u627e\u4eba\u624b\u3001\u627e\u5408\u4f5c\u3001\u8b93\u51fa\u4e8c\u624b\u5668\u6750\u3002",B.t,B.aMz,B.aIB)
+B.aFy=s([B.as4,B.as_,B.as3,B.as2,B.as6,B.as1,B.as0,B.as5,B.as7,B.arY,B.arZ],t.Gq)
 B.b3u=new A.iS("drink",!1,"\u98f2\u6599\u539f\u6599")
 B.b3A=new A.iS("food",!1,"\u98df\u6750")
 B.b3N=new A.iS("other",!0,"\u5305\u6750")
 B.G8=new A.iS("other",!0,"\u96dc\u9805")
-B.aFz=s([B.b3u,B.b3A,B.b3N,B.G8],t.II)
+B.aFA=s([B.b3u,B.b3A,B.b3N,B.G8],t.II)
 B.Qx=s(["KK","BK"],t.s)
 B.b9=s([1353184337,1399144830,3282310938,2522752826,3412831035,4047871263,2874735276,2466505547,1442459680,4134368941,2440481928,625738485,4242007375,3620416197,2151953702,2409849525,1230680542,1729870373,2551114309,3787521629,41234371,317738113,2744600205,3338261355,3881799427,2510066197,3950669247,3663286933,763608788,3542185048,694804553,1154009486,1787413109,2021232372,1799248025,3715217703,3058688446,397248752,1722556617,3023752829,407560035,2184256229,1613975959,1165972322,3765920945,2226023355,480281086,2485848313,1483229296,436028815,2272059028,3086515026,601060267,3791801202,1468997603,715871590,120122290,63092015,2591802758,2768779219,4068943920,2997206819,3127509762,1552029421,723308426,2461301159,4042393587,2715969870,3455375973,3586000134,526529745,2331944644,2639474228,2689987490,853641733,1978398372,971801355,2867814464,111112542,1360031421,4186579262,1023860118,2919579357,1186850381,3045938321,90031217,1876166148,4279586912,620468249,2548678102,3426959497,2006899047,3175278768,2290845959,945494503,3689859193,1191869601,3910091388,3374220536,0,2206629897,1223502642,2893025566,1316117100,4227796733,1446544655,517320253,658058550,1691946762,564550760,3511966619,976107044,2976320012,266819475,3533106868,2660342555,1338359936,2720062561,1766553434,370807324,179999714,3844776128,1138762300,488053522,185403662,2915535858,3114841645,3366526484,2233069911,1275557295,3151862254,4250959779,2670068215,3170202204,3309004356,880737115,1982415755,3703972811,1761406390,1676797112,3403428311,277177154,1076008723,538035844,2099530373,4164795346,288553390,1839278535,1261411869,4080055004,3964831245,3504587127,1813426987,2579067049,4199060497,577038663,3297574056,440397984,3626794326,4019204898,3343796615,3251714265,4272081548,906744984,3481400742,685669029,646887386,2764025151,3835509292,227702864,2613862250,1648787028,3256061430,3904428176,1593260334,4121936770,3196083615,2090061929,2838353263,3004310991,999926984,2809993232,1852021992,2075868123,158869197,4095236462,28809964,2828685187,1701746150,2129067946,147831841,3873969647,3650873274,3459673930,3557400554,3598495785,2947720241,824393514,815048134,3227951669,935087732,2798289660,2966458592,366520115,1251476721,4158319681,240176511,804688151,2379631990,1303441219,1414376140,3741619940,3820343710,461924940,3089050817,2136040774,82468509,1563790337,1937016826,776014843,1511876531,1389550482,861278441,323475053,2355222426,2047648055,2383738969,2302415851,3995576782,902390199,3991215329,1018251130,1507840668,1064563285,2043548696,3208103795,3939366739,1537932639,342834655,2262516856,2180231114,1053059257,741614648,1598071746,1925389590,203809468,2336832552,1100287487,1895934009,3736275976,2632234200,2428589668,1636092795,1890988757,1952214088,1113045200],t.t)
-B.aFA=s(["KS1","KS2","KS3","KS4"],t.s)
+B.aFB=s(["KS1","KS2","KS3","KS4"],t.s)
 B.hx=s(["s\xf8n.","man.","tir.","ons.","tor.","fre.","l\xf8r."],t.s)
 B.Ec=s(["m.","p."],t.s)
 B.Qy=s(["KV1","KV2","KV3","KV4"],t.s)
@@ -263274,7 +263347,7 @@ B.e0=new A.lx(7,"suffixIcon")
 B.h8=new A.lx(8,"helperError")
 B.h9=new A.lx(9,"counter")
 B.kd=new A.lx(10,"container")
-B.aFC=s([B.dK,B.eo,B.cs,B.eD,B.eE,B.eF,B.cC,B.e0,B.h8,B.h9,B.kd],A.b1("M<lx>"))
+B.aFD=s([B.dK,B.eo,B.cs,B.eD,B.eE,B.eF,B.cC,B.e0,B.h8,B.h9,B.kd],A.b1("M<lx>"))
 B.vm=s(["s\xf6n","m\xe5n","tis","ons","tors","fre","l\xf6r"],t.s)
 B.ea=s(["a.C.","d.C."],t.s)
 B.QH=s(["\u0d1e","\u0d24\u0d3f","\u0d1a\u0d4a","\u0d2c\u0d41","\u0d35\u0d4d\u0d2f\u0d3e","\u0d35\u0d46","\u0d36"],t.s)
@@ -263294,12 +263367,12 @@ B.QN=s([0,41,61,101,131,181,251,301,360],t.n)
 B.b7h=new A.vb("\u963f\u660e","full")
 B.b7g=new A.vb("\u5c0f\u5b89","full")
 B.b7f=new A.vb("\u5c0f\u9b5a","part")
-B.aFJ=s([B.b7h,B.b7g,B.b7f],t.e4)
+B.aFK=s([B.b7h,B.b7g,B.b7f],t.e4)
 B.vp=s(["\u0642\u0628\u0644 \u0627\u0644\u0645\u064a\u0644\u0627\u062f","\u0645\u064a\u0644\u0627\u062f\u064a"],t.s)
-B.aFL=s(["J.-C. \u0272\u025b","ni J.-C."],t.s)
+B.aFM=s(["J.-C. \u0272\u025b","ni J.-C."],t.s)
 B.vq=s(["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"],t.s)
 B.QO=s(["zan","feb","mar","awi","m\u025b","zuw","zul","uti","s\u025bt","\u0254ku","now","des"],t.s)
-B.aFN=s(["\u96fb\u8cbb","\u6c34\u8cbb","\u74e6\u65af\u8cbb","\u7db2\u8def\u8cbb","\u8a18\u5e33\u8cbb","\u4fdd\u5168"],t.s)
+B.aFO=s(["\u96fb\u8cbb","\u6c34\u8cbb","\u74e6\u65af\u8cbb","\u7db2\u8def\u8cbb","\u8a18\u5e33\u8cbb","\u4fdd\u5168"],t.s)
 B.bJH=new A.yb(0,0)
 B.bJM=new A.yb(1,0.05)
 B.bJK=new A.yb(3,0.08)
@@ -263336,8 +263409,8 @@ B.aXU=new A.hZ("\u74e6\u65af\u8cbb","misc",null)
 B.aXV=new A.hZ("\u6e05\u6f54\u6d88\u6bd2\u8cbb","misc",null)
 B.aKv=s([B.pP,B.pL,B.FO,B.pK,B.aXX,B.aXU,B.pM,B.pR,B.FP,B.pQ,B.FL,B.aXV,B.zv,B.zt,B.FM,B.FN,B.pO,B.pN],t.if)
 B.aXY=new A.qz("restaurant","\u9910\u5ef3","\u6c34\u96fb\u3001\u74e6\u65af\u5206\u958b\uff0c\u591a\u5916\u9001\u5e73\u53f0\u62bd\u6210\u3001\u6e05\u6f54\u6d88\u6bd2\u8cbb",B.aKv)
-B.aML=s([B.pP,B.pL,B.pK,B.zu,B.pM,B.pR,B.pQ,B.pO,B.pN],t.if)
-B.aXZ=new A.qz("other","\u65e9\u9910\u5e97\u3001\u5c0f\u5403\u5e97","\u5148\u653e\u6700\u57fa\u672c\u7684\uff0c\u4e4b\u5f8c\u81ea\u5df1\u52a0",B.aML)
+B.aMK=s([B.pP,B.pL,B.pK,B.zu,B.pM,B.pR,B.pQ,B.pO,B.pN],t.if)
+B.aXZ=new A.qz("other","\u65e9\u9910\u5e97\u3001\u5c0f\u5403\u5e97","\u5148\u653e\u6700\u57fa\u672c\u7684\uff0c\u4e4b\u5f8c\u81ea\u5df1\u52a0",B.aMK)
 B.aXW=new A.hZ("\u52a0\u76df\u6708\u8cbb","misc",null)
 B.aE1=s([B.pP,B.pL,B.pK,B.zu,B.pM,B.pR,B.FP,B.aXW,B.pQ,B.zv,B.zt,B.pO,B.pN],t.if)
 B.aY0=new A.qz("drink","\u98f2\u6599\u5e97","\u591a\u5916\u9001\u5e73\u53f0\u62bd\u6210\u3001\u52a0\u76df\u6708\u8cbb",B.aE1)
@@ -263365,30 +263438,30 @@ B.aCZ=s([6,30,56,82],t.t)
 B.aD_=s([6,30,58,86],t.t)
 B.aD3=s([6,34,62,90],t.t)
 B.aCu=s([6,28,50,72,94],t.t)
-B.aHC=s([6,26,50,74,98],t.t)
+B.aHD=s([6,26,50,74,98],t.t)
 B.aL6=s([6,30,54,78,102],t.t)
-B.aFQ=s([6,28,54,80,106],t.t)
+B.aFR=s([6,28,54,80,106],t.t)
 B.aIk=s([6,32,58,84,110],t.t)
 B.aEX=s([6,30,58,86,114],t.t)
 B.aEx=s([6,34,62,90,118],t.t)
 B.aNS=s([6,26,50,74,98,122],t.t)
 B.aJl=s([6,30,54,78,102,126],t.t)
-B.aMG=s([6,26,52,78,104,130],t.t)
-B.aHT=s([6,30,56,82,108,134],t.t)
+B.aMF=s([6,26,52,78,104,130],t.t)
+B.aHU=s([6,30,56,82,108,134],t.t)
 B.aNt=s([6,34,60,86,112,138],t.t)
 B.aDx=s([6,30,58,86,114,142],t.t)
-B.aMp=s([6,34,62,90,118,146],t.t)
-B.aHR=s([6,30,54,78,102,126,150],t.t)
+B.aMo=s([6,34,62,90,118,146],t.t)
+B.aHS=s([6,30,54,78,102,126,150],t.t)
 B.aID=s([6,24,50,76,102,128,154],t.t)
-B.aGs=s([6,28,54,80,106,132,158],t.t)
+B.aGt=s([6,28,54,80,106,132,158],t.t)
 B.aI9=s([6,32,58,84,110,136,162],t.t)
 B.aAv=s([6,26,54,82,110,138,166],t.t)
 B.aF0=s([6,30,58,86,114,142,170],t.t)
-B.aFS=s([B.dU,B.aCM,B.aCN,B.aCQ,B.aCW,B.aD1,B.aCO,B.aCP,B.aCR,B.aCV,B.aCX,B.aD0,B.aD2,B.aCS,B.aCT,B.aCU,B.aCY,B.aCZ,B.aD_,B.aD3,B.aCu,B.aHC,B.aL6,B.aFQ,B.aIk,B.aEX,B.aEx,B.aNS,B.aJl,B.aMG,B.aHT,B.aNt,B.aDx,B.aMp,B.aHR,B.aID,B.aGs,B.aI9,B.aAv,B.aF0],t.Zb)
+B.aFT=s([B.dU,B.aCM,B.aCN,B.aCQ,B.aCW,B.aD1,B.aCO,B.aCP,B.aCR,B.aCV,B.aCX,B.aD0,B.aD2,B.aCS,B.aCT,B.aCU,B.aCY,B.aCZ,B.aD_,B.aD3,B.aCu,B.aHD,B.aL6,B.aFR,B.aIk,B.aEX,B.aEx,B.aNS,B.aJl,B.aMF,B.aHU,B.aNt,B.aDx,B.aMo,B.aHS,B.aID,B.aGt,B.aI9,B.aAv,B.aF0],t.Zb)
 B.QT=s(["\u0431.\u0437.\u0447.","\u0431.\u0437."],t.s)
 B.QU=s(["Sul","Lun","Meu.","Mer.","Yaou","Gwe.","Sad."],t.s)
 B.QV=s(["thg 1","thg 2","thg 3","thg 4","thg 5","thg 6","thg 7","thg 8","thg 9","thg 10","thg 11","thg 12"],t.s)
-B.aFU=s([29500,30300,31800,33300,34800,36300,38200,40100,42e3,43900,45800,48200,50600,53e3,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,15e4,156400,162800,169200,175600,182e3,189500,197e3,204500,212e3,219500,228200,236900,245600,254300,263e3,273e3,283e3,293e3,303e3,313e3],t.t)
+B.aFV=s([29500,30300,31800,33300,34800,36300,38200,40100,42e3,43900,45800,48200,50600,53e3,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,15e4,156400,162800,169200,175600,182e3,189500,197e3,204500,212e3,219500,228200,236900,245600,254300,263e3,273e3,283e3,293e3,303e3,313e3],t.t)
 B.QW=s(["pre nove ere","nove ere"],t.s)
 B.QX=s(["\u0a10\u0a24","\u0a38\u0a4b\u0a2e","\u0a2e\u0a70\u0a17\u0a32","\u0a2c\u0a41\u0a71\u0a27","\u0a35\u0a40\u0a30","\u0a38\u0a3c\u0a41\u0a71\u0a15\u0a30","\u0a38\u0a3c\u0a28\u0a3f\u0a71\u0a1a\u0a30"],t.s)
 B.QY=s(["{1}{0}","{1}{0}","{1}{0}","{1}{0}"],t.s)
@@ -263416,11 +263489,11 @@ B.bqU=new A.w("\u6bcf\u9031",null,null,null,null,null,null,null,null,null,null)
 B.adu=new A.db("weekly",null,B.bqU,t.F)
 B.a9m=new A.w("\u6bcf\u6708",null,null,null,null,null,null,null,null,null,null)
 B.adv=new A.db("monthly",null,B.a9m,t.F)
-B.aG6=s([B.adb,B.adl,B.adu,B.adv],t.CK)
+B.aG7=s([B.adb,B.adl,B.adu,B.adv],t.CK)
 B.R4=s(["tremujori i par\xeb","tremujori i dyt\xeb","tremujori i tret\xeb","tremujori i kat\xebrt"],t.s)
 B.R5=s(["NotoSansTC"],t.s)
 B.R6=s(["\u0a2a\u0a39\u0a3f\u0a32\u0a40 \u0a24\u0a3f\u0a2e\u0a3e\u0a39\u0a40","\u0a26\u0a42\u0a1c\u0a40 \u0a24\u0a3f\u0a2e\u0a3e\u0a39\u0a40","\u0a24\u0a40\u0a1c\u0a40 \u0a24\u0a3f\u0a2e\u0a3e\u0a39\u0a40","\u0a1a\u0a4c\u0a25\u0a40 \u0a24\u0a3f\u0a2e\u0a3e\u0a39\u0a40"],t.s)
-B.aG8=s(["Telovolana voalohany","Telovolana faharoa","Telovolana fahatelo","Telovolana fahefatra"],t.s)
+B.aG9=s(["Telovolana voalohany","Telovolana faharoa","Telovolana fahatelo","Telovolana fahefatra"],t.s)
 B.vy=s(["\u0cad\u0cbe\u0ca8\u0cc1\u0cb5\u0cbe\u0cb0","\u0cb8\u0ccb\u0cae\u0cb5\u0cbe\u0cb0","\u0cae\u0c82\u0c97\u0cb3\u0cb5\u0cbe\u0cb0","\u0cac\u0cc1\u0ca7\u0cb5\u0cbe\u0cb0","\u0c97\u0cc1\u0cb0\u0cc1\u0cb5\u0cbe\u0cb0","\u0cb6\u0cc1\u0c95\u0ccd\u0cb0\u0cb5\u0cbe\u0cb0","\u0cb6\u0ca8\u0cbf\u0cb5\u0cbe\u0cb0"],t.s)
 B.vz=s(["S","M","D","W","D","V","S"],t.s)
 B.R7=s(["vm.","nm."],t.s)
@@ -263436,7 +263509,7 @@ B.eb=s(["\u0627\u0644\u0623\u062d\u062f","\u0627\u0644\u0627\u062b\u0646\u064a\u
 B.Re=s(["antes de Cristo","despois de Cristo"],t.s)
 B.oY=s(["EEEE d MMMM y","d MMMM y","d MMM y","d/M/yy"],t.s)
 B.Rf=s(["th\xe1ng 1","th\xe1ng 2","th\xe1ng 3","th\xe1ng 4","th\xe1ng 5","th\xe1ng 6","th\xe1ng 7","th\xe1ng 8","th\xe1ng 9","th\xe1ng 10","th\xe1ng 11","th\xe1ng 12"],t.s)
-B.aGd=s(["\u0d2c\u0d3f\u0d38\u0d3f","\u0d0e\u0d21\u0d3f"],t.s)
+B.aGe=s(["\u0d2c\u0d3f\u0d38\u0d3f","\u0d0e\u0d21\u0d3f"],t.s)
 B.vB=s(["Jan","Feb","Mac","Apr","Mei","Jun","Jul","Ago","Sep","Okt","Nov","Des"],t.s)
 B.vC=s(["EEEE, d. MMMM y.","d. MMMM y.","d. M. y.","d. M. y."],t.s)
 B.Rg=s(["J","F","M","E","M","J","J","A","S","O","N","D"],t.s)
@@ -263449,7 +263522,7 @@ B.Rk=s(["1-\u0448\u044b \u043a\u0432\u0430\u0440\u0442\u0430\u043b","2-\u0433\u0
 B.Rl=s(["r.n.","i.n."],t.s)
 B.vD=s(["I","F","M","A","M","I","I","A","S","O","N","D"],t.s)
 B.Rm=s(["\u0698\u0627\u0646\u0648\u06cc\u0647\u0654","\u0641\u0648\u0631\u06cc\u0647\u0654","\u0645\u0627\u0631\u0633","\u0622\u0648\u0631\u06cc\u0644","\u0645\u0647\u0654","\u0698\u0648\u0626\u0646","\u0698\u0648\u0626\u06cc\u0647\u0654","\u0627\u0648\u062a","\u0633\u067e\u062a\u0627\u0645\u0628\u0631","\u0627\u06a9\u062a\u0628\u0631","\u0646\u0648\u0627\u0645\u0628\u0631","\u062f\u0633\u0627\u0645\u0628\u0631"],t.s)
-B.aGf=s([23,114,69,56,80,144],t.t)
+B.aGg=s([23,114,69,56,80,144],t.t)
 B.vE=s(["\u0635","\u0645"],t.s)
 B.Rn=s(["para Krishtit","mbas Krishtit"],t.s)
 B.Ro=s(["PG","PTG"],t.s)
@@ -263458,7 +263531,7 @@ B.Rq=s(["contract","quote","warranty","insurance","license","other"],t.s)
 B.Rr=s(["D","L","M","M","X","V","S"],t.s)
 B.Rs=s(["N","P","W","\u015a","C","P","S"],t.s)
 B.vF=s(["\u0b9e\u0bbe\u0baf\u0bbf\u0bb1\u0bc1","\u0ba4\u0bbf\u0b99\u0bcd\u0b95\u0bb3\u0bcd","\u0b9a\u0bc6\u0bb5\u0bcd\u0bb5\u0bbe\u0baf\u0bcd","\u0baa\u0bc1\u0ba4\u0ba9\u0bcd","\u0bb5\u0bbf\u0baf\u0bbe\u0bb4\u0ba9\u0bcd","\u0bb5\u0bc6\u0bb3\u0bcd\u0bb3\u0bbf","\u0b9a\u0ba9\u0bbf"],t.s)
-B.aGh=s(["\u5728\u5e97\u88e1\u7684\u5e73\u677f\u6253\u958b\u9019\u500b App \u7684\u7db2\u5740\uff08\u5efa\u8b70\u52a0\u5230\u4e3b\u756b\u9762\uff09\u3002","\u767b\u5165\u9801\u9078\u300c\u6211\u6709\u9080\u8acb\u78bc\u300d\uff0c\u7528\u4e00\u500b\u65b0\u7684 Email \u5efa\u7acb\u5e33\u865f\uff08\u4f8b\u5982\u5e97\u88e1\u5171\u7528\u7684\u4fe1\u7bb1\uff0c\u4e0d\u8981\u7528\u54e1\u5de5\u81ea\u5df1\u7684\uff09\u3002","\u8f38\u5165\u4e0b\u9762\u9019\u7d44\u9080\u8acb\u78bc\u3002\u5b8c\u6210\u5f8c\u5e73\u677f\u7684\u7b2c\u4e00\u9801\u5c31\u662f\u6253\u5361\u9375\u76e4\u3002"],t.s)
+B.aGi=s(["\u5728\u5e97\u88e1\u7684\u5e73\u677f\u6253\u958b\u9019\u500b App \u7684\u7db2\u5740\uff08\u5efa\u8b70\u52a0\u5230\u4e3b\u756b\u9762\uff09\u3002","\u767b\u5165\u9801\u9078\u300c\u6211\u6709\u9080\u8acb\u78bc\u300d\uff0c\u7528\u4e00\u500b\u65b0\u7684 Email \u5efa\u7acb\u5e33\u865f\uff08\u4f8b\u5982\u5e97\u88e1\u5171\u7528\u7684\u4fe1\u7bb1\uff0c\u4e0d\u8981\u7528\u54e1\u5de5\u81ea\u5df1\u7684\uff09\u3002","\u8f38\u5165\u4e0b\u9762\u9019\u7d44\u9080\u8acb\u78bc\u3002\u5b8c\u6210\u5f8c\u5e73\u677f\u7684\u7b2c\u4e00\u9801\u5c31\u662f\u6253\u5361\u9375\u76e4\u3002"],t.s)
 B.Rt=s(["1-\u056b\u0576 \u0565\u057c\u0574\u057d.","2-\u0580\u0564 \u0565\u057c\u0574\u057d.","3-\u0580\u0564 \u0565\u057c\u0574\u057d.","4-\u0580\u0564 \u0565\u057c\u0574\u057d."],t.s)
 B.vG=s(["Robo ya 1","Robo ya 2","Robo ya 3","Robo ya 4"],t.s)
 B.Ei=s(["\u5e73\u5e38","\u9031\u4e00","\u9031\u4e8c","\u9031\u4e09","\u9031\u56db","\u9031\u4e94","\u9031\u516d","\u9031\u65e5"],t.s)
@@ -263475,7 +263548,7 @@ B.vJ=s(["\u0540","\u0553","\u0544","\u0531","\u0544","\u0540","\u0540","\u0555",
 B.vK=s(["\u0c06\u0c26\u0c3f","\u0c38\u0c4b\u0c2e","\u0c2e\u0c02\u0c17\u0c33","\u0c2c\u0c41\u0c27","\u0c17\u0c41\u0c30\u0c41","\u0c36\u0c41\u0c15\u0c4d\u0c30","\u0c36\u0c28\u0c3f"],t.s)
 B.Rz=s(["1ste kwartaal","2de kwartaal","3de kwartaal","4de kwartaal"],t.s)
 B.RA=s(["1. nelj\xe4nnes","2. nelj\xe4nnes","3. nelj\xe4nnes","4. nelj\xe4nnes"],t.s)
-B.aGk=s([30900,31800,33300,34800,36300,38200,40100,42e3,43900,45800,48200,50600,53e3,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,15e4,156400,162800,169200,175600,182e3,189500,197e3,204500,212e3,219500,228200,236900,245600,254300,263e3,273e3,283e3,293e3,303e3,313e3],t.t)
+B.aGl=s([30900,31800,33300,34800,36300,38200,40100,42e3,43900,45800,48200,50600,53e3,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,15e4,156400,162800,169200,175600,182e3,189500,197e3,204500,212e3,219500,228200,236900,245600,254300,263e3,273e3,283e3,293e3,303e3,313e3],t.t)
 B.RB=s(["EEEE, MMMM d, y","MMMM d, y","MMM d, y","y-MM-dd"],t.s)
 B.aQ=s(["Q1","Q2","Q3","Q4"],t.s)
 B.RC=s(["\u0e2d\u0e32.","\u0e08.","\u0e2d.","\u0e1e.","\u0e1e\u0e24.","\u0e28.","\u0e2a."],t.s)
@@ -263483,22 +263556,22 @@ B.vL=s(["\u0d1c\u0d28\u0d41","\u0d2b\u0d46\u0d2c\u0d4d\u0d30\u0d41","\u0d2e\u0d3
 B.vM=s(["\u0e2d\u0e32","\u0e08","\u0e2d","\u0e1e","\u0e1e\u0e24","\u0e28","\u0e2a"],t.s)
 B.RD=s(["v.C.","n.C."],t.s)
 B.RE=s(["fyrir Krist","eftir Krist"],t.s)
-B.aGl=s(["Alohan\u2019i JK","Aorian\u2019i JK"],t.s)
+B.aGm=s(["Alohan\u2019i JK","Aorian\u2019i JK"],t.s)
 B.vN=s(["U","O","M","A","M","E","U","A","I","U","A","A"],t.s)
-B.aGm=s(["J\xe4n.","Feb.","M\xe4rz","Apr.","Mai","Juni","Juli","Aug.","Sep.","Okt.","Nov.","Dez."],t.s)
-B.aGo=s(["QK","WK"],t.s)
+B.aGn=s(["J\xe4n.","Feb.","M\xe4rz","Apr.","Mai","Juni","Juli","Aug.","Sep.","Okt.","Nov.","Dez."],t.s)
+B.aGp=s(["QK","WK"],t.s)
 B.vO=s(["CN","T2","T3","T4","T5","T6","T7"],t.s)
 B.vP=s(["dum.","lun.","mar.","mie.","joi","vin.","s\xe2m."],t.s)
 B.RG=s(["\u1325\u12cb\u1275","\u12a8\u1230\u12d3\u1275"],t.s)
 B.RH=s(["\u0442\u04a3","\u0442\u043a"],t.s)
-B.aGq=s(["\u4ed8\u6b3e\u65b9\u5f0f","\u652f\u4ed8\u65b9\u5f0f","\u7d50\u5e33\u65b9\u5f0f","\u6536\u6b3e\u65b9\u5f0f","\u4ed8\u6b3e\u985e\u578b","\u652f\u4ed8\u985e\u578b","\u4ed8\u6b3e\u5225","paymentmethod","paymenttype","tender","tendertype","payment"],t.s)
+B.aGr=s(["\u4ed8\u6b3e\u65b9\u5f0f","\u652f\u4ed8\u65b9\u5f0f","\u7d50\u5e33\u65b9\u5f0f","\u6536\u6b3e\u65b9\u5f0f","\u4ed8\u6b3e\u985e\u578b","\u652f\u4ed8\u985e\u578b","\u4ed8\u6b3e\u5225","paymentmethod","paymenttype","tender","tendertype","payment"],t.s)
 B.eP=s(["S","M","D","M","D","F","S"],t.s)
-B.aGt=s(["\u4f86\u5ba2\u6578","\u7528\u9910\u4eba\u6578","\u4eba\u6578","\u5ba2\u6578","\u4f86\u5ba2","\u9867\u5ba2\u4eba\u6578","\u5ba2\u4eba\u6578","numberofcustomers","customers","noofguests","guests","guestcount","pax","covers"],t.s)
+B.aGu=s(["\u4f86\u5ba2\u6578","\u7528\u9910\u4eba\u6578","\u4eba\u6578","\u5ba2\u6578","\u4f86\u5ba2","\u9867\u5ba2\u4eba\u6578","\u5ba2\u4eba\u6578","numberofcustomers","customers","noofguests","guests","guestcount","pax","covers"],t.s)
 B.abn=new A.abu(2,"outer")
 B.JA=new A.al(0.09803921568627451,0,0,0,B.D)
 B.B=new A.L(0,0)
 B.acw=new A.e9(0.2,B.abn,B.JA,B.B,11)
-B.aGw=s([B.acw],t.sq)
+B.aGx=s([B.acw],t.sq)
 B.RI=s(["\u1015\u1011\u1019 \u101e\u102f\u1036\u1038\u101c\u1015\u1010\u103a","\u1012\u102f\u1010\u102d\u101a \u101e\u102f\u1036\u1038\u101c\u1015\u1010\u103a","\u1010\u1010\u102d\u101a \u101e\u102f\u1036\u1038\u101c\u1015\u1010\u103a","\u1005\u1010\u102f\u1010\u1039\u1011 \u101e\u102f\u1036\u1038\u101c\u1015\u1010\u103a"],t.s)
 B.vQ=s(["\u10d8\u10d0\u10dc","\u10d7\u10d4\u10d1","\u10db\u10d0\u10e0","\u10d0\u10de\u10e0","\u10db\u10d0\u10d8","\u10d8\u10d5\u10dc","\u10d8\u10d5\u10da","\u10d0\u10d2\u10d5","\u10e1\u10d4\u10e5","\u10dd\u10e5\u10e2","\u10dc\u10dd\u10d4","\u10d3\u10d4\u10d9"],t.s)
 B.hy=s(["januar","februar","mars","april","mai","juni","juli","august","september","oktober","november","desember"],t.s)
@@ -263523,8 +263596,8 @@ B.vX=s(["\u0642\u0628\u0644 \u0645\u0633\u06cc\u062d","\u0639\u06cc\u0633\u0648\
 B.RP=s(["Zen","Fev","Mar","Avr","Mai","Jug","Lui","Avo","Set","Otu","Nov","Dic"],t.s)
 B.hz=s(["janeiro","fevereiro","mar\xe7o","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"],t.s)
 B.vY=s(["J","V","M","A","M","J","J","A","S","O","N","D"],t.s)
-B.aGC=s(["\u600e\u9ebc","\u5982\u4f55","\u70ba\u4ec0\u9ebc","\u70ba\u4f55","\u4ec0\u9ebc","\u54ea\u88e1","\u54ea\u500b","\u53ef\u4ee5","\u8981\u600e\u9ebc","\u8acb\u554f","\u8acb\u5217","\u672c\u5e97","\u9019\u500b","\u90a3\u500b","\u6211\u5011","\u6211\u7684","\u6211\u8981","\u6211\u60f3","\u4e00\u4e0b","\u7684","\u4e86","\u55ce","\u5462","\u5427","\u5728","\u628a","\u8b93","\u8ddf","\u548c","\u8207","\u9084","\u537b","\u662f","\u6709","\u8981","\u6703","\u5c31","\u90fd","\u4e5f"],t.s)
-B.aGD=s(["\u4f11","\u6307\u4f11","\u7279\u4f11"],t.s)
+B.aGD=s(["\u600e\u9ebc","\u5982\u4f55","\u70ba\u4ec0\u9ebc","\u70ba\u4f55","\u4ec0\u9ebc","\u54ea\u88e1","\u54ea\u500b","\u53ef\u4ee5","\u8981\u600e\u9ebc","\u8acb\u554f","\u8acb\u5217","\u672c\u5e97","\u9019\u500b","\u90a3\u500b","\u6211\u5011","\u6211\u7684","\u6211\u8981","\u6211\u60f3","\u4e00\u4e0b","\u7684","\u4e86","\u55ce","\u5462","\u5427","\u5728","\u628a","\u8b93","\u8ddf","\u548c","\u8207","\u9084","\u537b","\u662f","\u6709","\u8981","\u6703","\u5c31","\u90fd","\u4e5f"],t.s)
+B.aGE=s(["\u4f11","\u6307\u4f11","\u7279\u4f11"],t.s)
 B.RQ=s(["\u0e95\u0ea11","\u0e95\u0ea12","\u0e95\u0ea13","\u0e95\u0ea14"],t.s)
 B.btq=new A.cQ(0,5)
 B.btj=new A.cQ(0,10)
@@ -263537,7 +263610,7 @@ B.bto=new A.cQ(0,40)
 B.btp=new A.cQ(0,45)
 B.btr=new A.cQ(0,50)
 B.bts=new A.cQ(0,55)
-B.aGF=s([B.a9q,B.btq,B.btj,B.btk,B.btl,B.btm,B.a9r,B.btn,B.bto,B.btp,B.btr,B.bts],t.JN)
+B.aGG=s([B.a9q,B.btq,B.btj,B.btk,B.btl,B.btm,B.a9r,B.btn,B.bto,B.btp,B.btr,B.bts],t.JN)
 B.RR=s(["y. MMMM d., EEEE","y. MMMM d.","y. MMM d.","y. MM. dd."],t.s)
 B.RS=s(["\u062c\u0646\u0648\u0631\u064a","\u0641\u06d0\u0628\u0631\u0648\u0631\u064a","\u0645\u0627\u0631\u0686","\u0627\u067e\u0631\u06cc\u0644","\u0645\u06cd","\u062c\u0648\u0646","\u062c\u0648\u0644\u0627\u06cc","\u0627\u06ab\u0633\u062a","\u0633\u067e\u062a\u0645\u0628\u0631","\u0627\u06a9\u062a\u0648\u0628\u0631","\u0646\u0648\u0645\u0628\u0631","\u062f\u0633\u0645\u0628\u0631"],t.s)
 B.vZ=s(["\u0c06\u0c26\u0c3f\u0c35\u0c3e\u0c30\u0c02","\u0c38\u0c4b\u0c2e\u0c35\u0c3e\u0c30\u0c02","\u0c2e\u0c02\u0c17\u0c33\u0c35\u0c3e\u0c30\u0c02","\u0c2c\u0c41\u0c27\u0c35\u0c3e\u0c30\u0c02","\u0c17\u0c41\u0c30\u0c41\u0c35\u0c3e\u0c30\u0c02","\u0c36\u0c41\u0c15\u0c4d\u0c30\u0c35\u0c3e\u0c30\u0c02","\u0c36\u0c28\u0c3f\u0c35\u0c3e\u0c30\u0c02"],t.s)
@@ -263549,12 +263622,12 @@ B.w1=s(["\u897f\u5143\u524d","\u897f\u5143"],t.s)
 B.RU=s(["SA","CH"],t.s)
 B.w2=s(["\u0436\u0435\u043a\u0448\u0435\u043c\u0431\u0438","\u0434\u04af\u0439\u0448\u04e9\u043c\u0431\u04af","\u0448\u0435\u0439\u0448\u0435\u043c\u0431\u0438","\u0448\u0430\u0440\u0448\u0435\u043c\u0431\u0438","\u0431\u0435\u0439\u0448\u0435\u043c\u0431\u0438","\u0436\u0443\u043c\u0430","\u0438\u0448\u0435\u043c\u0431\u0438"],t.s)
 B.w3=s(["\u043d\u0435\u0434\u0435\u043b\u0430","\u043f\u043e\u043d\u0435\u0434\u0435\u043b\u043d\u0438\u043a","\u0432\u0442\u043e\u0440\u043d\u0438\u043a","\u0441\u0440\u0435\u0434\u0430","\u0447\u0435\u0442\u0432\u0440\u0442\u043e\u043a","\u043f\u0435\u0442\u043e\u043a","\u0441\u0430\u0431\u043e\u0442\u0430"],t.s)
-B.aGI=s(["SM1","SM2","SM3","SM4"],t.s)
+B.aGJ=s(["SM1","SM2","SM3","SM4"],t.s)
 B.El=s(["SM","M"],t.s)
 B.RV=s(["Jan","Feb","Mar","Apr","Mey","Jon","Jol","Aog","Sep","Okt","Nov","Des"],t.s)
 B.w4=s(["J","F","M","A","M","J","J","\xc1","S","O","N","D"],t.s)
-B.aGL=s(["11:30","12:00","12:30","13:00","17:30","18:00","18:30","19:00","19:30","20:00"],t.s)
-B.aGN=s(["EEEE, y MMMM dd","y MMMM d","y MMM d","yyyy-MM-dd"],t.s)
+B.aGM=s(["11:30","12:00","12:30","13:00","17:30","18:00","18:30","19:00","19:30","20:00"],t.s)
+B.aGO=s(["EEEE, y MMMM dd","y MMMM d","y MMM d","yyyy-MM-dd"],t.s)
 B.bl=s(["1","2","3","4","5","6","7","8","9","10","11","12"],t.s)
 B.w5=s(["HH:mm:ss (zzzz)","HH:mm:ss (z)","HH:mm:ss","HH:mm"],t.s)
 B.w6=s(["\u0c1c","\u0c2b\u0c3f","\u0c2e\u0c3e","\u0c0f","\u0c2e\u0c47","\u0c1c\u0c42","\u0c1c\u0c41","\u0c06","\u0c38\u0c46","\u0c05","\u0c28","\u0c21\u0c3f"],t.s)
@@ -263563,33 +263636,33 @@ B.w7=s(["jan","feb","mrt","apr","mei","jun","jul","aug","sep","okt","nov","dec"]
 B.w8=s(["\u0570\u0576\u057e","\u0583\u057f\u057e","\u0574\u0580\u057f","\u0561\u057a\u0580","\u0574\u0575\u057d","\u0570\u0576\u057d","\u0570\u056c\u057d","\u0585\u0563\u057d","\u057d\u0565\u057a","\u0570\u0578\u056f","\u0576\u0578\u0575","\u0564\u0565\u056f"],t.s)
 B.a7N=new A.Ye(0,"left")
 B.a7O=new A.Ye(1,"right")
-B.aGQ=s([B.a7N,B.a7O],A.b1("M<Ye>"))
-B.aGR=s(["1el kwart","2ni kwart","3et kwart","4ba\u2019 kwart"],t.s)
+B.aGR=s([B.a7N,B.a7O],A.b1("M<Ye>"))
+B.aGS=s(["1el kwart","2ni kwart","3et kwart","4ba\u2019 kwart"],t.s)
 B.cv=s(["T1","T2","T3","T4"],t.s)
 B.dW=new A.Fn(0,"active")
 B.li=new A.Fn(1,"totals")
 B.h0=new A.Fn(2,"unpaid")
 B.hM=new A.Fn(3,"today")
-B.aGT=s([B.dW,B.li,B.h0,B.hM],A.b1("M<Fn>"))
+B.aGU=s([B.dW,B.li,B.h0,B.hM],A.b1("M<Fn>"))
 B.w9=s(["EEEE, d MMMM y","d MMMM y","d MMM y","dd/MM/yy"],t.s)
 B.wa=s(["jan.","feb.","mar.","apr.","maj","jun.","jul.","aug.","sep.","okt.","nov.","dec."],t.s)
-B.aGU=s(["\u5546\u5708\u662f\u5e97\u5bb6\u4e92\u76f8\u5e6b\u5fd9\u7684\u5730\u65b9\uff1a\u627e\u4eba\u624b\u3001\u627e\u5408\u4f5c\u3001\u4e8c\u624b\u5668\u6750\u3001\u5206\u4eab\u7d93\u9a57\u3002\u8cbc\u6587\u3001\u7559\u8a00\u3001\u79c1\u8a0a\u90fd\u4ee5\u300c\u5e97\u300d\u7684\u540d\u7fa9\u767c\u51fa\u3002","\u5225\u5bb6\u5e97\u53ea\u770b\u5f97\u5230\u4f60\u7684\u540d\u7247\u3001\u4f60\u767c\u7684\u8cbc\u6587\u548c\u7559\u8a00\uff0c\u4ee5\u53ca\u4f60\u50b3\u7d66\u5c0d\u65b9\u7684\u79c1\u8a0a\u3002\u71df\u6536\u3001\u85aa\u8cc7\u3001\u54e1\u5de5\u3001\u6210\u672c\u3001\u5e33\u52d9\u3001\u8a02\u4f4d\u3001\u5ba2\u4eba\u8cc7\u6599\u90fd\u4e0d\u6703\u51fa\u73fe\u5728\u5546\u5708\u3002","\u8cbc\u6587\u53ef\u4ee5\u6539\uff0c\u6539\u904e\u7684\u6703\u6a19\u300c\u6539\u904e\u300d\uff1b\u6539\u4e4b\u524d\u7684\u5167\u5bb9\uff0c\u53ea\u6709\u5e73\u53f0\u8655\u7406\u6aa2\u8209\u6642\u770b\u5f97\u5230\u3002\u6c92\u5beb\u65e5\u671f\u7684\u5fb5\u6c42\uff0c30 \u5929\u5f8c\u81ea\u52d5\u6536\u8d77\u4f86\u3002","\u4e09\u5929\u5167\u8981\u7528\u4eba\u7684\u5fb5\u6c42\uff0c\u6703\u99ac\u4e0a\u901a\u77e5\u540c\u5340\u6253\u958b\u901a\u77e5\u7684\u5e97\u3002\u901a\u77e5\u53ea\u5beb\u300c\u540c\u5340\u6709\u5e97\u5bb6\u4e09\u5929\u5167\u7f3a\u4eba\u300d\uff0c\u4e0d\u5beb\u5e97\u540d\uff1b\u4e00\u5bb6\u5e97\u4e00\u5929\u6700\u591a\u4e00\u6b21\u3002","\u6587\u5b57\u548c\u7167\u7247\u90fd\u4e0d\u8981\u653e\u5ba2\u4eba\u3001\u54e1\u5de5\u6216\u5176\u4ed6\u4eba\u7684\u500b\u8cc7\u3002\u62cd\u7167\u5148\u907f\u958b\u55ae\u64da\u3001\u73ed\u8868\u53ca\u4eba\u81c9\uff0c\u4e0d\u8981\u8f49\u8cbc\u5225\u5bb6\u5e97\u79c1\u4e0b\u544a\u8a34\u4f60\u7684\u4e8b\u3002","\u4e0d\u8981\u8ddf\u540c\u696d\u7d04\u5b9a\u552e\u50f9\u3001\u4e00\u8d77\u6f32\u50f9\u3001\u5206\u914d\u5ba2\u4eba\u6216\u5730\u5340\uff0c\u9019\u53ef\u80fd\u9055\u53cd\u516c\u5e73\u4ea4\u6613\u6cd5\u3002","\u5546\u5708\u4e0d\u7d93\u624b\u4ea4\u6613\u3002\u4e8c\u624b\u5668\u6750\u3001\u4eba\u624b\u652f\u63f4\u3001\u5408\u4f5c\uff0c\u8acb\u96d9\u65b9\u81ea\u5df1\u78ba\u8a8d\u3001\u81ea\u5df1\u8ca0\u8cac\u3002","\u79c1\u8a0a\u8981\u5c0d\u65b9\u63a5\u53d7\u9080\u8acb\u624d\u80fd\u958b\u59cb\uff1b\u5c0d\u65b9\u5a49\u62d2\u5f8c 30 \u5929\u5167\u4e0d\u80fd\u518d\u9080\u3002\u79c1\u8a0a\u53ea\u6709\u96d9\u65b9\u770b\u5f97\u5230\uff0c\u5e73\u53f0\u53ea\u5728\u88ab\u6aa2\u8209\u6642\u770b\u88ab\u6aa2\u8209\u7684\u90a3\u4e00\u5247\u3002","\u5925\u4f34\u5e97\u529f\u80fd\u958b\u653e\u4e4b\u5f8c\uff1a\u5169\u5bb6\u5e97\u90fd\u540c\u610f\uff0c\u5ba2\u6eff\u6642\u624d\u6703\u5728\u8a02\u4f4d\u9801\u63a8\u85a6\u5c0d\u65b9\uff0c\u4efb\u4e00\u65b9\u96a8\u6642\u53ef\u4ee5\u505c\u3002\u9019\u53ea\u662f\u63a8\u85a6\uff0c\u7531\u5ba2\u4eba\u81ea\u5df1\u6c7a\u5b9a\uff1b\u4e0d\u80fd\u7d04\u5b9a\u50f9\u683c\u6216\u5206\u914d\u5ba2\u4eba\uff0c\u4e5f\u770b\u4e0d\u5230\u5c0d\u65b9\u7684\u5ba2\u4eba\u662f\u8ab0\u3002","\u4e0d\u767c\u5ee3\u544a\u6d17\u7248\u3001\u4e0d\u9a37\u64fe\u3001\u4e0d\u8a50\u9a19\u3002\u4e09\u5bb6\u5e97\u6aa2\u8209\u540c\u4e00\u5247\u6703\u5148\u96b1\u85cf\uff1b\u9055\u898f\u7684\u5167\u5bb9\u5e73\u53f0\u6703\u4e0b\u67b6\uff0c\u4e26\u53ef\u4ee5\u66ab\u505c\u5e97\u5bb6\u767c\u8a00\u6700\u591a 30 \u5929\uff0c\u56b4\u91cd\u7684\u79fb\u51fa\u5546\u5708\u3002","\u522a\u6389\u7684\u5167\u5bb9 30 \u5929\u5f8c\u6c38\u4e45\u522a\u9664\uff0c\u88ab\u4e0b\u67b6\u7684 180 \u5929\u5f8c\u522a\u9664\u3002\u624b\u6a5f\u901a\u77e5\u9810\u8a2d\u95dc\uff0c\u4e0d\u5beb\u5e97\u540d\u548c\u5167\u5bb9\u3002\u8001\u95c6\u96a8\u6642\u53ef\u4ee5\u9000\u51fa\u3002"],t.s)
-B.aGV=s([11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22e3,23100,24e3,25250,26400,27600,28590,29500,30900,31800,33300,34800,36300,38200,40100,42e3,43900,45800],t.t)
+B.aGV=s(["\u5546\u5708\u662f\u5e97\u5bb6\u4e92\u76f8\u5e6b\u5fd9\u7684\u5730\u65b9\uff1a\u627e\u4eba\u624b\u3001\u627e\u5408\u4f5c\u3001\u4e8c\u624b\u5668\u6750\u3001\u5206\u4eab\u7d93\u9a57\u3002\u8cbc\u6587\u3001\u7559\u8a00\u3001\u79c1\u8a0a\u90fd\u4ee5\u300c\u5e97\u300d\u7684\u540d\u7fa9\u767c\u51fa\u3002","\u5225\u5bb6\u5e97\u53ea\u770b\u5f97\u5230\u4f60\u7684\u540d\u7247\u3001\u4f60\u767c\u7684\u8cbc\u6587\u548c\u7559\u8a00\uff0c\u4ee5\u53ca\u4f60\u50b3\u7d66\u5c0d\u65b9\u7684\u79c1\u8a0a\u3002\u71df\u6536\u3001\u85aa\u8cc7\u3001\u54e1\u5de5\u3001\u6210\u672c\u3001\u5e33\u52d9\u3001\u8a02\u4f4d\u3001\u5ba2\u4eba\u8cc7\u6599\u90fd\u4e0d\u6703\u51fa\u73fe\u5728\u5546\u5708\u3002","\u8cbc\u6587\u53ef\u4ee5\u6539\uff0c\u6539\u904e\u7684\u6703\u6a19\u300c\u6539\u904e\u300d\uff1b\u6539\u4e4b\u524d\u7684\u5167\u5bb9\uff0c\u53ea\u6709\u5e73\u53f0\u8655\u7406\u6aa2\u8209\u6642\u770b\u5f97\u5230\u3002\u6c92\u5beb\u65e5\u671f\u7684\u5fb5\u6c42\uff0c30 \u5929\u5f8c\u81ea\u52d5\u6536\u8d77\u4f86\u3002","\u4e09\u5929\u5167\u8981\u7528\u4eba\u7684\u5fb5\u6c42\uff0c\u6703\u99ac\u4e0a\u901a\u77e5\u540c\u5340\u6253\u958b\u901a\u77e5\u7684\u5e97\u3002\u901a\u77e5\u53ea\u5beb\u300c\u540c\u5340\u6709\u5e97\u5bb6\u4e09\u5929\u5167\u7f3a\u4eba\u300d\uff0c\u4e0d\u5beb\u5e97\u540d\uff1b\u4e00\u5bb6\u5e97\u4e00\u5929\u6700\u591a\u4e00\u6b21\u3002","\u6587\u5b57\u548c\u7167\u7247\u90fd\u4e0d\u8981\u653e\u5ba2\u4eba\u3001\u54e1\u5de5\u6216\u5176\u4ed6\u4eba\u7684\u500b\u8cc7\u3002\u62cd\u7167\u5148\u907f\u958b\u55ae\u64da\u3001\u73ed\u8868\u53ca\u4eba\u81c9\uff0c\u4e0d\u8981\u8f49\u8cbc\u5225\u5bb6\u5e97\u79c1\u4e0b\u544a\u8a34\u4f60\u7684\u4e8b\u3002","\u4e0d\u8981\u8ddf\u540c\u696d\u7d04\u5b9a\u552e\u50f9\u3001\u4e00\u8d77\u6f32\u50f9\u3001\u5206\u914d\u5ba2\u4eba\u6216\u5730\u5340\uff0c\u9019\u53ef\u80fd\u9055\u53cd\u516c\u5e73\u4ea4\u6613\u6cd5\u3002","\u5546\u5708\u4e0d\u7d93\u624b\u4ea4\u6613\u3002\u4e8c\u624b\u5668\u6750\u3001\u4eba\u624b\u652f\u63f4\u3001\u5408\u4f5c\uff0c\u8acb\u96d9\u65b9\u81ea\u5df1\u78ba\u8a8d\u3001\u81ea\u5df1\u8ca0\u8cac\u3002","\u79c1\u8a0a\u8981\u5c0d\u65b9\u63a5\u53d7\u9080\u8acb\u624d\u80fd\u958b\u59cb\uff1b\u5c0d\u65b9\u5a49\u62d2\u5f8c 30 \u5929\u5167\u4e0d\u80fd\u518d\u9080\u3002\u79c1\u8a0a\u53ea\u6709\u96d9\u65b9\u770b\u5f97\u5230\uff0c\u5e73\u53f0\u53ea\u5728\u88ab\u6aa2\u8209\u6642\u770b\u88ab\u6aa2\u8209\u7684\u90a3\u4e00\u5247\u3002","\u5925\u4f34\u5e97\u529f\u80fd\u958b\u653e\u4e4b\u5f8c\uff1a\u5169\u5bb6\u5e97\u90fd\u540c\u610f\uff0c\u5ba2\u6eff\u6642\u624d\u6703\u5728\u8a02\u4f4d\u9801\u63a8\u85a6\u5c0d\u65b9\uff0c\u4efb\u4e00\u65b9\u96a8\u6642\u53ef\u4ee5\u505c\u3002\u9019\u53ea\u662f\u63a8\u85a6\uff0c\u7531\u5ba2\u4eba\u81ea\u5df1\u6c7a\u5b9a\uff1b\u4e0d\u80fd\u7d04\u5b9a\u50f9\u683c\u6216\u5206\u914d\u5ba2\u4eba\uff0c\u4e5f\u770b\u4e0d\u5230\u5c0d\u65b9\u7684\u5ba2\u4eba\u662f\u8ab0\u3002","\u4e0d\u767c\u5ee3\u544a\u6d17\u7248\u3001\u4e0d\u9a37\u64fe\u3001\u4e0d\u8a50\u9a19\u3002\u4e09\u5bb6\u5e97\u6aa2\u8209\u540c\u4e00\u5247\u6703\u5148\u96b1\u85cf\uff1b\u9055\u898f\u7684\u5167\u5bb9\u5e73\u53f0\u6703\u4e0b\u67b6\uff0c\u4e26\u53ef\u4ee5\u66ab\u505c\u5e97\u5bb6\u767c\u8a00\u6700\u591a 30 \u5929\uff0c\u56b4\u91cd\u7684\u79fb\u51fa\u5546\u5708\u3002","\u522a\u6389\u7684\u5167\u5bb9 30 \u5929\u5f8c\u6c38\u4e45\u522a\u9664\uff0c\u88ab\u4e0b\u67b6\u7684 180 \u5929\u5f8c\u522a\u9664\u3002\u624b\u6a5f\u901a\u77e5\u9810\u8a2d\u95dc\uff0c\u4e0d\u5beb\u5e97\u540d\u548c\u5167\u5bb9\u3002\u8001\u95c6\u96a8\u6642\u53ef\u4ee5\u9000\u51fa\u3002"],t.s)
+B.aGW=s([11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22e3,23100,24e3,25250,26400,27600,28590,29500,30900,31800,33300,34800,36300,38200,40100,42e3,43900,45800],t.t)
 B.RW=s(["TCN","SCN"],t.s)
 B.wb=s(["\u0930\u0935\u093f\u0935\u093e\u0930","\u0938\u094b\u092e\u0935\u093e\u0930","\u092e\u0902\u0917\u0933\u0935\u093e\u0930","\u092c\u0941\u0927\u0935\u093e\u0930","\u0917\u0941\u0930\u0941\u0935\u093e\u0930","\u0936\u0941\u0915\u094d\u0930\u0935\u093e\u0930","\u0936\u0928\u093f\u0935\u093e\u0930"],t.s)
 B.RX=s(["\u0a88\u0ab8\u0ab5\u0ac0\u0ab8\u0aa8 \u0aaa\u0ac2\u0ab0\u0acd\u0ab5\u0ac7","\u0a87\u0ab8\u0ab5\u0ac0\u0ab8\u0aa8"],t.s)
 B.RY=s(["y\u202f'\u043e\u043d\u044b' MMMM'\u044b\u043d' d, EEEE '\u0433\u0430\u0440\u0430\u0433'","y\u202f'\u043e\u043d\u044b' MMMM'\u044b\u043d' d","y\u202f'\u043e\u043d\u044b' MMM'\u044b\u043d' d","y.MM.dd"],t.s)
 B.RZ=s(["TO","TK"],t.s)
-B.aGZ=s(["\u9152\u6c34","\u9910\u98df","\u96dc\u9805"],t.s)
+B.aH_=s(["\u9152\u6c34","\u9910\u98df","\u96dc\u9805"],t.s)
 B.S_=s(["EEEE, d MMMM y\u202f'\u0433'.","d MMMM y\u202f'\u0433'.","d MMM y\u202f'\u0433'.","dd.MM.y"],t.s)
 B.wc=s(["Sondag","Maandag","Dinsdag","Woensdag","Donderdag","Vrydag","Saterdag"],t.s)
 B.c8=new A.Yx(0,"upstream")
-B.aH1=s([B.c8,B.a_],A.b1("M<Yx>"))
+B.aH2=s([B.c8,B.a_],A.b1("M<Yx>"))
 B.bQ=new A.Gu(0,"rtl")
 B.N=new A.Gu(1,"ltr")
 B.Em=s([B.bQ,B.N],A.b1("M<Gu>"))
 B.S0=s(["\u1014\u1036\u1014\u1000\u103a","\u100a\u1014\u1031"],t.s)
-B.aH4=s(["lib\xf3so ya","nsima ya Y"],t.s)
+B.aH5=s(["lib\xf3so ya","nsima ya Y"],t.s)
 B.fc=s([99,124,119,123,242,107,111,197,48,1,103,43,254,215,171,118,202,130,201,125,250,89,71,240,173,212,162,175,156,164,114,192,183,253,147,38,54,63,247,204,52,165,229,241,113,216,49,21,4,199,35,195,24,150,5,154,7,18,128,226,235,39,178,117,9,131,44,26,27,110,90,160,82,59,214,179,41,227,47,132,83,209,0,237,32,252,177,91,106,203,190,57,74,76,88,207,208,239,170,251,67,77,51,133,69,249,2,127,80,60,159,168,81,163,64,143,146,157,56,245,188,182,218,33,16,255,243,210,205,12,19,236,95,151,68,23,196,167,126,61,100,93,25,115,96,129,79,220,34,42,144,136,70,238,184,20,222,94,11,219,224,50,58,10,73,6,36,92,194,211,172,98,145,149,228,121,231,200,55,109,141,213,78,169,108,86,244,234,101,122,174,8,186,120,37,46,28,166,180,198,232,221,116,31,75,189,139,138,112,62,181,102,72,3,246,14,97,53,87,185,134,193,29,158,225,248,152,17,105,217,142,148,155,30,135,233,206,85,40,223,140,161,137,13,191,230,66,104,65,153,45,15,176,84,187,22],t.t)
 B.c1=s(["h:mm:ss\u202fa zzzz","h:mm:ss\u202fa z","h:mm:ss\u202fa","h:mm\u202fa"],t.s)
 B.wd=s(["\u0b9c","\u0baa\u0bbf","\u0bae\u0bbe","\u0b8f","\u0bae\u0bc7","\u0b9c\u0bc2","\u0b9c\u0bc2","\u0b86","\u0b9a\u0bc6","\u0b85","\u0ba8","\u0b9f\u0bbf"],t.s)
@@ -263603,7 +263676,7 @@ B.S2=s(["e","y","m","m","m","m","p"],t.s)
 B.S3=s(["1. kv.","2. kv.","3. kv.","4. kv."],t.s)
 B.S4=s(["EEEE, d MMMM y","d MMMM y","d MMM y","dd.MM.y"],t.s)
 B.S5=s(["1-\u0447\u0435\u0439.","2-\u0447\u0435\u0439.","3-\u0447\u0435\u0439.","4-\u0447\u0435\u0439."],t.s)
-B.aHd=s(["J","F","M","A","M","\u0120","L","A","S","O","N","D"],t.s)
+B.aHe=s(["J","F","M","A","M","\u0120","L","A","S","O","N","D"],t.s)
 B.S6=s(["\u0d9a\u0dcf\u0dbb\u0dca:1","\u0d9a\u0dcf\u0dbb\u0dca:2","\u0d9a\u0dcf\u0dbb\u0dca:3","\u0d9a\u0dcf\u0dbb\u0dca:4"],t.s)
 B.wi=s(["ISonto","UMsombuluko","ULwesibili","ULwesithathu","ULwesine","ULwesihlanu","UMgqibelo"],t.s)
 B.mJ=s(["V"],t.s)
@@ -263620,7 +263693,7 @@ B.wk=s(["\u056f\u056b\u0580","\u0565\u0580\u056f","\u0565\u0580\u0584","\u0579\u
 B.af_=new A.Jo(0,"auto")
 B.af0=new A.Jo(1,"full")
 B.af1=new A.Jo(2,"chromium")
-B.aHm=s([B.af_,B.af0,B.af1],A.b1("M<Jo>"))
+B.aHn=s([B.af_,B.af0,B.af1],A.b1("M<Jo>"))
 B.wl=s(["\u09a6","\u09b8","\u09ae","\u09ac","\u09ac","\u09b6","\u09b6"],t.s)
 B.Sc=s(["\u1798\u17bb\u1793 \u1782.\u179f.","\u1782.\u179f."],t.s)
 B.jB=s(["\u0458","\u0444","\u043c","\u0430","\u043c","\u0458","\u0458","\u0430","\u0441","\u043e","\u043d","\u0434"],t.s)
@@ -263628,16 +263701,16 @@ B.ec=s(["Lin","Lun","Mar","Miy","Huw","Biy","Sab"],t.s)
 B.Sd=s(["M\xd6","MS"],t.s)
 B.ad6=new A.db(!0,B.mq,B.Lz,t.Mt)
 B.adk=new A.db(!1,B.tn,B.Ly,t.Mt)
-B.aHp=s([B.ad6,B.adk],t.st)
+B.aHq=s([B.ad6,B.adk],t.st)
 B.wm=s(["\u0a1c\u0a28\u0a35\u0a30\u0a40","\u0a2b\u0a3c\u0a30\u0a35\u0a30\u0a40","\u0a2e\u0a3e\u0a30\u0a1a","\u0a05\u0a2a\u0a4d\u0a30\u0a48\u0a32","\u0a2e\u0a08","\u0a1c\u0a42\u0a28","\u0a1c\u0a41\u0a32\u0a3e\u0a08","\u0a05\u0a17\u0a38\u0a24","\u0a38\u0a24\u0a70\u0a2c\u0a30","\u0a05\u0a15\u0a24\u0a42\u0a2c\u0a30","\u0a28\u0a35\u0a70\u0a2c\u0a30","\u0a26\u0a38\u0a70\u0a2c\u0a30"],t.s)
 B.ak=s(["HH:mm:ss zzzz","HH:mm:ss z","HH:mm:ss","HH:mm"],t.s)
-B.aHq=s(["\u65e5\u671f","\u6642\u9593","\u4eba\u6578","\u59d3\u540d","\u96fb\u8a71","Email","\u5099\u8a3b","\u8a9e\u8a00"],t.s)
+B.aHr=s(["\u65e5\u671f","\u6642\u9593","\u4eba\u6578","\u59d3\u540d","\u96fb\u8a71","Email","\u5099\u8a3b","\u8a9e\u8a00"],t.s)
 B.Se=s(["dom","lun","mar","mie","joi","vin","sab"],t.s)
 B.kf=new A.tC(0,"leading")
 B.fK=new A.tC(1,"title")
 B.kg=new A.tC(2,"subtitle")
 B.nM=new A.tC(3,"trailing")
-B.aHr=s([B.kf,B.fK,B.kg,B.nM],A.b1("M<tC>"))
+B.aHs=s([B.kf,B.fK,B.kg,B.nM],A.b1("M<tC>"))
 B.atb=new A.ao(61267,"MaterialIcons",!1)
 B.avi=new A.aK(B.atb,null,null,null,null)
 B.bhK=new A.w("\u5713\u684c",null,null,null,null,null,null,null,null,null,null)
@@ -263646,29 +263719,29 @@ B.asq=new A.ao(57774,"MaterialIcons",!1)
 B.auL=new A.aK(B.asq,null,null,null,null)
 B.bk2=new A.w("\u65b9\u684c",null,null,null,null,null,null,null,null,null,null)
 B.adr=new A.db(!1,B.auL,B.bk2,t.Mt)
-B.aHs=s([B.ade,B.adr],t.st)
-B.aHt=s(["a-raok Jezuz-Krist","goude Jezuz-Krist"],t.s)
+B.aHt=s([B.ade,B.adr],t.st)
+B.aHu=s(["a-raok Jezuz-Krist","goude Jezuz-Krist"],t.s)
 B.Sf=s(["\u0644\u0647 \u0645\u06cc\u0644\u0627\u062f \u0648\u0693\u0627\u0646\u062f\u06d0","\u0645."],t.s)
 B.bh=s(["\u4e00","\u4e8c","\u4e09","\u56db","\u4e94","\u516d","\u65e5"],t.s)
 B.Sg=s(["I kw.","II kw.","III kw.","IV kw."],t.s)
 B.Sh=s(["\u0399\u03b1\u03bd","\u03a6\u03b5\u03b2","\u039c\u03ac\u03c1","\u0391\u03c0\u03c1","\u039c\u03ac\u03b9","\u0399\u03bf\u03cd\u03bd","\u0399\u03bf\u03cd\u03bb","\u0391\u03cd\u03b3","\u03a3\u03b5\u03c0","\u039f\u03ba\u03c4","\u039d\u03bf\u03ad","\u0394\u03b5\u03ba"],t.s)
 B.Si=s(["\u7b2c1\u56db\u534a\u671f","\u7b2c2\u56db\u534a\u671f","\u7b2c3\u56db\u534a\u671f","\u7b2c4\u56db\u534a\u671f"],t.s)
-B.aHw=s(["\u6211\u8981\u53bb\u54ea\u88e1\u770b\u6211\u7684\u73ed\uff1f","\u600e\u9ebc\u5beb\u4ea4\u63a5\u3001\u6253\u52fe\u63d0\u9192\uff1f","\u600e\u9ebc\u770b\u4eca\u5929\u6709\u5e7e\u7d44\u8a02\u4f4d\uff1f","\u76e4\u9ede\u8981\u600e\u9ebc\u505a\uff1f"],t.s)
+B.aHx=s(["\u6211\u8981\u53bb\u54ea\u88e1\u770b\u6211\u7684\u73ed\uff1f","\u600e\u9ebc\u5beb\u4ea4\u63a5\u3001\u6253\u52fe\u63d0\u9192\uff1f","\u600e\u9ebc\u770b\u4eca\u5929\u6709\u5e7e\u7d44\u8a02\u4f4d\uff1f","\u76e4\u9ede\u8981\u600e\u9ebc\u505a\uff1f"],t.s)
 B.mK=s(["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"],t.s)
 B.Sj=s(["\u091c\u0928","\u092b\u0947\u092c","\u092e\u093e\u0930\u094d\u091a","\u0905\u092a\u094d\u0930","\u092e\u0947","\u091c\u0941\u0928","\u091c\u0941\u0932","\u0905\u0917","\u0938\u0947\u092a","\u0905\u0915\u094d\u091f\u094b","\u0928\u094b\u092d\u0947","\u0921\u093f\u0938\u0947"],t.s)
 B.wn=s(["\u0a1c\u0a28","\u0a2b\u0a3c\u0a30","\u0a2e\u0a3e\u0a30\u0a1a","\u0a05\u0a2a\u0a4d\u0a30\u0a48","\u0a2e\u0a08","\u0a1c\u0a42\u0a28","\u0a1c\u0a41\u0a32\u0a3e","\u0a05\u0a17","\u0a38\u0a24\u0a70","\u0a05\u0a15\u0a24\u0a42","\u0a28\u0a35\u0a70","\u0a26\u0a38\u0a70"],t.s)
 B.Sk=s(["EEEE, d-MMMM, y","d-MMMM, y","d-MMM, y","dd/MM/yy"],t.s)
-B.aHy=s(["1a\xf1 trim.","2l trim.","3e trim.","4e trim."],t.s)
+B.aHz=s(["1a\xf1 trim.","2l trim.","3e trim.","4e trim."],t.s)
 B.eQ=s(["v. Chr.","n. Chr."],t.s)
 B.wo=s(["dom.","luns","mar.","m\xe9r.","xov.","ven.","s\xe1b."],t.s)
 B.bgZ=new A.w("\u6298\u591a\u5c11\u5143",null,null,null,null,null,null,null,null,null,null)
 B.ada=new A.db(!1,null,B.bgZ,t.Mt)
 B.bnE=new A.w("\u6253\u5e7e\u6298",null,null,null,null,null,null,null,null,null,null)
 B.ads=new A.db(!0,null,B.bnE,t.Mt)
-B.aHz=s([B.ada,B.ads],t.st)
+B.aHA=s([B.ada,B.ads],t.st)
 B.wp=s(["zondag","maandag","dinsdag","woensdag","donderdag","vrijdag","zaterdag"],t.s)
-B.aHA=s([12,12,18,24,10,10,8,8,8],t.n)
-B.aHD=s([24,8,10,9,12,10],t.n)
+B.aHB=s([12,12,18,24,10,10,8,8,8],t.n)
+B.aHE=s([24,8,10,9,12,10],t.n)
 B.aAU=s([1,26,19],t.t)
 B.aAT=s([1,26,16],t.t)
 B.aAS=s([1,26,13],t.t)
@@ -263695,100 +263768,100 @@ B.aCa=s([4,43,19],t.t)
 B.aC9=s([4,43,15],t.t)
 B.aBj=s([2,98,78],t.t)
 B.aCc=s([4,49,31],t.t)
-B.aHJ=s([2,32,14,4,33,15],t.t)
-B.aGz=s([4,39,13,1,40,14],t.t)
+B.aHK=s([2,32,14,4,33,15],t.t)
+B.aGA=s([4,39,13,1,40,14],t.t)
 B.aBb=s([2,121,97],t.t)
 B.aId=s([2,60,38,2,61,39],t.t)
-B.aLg=s([4,40,18,2,41,19],t.t)
-B.aMm=s([4,40,14,2,41,15],t.t)
+B.aLf=s([4,40,18,2,41,19],t.t)
+B.aMl=s([4,40,14,2,41,15],t.t)
 B.aBc=s([2,146,116],t.t)
 B.aBa=s([3,58,36,2,59,37],t.t)
-B.aH3=s([4,36,16,4,37,17],t.t)
-B.aLK=s([4,36,12,4,37,13],t.t)
+B.aH4=s([4,36,16,4,37,17],t.t)
+B.aLJ=s([4,36,12,4,37,13],t.t)
 B.aIq=s([2,86,68,2,87,69],t.t)
 B.aEE=s([4,69,43,1,70,44],t.t)
 B.aNy=s([6,43,19,2,44,20],t.t)
 B.aIn=s([6,43,15,2,44,16],t.t)
 B.aC6=s([4,101,81],t.t)
 B.aIC=s([1,80,50,4,81,51],t.t)
-B.aFB=s([4,50,22,4,51,23],t.t)
+B.aFC=s([4,50,22,4,51,23],t.t)
 B.aJ3=s([3,36,12,8,37,13],t.t)
-B.aLi=s([2,116,92,2,117,93],t.t)
+B.aLh=s([2,116,92,2,117,93],t.t)
 B.aEc=s([6,58,36,2,59,37],t.t)
-B.aG_=s([4,46,20,6,47,21],t.t)
+B.aG0=s([4,46,20,6,47,21],t.t)
 B.aEj=s([7,42,14,4,43,15],t.t)
 B.aC7=s([4,133,107],t.t)
-B.aMU=s([8,59,37,1,60,38],t.t)
-B.aNe=s([8,44,20,4,45,21],t.t)
+B.aMT=s([8,59,37,1,60,38],t.t)
+B.aNd=s([8,44,20,4,45,21],t.t)
 B.aNK=s([12,33,11,4,34,12],t.t)
-B.aGM=s([3,145,115,1,146,116],t.t)
+B.aGN=s([3,145,115,1,146,116],t.t)
 B.aDb=s([4,64,40,5,65,41],t.t)
 B.aKs=s([11,36,16,5,37,17],t.t)
-B.aGA=s([11,36,12,5,37,13],t.t)
-B.aHo=s([5,109,87,1,110,88],t.t)
+B.aGB=s([11,36,12,5,37,13],t.t)
+B.aHp=s([5,109,87,1,110,88],t.t)
 B.aIe=s([5,65,41,5,66,42],t.t)
 B.aFv=s([5,54,24,7,55,25],t.t)
-B.aFF=s([11,36,12,7,37,13],t.t)
+B.aFG=s([11,36,12,7,37,13],t.t)
 B.aER=s([5,122,98,1,123,99],t.t)
 B.aKC=s([7,73,45,3,74,46],t.t)
-B.aGE=s([15,43,19,2,44,20],t.t)
-B.aFG=s([3,45,15,13,46,16],t.t)
-B.aHi=s([1,135,107,5,136,108],t.t)
+B.aGF=s([15,43,19,2,44,20],t.t)
+B.aFH=s([3,45,15,13,46,16],t.t)
+B.aHj=s([1,135,107,5,136,108],t.t)
 B.aAx=s([10,74,46,1,75,47],t.t)
 B.aIL=s([1,50,22,15,51,23],t.t)
 B.aEA=s([2,42,14,17,43,15],t.t)
-B.aI3=s([5,150,120,1,151,121],t.t)
-B.aFY=s([9,69,43,4,70,44],t.t)
-B.aH6=s([17,50,22,1,51,23],t.t)
-B.aKU=s([2,42,14,19,43,15],t.t)
-B.aFE=s([3,141,113,4,142,114],t.t)
+B.aI4=s([5,150,120,1,151,121],t.t)
+B.aFZ=s([9,69,43,4,70,44],t.t)
+B.aH7=s([17,50,22,1,51,23],t.t)
+B.aKT=s([2,42,14,19,43,15],t.t)
+B.aFF=s([3,141,113,4,142,114],t.t)
 B.aNw=s([3,70,44,11,71,45],t.t)
 B.aE_=s([17,47,21,4,48,22],t.t)
 B.aBt=s([9,39,13,16,40,14],t.t)
 B.aEz=s([3,135,107,5,136,108],t.t)
 B.aES=s([3,67,41,13,68,42],t.t)
-B.aMq=s([15,54,24,5,55,25],t.t)
+B.aMp=s([15,54,24,5,55,25],t.t)
 B.aNk=s([15,43,15,10,44,16],t.t)
 B.aB6=s([4,144,116,4,145,117],t.t)
 B.aAK=s([17,68,42],t.t)
 B.aDH=s([17,50,22,6,51,23],t.t)
-B.aGW=s([19,46,16,6,47,17],t.t)
-B.aGr=s([2,139,111,7,140,112],t.t)
+B.aGX=s([19,46,16,6,47,17],t.t)
+B.aGs=s([2,139,111,7,140,112],t.t)
 B.aAL=s([17,74,46],t.t)
 B.aDJ=s([7,54,24,16,55,25],t.t)
 B.aBq=s([34,37,13],t.t)
 B.aIr=s([4,151,121,5,152,122],t.t)
 B.aIX=s([4,75,47,14,76,48],t.t)
-B.aFT=s([11,54,24,14,55,25],t.t)
+B.aFU=s([11,54,24,14,55,25],t.t)
 B.aAE=s([16,45,15,14,46,16],t.t)
-B.aN1=s([6,147,117,4,148,118],t.t)
+B.aN0=s([6,147,117,4,148,118],t.t)
 B.aFr=s([6,73,45,14,74,46],t.t)
 B.aB7=s([11,54,24,16,55,25],t.t)
-B.aHl=s([30,46,16,2,47,17],t.t)
+B.aHm=s([30,46,16,2,47,17],t.t)
 B.aEQ=s([8,132,106,4,133,107],t.t)
 B.aC0=s([8,75,47,13,76,48],t.t)
-B.aLV=s([7,54,24,22,55,25],t.t)
+B.aLU=s([7,54,24,22,55,25],t.t)
 B.aDO=s([22,45,15,13,46,16],t.t)
-B.aN3=s([10,142,114,2,143,115],t.t)
-B.aH9=s([19,74,46,4,75,47],t.t)
+B.aN2=s([10,142,114,2,143,115],t.t)
+B.aHa=s([19,74,46,4,75,47],t.t)
 B.aEr=s([28,50,22,6,51,23],t.t)
-B.aHV=s([33,46,16,4,47,17],t.t)
+B.aHW=s([33,46,16,4,47,17],t.t)
 B.aEl=s([8,152,122,4,153,123],t.t)
 B.aIj=s([22,73,45,3,74,46],t.t)
-B.aLI=s([8,53,23,26,54,24],t.t)
+B.aLH=s([8,53,23,26,54,24],t.t)
 B.aFh=s([12,45,15,28,46,16],t.t)
 B.aEd=s([3,147,117,10,148,118],t.t)
-B.aMf=s([3,73,45,23,74,46],t.t)
-B.aH_=s([4,54,24,31,55,25],t.t)
-B.aKT=s([11,45,15,31,46,16],t.t)
-B.aHS=s([7,146,116,7,147,117],t.t)
+B.aMe=s([3,73,45,23,74,46],t.t)
+B.aH0=s([4,54,24,31,55,25],t.t)
+B.aKS=s([11,45,15,31,46,16],t.t)
+B.aHT=s([7,146,116,7,147,117],t.t)
 B.aNM=s([21,73,45,7,74,46],t.t)
-B.aHb=s([1,53,23,37,54,24],t.t)
-B.aGO=s([19,45,15,26,46,16],t.t)
+B.aHc=s([1,53,23,37,54,24],t.t)
+B.aGP=s([19,45,15,26,46,16],t.t)
 B.aNG=s([5,145,115,10,146,116],t.t)
-B.aFM=s([19,75,47,10,76,48],t.t)
-B.aM4=s([15,54,24,25,55,25],t.t)
-B.aLJ=s([23,45,15,25,46,16],t.t)
+B.aFN=s([19,75,47,10,76,48],t.t)
+B.aM3=s([15,54,24,25,55,25],t.t)
+B.aLI=s([23,45,15,25,46,16],t.t)
 B.aNJ=s([13,145,115,3,146,116],t.t)
 B.aKy=s([2,74,46,29,75,47],t.t)
 B.aD8=s([42,54,24,1,55,25],t.t)
@@ -263797,7 +263870,7 @@ B.aAJ=s([17,145,115],t.t)
 B.aKY=s([10,74,46,23,75,47],t.t)
 B.aC2=s([10,54,24,35,55,25],t.t)
 B.aIT=s([19,45,15,35,46,16],t.t)
-B.aHx=s([17,145,115,1,146,116],t.t)
+B.aHy=s([17,145,115,1,146,116],t.t)
 B.aNU=s([14,74,46,21,75,47],t.t)
 B.aET=s([29,54,24,19,55,25],t.t)
 B.aKz=s([11,45,15,46,46,16],t.t)
@@ -263809,38 +263882,38 @@ B.aJ8=s([12,151,121,7,152,122],t.t)
 B.aFb=s([12,75,47,26,76,48],t.t)
 B.aDq=s([39,54,24,14,55,25],t.t)
 B.aJi=s([22,45,15,41,46,16],t.t)
-B.aFK=s([6,151,121,14,152,122],t.t)
+B.aFL=s([6,151,121,14,152,122],t.t)
 B.aAO=s([6,75,47,34,76,48],t.t)
 B.aKf=s([46,54,24,10,55,25],t.t)
 B.aFn=s([2,45,15,64,46,16],t.t)
-B.aNa=s([17,152,122,4,153,123],t.t)
+B.aN9=s([17,152,122,4,153,123],t.t)
 B.aD7=s([29,74,46,14,75,47],t.t)
 B.aIK=s([49,54,24,10,55,25],t.t)
-B.aMt=s([24,45,15,46,46,16],t.t)
-B.aHK=s([4,152,122,18,153,123],t.t)
+B.aMs=s([24,45,15,46,46,16],t.t)
+B.aHL=s([4,152,122,18,153,123],t.t)
 B.aIg=s([13,74,46,32,75,47],t.t)
 B.aFf=s([48,54,24,14,55,25],t.t)
 B.aNN=s([42,45,15,32,46,16],t.t)
 B.aNq=s([20,147,117,4,148,118],t.t)
-B.aMO=s([40,75,47,7,76,48],t.t)
-B.aMY=s([43,54,24,22,55,25],t.t)
+B.aMN=s([40,75,47,7,76,48],t.t)
+B.aMX=s([43,54,24,22,55,25],t.t)
 B.aIv=s([10,45,15,67,46,16],t.t)
 B.aEm=s([19,148,118,6,149,119],t.t)
-B.aGb=s([18,75,47,31,76,48],t.t)
+B.aGc=s([18,75,47,31,76,48],t.t)
 B.aEI=s([34,54,24,34,55,25],t.t)
-B.aFO=s([20,45,15,61,46,16],t.t)
-B.wq=s([B.aAU,B.aAT,B.aAS,B.aAV,B.aAZ,B.aAY,B.aAX,B.aAW,B.aB0,B.aB_,B.aBe,B.aBd,B.aAQ,B.aBg,B.aBf,B.aC8,B.aAR,B.aBh,B.aFe,B.aEK,B.aBi,B.aCb,B.aCa,B.aC9,B.aBj,B.aCc,B.aHJ,B.aGz,B.aBb,B.aId,B.aLg,B.aMm,B.aBc,B.aBa,B.aH3,B.aLK,B.aIq,B.aEE,B.aNy,B.aIn,B.aC6,B.aIC,B.aFB,B.aJ3,B.aLi,B.aEc,B.aG_,B.aEj,B.aC7,B.aMU,B.aNe,B.aNK,B.aGM,B.aDb,B.aKs,B.aGA,B.aHo,B.aIe,B.aFv,B.aFF,B.aER,B.aKC,B.aGE,B.aFG,B.aHi,B.aAx,B.aIL,B.aEA,B.aI3,B.aFY,B.aH6,B.aKU,B.aFE,B.aNw,B.aE_,B.aBt,B.aEz,B.aES,B.aMq,B.aNk,B.aB6,B.aAK,B.aDH,B.aGW,B.aGr,B.aAL,B.aDJ,B.aBq,B.aIr,B.aIX,B.aFT,B.aAE,B.aN1,B.aFr,B.aB7,B.aHl,B.aEQ,B.aC0,B.aLV,B.aDO,B.aN3,B.aH9,B.aEr,B.aHV,B.aEl,B.aIj,B.aLI,B.aFh,B.aEd,B.aMf,B.aH_,B.aKT,B.aHS,B.aNM,B.aHb,B.aGO,B.aNG,B.aFM,B.aM4,B.aLJ,B.aNJ,B.aKy,B.aD8,B.aEH,B.aAJ,B.aKY,B.aC2,B.aIT,B.aHx,B.aNU,B.aET,B.aKz,B.aEG,B.aKG,B.aJh,B.aKm,B.aJ8,B.aFb,B.aDq,B.aJi,B.aFK,B.aAO,B.aKf,B.aFn,B.aNa,B.aD7,B.aIK,B.aMt,B.aHK,B.aIg,B.aFf,B.aNN,B.aNq,B.aMO,B.aMY,B.aIv,B.aEm,B.aGb,B.aEI,B.aFO],t.Zb)
-B.aHF=s([2,3,5,10,20],t.t)
+B.aFP=s([20,45,15,61,46,16],t.t)
+B.wq=s([B.aAU,B.aAT,B.aAS,B.aAV,B.aAZ,B.aAY,B.aAX,B.aAW,B.aB0,B.aB_,B.aBe,B.aBd,B.aAQ,B.aBg,B.aBf,B.aC8,B.aAR,B.aBh,B.aFe,B.aEK,B.aBi,B.aCb,B.aCa,B.aC9,B.aBj,B.aCc,B.aHK,B.aGA,B.aBb,B.aId,B.aLf,B.aMl,B.aBc,B.aBa,B.aH4,B.aLJ,B.aIq,B.aEE,B.aNy,B.aIn,B.aC6,B.aIC,B.aFC,B.aJ3,B.aLh,B.aEc,B.aG0,B.aEj,B.aC7,B.aMT,B.aNd,B.aNK,B.aGN,B.aDb,B.aKs,B.aGB,B.aHp,B.aIe,B.aFv,B.aFG,B.aER,B.aKC,B.aGF,B.aFH,B.aHj,B.aAx,B.aIL,B.aEA,B.aI4,B.aFZ,B.aH7,B.aKT,B.aFF,B.aNw,B.aE_,B.aBt,B.aEz,B.aES,B.aMp,B.aNk,B.aB6,B.aAK,B.aDH,B.aGX,B.aGs,B.aAL,B.aDJ,B.aBq,B.aIr,B.aIX,B.aFU,B.aAE,B.aN0,B.aFr,B.aB7,B.aHm,B.aEQ,B.aC0,B.aLU,B.aDO,B.aN2,B.aHa,B.aEr,B.aHW,B.aEl,B.aIj,B.aLH,B.aFh,B.aEd,B.aMe,B.aH0,B.aKS,B.aHT,B.aNM,B.aHc,B.aGP,B.aNG,B.aFN,B.aM3,B.aLI,B.aNJ,B.aKy,B.aD8,B.aEH,B.aAJ,B.aKY,B.aC2,B.aIT,B.aHy,B.aNU,B.aET,B.aKz,B.aEG,B.aKG,B.aJh,B.aKm,B.aJ8,B.aFb,B.aDq,B.aJi,B.aFL,B.aAO,B.aKf,B.aFn,B.aN9,B.aD7,B.aIK,B.aMs,B.aHL,B.aIg,B.aFf,B.aNN,B.aNq,B.aMN,B.aMX,B.aIv,B.aEm,B.aGc,B.aEI,B.aFP],t.Zb)
+B.aHG=s([2,3,5,10,20],t.t)
 B.Ep=s(["Kuartal ke-1","Kuartal ke-2","Kuartal ke-3","Kuartal ke-4"],t.s)
-B.aHG=s([B.ku,B.iZ,B.oh,B.kv],A.b1("M<ui>"))
+B.aHH=s([B.ku,B.iZ,B.oh,B.kv],A.b1("M<ui>"))
 B.wr=s(["\u043d\u044f\u0434\u0437\u0435\u043b\u044f","\u043f\u0430\u043d\u044f\u0434\u0437\u0435\u043b\u0430\u043a","\u0430\u045e\u0442\u043e\u0440\u0430\u043a","\u0441\u0435\u0440\u0430\u0434\u0430","\u0447\u0430\u0446\u0432\u0435\u0440","\u043f\u044f\u0442\u043d\u0456\u0446\u0430","\u0441\u0443\u0431\u043e\u0442\u0430"],t.s)
 B.Sl=s(["Yan","Fev","Mar","Apr","May","Iyn","Iyl","Avg","Sen","Okt","Noy","Dek"],t.s)
 B.ws=s(["\u0432\u0441","\u043f\u043d","\u0432\u0442","\u0441\u0440","\u0447\u0442","\u043f\u0442","\u0441\u0431"],t.s)
 B.Sm=s(["\u13a4","\u13a7","\u13a0","\u13a7","\u13a0","\u13d5","\u13ab","\u13a6","\u13da","\u13da","\u13c5","\u13a5"],t.s)
-B.aHI=s(["Q1","Q2","3\u0b5f \u0b24\u0b4d\u0b30\u0b5f\u0b2e\u0b3e\u0b38","4\u0b30\u0b4d\u0b25 \u0b24\u0b4d\u0b30\u0b5f\u0b2e\u0b3e\u0b38"],t.s)
+B.aHJ=s(["Q1","Q2","3\u0b5f \u0b24\u0b4d\u0b30\u0b5f\u0b2e\u0b3e\u0b38","4\u0b30\u0b4d\u0b25 \u0b24\u0b4d\u0b30\u0b5f\u0b2e\u0b3e\u0b38"],t.s)
 B.Sn=s(["stycze\u0144","luty","marzec","kwiecie\u0144","maj","czerwiec","lipiec","sierpie\u0144","wrzesie\u0144","pa\u017adziernik","listopad","grudzie\u0144"],t.s)
 B.mL=s(["domenica","luned\xec","marted\xec","mercoled\xec","gioved\xec","venerd\xec","sabato"],t.s)
-B.aHN=s(["\u600e\u9ebc\u586b\uff08\u7b2c\u4e00\u9801\u300c\u8a02\u4f4d\u300d\uff0c\u4e00\u5217\u4e00\u7d44\u5ba2\u4eba\uff1b\u5169\u5217\u7bc4\u4f8b\u586b\u5b8c\u8acb\u522a\u6389\uff09","\u65e5\u671f\uff1a2026-12-24 \u6216 2026/12/24\u3002\u53ea\u80fd\u532f\u5165\u4eca\u5929\u4ee5\u5f8c\u3001\u4e00\u5e74\u5167\u7684\u8a02\u4f4d\uff08\u904e\u53bb\u7684\u4e0d\u7528\u642c\uff09\u3002","\u6642\u9593\uff1a19:30 \u6216 7:30 PM\u3002","\u4eba\u6578\uff1a1\uff5e9999\u3002","\u59d3\u540d\uff1a\u5fc5\u586b\uff0c\u6700\u591a 40 \u500b\u5b57\uff08\u4f8b\uff1a\u738b \u5148\u751f\u3001\u6797\u5c0f\u59d0\uff09\u3002","\u96fb\u8a71\u3001Email\uff1a\u53ef\u4ee5\u7a7a\u767d\uff1b\u6709\u586b\u8981\u662f\u6b63\u78ba\u683c\u5f0f\u3002","\u5099\u8a3b\uff1a\u6700\u591a 200 \u500b\u5b57\u3002","\u8a9e\u8a00\uff1a\u4e2d\u6587\uff0f\u82f1\u6587\uff0f\u65e5\u6587\uff0c\u7a7a\u767d\uff1d\u4e2d\u6587\u3002","","\u532f\u5165\u7684\u8a02\u4f4d\u8ddf\u96fb\u8a71\u8a02\u4f4d\u4e00\u6a23\uff1a\u4e0d\u7b97\u6bcf\u5929\u7dda\u4e0a\u540d\u984d\u3001\u4e0d\u5bc4\u78ba\u8a8d\u4fe1\u548c\u63d0\u9192\u4fe1\u3002","\u540c\u4e00\u5929\u540c\u6642\u9593\u3001\u540c\u4e00\u4f4d\u5ba2\u4eba\u5df2\u7d93\u6709\u8a02\u4f4d\u7684\u6703\u81ea\u52d5\u7565\u904e\uff0c\u91cd\u8907\u532f\u5165\u4e0d\u6703\u8b8a\u5169\u7b46\u3002","\u532f\u5165\u5f8c\u5728 App\u300c\u532f\u5165\u3001\u532f\u51fa\u8a02\u4f4d\u300d\u53ef\u4ee5\u6574\u6279\u5fa9\u539f\u3002"],t.s)
+B.aHO=s(["\u600e\u9ebc\u586b\uff08\u7b2c\u4e00\u9801\u300c\u8a02\u4f4d\u300d\uff0c\u4e00\u5217\u4e00\u7d44\u5ba2\u4eba\uff1b\u5169\u5217\u7bc4\u4f8b\u586b\u5b8c\u8acb\u522a\u6389\uff09","\u65e5\u671f\uff1a2026-12-24 \u6216 2026/12/24\u3002\u53ea\u80fd\u532f\u5165\u4eca\u5929\u4ee5\u5f8c\u3001\u4e00\u5e74\u5167\u7684\u8a02\u4f4d\uff08\u904e\u53bb\u7684\u4e0d\u7528\u642c\uff09\u3002","\u6642\u9593\uff1a19:30 \u6216 7:30 PM\u3002","\u4eba\u6578\uff1a1\uff5e9999\u3002","\u59d3\u540d\uff1a\u5fc5\u586b\uff0c\u6700\u591a 40 \u500b\u5b57\uff08\u4f8b\uff1a\u738b \u5148\u751f\u3001\u6797\u5c0f\u59d0\uff09\u3002","\u96fb\u8a71\u3001Email\uff1a\u53ef\u4ee5\u7a7a\u767d\uff1b\u6709\u586b\u8981\u662f\u6b63\u78ba\u683c\u5f0f\u3002","\u5099\u8a3b\uff1a\u6700\u591a 200 \u500b\u5b57\u3002","\u8a9e\u8a00\uff1a\u4e2d\u6587\uff0f\u82f1\u6587\uff0f\u65e5\u6587\uff0c\u7a7a\u767d\uff1d\u4e2d\u6587\u3002","","\u532f\u5165\u7684\u8a02\u4f4d\u8ddf\u96fb\u8a71\u8a02\u4f4d\u4e00\u6a23\uff1a\u4e0d\u7b97\u6bcf\u5929\u7dda\u4e0a\u540d\u984d\u3001\u4e0d\u5bc4\u78ba\u8a8d\u4fe1\u548c\u63d0\u9192\u4fe1\u3002","\u540c\u4e00\u5929\u540c\u6642\u9593\u3001\u540c\u4e00\u4f4d\u5ba2\u4eba\u5df2\u7d93\u6709\u8a02\u4f4d\u7684\u6703\u81ea\u52d5\u7565\u904e\uff0c\u91cd\u8907\u532f\u5165\u4e0d\u6703\u8b8a\u5169\u7b46\u3002","\u532f\u5165\u5f8c\u5728 App\u300c\u532f\u5165\u3001\u532f\u51fa\u8a02\u4f4d\u300d\u53ef\u4ee5\u6574\u6279\u5fa9\u539f\u3002"],t.s)
 B.So=s(["Bh:mm:ss [zzzz]","Bh:mm:ss [z]","Bh:mm:ss","Bh:mm"],t.s)
 B.wt=s(["Januari","Februari","Mac","April","Mei","Jun","Julai","Ogos","September","Oktober","November","Disember"],t.s)
 B.Sp=s(["a h\uc2dc m\ubd84 s\ucd08 zzzz","a h\uc2dc m\ubd84 s\ucd08 z","a h:mm:ss","a h:mm"],t.s)
@@ -263859,10 +263932,10 @@ B.Ss=s(["tremujori I","tremujori II","tremujori III","tremujori IV"],t.s)
 B.St=s(["Su.","M.","Tu.","W.","Th.","F.","Sa."],t.s)
 B.Su=s(["\u0441\u0442\u0443\u0434\u0437\u0435\u043d\u044c","\u043b\u044e\u0442\u044b","\u0441\u0430\u043a\u0430\u0432\u0456\u043a","\u043a\u0440\u0430\u0441\u0430\u0432\u0456\u043a","\u043c\u0430\u0439","\u0447\u044d\u0440\u0432\u0435\u043d\u044c","\u043b\u0456\u043f\u0435\u043d\u044c","\u0436\u043d\u0456\u0432\u0435\u043d\u044c","\u0432\u0435\u0440\u0430\u0441\u0435\u043d\u044c","\u043a\u0430\u0441\u0442\u0440\u044b\u0447\u043d\u0456\u043a","\u043b\u0456\u0441\u0442\u0430\u043f\u0430\u0434","\u0441\u043d\u0435\u0436\u0430\u043d\u044c"],t.s)
 B.wx=s(["nedelja","ponedeljek","torek","sreda","\u010detrtek","petek","sobota"],t.s)
-B.aHU=s(["Jn","Fr","Mz","Ap","Mj","\u0120n","Lj","Aw","St","Ob","Nv","D\u010b"],t.s)
+B.aHV=s(["Jn","Fr","Mz","Ap","Mj","\u0120n","Lj","Aw","St","Ob","Nv","D\u010b"],t.s)
 B.wy=s(["\u092a\u0939\u093f\u0932\u094b \u0924\u094d\u0930\u0948\u092e\u093e\u0938\u093f\u0915","\u0926\u094b\u0938\u094d\u0930\u094b \u0924\u094d\u0930\u0948\u092e\u093e\u0938\u093f\u0915","\u0924\u0947\u0938\u094d\u0930\u094b \u0924\u094d\u0930\u0948\u092e\u093e\u0938\u093f\u0915","\u091a\u094c\u0925\u094b \u0924\u094d\u0930\u0948\u092e\u093e\u0938\u093f\u0915"],t.s)
 B.wz=s(["domingo","segunda","ter\xe7a","quarta","quinta","sexta","s\xe1bado"],t.s)
-B.aHW=s(["1er trimestre","2.\xba trimestre","3.\xba trimestre","4.\xba trimestre"],t.s)
+B.aHX=s(["1er trimestre","2.\xba trimestre","3.\xba trimestre","4.\xba trimestre"],t.s)
 B.Sv=s(["pr. Kr.","po. Kr."],t.s)
 B.abD=new A.kF("dashDot",1,"DashDot")
 B.abC=new A.kF("dashDotDot",2,"DashDotDot")
@@ -263875,10 +263948,10 @@ B.abB=new A.kF("mediumDashDotDot",9,"MediumDashDotDot")
 B.abI=new A.kF("mediumDashed",10,"MediumDashed")
 B.abK=new A.kF("slantDashDot",11,"SlantDashDot")
 B.abL=new A.kF("thick",12,"Thick")
-B.aHX=s([B.Bp,B.abD,B.abC,B.abE,B.abF,B.IG,B.abG,B.abJ,B.abH,B.abB,B.abI,B.abK,B.abL,B.IH],A.b1("M<kF>"))
+B.aHY=s([B.Bp,B.abD,B.abC,B.abE,B.abF,B.IG,B.abG,B.abJ,B.abH,B.abB,B.abI,B.abK,B.abL,B.IH],A.b1("M<kF>"))
 B.Sw=s(["Sul","Llun","Maw","Mer","Iau","Gwen","Sad"],t.s)
 B.fB=s(["1\uc6d4","2\uc6d4","3\uc6d4","4\uc6d4","5\uc6d4","6\uc6d4","7\uc6d4","8\uc6d4","9\uc6d4","10\uc6d4","11\uc6d4","12\uc6d4"],t.s)
-B.aHY=s([u.O],t.s)
+B.aHZ=s([u.O],t.s)
 B.Sx=s(["\u0441","\u043b","\u0431","\u043a","\u0442","\u0447","\u043b","\u0441","\u0432","\u0436","\u043b","\u0433"],t.s)
 B.hA=s(["D","S","T","Q","Q","S","S"],t.s)
 B.Eq=s(["a. C.","d. C."],t.s)
@@ -263888,15 +263961,15 @@ B.b3=new A.mw(2,"iOS")
 B.dq=new A.mw(3,"linux")
 B.cI=new A.mw(4,"macOS")
 B.dr=new A.mw(5,"windows")
-B.aHZ=s([B.c_,B.dp,B.b3,B.dq,B.cI,B.dr],A.b1("M<mw>"))
+B.aI_=s([B.c_,B.dp,B.b3,B.dq,B.cI,B.dr],A.b1("M<mw>"))
 B.Sy=s(["1-ci kvartal","2-ci kvartal","3-c\xfc kvartal","4-c\xfc kvartal"],t.s)
-B.aI_=s(["1st \u13a9\u13c4\u13d9\u13d7","2nd \u13a9\u13c4\u13d9\u13d7","3rd \u13a9\u13c4\u13d9\u13d7","4th \u13a9\u13c4\u13d9\u13d7"],t.s)
+B.aI0=s(["1st \u13a9\u13c4\u13d9\u13d7","2nd \u13a9\u13c4\u13d9\u13d7","3rd \u13a9\u13c4\u13d9\u13d7","4th \u13a9\u13c4\u13d9\u13d7"],t.s)
 B.p0=s([619,720,127,481,931,816,813,233,566,247,985,724,205,454,863,491,741,242,949,214,733,859,335,708,621,574,73,654,730,472,419,436,278,496,867,210,399,680,480,51,878,465,811,169,869,675,611,697,867,561,862,687,507,283,482,129,807,591,733,623,150,238,59,379,684,877,625,169,643,105,170,607,520,932,727,476,693,425,174,647,73,122,335,530,442,853,695,249,445,515,909,545,703,919,874,474,882,500,594,612,641,801,220,162,819,984,589,513,495,799,161,604,958,533,221,400,386,867,600,782,382,596,414,171,516,375,682,485,911,276,98,553,163,354,666,933,424,341,533,870,227,730,475,186,263,647,537,686,600,224,469,68,770,919,190,373,294,822,808,206,184,943,795,384,383,461,404,758,839,887,715,67,618,276,204,918,873,777,604,560,951,160,578,722,79,804,96,409,713,940,652,934,970,447,318,353,859,672,112,785,645,863,803,350,139,93,354,99,820,908,609,772,154,274,580,184,79,626,630,742,653,282,762,623,680,81,927,626,789,125,411,521,938,300,821,78,343,175,128,250,170,774,972,275,999,639,495,78,352,126,857,956,358,619,580,124,737,594,701,612,669,112,134,694,363,992,809,743,168,974,944,375,748,52,600,747,642,182,862,81,344,805,988,739,511,655,814,334,249,515,897,955,664,981,649,113,974,459,893,228,433,837,553,268,926,240,102,654,459,51,686,754,806,760,493,403,415,394,687,700,946,670,656,610,738,392,760,799,887,653,978,321,576,617,626,502,894,679,243,440,680,879,194,572,640,724,926,56,204,700,707,151,457,449,797,195,791,558,945,679,297,59,87,824,713,663,412,693,342,606,134,108,571,364,631,212,174,643,304,329,343,97,430,751,497,314,983,374,822,928,140,206,73,263,980,736,876,478,430,305,170,514,364,692,829,82,855,953,676,246,369,970,294,750,807,827,150,790,288,923,804,378,215,828,592,281,565,555,710,82,896,831,547,261,524,462,293,465,502,56,661,821,976,991,658,869,905,758,745,193,768,550,608,933,378,286,215,979,792,961,61,688,793,644,986,403,106,366,905,644,372,567,466,434,645,210,389,550,919,135,780,773,635,389,707,100,626,958,165,504,920,176,193,713,857,265,203,50,668,108,645,990,626,197,510,357,358,850,858,364,936,638],t.t)
 B.Sz=s(["\u0644\u0647 \u0645\u06cc\u0644\u0627\u062f \u0685\u062e\u0647 \u0648\u0693\u0627\u0646\u062f\u06d0","\u0644\u0647 \u0645\u06cc\u0644\u0627\u062f \u0685\u062e\u0647 \u0648\u0631\u0648\u0633\u062a\u0647"],t.s)
 B.SA=s(["EEEE, d MMMM y","d MMMM y","d MMM y","d/MM/yy"],t.s)
-B.aI0=s(["\u9ede\u700f\u89bd\u5668\u53f3\u4e0a\u89d2\u7684\u300c\ufe19\u300d","\u9ede\u300c\u5b89\u88dd\u61c9\u7528\u7a0b\u5f0f\u300d\u6216\u300c\u52a0\u5230\u4e3b\u756b\u9762\u300d","\u6309\u300c\u5b89\u88dd\u300d"],t.s)
-B.aI1=s(["EEEE, d. MMMM y","d. MMMM y","d. MMM y","d. M. yy"],t.s)
-B.aI2=s(["title","guest_name","name","display_name","item_name","vendor","body","mark"],t.s)
+B.aI1=s(["\u9ede\u700f\u89bd\u5668\u53f3\u4e0a\u89d2\u7684\u300c\ufe19\u300d","\u9ede\u300c\u5b89\u88dd\u61c9\u7528\u7a0b\u5f0f\u300d\u6216\u300c\u52a0\u5230\u4e3b\u756b\u9762\u300d","\u6309\u300c\u5b89\u88dd\u300d"],t.s)
+B.aI2=s(["EEEE, d. MMMM y","d. MMMM y","d. MMM y","d. M. yy"],t.s)
+B.aI3=s(["title","guest_name","name","display_name","item_name","vendor","body","mark"],t.s)
 B.SB=s(["\u0a88.\u0ab8.\u0aaa\u0ac2\u0ab0\u0acd\u0ab5\u0ac7","\u0a88.\u0ab8."],t.s)
 B.wA=s(["\u0698","\u0641","\u0645","\u0622","\u0645","\u0698","\u0698","\u0627","\u0633","\u0627","\u0646","\u062f"],t.s)
 B.zI=new A.lW(2,"bartender")
@@ -263921,22 +263994,22 @@ B.SE=s(["1. kvt.","2. kvt.","3. kvt.","4. kvt."],t.s)
 B.SF=s(["\u0399\u03b1\u03bd\u03bf\u03c5\u03b1\u03c1\u03af\u03bf\u03c5","\u03a6\u03b5\u03b2\u03c1\u03bf\u03c5\u03b1\u03c1\u03af\u03bf\u03c5","\u039c\u03b1\u03c1\u03c4\u03af\u03bf\u03c5","\u0391\u03c0\u03c1\u03b9\u03bb\u03af\u03bf\u03c5","\u039c\u03b1\u0390\u03bf\u03c5","\u0399\u03bf\u03c5\u03bd\u03af\u03bf\u03c5","\u0399\u03bf\u03c5\u03bb\u03af\u03bf\u03c5","\u0391\u03c5\u03b3\u03bf\u03cd\u03c3\u03c4\u03bf\u03c5","\u03a3\u03b5\u03c0\u03c4\u03b5\u03bc\u03b2\u03c1\u03af\u03bf\u03c5","\u039f\u03ba\u03c4\u03c9\u03b2\u03c1\u03af\u03bf\u03c5","\u039d\u03bf\u03b5\u03bc\u03b2\u03c1\u03af\u03bf\u03c5","\u0394\u03b5\u03ba\u03b5\u03bc\u03b2\u03c1\u03af\u03bf\u03c5"],t.s)
 B.jC=s(["EEEE d MMMM y","d MMMM y","d MMM y","dd/MM/y"],t.s)
 B.wD=s(["J","F","M","\xc1","M","J","J","A","Sz","O","N","D"],t.s)
-B.b_l=new A.A("\u7533\u8acb LINE \u5b98\u65b9\u5e33\u865f","\u5230 LINE Official Account Manager \u7528\u5e97\u7684\u540d\u5b57\u958b\u4e00\u500b\u5b98\u65b9\u5e33\u865f\u3002\u514d\u8cbb\u65b9\u6848\u5c31\u53ef\u4ee5\uff1a\u6bcf\u500b\u6708\u80fd\u767c\u7684\u8a0a\u606f\u6709\u9650\uff0c\u767c\u5230\u7fa4\u7d44\u7167\u7fa4\u7d44\u4eba\u6578\u7b97\u3002")
-B.b0U=new A.A("\u6253\u958b Messaging API","\u5b98\u65b9\u5e33\u865f\u7684\u300c\u8a2d\u5b9a\u300d\u2192\u300cMessaging API\u300d\u2192 \u555f\u7528\uff0c\u6703\u5efa\u7acb\u4e00\u500b LINE Developers \u7684 channel\u3002")
-B.b0n=new A.A("\u8907\u88fd Channel secret","\u5230 LINE Developers \u2192 \u4f60\u7684 channel \u2192\u300cBasic settings\u300d\uff0c\u8907\u88fd Channel secret\uff0832 \u500b\u82f1\u6578\u5b57\uff09\u3002")
-B.b_B=new A.A("\u767c\u4e00\u7d44 Channel access token","\u540c\u4e00\u500b channel \u7684\u300cMessaging API\u300d\u5206\u9801\u6700\u4e0b\u9762\uff0c\u6309\u300cIssue\u300d\u767c long-lived \u7684 Channel access token\u3002")
-B.b0O=new A.A("\u8cbc\u5230\u4e0b\u9762\u9a57\u8b49","\u628a\u5169\u7d44\u8cbc\u5230\u4e0b\u9762\u6309\u300c\u9a57\u8b49\u4e26\u63a5\u4e0a\u300d\u3002\u6210\u529f\u5f8c\u6703\u8a66\u8457\u5e6b\u4f60\u628a Webhook \u7db2\u5740\u586b\u597d\uff1b\u6c92\u586b\u597d\u5c31\u7167\u756b\u9762\u628a\u7db2\u5740\u8cbc\u5230\u300cWebhook URL\u300d\u3002")
-B.aZY=new A.A("\u6253\u958b Use webhook\u3001\u5141\u8a31\u52a0\u5165\u7fa4\u7d44","Messaging API \u5206\u9801\u6253\u958b\u300cUse webhook\u300d\uff1b\u5b98\u65b9\u5e33\u865f\u7684\u56de\u61c9\u8a2d\u5b9a\u95dc\u6389\u300c\u81ea\u52d5\u56de\u61c9\u8a0a\u606f\u300d\uff0c\u5e33\u865f\u8a2d\u5b9a\u6253\u958b\u300c\u5141\u8a31\u88ab\u52a0\u5165\u7fa4\u7d44\u300d\u3002")
-B.b_h=new A.A("\u62c9\u9032\u7fa4\u7d44\u3001\u7d81\u5b9a","\u628a\u5b98\u65b9\u5e33\u865f\u62c9\u9032\u5e97\u88e1\u7684\u5de5\u4f5c\u7fa4\u7d44\uff0c\u6309\u300c\u7522\u751f\u7fa4\u7d44\u7d81\u5b9a\u4ee3\u78bc\u300d\uff0c\u5728\u7fa4\u7d44\u6253\u300c\u7d81\u5b9a \u5e97\u540d \u4ee3\u78bc\u300d\u3002")
-B.aIc=s([B.b_l,B.b0U,B.b0n,B.b_B,B.b0O,B.aZY,B.b_h],t.L)
+B.b_j=new A.A("\u7533\u8acb LINE \u5b98\u65b9\u5e33\u865f","\u5230 LINE Official Account Manager \u7528\u5e97\u7684\u540d\u5b57\u958b\u4e00\u500b\u5b98\u65b9\u5e33\u865f\u3002\u514d\u8cbb\u65b9\u6848\u5c31\u53ef\u4ee5\uff1a\u6bcf\u500b\u6708\u80fd\u767c\u7684\u8a0a\u606f\u6709\u9650\uff0c\u767c\u5230\u7fa4\u7d44\u7167\u7fa4\u7d44\u4eba\u6578\u7b97\u3002")
+B.b0S=new A.A("\u6253\u958b Messaging API","\u5b98\u65b9\u5e33\u865f\u7684\u300c\u8a2d\u5b9a\u300d\u2192\u300cMessaging API\u300d\u2192 \u555f\u7528\uff0c\u6703\u5efa\u7acb\u4e00\u500b LINE Developers \u7684 channel\u3002")
+B.b0l=new A.A("\u8907\u88fd Channel secret","\u5230 LINE Developers \u2192 \u4f60\u7684 channel \u2192\u300cBasic settings\u300d\uff0c\u8907\u88fd Channel secret\uff0832 \u500b\u82f1\u6578\u5b57\uff09\u3002")
+B.b_z=new A.A("\u767c\u4e00\u7d44 Channel access token","\u540c\u4e00\u500b channel \u7684\u300cMessaging API\u300d\u5206\u9801\u6700\u4e0b\u9762\uff0c\u6309\u300cIssue\u300d\u767c long-lived \u7684 Channel access token\u3002")
+B.b0L=new A.A("\u8cbc\u5230\u4e0b\u9762\u9a57\u8b49","\u628a\u5169\u7d44\u8cbc\u5230\u4e0b\u9762\u6309\u300c\u9a57\u8b49\u4e26\u63a5\u4e0a\u300d\u3002\u6210\u529f\u5f8c\u6703\u8a66\u8457\u5e6b\u4f60\u628a Webhook \u7db2\u5740\u586b\u597d\uff1b\u6c92\u586b\u597d\u5c31\u7167\u756b\u9762\u628a\u7db2\u5740\u8cbc\u5230\u300cWebhook URL\u300d\u3002")
+B.aZW=new A.A("\u6253\u958b Use webhook\u3001\u5141\u8a31\u52a0\u5165\u7fa4\u7d44","Messaging API \u5206\u9801\u6253\u958b\u300cUse webhook\u300d\uff1b\u5b98\u65b9\u5e33\u865f\u7684\u56de\u61c9\u8a2d\u5b9a\u95dc\u6389\u300c\u81ea\u52d5\u56de\u61c9\u8a0a\u606f\u300d\uff0c\u5e33\u865f\u8a2d\u5b9a\u6253\u958b\u300c\u5141\u8a31\u88ab\u52a0\u5165\u7fa4\u7d44\u300d\u3002")
+B.b_f=new A.A("\u62c9\u9032\u7fa4\u7d44\u3001\u7d81\u5b9a","\u628a\u5b98\u65b9\u5e33\u865f\u62c9\u9032\u5e97\u88e1\u7684\u5de5\u4f5c\u7fa4\u7d44\uff0c\u6309\u300c\u7522\u751f\u7fa4\u7d44\u7d81\u5b9a\u4ee3\u78bc\u300d\uff0c\u5728\u7fa4\u7d44\u6253\u300c\u7d81\u5b9a \u5e97\u540d \u4ee3\u78bc\u300d\u3002")
+B.aIc=s([B.b_j,B.b0S,B.b0l,B.b_z,B.b0L,B.aZW,B.b_f],t.L)
 B.SG=s(["Sande","Orwokubanza","Orwakabiri","Orwakashatu","Orwakana","Orwakataano","Orwamukaaga"],t.s)
 B.aIf=s([0.92,0.62,0.78,0.46,0.84,0.54],t.n)
 B.wE=s(["\u043d\u0435\u0434\u0435\u043b\u044f","\u043f\u043e\u043d\u0435\u0434\u0435\u043b\u043d\u0438\u043a","\u0432\u0442\u043e\u0440\u043d\u0438\u043a","\u0441\u0440\u044f\u0434\u0430","\u0447\u0435\u0442\u0432\u044a\u0440\u0442\u044a\u043a","\u043f\u0435\u0442\u044a\u043a","\u0441\u044a\u0431\u043e\u0442\u0430"],t.s)
 B.aIh=s([1500,3000,4500,6000,7500,8700,9900],t.t)
-B.b_S=new A.A("\u670d\u52d9\u689d\u6b3e","legal/terms.html")
-B.b_O=new A.A("\u96b1\u79c1\u6b0a\u653f\u7b56","legal/privacy.html")
-B.b0K=new A.A("\u8cc7\u6599\u8655\u7406\u7d04\u5b9a","legal/dpa.html")
-B.p1=s([B.b_S,B.b_O,B.b0K],t.L)
+B.b_P=new A.A("\u670d\u52d9\u689d\u6b3e","legal/terms.html")
+B.b_M=new A.A("\u96b1\u79c1\u6b0a\u653f\u7b56","legal/privacy.html")
+B.b0H=new A.A("\u8cc7\u6599\u8655\u7406\u7d04\u5b9a","legal/dpa.html")
+B.p1=s([B.b_P,B.b_M,B.b0H],t.L)
 B.aIi=s([10,12,10,12,14,12,14,9,10,12,10],t.n)
 B.wF=s(["\u09a6\u09c7\u0993\u09ac\u09be\u09f0","\u09b8\u09cb\u09ae\u09ac\u09be\u09f0","\u09ae\u0999\u09cd\u0997\u09b2\u09ac\u09be\u09f0","\u09ac\u09c1\u09a7\u09ac\u09be\u09f0","\u09ac\u09c3\u09b9\u09b8\u09cd\u09aa\u09a4\u09bf\u09ac\u09be\u09f0","\u09b6\u09c1\u0995\u09cd\u09f0\u09ac\u09be\u09f0","\u09b6\u09a8\u09bf\u09ac\u09be\u09f0"],t.s)
 B.wG=s(["hh:mm:ss a zzzz","hh:mm:ss a z","hh:mm:ss a","hh:mm a"],t.s)
@@ -263988,10 +264061,10 @@ B.aIJ=s(["\u65e5\u671f","\u6642\u9593","\u4eba\u6578","\u59d3\u540d","\u96fb\u8a
 B.aIN=s(["\u099c\u09be\u09a8\u09c1","\u09ab\u09c7\u09ac","\u09ae\u09be\u09b0\u09cd\u099a","\u098f\u09aa\u09cd\u09b0\u09bf\u09b2","\u09ae\u09c7","\u099c\u09c1\u09a8","\u099c\u09c1\u09b2\u09be\u0987","\u0986\u0997\u09b8\u09cd\u099f","\u09b8\u09c7\u09aa\u09cd\u099f\u09c7\u09ae\u09cd\u09ac\u09b0","\u0985\u0995\u09cd\u099f\u09cb\u09ac\u09b0","\u09a8\u09ad\u09c7\u09ae\u09cd\u09ac\u09b0","\u09a1\u09bf\u09b8\u09c7\u09ae\u09cd\u09ac\u09b0"],t.s)
 B.T0=s(["eKr.","jKr."],t.s)
 B.aIO=s(["\u6642\u9593","time"],t.s)
-B.aNj=s(["\u5728\u6253\u958b\u7684\u9801\u9762\u6309\u300c\u65b0\u589e\u81ea\u8a02\u9023\u63a5\u5668\u300d\uff0c\u540d\u7a31\u6253\u300c\u638c\u71c8\u300d\uff0c\u7db2\u5740\u8cbc\u4e0a","\u6309\u300c\u9023\u63a5\u300d\uff0c\u767b\u5165\u638c\u71c8\u3001\u6309\u300c\u5141\u8a31\u300d"],t.s)
-B.ab3=new A.CC("Claude",B.aNj,"\u63a5\u597d\u4e4b\u5f8c\uff0c\u624b\u6a5f\u7684 Claude App \u4e5f\u80fd\u7528\uff0c\u76f4\u63a5\u554f\uff1a\u300c\u4e0a\u500b\u6708\u54ea\u5929\u751f\u610f\u6700\u597d\uff1f\u300d","https://claude.ai/settings/connectors")
-B.aLO=s(["\u5728\u6253\u958b\u7684\u9801\u9762\u6309\u300c\u65b0\u589e\u300d\u2192\u300c\u5efa\u7acb\u81ea\u8a02 MCP \u4f3a\u670d\u5668\u300d\uff0c\u540d\u7a31\u6253\u300c\u638c\u71c8\u300d\uff0c\u7db2\u5740\u8cbc\u4e0a\uff0c\u9a57\u8b49\u65b9\u5f0f\u9078 OAuth","\u767b\u5165\u638c\u71c8\u3001\u6309\u300c\u5141\u8a31\u300d"],t.s)
-B.ab2=new A.CC("ChatGPT",B.aLO,"\u63a5\u597d\u4e4b\u5f8c\uff0c\u5c0d\u8a71\u6642\u5f9e\u8f38\u5165\u6846\u65c1\u7684\u5de5\u5177\u9078\u55ae\u9078\u300c\u638c\u71c8\u300d\u518d\u554f","https://chatgpt.com/plugins")
+B.aNi=s(["\u5728\u6253\u958b\u7684\u9801\u9762\u6309\u300c\u65b0\u589e\u81ea\u8a02\u9023\u63a5\u5668\u300d\uff0c\u540d\u7a31\u6253\u300c\u638c\u71c8\u300d\uff0c\u7db2\u5740\u8cbc\u4e0a","\u6309\u300c\u9023\u63a5\u300d\uff0c\u767b\u5165\u638c\u71c8\u3001\u6309\u300c\u5141\u8a31\u300d"],t.s)
+B.ab3=new A.CC("Claude",B.aNi,"\u63a5\u597d\u4e4b\u5f8c\uff0c\u624b\u6a5f\u7684 Claude App \u4e5f\u80fd\u7528\uff0c\u76f4\u63a5\u554f\uff1a\u300c\u4e0a\u500b\u6708\u54ea\u5929\u751f\u610f\u6700\u597d\uff1f\u300d","https://claude.ai/settings/connectors")
+B.aLN=s(["\u5728\u6253\u958b\u7684\u9801\u9762\u6309\u300c\u65b0\u589e\u300d\u2192\u300c\u5efa\u7acb\u81ea\u8a02 MCP \u4f3a\u670d\u5668\u300d\uff0c\u540d\u7a31\u6253\u300c\u638c\u71c8\u300d\uff0c\u7db2\u5740\u8cbc\u4e0a\uff0c\u9a57\u8b49\u65b9\u5f0f\u9078 OAuth","\u767b\u5165\u638c\u71c8\u3001\u6309\u300c\u5141\u8a31\u300d"],t.s)
+B.ab2=new A.CC("ChatGPT",B.aLN,"\u63a5\u597d\u4e4b\u5f8c\uff0c\u5c0d\u8a71\u6642\u5f9e\u8f38\u5165\u6846\u65c1\u7684\u5de5\u5177\u9078\u55ae\u9078\u300c\u638c\u71c8\u300d\u518d\u554f","https://chatgpt.com/plugins")
 B.Er=s([B.ab3,B.ab2],A.b1("M<CC>"))
 B.aIP=s(["cash","card","delivery"],t.s)
 B.T1=s(["cash","delivery"],t.s)
@@ -264022,15 +264095,15 @@ B.T7=s(["af","am","ar","as","az","be","bg","bn","bo","bs","ca","cs","cy","da","d
 B.T8=s(["dark","light","forest","wine"],t.s)
 B.aJ2=s(["date","guests","refund","note"],t.s)
 B.T9=s(["Sul","Llun","Maw","Mer","Iau","Gwe","Sad"],t.s)
-B.b_G=new A.A("f0","\u963f\u660e")
-B.b1Z=new A.A("f1","\u5c0f\u5b89")
-B.b04=new A.A("f2","\u963f\u54f2")
-B.b_K=new A.A("p0","\u5c0f\u9b5a")
-B.b2M=new A.A("p1","\u963f\u51f1")
-B.b0k=new A.A("p2","\u82b3\u82b3")
-B.b_z=new A.A("p3","\u5c0f\u767d")
+B.b_E=new A.A("f0","\u963f\u660e")
+B.b1W=new A.A("f1","\u5c0f\u5b89")
+B.b01=new A.A("f2","\u963f\u54f2")
+B.b_I=new A.A("p0","\u5c0f\u9b5a")
+B.b2L=new A.A("p1","\u963f\u51f1")
+B.b0i=new A.A("p2","\u82b3\u82b3")
+B.b_x=new A.A("p3","\u5c0f\u767d")
 B.b3e=new A.A("p4","\u963f\u6a02")
-B.aJ6=s([B.b_G,B.b1Z,B.b04,B.b_K,B.b2M,B.b0k,B.b_z,B.b3e],t.L)
+B.aJ6=s([B.b_E,B.b1W,B.b01,B.b_I,B.b2L,B.b0i,B.b_x,B.b3e],t.L)
 B.jE=s(["\u06cc\u06a9\u0634\u0646\u0628\u0647","\u062f\u0648\u0634\u0646\u0628\u0647","\u0633\u0647\u200c\u0634\u0646\u0628\u0647","\u0686\u0647\u0627\u0631\u0634\u0646\u0628\u0647","\u067e\u0646\u062c\u0634\u0646\u0628\u0647","\u062c\u0645\u0639\u0647","\u0634\u0646\u0628\u0647"],t.s)
 B.Ta=s(["\u0b16\u0b4d\u0b30\u0b40\u0b37\u0b4d\u0b1f\u0b2a\u0b42\u0b30\u0b4d\u0b2c","\u0b16\u0b4d\u0b30\u0b40\u0b37\u0b4d\u0b1f\u0b3e\u0b2c\u0b4d\u0b26"],t.s)
 B.aJ7=s(["double","none"],t.s)
@@ -264213,14 +264286,14 @@ B.TQ=s(["przed nasz\u0105 er\u0105","naszej ery"],t.s)
 B.TR=s(["\u0406 \u0442\u049b\u0441.","\u0406\u0406 \u0442\u049b\u0441.","\u0406\u0406\u0406 \u0442\u049b\u0441.","IV \u0442\u049b\u0441."],t.s)
 B.aU8={handover:0,reservations:1,stock:2,revenue:3,purchases:4,payroll:5,accounts:6}
 B.aPz=new A.ab(B.aU8,[!1,!1,!1,!0,!0,!0,!0],t.uq)
-B.b_4=new A.A("\u6703\u8a08",B.aPz)
+B.b_2=new A.A("\u6703\u8a08",B.aPz)
 B.aUI={schedule:0,attendance:1}
 B.aPK=new A.ab(B.aUI,[!0,!0],t.uq)
-B.b1P=new A.A("\u5916\u5834\u4e3b\u7ba1",B.aPK)
+B.b1M=new A.A("\u5916\u5834\u4e3b\u7ba1",B.aPK)
 B.aTp={handover:0,stock:1,docs:2}
 B.aSu=new A.ab(B.aTp,[!1,!1,!1],t.uq)
-B.b_r=new A.A("\u53ea\u770b\u8a02\u4f4d",B.aSu)
-B.aKg=s([B.b_4,B.b1P,B.b_r],t.sP)
+B.b_p=new A.A("\u53ea\u770b\u8a02\u4f4d",B.aSu)
+B.aKg=s([B.b_2,B.b1M,B.b_p],t.sP)
 B.xg=s(["\u0c9c\u0ca8","\u0cab\u0cc6\u0cac\u0ccd\u0cb0","\u0cae\u0cbe\u0cb0\u0ccd\u0c9a\u0ccd","\u0c8f\u0caa\u0ccd\u0cb0\u0cbf","\u0cae\u0cc7","\u0c9c\u0cc2\u0ca8\u0ccd","\u0c9c\u0cc1\u0cb2\u0cc8","\u0c86\u0c97","\u0cb8\u0cc6\u0caa\u0ccd\u0c9f\u0cc6\u0c82","\u0c85\u0c95\u0ccd\u0c9f\u0ccb","\u0ca8\u0cb5\u0cc6\u0c82","\u0ca1\u0cbf\u0cb8\u0cc6\u0c82"],t.s)
 B.brp=new A.w("\u85aa\u8cc7\u55ae",null,null,null,null,null,null,null,null,null,null)
 B.ad7=new A.db(!0,B.tm,B.brp,t.Mt)
@@ -264268,12 +264341,12 @@ B.U_=s(["h:mm:ss\u202fa, zzzz","h:mm:ss\u202fa, z","h:mm:ss\u202fa","h:mm\u202fa
 B.U0=s(["\u66b1\u7a31","\u5168\u540d","\u6b63\u8077\uff0f\u517c\u8077","\u5230\u8077\u65e5","\u96fb\u8a71","\u7dca\u6025\u806f\u7d61\u4eba","\u7dca\u6025\u806f\u7d61\u96fb\u8a71","\u8a08\u85aa\u65b9\u5f0f","\u8d77\u85aa\u91d1\u984d","\u8d77\u85aa\u751f\u6548\u65e5","\u6295\u4fdd\u7d1a\u8ddd"],t.s)
 B.aKu=s(["left","right","top","bottom","diagonal"],t.s)
 B.hD=s(["dim.","lun.","mar.","mer.","jeu.","ven.","sam."],t.s)
-B.b09=new A.A("all","\u5168\u90e8")
-B.b0v=new A.A("counted","\u8a08\u5165")
-B.b2j=new A.A("app","App \u767b\u8a18")
-B.b2q=new A.A("noreceipt","\u6c92\u55ae\u64da")
-B.b2N=new A.A("uncounted","\u4e0d\u8a08\u5165")
-B.aKw=s([B.b09,B.b0v,B.b2j,B.b2q,B.b2N],t.L)
+B.b06=new A.A("all","\u5168\u90e8")
+B.b0s=new A.A("counted","\u8a08\u5165")
+B.b2h=new A.A("app","App \u767b\u8a18")
+B.b2o=new A.A("noreceipt","\u6c92\u55ae\u64da")
+B.b2M=new A.A("uncounted","\u4e0d\u8a08\u5165")
+B.aKw=s([B.b06,B.b0s,B.b2h,B.b2o,B.b2M],t.L)
 B.xo=s(["\u062c\u0627\u0646\u0641\u064a","\u0641\u064a\u0641\u0631\u064a","\u0645\u0627\u0631\u0633","\u0623\u0641\u0631\u064a\u0644","\u0645\u0627\u064a","\u062c\u0648\u0627\u0646","\u062c\u0648\u064a\u0644\u064a\u0629","\u0623\u0648\u062a","\u0633\u0628\u062a\u0645\u0628\u0631","\u0623\u0643\u062a\u0648\u0628\u0631","\u0646\u0648\u0641\u0645\u0628\u0631","\u062f\u064a\u0633\u0645\u0628\u0631"],t.s)
 B.hE=s(["\u516c\u5143\u524d","\u516c\u5143"],t.s)
 B.U2=s(["1T","2T","3T","4T"],t.s)
@@ -264324,79 +264397,6 @@ B.Ug=s(["EEEE, d MMMM, y","d MMMM, y","dd-MM-y","d-M-y"],t.s)
 B.aKP=s(["zzzz h:mm:ss a","z h:mm:ss a","h:mm:ss a","h:mm a"],t.s)
 B.Uh=s(["\u0570\u0578\u0582\u0576\u057e\u0561\u0580","\u0583\u0565\u057f\u0580\u057e\u0561\u0580","\u0574\u0561\u0580\u057f","\u0561\u057a\u0580\u056b\u056c","\u0574\u0561\u0575\u056b\u057d","\u0570\u0578\u0582\u0576\u056b\u057d","\u0570\u0578\u0582\u056c\u056b\u057d","\u0585\u0563\u0578\u057d\u057f\u0578\u057d","\u057d\u0565\u057a\u057f\u0565\u0574\u0562\u0565\u0580","\u0570\u0578\u056f\u057f\u0565\u0574\u0562\u0565\u0580","\u0576\u0578\u0575\u0565\u0574\u0562\u0565\u0580","\u0564\u0565\u056f\u057f\u0565\u0574\u0562\u0565\u0580"],t.s)
 B.xy=s(["bazar","bazar ert\u0259si","\xe7\u0259r\u015f\u0259nb\u0259 ax\u015fam\u0131","\xe7\u0259r\u015f\u0259nb\u0259","c\xfcm\u0259 ax\u015fam\u0131","c\xfcm\u0259","\u015f\u0259nb\u0259"],t.s)
-B.aM9=s(["pos"],t.s)
-B.b39=new A.A("\u8a2d\u597d\u83dc\u55ae","\u300c\u9ede\u55ae\u300d\u5206\u9801\u7b2c\u4e00\u6b21\u6253\u958b\u6309\u300c\u958b\u59cb\u8a2d\u5b9a\uff083 \u6b65\uff09\u300d\uff1a\u9078\u7bc4\u672c\u3001\u6539\u50f9\u9322\u3001\u9078\u6536\u9322\u7fd2\u6163\u3002\u4e4b\u5f8c\u5728\u300c\u8a2d\u5b9a \u2192 \u83dc\u55ae\u300d\u6539\u3002")
-B.b_s=new A.A("\u9ede\u9910\u3001\u6536\u9322","\u6309\u9910\u9ede\u52a0\u9032\u4f86\uff0c\u6709\u4e2d\u676f\u3001\u5927\u676f\u7684\u76f4\u63a5\u6309\u90a3\u500b\u50f9\u9322\uff1b\u751c\u5ea6\u3001\u51b0\u584a\u6c92\u9078\u4e0d\u80fd\u7d50\u5e33\uff0c\u7b2c\u4e8c\u676f\u6309\u300c\u8ddf\u4e0a\u4e00\u676f\u4e00\u6a23\u300d\u3002\u6700\u4e0b\u9762\u7684\u5927\u6309\u9215\u4e00\u6309\u5c31\u6536\u597d\u3002")
-B.b_e=new A.A("\u770b\u55ae\u3001\u51fa\u9910","\u300c\u770b\u55ae\u300d\u5148\u4f86\u7684\u5728\u524d\u9762\uff0c\u505a\u597d\u4e00\u6a23\u9ede\u4e00\u6a23\uff0c\u6574\u5f35\u597d\u4e86\u6309\u300c\u5b8c\u6210\u300d\u3002\u300c\u5408\u8a08\u300d\u770b\u6bcf\u4e00\u6a23\u4e00\u5171\u8981\u505a\u5e7e\u4efd\u3002")
-B.aNF=s([B.b39,B.b_s,B.b_e],t.L)
-B.aLx=s(["\u9ede\u9910","\u6536\u9280","\u7d50\u5e33","\u65e9\u9910\u5e97","\u98f2\u6599\u5e97","\u624b\u6416\u98f2","\u51fa\u55ae","\u770b\u55ae"],t.s)
-B.as4=new A.kN("\u9ede\u55ae\u3001\u6536\u9322","\u65e9\u9910\u5e97\u3001\u98f2\u6599\u5e97\u7528\uff1a\u6309\u9910\u9ede\u3001\u6536\u9322\u3001\u770b\u55ae\u51fa\u9910\uff0c\u6536\u7684\u9322\u81ea\u52d5\u8a18\u9032\u71df\u6536\u3002",B.aM9,B.aNF,B.aLx)
-B.aIG=s(["booking"],t.s)
-B.b1_=new A.A("\u8a2d\u597d\u6642\u6bb5\u548c\u540d\u984d","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b0\u624b\u5f85\u8fa6 \u2192 \u8a2d\u5b9a\u7dda\u4e0a\u8a02\u4f4d\u300d\u4e00\u6b65\u4e00\u6b65\u586b\uff1b\u4e4b\u5f8c\u8981\u6539\u5230\u300c\u8a2d\u5b9a \u2192 \u8a02\u4f4d\u8a2d\u5b9a\u300d\u3002")
-B.b1C=new A.A("\u628a\u7db2\u5740\u653e\u51fa\u53bb","\u300c\u8a02\u4f4d\u300d\u5206\u9801\u4e0a\u9762\u7684\u300c\u8a02\u4f4d\u7db2\u5740\u300d\uff1aGoogle\u3001IG\u3001LINE \u5404\u6709\u4e00\u500b\u7db2\u5740\uff0c\u9084\u6709\u53ef\u4ee5\u5370\u51fa\u4f86\u653e\u5e97\u88e1\u7684 QR\uff0c\u4e4b\u5f8c\u770b\u5f97\u5230\u5ba2\u4eba\u5f9e\u54ea\u88e1\u4f86\u3002")
-B.b3g=new A.A("\u5ba2\u4eba\u5230\u4e86\u6309\u300c\u5165\u5ea7\u300d","\u65b0\u7684\u8a02\u4f4d\u6703\u901a\u77e5\u4f60\u3002\u9ede\u90a3\u4e00\u7d44\u53ef\u4ee5\u6392\u684c\u3001\u6309\u300c\u5165\u5ea7\u300d\u3001\u6a19\u300c\u672a\u5230\u300d\uff1b\u96fb\u8a71\u8a02\u4f4d\u3001\u73fe\u5834\u5ba2\u4e5f\u8a18\u5728\u9019\u88e1\u3002")
-B.aN6=s([B.b1_,B.b1C,B.b3g],t.L)
-B.aKJ=s(["\u8a02\u4f4d","\u9810\u7d04","\u8a02\u4f4d\u7db2\u5740","QR","\u5165\u5ea7","\u672a\u5230","\u73fe\u5834\u5ba2"],t.s)
-B.as_=new A.kN("\u7dda\u4e0a\u8a02\u4f4d","\u628a\u8a02\u4f4d\u7db2\u5740\u653e\u4e0a IG\u3001Google\uff0c\u5ba2\u4eba\u81ea\u5df1\u8a02\uff0c\u8a02\u597d\u5c31\u51fa\u73fe\u5728\u300c\u8a02\u4f4d\u300d\u3002",B.aIG,B.aN6,B.aKJ)
-B.VA=s(["revenue"],t.s)
-B.b1R=new A.A("\u9ede\u73fe\u91d1","\u300c\u9ede\u55ae\u300d\u53f3\u4e0a\u89d2\u7684\u300c\u4eca\u65e5\u300d\u6309\u300c\u6253\u70ca\u9ede\u73fe\u91d1\u300d\uff08\u300c\u71df\u6536\u300d\u5206\u9801\u53f3\u4e0b\u89d2\u4e5f\u6709\uff09\uff0c\u586b\u62bd\u5c5c\u88e1\u9ede\u5230\u591a\u5c11\uff0c\u5148\u6263\u6389\u5099\u7528\u7684\u627e\u96f6\u91d1\u3002")
-B.b0u=new A.A("\u770b\u5dee\u591a\u5c11","\u61c9\u6709\u73fe\u91d1\u5df2\u7d93\u7b97\u597d\uff0c\u586b\u5b8c\u99ac\u4e0a\u770b\u5230\u6ea2\u6536\u3001\u77ed\u6536\u6216\u5c0d\u5f97\u4e0a\uff0c\u6309\u300c\u5b58\u597d\u300d\u5c31\u8a18\u9032\u672c\u6708\u640d\u76ca\u3002\u767d\u5929\u5f9e\u6536\u9280\u6a5f\u62ff\u9322\u4ed8\u7684\u8ca8\u6b3e\u4e5f\u6703\u6263\u6389\uff08\u8a18\u9032\u8ca8\u6642\u52fe\u300c\u5f9e\u6536\u9280\u6a5f\u62ff\u7684\u9322\u300d\uff09\u3002")
-B.b0j=new A.A("\u88dc\u6c92\u6253\u9032\u9ede\u55ae\u7684","\u5fd8\u4e86\u6253\u9032\u4f86\u7684\u6536\u5165\uff0c\u6309\u300c\u6709\u6c92\u6253\u9032\u9ede\u55ae\u7684\u6536\u5165\u8981\u88dc\u300d\uff0c\u5728\u90a3\u500b\u6536\u6b3e\u65b9\u5f0f\u52a0\u4e0a\u53bb\uff1b\u9ede\u55ae\u7684\u90e8\u5206\u4e0d\u6703\u88ab\u84cb\u6389\u3002")
-B.aI4=s([B.b1R,B.b0u,B.b0j],t.L)
-B.aDZ=s(["\u65e5\u7d50","\u71df\u696d\u984d","\u8a18\u71df\u6536","\u767b\u8a18\u71df\u6536","\u6536\u73ed","\u73fe\u91d1","\u77ed\u6536","\u6ea2\u6536","\u627e\u96f6\u91d1","\u88dc\u767b"],t.s)
-B.as3=new A.kN("\u6253\u70ca\u3001\u9ede\u73fe\u91d1","\u9ede\u55ae\u6536\u7684\u9322\u81ea\u52d5\u8a18\u9032\u71df\u6536\uff0c\u6253\u70ca\u53ea\u8981\u9ede\u62bd\u5c5c\u88e1\u7684\u73fe\u91d1\u3002",B.VA,B.aI4,B.aDZ)
-B.b0e=new A.A("\u767b\u8a18\u4eca\u5929\u7684\u71df\u6536","\u300c\u71df\u6536\u300d\u5206\u9801\u6309\u300c\u767b\u8a18\u71df\u6536\u300d\uff0c\u586b\u73fe\u91d1\u3001\u5237\u5361\u3001\u884c\u52d5\u652f\u4ed8\u5404\u6536\u591a\u5c11\u5c31\u80fd\u5132\u5b58\uff1b\u71df\u6536\u5206\u985e\u3001\u4f86\u5ba2\u6578\u60f3\u770b\u5360\u6bd4\u3001\u5ba2\u55ae\u50f9\u518d\u586b\u3002")
-B.b05=new A.A("\u9ede\u73fe\u91d1\u3001\u5c0d\u5dee\u984d","\u6253\u958b\u300c\u6253\u70ca\u9ede\u73fe\u91d1\u3001\u9000\u6b3e\u300d\u586b\u300c\u5be6\u9ede\u73fe\u91d1\u300d\uff0c\u6703\u7b97\u51fa\u6ea2\u6536\u6216\u77ed\u6536\uff1b\u5408\u8a08\u5c0d\u4e0d\u4e0a\u53ef\u4ee5\u5beb\u539f\u56e0\uff0c\u6216\u5148\u6a19\u300c\u5f85\u6838\u5c0d\u300d\u3002")
-B.b0t=new A.A("\u88dc\u767b\u3001\u532f\u5165","\u6f0f\u8a18\u7684\u6309\u300c\u88dc\u767b\u524d\u5e7e\u5929\u300d\uff1b\u624b\u4e0a\u6709 iCHEF\u3001\u809a\u809a\u6216 Excel \u6a94\u6848\uff0c\u6309\u300c\u532f\u5165\u532f\u51fa\u300d\u4e00\u6b21\u5e36\u9032\u4f86\u3002")
-B.aGx=s([B.b0e,B.b05,B.b0t],t.L)
-B.aDu=s(["\u71df\u696d\u984d","\u65e5\u7d50","\u73fe\u91d1","\u5237\u5361","\u77ed\u6536","\u6ea2\u6536","\u88dc\u767b","\u532f\u5165"],t.s)
-B.as2=new A.kN("\u8a18\u71df\u6536","\u6253\u70ca\u5f8c\u82b1\u4e00\u5206\u9418\uff0c\u7167\u6536\u6b3e\u65b9\u5f0f\u586b\u4eca\u5929\u6536\u5230\u7684\u9322\u3002",B.VA,B.aGx,B.aDu)
-B.aMe=s(["purchases"],t.s)
-B.aZL=new A.A("\u65b0\u589e\u9032\u8ca8","\u300c\u9032\u8ca8\u8207\u5eab\u5b58\u300d\u5206\u9801\u6309\u300c\u65b0\u589e\u9032\u8ca8\u300d\uff0c\u62cd\u9001\u8ca8\u55ae\u6216\u81ea\u5df1\u586b\uff1b\u6c92\u6709\u55ae\u64da\u7684\u52fe\u300c\u7121\u55ae\u64da\u624b\u52d5\u8a18\u5e33\u300d\u3002")
-B.b__=new A.A("\u8981\u76e4\u7684\u9806\u4fbf\u5165\u5eab","\u8b80\u5230\u54c1\u9805\u7684\u55ae\uff0c\u5b58\u597d\u6703\u554f\u8981\u4e0d\u8981\u52a0\u9032\u5eab\u5b58\uff1a\u6309\u300c\u5165\u5eab\u5b58\u300d\u6838\u5c0d\u6578\u91cf\uff0c\u4e0d\u7528\u76e4\u7684\u6309\u300c\u4e0d\u5165\u5eab\u5b58\u300d\u3002")
-B.b1h=new A.A("\u6708\u5e95\u5c0d\u5e33\u3001\u4ed8\u6b3e","\u300c\u5e33\u52d9\u300d\u7684\u6708\u7d50\u5ee0\u5546\uff0c\u8ddf\u8acb\u6b3e\u55ae\u4e00\u6a23\u5c31\u52fe\u300c\u5df2\u6838\u5c0d\u300d\uff0c\u6703\u5217\u5165\u300c\u5f85\u532f\u6b3e\u300d\uff1b\u532f\u5b8c\u518d\u52fe\u300c\u5df2\u532f\u6b3e\u300d\u3002")
-B.aEU=s([B.aZL,B.b__,B.b1h],t.L)
-B.aIo=s(["\u9001\u8ca8\u55ae","\u55ae\u64da","\u5ee0\u5546","\u53eb\u8ca8","\u6708\u7d50","\u62cd\u7167","\u5165\u5eab"],t.s)
-B.as6=new A.kN("\u8a18\u9032\u8ca8","\u62cd\u9001\u8ca8\u55ae\uff0c\u5ee0\u5546\u3001\u91d1\u984d\u3001\u54c1\u9805\u81ea\u52d5\u8b80\u597d\uff0c\u6838\u5c0d\u5c31\u80fd\u5b58\u3002",B.aMe,B.aEU,B.aIo)
-B.b34=new A.A("\u8a2d\u597d\u6bcf\u5929\u8981\u5e7e\u500b\u4eba","\u300c\u73ed\u8868 \u2192 \u6392\u73ed\u689d\u4ef6\u300d\uff08\u6216\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a\u300d\uff09\uff1a\u6bcf\u500b\u661f\u671f\u5e7e\u3001\u6bcf\u500b\u73ed\u5225\u8981\u5e7e\u500b\u4eba\uff0c\u6b63\u8077\u81f3\u5c11\u5e7e\u500b\uff1b\u6bcf\u500b\u4eba\u4e00\u500b\u6708\u4f11\u5e7e\u5929\u3001\u54ea\u5e7e\u5929\u4e0d\u80fd\u6392\u4e5f\u5728\u9019\u88e1\u8a2d\u3002")
-B.b0i=new A.A("\u5927\u5bb6\u586b\u60f3\u4f11\u7684\u65e5\u5b50","\u5728\u73ed\u8868\u9801\u6309\u300c\u586b \u25cb \u6708\u6307\u4f11\uff0f\u53ef\u4ee5\u4e0a\u7684\u65e5\u5b50\u300d\uff1a\u6b63\u8077\u586b\u6307\u4f11\u3001\u517c\u8077\u586b\u53ef\u4ee5\u4e0a\u7684\u65e5\u5b50\uff0c\u6bcf\u6708\u622a\u6b62\u65e5\uff08\u9810\u8a2d 20 \u865f\uff09\u4ee5\u524d\u586b\u597d\u4e0b\u500b\u6708\u3002")
-B.b0h=new A.A("\u81ea\u52d5\u6392\u3001\u8abf\u6574\u3001\u516c\u5e03","\u6309\u300c\u81ea\u52d5\u6392 \u25cb \u6708\u73ed\u8868\u300d\uff08\u5df2\u7d93\u6392\u904e\u7684\u6708\u4efd\u53eb\u300c\u91cd\u65b0\u81ea\u52d5\u6392 \u25cb \u6708\u300d\uff09\u5148\u51fa\u8349\u7a3f\uff0c\u7d05\u6846\u7684\u683c\u5b50\u6709\u554f\u984c\uff0c\u9ede\u683c\u5b50\u6539\uff1b\u770b\u597d\u4e86\u6309\u300c\u516c\u5e03\u300d\uff0c\u5927\u5bb6\u7684\u624b\u6a5f\u5c31\u770b\u5f97\u5230\u3002")
-B.aIY=s([B.b34,B.b0i,B.b0h],t.L)
-B.aKq=s(["\u73ed\u8868","\u81ea\u52d5\u6392\u73ed","\u6307\u4f11","\u60f3\u4f11","\u53ef\u4ee5\u4e0a","\u4eba\u529b","\u73ed\u5225","\u4f11\u5047"],t.s)
-B.as1=new A.kN("\u6392\u73ed","\u8a2d\u597d\u6bcf\u5929\u8981\u5e7e\u500b\u4eba\uff0c\u5927\u5bb6\u586b\u60f3\u4f11\u7684\u65e5\u5b50\uff0c\u6309\u4e00\u4e0b\u81ea\u52d5\u6392\u3002",B.t,B.aIY,B.aKq)
-B.b1G=new A.A("\u6253\u958b\u6253\u5361","\u8001\u95c6\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b0\u624b\u5f85\u8fa6 \u2192 \u6253\u5361\u300d\u4e00\u6b65\u4e00\u6b65\u505a\uff1a\u6253\u958b\u6253\u5361\u3001\u7522\u751f\u5e73\u677f\u7528\u7684\u9080\u8acb\u78bc\u3002")
-B.b2C=new A.A("\u653e\u4e00\u53f0\u5e73\u677f\u3001\u8a2d\u5bc6\u78bc","\u5e73\u677f\u7528\u9080\u8acb\u78bc\u767b\u5165\u5f8c\uff0c\u756b\u9762\u5c31\u662f\u6253\u5361\u9375\u76e4\u3002\u6bcf\u500b\u4eba\u8a2d\u4e00\u7d44 4 \u4f4d\u6578\u5bc6\u78bc\uff1a\u672c\u4eba\u5728\u81ea\u5df1\u624b\u6a5f\u7684\u73ed\u8868\u9801\u8a2d\uff0c\u6216\u8001\u95c6\u3001\u5e97\u9577\u5728\u300c\u54e1\u5de5\u300d\u9ede\u4eba\u8a2d\uff1b\u5fd8\u8a18\u4e86\u627e\u5e97\u9577\u91cd\u8a2d\u3002")
-B.b_Z=new A.A("\u770b\u51fa\u52e4","\u300c\u73ed\u8868 \u2192 \u6253\u5361\u30fb\u85aa\u8cc7 \u2192 \u51fa\u52e4\u7ba1\u7406\u300d\u770b\u6bcf\u500b\u4eba\u7684\u6253\u5361\uff1b\u6f0f\u6253\u5361\u3001\u6bd4\u73ed\u8868\u65e9\u5230\u6216\u665a\u8d70\u8d85\u904e\u8a2d\u5b9a\u7684\u6642\u9593\uff08\u9810\u8a2d 30 \u5206\u9418\uff09\u6703\u5217\u51fa\u4f86\uff0c\u88dc\u767b\u548c\u52a0\u73ed\u7531\u5e97\u9577\u6838\u51c6\u3002")
-B.aN0=s([B.b1G,B.b2C,B.b_Z],t.L)
-B.aGJ=s(["\u5e73\u677f","\u5bc6\u78bc","\u51fa\u52e4","\u88dc\u767b","\u9072\u5230","\u65e9\u9000","\u52a0\u73ed","\u5de5\u6642"],t.s)
-B.as0=new A.kN("\u6253\u5361","\u5e97\u88e1\u653e\u4e00\u53f0\u5e73\u677f\uff0c\u54e1\u5de5\u8f38\u5165\u81ea\u5df1\u7684 4 \u4f4d\u6578\u5bc6\u78bc\uff0c\u518d\u6309\u300c\u4e0a\u73ed\u300d\u6216\u300c\u4e0b\u73ed\u300d\u3002",B.t,B.aN0,B.aGJ)
-B.b0C=new A.A("\u5148\u586b\u6bcf\u500b\u4eba\u7684\u85aa\u7387","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u54e1\u5de5\u300d\u9ede\u4eba\uff0c\u586b\u6708\u85aa\u3001\u6642\u85aa\u6216\u65e5\u85aa\uff0c\u548c\u5f9e\u54ea\u5929\u958b\u59cb\u7b97\u3002")
-B.b23=new A.A("\u5efa\u7acb\u9019\u500b\u6708\u7684\u85aa\u8cc7","\u300c\u73ed\u8868 \u2192 \u6253\u5361\u30fb\u85aa\u8cc7 \u2192 \u85aa\u8cc7\u300d\uff08\u9084\u6c92\u958b\u6253\u5361\u7684\u5e97\uff0c\u90a3\u5f35\u5361\u7247\u53eb\u300c\u85aa\u8cc7\u300d\uff09\u6309\u300c\u5efa\u7acb \u25cb \u6708\u85aa\u8cc7\u300d\u3002\u6708\u85aa\u770b\u5728\u8077\u5929\u6578\uff0c\u6642\u85aa\u770b\u73ed\u8868\u6642\u6578\uff0c\u65e5\u85aa\u770b\u6392\u73ed\u5929\u6578\u52a0\u6709\u85aa\u7279\u4f11\u3002\u6539\u904e\u73ed\u8868\u5f8c\uff0c\u6309\u300c\u7167\u73ed\u8868\u81ea\u52d5\u5e36\u5165\u85aa\u8cc7\u300d\u66f4\u65b0\u8349\u7a3f\uff0c\u624b\u52d5\u8abf\u6574\u6703\u4fdd\u7559\u3002")
-B.b1k=new A.A("\u767c\u5e03\u7d66\u54e1\u5de5","\u6aa2\u67e5\u597d\u6309\u300c\u767c\u5e03\u7d66\u54e1\u5de5\u300d\uff0c\u54e1\u5de5\u5728\u81ea\u5df1\u7684\u624b\u6a5f\u770b\u5f97\u5230\u85aa\u8cc7\u55ae\uff1b\u767c\u5e03\u5f8c\u8981\u6539\uff0c\u8acb\u8001\u95c6\u6309\u300c\u91cd\u65b0\u958b\u555f\u300d\u3002")
-B.aGP=s([B.b0C,B.b23,B.b1k],t.L)
-B.aFR=s(["\u85aa\u6c34","\u85aa\u8cc7\u55ae","\u52de\u5065\u4fdd","\u52a0\u73ed\u8cbb","\u6642\u85aa","\u6708\u85aa","\u767c\u85aa"],t.s)
-B.as5=new A.kN("\u85aa\u8cc7","\u586b\u597d\u85aa\u7387\uff0c\u6708\u5e95\u5efa\u7acb\u85aa\u8cc7\u3001\u6aa2\u67e5\uff0c\u767c\u5e03\u7d66\u54e1\u5de5\u3002",B.t,B.aGP,B.aFR)
-B.aMM=s(["stock"],t.s)
-B.b2d=new A.A("\u5efa\u597d\u8981\u76e4\u7684\u54c1\u9805","\u300c\u9032\u8ca8\u8207\u5eab\u5b58 \u2192 \u5eab\u5b58 \u2192 \u54c1\u9805\u7ba1\u7406\u300d\u65b0\u589e\u8981\u76e4\u7684\u6771\u897f\uff1a\u540d\u7a31\u3001\u985e\u5225\u3001\u55ae\u4f4d\u3001\u5b89\u5168\u91cf\u3002")
-B.b0r=new A.A("\u76e4\u9ede","\u6309\u300c\u958b\u59cb\u76e4\u9ede\u300d\u4e00\u9805\u4e00\u9805\u586b\u6578\u91cf\uff08\u6574\u74f6\u52a0\u5269\u5e7e\u6210\uff09\uff0c\u9001\u51fa\u5c31\u7b97\u6578\uff1b\u53ea\u76e4\u4e00\u9805\u5c31\u9ede\u90a3\u4e00\u9805\u3002")
-B.b_b=new A.A("\u770b\u7f3a\u8ca8","\u4f4e\u65bc\u5b89\u5168\u91cf\u7684\u6703\u6a19\u51fa\u4f86\uff1b\u5e38\u7528\u7684\u8a2d\u6210\u91cd\u9ede\u54c1\u9805\uff08\u6bcf\u5929\u6216\u6bcf\u9031\u76e4\uff09\uff0c\u8a72\u76e4\u7684\u6392\u5728\u6700\u4e0a\u9762\u3002")
-B.aLn=s([B.b2d,B.b0r,B.b_b],t.L)
-B.aC_=s(["\u5eab\u5b58","\u54c1\u9805","\u5b89\u5168\u91cf","\u7f3a\u8ca8","\u53eb\u8ca8"],t.s)
-B.as7=new A.kN("\u76e4\u9ede","\u5efa\u597d\u54c1\u9805\uff0c\u5b9a\u671f\u76e4\u4e00\u6b21\uff0c\u4f4e\u65bc\u5b89\u5168\u91cf\u5c31\u63d0\u9192\u3002",B.aMM,B.aLn,B.aC_)
-B.yj=s(["revenue","purchases"],t.s)
-B.b_m=new A.A("\u6bcf\u5929\u8a18\u71df\u6536\u3001\u9032\u8ca8","\u71df\u6536\u5728\u4e0b\u65b9\u300c\u71df\u6536\u300d\u5206\u9801\u8a18\uff0c\u9032\u8ca8\u5728\u300c\u9032\u8ca8\u8207\u5eab\u5b58\u300d\u5206\u9801\u8a18\uff1b\u7e3d\u89bd\u7684\u6210\u672c\u7387\u3001\u672c\u6708\u640d\u76ca\u6703\u81ea\u52d5\u7b97\u3002")
-B.b_3=new A.A("\u586b\u6bcf\u6708\u7684\u652f\u51fa","\u623f\u79df\u3001\u6c34\u96fb\u3001\u7db2\u8def\u9019\u4e9b\u6bcf\u500b\u6708\u90fd\u6709\u7684\uff0c\u5230\u300c\u8a2d\u5b9a \u2192 \u6bcf\u6708\u56fa\u5b9a\u652f\u51fa\u300d\u8a2d\u4e00\u6b21\uff08\u65b0\u624b\u5f85\u8fa6\u300c\u586b\u6bcf\u6708\u56fa\u5b9a\u652f\u51fa\u300d\u3001\u7e3d\u89bd\u300c\u640d\u76ca\u9084\u4e0d\u5b8c\u6574\u300d\u90a3\u884c\u9ede\u4e86\u4e5f\u6703\u5230\uff09\uff1b\u52de\u5065\u4fdd\u30fb\u52de\u9000\u7684\u516c\u53f8\u8ca0\u64d4\u7167\u6295\u4fdd\u7d1a\u8ddd\u81ea\u52d5\u7b97\u9032\u4eba\u4e8b\uff0c\u4e0d\u7528\u81ea\u5df1\u586b\u3002\u53ea\u6709\u9019\u500b\u6708\u624d\u6709\u7684\u5728\u300c\u5176\u4ed6\u652f\u51fa\u660e\u7d30\u300d\u6309\u300c\u65b0\u589e\u300d\uff1b\u4eba\u4e8b\u6c92\u586b\u6703\u7528\u85aa\u8cc7\u9810\u4f30\u3002")
-B.b1b=new A.A("\u770b\u3001\u532f\u51fa","\u672c\u6708\u640d\u76ca\u5361\u7247\u6309\u300c\u532f\u51fa\u640d\u76ca\u8868\u300d\u4e0b\u8f09 Excel \u7d66\u6703\u8a08\uff1b\u6703\u8a08\u79d1\u76ee\u5728\u300c\u640d\u76ca\u8a2d\u5b9a\u300d\u9078\u5e97\u578b\uff0c\u4e00\u9375\u5e36\u5165\u5e38\u7528\u7684\u3002")
-B.aBy=s([B.b_m,B.b_3,B.b1b],t.L)
-B.aF6=s(["\u79df\u91d1","\u623f\u79df","\u4eba\u4e8b","\u6210\u672c\u7387","\u5237\u5361\u624b\u7e8c\u8cbb","\u71df\u696d\u7a05","\u652f\u51fa","\u6703\u8a08","\u8cfa","\u56fa\u5b9a\u652f\u51fa","\u6c34\u96fb","\u52de\u5065\u4fdd"],t.s)
-B.arY=new A.kN("\u640d\u76ca","\u6bcf\u5929\u8a18\u71df\u6536\u3001\u9032\u8ca8\uff0c\u586b\u597d\u6bcf\u6708\u652f\u51fa\uff0c\u7e3d\u89bd\u5c31\u7b97\u5f97\u51fa\u9019\u500b\u6708\u8cfa\u591a\u5c11\u3002",B.yj,B.aBy,B.aF6)
-B.aZH=new A.A("\u52a0\u5165","\u8001\u95c6\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u638c\u71c8\u5546\u5708\u300d\u6309\u300c\u505a\u4e00\u5f35\u540d\u7247\uff0c\u52a0\u5165\u5546\u5708\u300d\u3002\u5e97\u9577\u4e5f\u8981\u7528\u7684\u8a71\uff0c\u5728\u300c\u672c\u5e97 \u2192 \u54ea\u4e9b\u5e97\u9577\u4e5f\u80fd\u7528\u5546\u5708\u300d\u6253\u958b\u3002")
-B.b0d=new A.A("\u767c\u6587","\u300c\u52d5\u614b\u300d\u4e0b\u9762\u6309\u300c\u767c\u6587\u300d\uff0c\u9078\u5fb5\u6c42\u3001\u5408\u4f5c\u3001\u5206\u4eab\u6216\u4e8c\u624b\u5668\u6750\u3002\u4e09\u5929\u5167\u8981\u7528\u4eba\u7684\u5fb5\u6c42\uff0c\u540c\u5340\u7684\u5e97\u6703\u6536\u5230\u901a\u77e5\u3002")
-B.b0X=new A.A("\u804a\u804a","\u5728\u8cbc\u6587\u6309\u300c\u6211\u6709\u8208\u8da3\u300d\u6216\u300c\u79c1\u8a0a\u9019\u5bb6\u5e97\u300d\u9001\u51fa\u9080\u8acb\uff0c\u5c0d\u65b9\u63a5\u53d7\u5c31\u80fd\u804a\u3002\u6709\u4eba\u56de\u4f60\uff0c\u300c\u8a0a\u606f\u300d\u6703\u6709\u7d05\u9ede\u3002")
-B.aMA=s([B.aZH,B.b0d,B.b0X],t.L)
-B.aIB=s(["\u5546\u5708","\u9644\u8fd1\u7684\u5e97","\u652f\u63f4","\u501f\u4eba\u624b","\u5408\u4f5c","\u806f\u540d","\u4e8c\u624b","\u540d\u7247","\u5e97\u5bb6\u540d\u9304"],t.s)
-B.arZ=new A.kN("\u638c\u71c8\u5546\u5708","\u8ddf\u9644\u8fd1\u7684\u5e97\u4e92\u76f8\u5e6b\u5fd9\uff1a\u627e\u4eba\u624b\u3001\u627e\u5408\u4f5c\u3001\u8b93\u51fa\u4e8c\u624b\u5668\u6750\u3002",B.t,B.aMA,B.aIB)
-B.aKQ=s([B.as4,B.as_,B.as3,B.as2,B.as6,B.as1,B.as0,B.as5,B.as7,B.arY,B.arZ],t.Gq)
 B.Ui=s(["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"],t.s)
 B.xz=s(["\u0c1c\u0c28\u0c35\u0c30\u0c3f","\u0c2b\u0c3f\u0c2c\u0c4d\u0c30\u0c35\u0c30\u0c3f","\u0c2e\u0c3e\u0c30\u0c4d\u0c1a\u0c3f","\u0c0f\u0c2a\u0c4d\u0c30\u0c3f\u0c32\u0c4d","\u0c2e\u0c47","\u0c1c\u0c42\u0c28\u0c4d","\u0c1c\u0c41\u0c32\u0c48","\u0c06\u0c17\u0c38\u0c4d\u0c1f\u0c41","\u0c38\u0c46\u0c2a\u0c4d\u0c1f\u0c46\u0c02\u0c2c\u0c30\u0c4d","\u0c05\u0c15\u0c4d\u0c1f\u0c4b\u0c2c\u0c30\u0c4d","\u0c28\u0c35\u0c02\u0c2c\u0c30\u0c4d","\u0c21\u0c3f\u0c38\u0c46\u0c02\u0c2c\u0c30\u0c4d"],t.s)
 B.Uj=s(["y MMMM d EEEE","y MMMM d","y MMM d","d/M/yy"],t.s)
@@ -264404,7 +264404,7 @@ B.xA=s(["j","sh","m","p","m","q","k","g","sh","t","n","dh"],t.s)
 B.Uk=s(["\u0633\u0647\u200c\u0645\u0627\u0647\u0647\u0654 \u0627\u0648\u0644","\u0633\u0647\u200c\u0645\u0627\u0647\u0647\u0654 \u062f\u0648\u0645","\u0633\u0647\u200c\u0645\u0627\u0647\u0647\u0654 \u0633\u0648\u0645","\u0633\u0647\u200c\u0645\u0627\u0647\u0647\u0654 \u0686\u0647\u0627\u0631\u0645"],t.s)
 B.xB=s(["\u12a5\u1211\u12f5","\u1230\u129e","\u121b\u12ad\u1230","\u1228\u1261\u12d5","\u1210\u1219\u1235","\u12d3\u122d\u1265","\u1245\u12f3\u121c"],t.s)
 B.xC=s(["\u043d\u0435\u0434\u0456\u043b\u044f","\u043f\u043e\u043d\u0435\u0434\u0456\u043b\u043e\u043a","\u0432\u0456\u0432\u0442\u043e\u0440\u043e\u043a","\u0441\u0435\u0440\u0435\u0434\u0430","\u0447\u0435\u0442\u0432\u0435\u0440","\u043f\u02bc\u044f\u0442\u043d\u0438\u0446\u044f","\u0441\u0443\u0431\u043e\u0442\u0430"],t.s)
-B.aKS=s(["a-raok J.K.","goude J.K."],t.s)
+B.aKR=s(["a-raok J.K.","goude J.K."],t.s)
 B.xD=s(["\u0a1c","\u0a2b\u0a3c","\u0a2e\u0a3e","\u0a05","\u0a2e","\u0a1c\u0a42","\u0a1c\u0a41","\u0a05","\u0a38","\u0a05","\u0a28","\u0a26"],t.s)
 B.xE=s(["Son","Mso","Bil","Tha","Sin","Hla","Mgq"],t.s)
 B.xF=s(["jan","feb","mar","apr","maj","jun","jul","aug","sep","okt","nov","dec"],t.s)
@@ -264413,6 +264413,63 @@ B.Ul=s(["\u099c\u09be\u09a8\u09c1\u09af\u09bc\u09be\u09b0\u09bf","\u09ab\u09c7\u
 B.Um=s(["\u0996\u09cd\u09f0\u09c0\u0983 \u09aa\u09c2\u0983","\u0996\u09cd\u09f0\u09c0\u0983"],t.s)
 B.mS=s(["\u05d9\u05d5\u05dd \u05d0\u05f3","\u05d9\u05d5\u05dd \u05d1\u05f3","\u05d9\u05d5\u05dd \u05d2\u05f3","\u05d9\u05d5\u05dd \u05d3\u05f3","\u05d9\u05d5\u05dd \u05d4\u05f3","\u05d9\u05d5\u05dd \u05d5\u05f3","\u05e9\u05d1\u05ea"],t.s)
 B.Un=s(["EEEE, d MMMM y","d MMMM y","d MMM y","d.M.yy"],t.s)
+B.b10=new A.A("\u5ba2\u55ae\u50f9\u3001\u6210\u672c\u7387\u600e\u9ebc\u7b97\uff1f\uff08\u9152\u6c34\u3001\u98f2\u54c1\u3001\u9910\u9ede\u6210\u672c\u7387\uff09","\u5ba2\u55ae\u50f9\uff1d\u71df\u6536 \xf7 \u4f86\u5ba2\u6578\uff0c\u53ea\u7b97\u6709\u586b\u4f86\u5ba2\u6578\u7684\u65e5\u5b50\uff1b\u7e3d\u89bd\u5ba2\u55ae\u50f9\u4e0b\u9762\u5beb\u300c\u6709\u5ba2\u6578 N/M \u5929\u300d\u3002\u5404\u985e\u6210\u672c\u7387\uff1d\u90a3\u4e00\u985e\u7684\u9032\u8ca8 \xf7 \u90a3\u4e00\u985e\u7684\u71df\u6536\uff0c\u4f8b\u5982\u9152\u6c34\u6210\u672c\u7387\uff1d\u9152\u6c34\u9032\u8ca8 \xf7 \u9152\u6c34\u6536\u5165\uff08\u5496\u5561\u5ef3\u53eb\u98f2\u54c1\u3001\u9910\u9ede\uff0c\u9910\u5ef3\u53eb\u98f2\u6599\u3001\u9910\u9ede\uff09\u3002\u9032\u8ca8\u6210\u672c\u7387\uff1d\u9032\u8ca8\uff08\u4e0d\u542b\u96dc\u9805\uff09\xf7 \u71df\u6536\uff1b\u96dc\u9805\u53e6\u5916\u7b97\uff0c\u662f\u5360\u7e3d\u71df\u6536\u7684\u6bd4\u4f8b\u3002\u6578\u5b57\u90fd\u5728\u7e3d\u89bd\u300c\u9032\u8ca8\u6210\u672c\u7387\u300d\u90a3\u4e00\u6bb5\uff1b\u9000\u8ca8\u6703\u6263\u6389\uff0c\u6309\u4e86\u300c\u6210\u672c\u7b97\u5230\u4e0b\u500b\u6708\u300d\u7684\u9032\u8ca8\u7b97\u5728\u4e0b\u500b\u6708\u3002")
+B.b2m=new A.A("\u8de8\u6708\u600e\u9ebc\u7b97\uff1f\u6708\u5e95\u8cb7\u3001\u4e0b\u500b\u6708\u624d\u7528\u7684\u9032\u8ca8\uff0c\u8de8\u591c\u3001\u8de8\u5e74\u7684\u73ed","\u9032\u8ca8\uff1a\u5728\u300c\u9032\u8ca8\u8207\u5eab\u5b58\u300d\u9ede\u90a3\u4e00\u7b46\uff0c\u6309\u300c\u6210\u672c\u7b97\u5230\u4e0b\u500b\u6708\uff08\u4e0b\u500b\u6708\u624d\u7528\uff09\u300d\uff0c\u6210\u672c\u7387\u3001\u640d\u76ca\u5c31\u7b97\u5230\u4e0b\u500b\u6708\uff08\u6b21\u6708\uff09\uff0c\u9032\u8ca8\u9801\u7167\u539f\u672c\u7684\u6708\u4efd\u5217\uff1b\u6309\u932f\u4e86\u9ede\u540c\u4e00\u7b46\u6539\u56de\u4f86\u3002\u8de8\u591c\u7684\u73ed\uff1a\u73ed\u8868\u76f4\u63a5\u6392\u5230\u9694\u5929\uff0c\u4f8b\u5982 20:00\uff5e02:00 \u7b97 6 \u5c0f\u6642\uff0c\u7b97\u5728\u958b\u59cb\u90a3\u5929\u3002\u8de8\u5e74\u6392\u73ed\uff1a\u73ed\u8868\u9801\u6309\u6708\u4efd\u53f3\u908a\u7684\u300c\u4e0b\u500b\u6708\u300d\u5207\u904e\u53bb\uff0c\u518d\u6309\u300c\u81ea\u52d5\u6392 \u25cb \u6708\u73ed\u8868\u300d\u3002\u5f85\u532f\u6b3e\uff1a\u4f8b\u5982 12 \u6708\u7684\u5e33\u5728 1 \u6708\u4ed8\uff0c\u5728\u300c\u5e33\u52d9 \u2192 \u5f85\u532f\u6b3e\u300d\u4e0a\u9762\u5207\u6708\u4efd\u770b\u3002")
+B.b3h=new A.A("\u70ba\u4ec0\u9ebc\u71df\u6536\u9801\u7684\u6309\u9215\u8b8a\u6210\u300c\u4fee\u6539\u4eca\u5929\u7684\u71df\u6536\u300d\uff1f","\u4eca\u5929\uff08\u71df\u696d\u65e5\uff0c\u9810\u8a2d\u65e9\u4e0a 6 \u9ede\u63db\u65e5\uff0c\u65e9\u9910\u5e97\u3001\u5c0f\u5403\u5e97\u662f\u51cc\u6668 3 \u9ede\uff1b\u8001\u95c6\u53ef\u4ee5\u5728\u300c\u5e97\u5bb6\u8cc7\u6599\u300d\u6539\uff09\u5df2\u7d93\u767b\u8a18\u904e\u71df\u6536\uff0c\u6309\u9215\u5c31\u6703\u8b8a\u6210\u300c\u4fee\u6539\u4eca\u5929\u7684\u71df\u6536\u300d\uff0c\u6309\u4e0b\u53bb\u662f\u6539\u4eca\u5929\u90a3\u4e00\u7b46\uff1b\u4e00\u5929\u53ea\u6709\u4e00\u7b46\uff0c\u4e0d\u6703\u91cd\u8907\u3002\u9084\u6c92\u767b\u8a18\u6642\u6309\u9215\u5beb\u300c\u767b\u8a18\u71df\u6536\u300d\u3002\u8981\u767b\u8a18\u524d\u5e7e\u5929\u7684\uff0c\u6309\u71df\u6536\u9801\u6e05\u55ae\u6700\u4e0a\u9762\u7684\u300c\u88dc\u767b\u524d\u5e7e\u5929\u300d\uff0c\u8868\u55ae\u88e1\u9ede\u65e5\u671f\u53ef\u4ee5\u63db\u3002")
+B.b14=new A.A("\u7e3d\u89bd\u300c\u672c\u6708\u640d\u76ca\u300d\u7684\u4eba\u4e8b\u662f\u600e\u9ebc\u7b97\u7684\uff1f","\u4eba\u4e8b\uff1d\u4eba\u4e8b\u85aa\u8cc7\uff0b\u52de\u5065\u4fdd\u30fb\u52de\u9000\u7684\u516c\u53f8\u8ca0\u64d4\uff08\u7167\u6bcf\u500b\u4eba\u7684\u6295\u4fdd\u7d1a\u8ddd\u81ea\u52d5\u7b97\uff09\uff0b\u300c\u5e33\u52d9 \u2192 \u5176\u4ed6\u652f\u51fa\u660e\u7d30\u300d\u5927\u9805\u662f\u4eba\u4e8b\u7684\uff0b\u6bcf\u6708\u56fa\u5b9a\u7684\u4eba\u4e8b\u3002\u4eba\u4e8b\u85aa\u8cc7\u5728\u7e3d\u89bd\u300c\u672c\u6708\u640d\u76ca\u300d\u586b\uff1b\u90a3\u500b\u6708\u6c92\u586b\uff0c\u5c31\u81ea\u52d5\u7528\u85aa\u8cc7\u9810\u4f30\uff08\u7167\u85aa\u8cc7\u548c\u73ed\u8868\u7b97\u51fa\u4f86\u8981\u767c\u7684\u85aa\u6c34\uff09\uff0c\u85aa\u8cc7\u767c\u5e03\u5f8c\u6539\u7528\u5be6\u969b\u61c9\u767c\u3002\u5361\u7247\u4e0a\u51fa\u73fe\u300c\u4eba\u4e8b\u9810\u4f30\u4e0d\u5b8c\u6574\u300d\uff0c\u5f8c\u9762\u6703\u5beb\u7f3a\u4e86\u4ec0\u9ebc\uff0c\u4f8b\u5982\u8ab0\u6c92\u6709\u85aa\u8cc7\u8cc7\u6599\u3001\u54ea\u5e7e\u73ed\u6c92\u8a2d\u6642\u9593\u3002")
+B.b0M=new A.A("\u52de\u5065\u4fdd\u7684\u516c\u53f8\u8ca0\u64d4\u600e\u9ebc\u7b97\uff1f\u8981\u81ea\u5df1\u8a18\u55ce\uff1f","\u4e0d\u7528\u3002App \u7167\u6bcf\u500b\u4eba\u7684\u6295\u4fdd\u85aa\u8cc7\uff08\u54e1\u5de5\u8cc7\u6599\u7684\u85aa\u8cc7\u8a2d\u5b9a\uff09\uff0c\u7528\u4eca\u5e74\u7684\u8cbb\u7387\u7b97\u516c\u53f8\u8981\u4ed8\u7684\u52de\u4fdd\u3001\u5c31\u4fdd\u3001\u8077\u707d\uff08\u7167\u9910\u98f2\u696d 0.19%\uff09\u3001\u588a\u511f\u3001\u5065\u4fdd\uff08\u542b\u5e73\u5747\u7737\u53e3\uff09\u548c 6% \u52de\u9000\uff0c\u81ea\u52d5\u7b97\u9032\u7e3d\u89bd\u672c\u6708\u640d\u76ca\u7684\u4eba\u4e8b\u3001\u532f\u51fa\u640d\u76ca\u8868\uff0c\u300c\u5e33\u52d9 \u2192 \u5f85\u532f\u6b3e\u300d\u6bcf\u6708\u4e5f\u591a\u4e00\u7b46\u300c\u52de\u5065\u4fdd\u30fb\u52de\u9000\u300d\u63d0\u9192\u7e73\u8cbb\uff08\u9023\u54e1\u5de5\u81ea\u4ed8\u3001\u85aa\u8cc7\u55ae\u4ee3\u6263\u7684\u4e00\u8d77\uff09\u3002\u9019\u662f\u4f9d\u6295\u4fdd\u7d1a\u8ddd\u8a66\u7b97\uff0c\u8acb\u4ee5\u52de\u4fdd\u5c40\u3001\u5065\u4fdd\u7f72\u7e73\u8cbb\u55ae\u70ba\u6e96\u3002\u6642\u85aa\u7684\u4eba\u6c92\u586b\u6295\u4fdd\u85aa\u8cc7\u5c31\u4e0d\u7b97\uff0c\u7e3d\u89bd\u6703\u5beb\u662f\u8ab0\uff1b\u65e5\u85aa\u7684\u4eba\u4e0d\u7b97\u3002\u60f3\u81ea\u5df1\u8a18\uff1a\u5230\u300c\u8a2d\u5b9a \u2192 \u6bcf\u6708\u56fa\u5b9a\u652f\u51fa\u300d\u628a\u52de\u5065\u4fdd\u7684\u958b\u95dc\u95dc\u6389\uff0c\u4e0d\u7136\u6703\u7b97\u5169\u6b21\u3002")
+B.b26=new A.A("\u5f9e\u6536\u9280\u6a5f\u62ff\u73fe\u91d1\u4ed8\u83dc\u9322\uff0c\u6253\u70ca\u6703\u8b8a\u77ed\u6536\u55ce\uff1f","\u4e0d\u6703\u3002\u300c\u65b0\u589e\u9032\u8ca8\u300d\u9078\u300c\u73fe\u91d1\u300d\uff0c\u300c\u5f9e\u6536\u9280\u6a5f\u62ff\u7684\u9322\u300d\u6253\u52fe\uff0c\u61c9\u6709\u73fe\u91d1\u5c31\u6703\u6263\u6389\u9019\u7b46\uff1b\u7528\u81ea\u5df1\u7684\u9322\u4ed8\u7684\u628a\u52fe\u62ff\u6389\u3002")
+B.b2q=new A.A("\u672c\u6708\u640d\u76ca\u7684\u300c\u672a\u7a05\u300d\u600e\u9ebc\u7b97\uff1f","\u71df\u6536\u5148\u6263\u6389\u88e1\u9762\u7684\u71df\u696d\u7a05\uff0c\u300c\u5176\u4ed6\u652f\u51fa\u660e\u7d30\u300d\u8a18\u7684\u300c\u71df\u696d\u7a05\u300d\u5c31\u4e0d\u518d\u6263\u4e00\u6b21\uff1b\u532f\u51fa\u7684\u300c\u6263\u71df\u696d\u7a05\u5f8c\u300d\u4e5f\u4e00\u6a23\u3002")
+B.b0e=new A.A("\u570b\u5b9a\u5047\u65e5\u4e0a\u73ed\uff0c\u85aa\u8cc7\u52a0\u500d\u9084\u662f\u4e0d\u52a0\u767c\uff1f","\u8001\u95c6\u5728\u85aa\u8cc7\u9801\u7684\u300c\u570b\u5b9a\u5047\u65e5\u4e0a\u73ed\u300d\u9078\u3002\u53ea\u6539\u4e00\u500b\u4eba\uff1a\u9ede\u4ed6 \u2192\u300c\u4fee\u6539\u300d\uff0c\u90a3\u4e00\u5929\u53ef\u4ee5\u9078\u52a0\u500d\u767c\u3001\u4e0d\u52a0\u767c\u6216\u8abf\u5230\u5225\u5929\u3002")
+B.b0j=new A.A("\u6708\u4e2d\u5230\u8077\u3001\u96e2\u8077\u3001\u52a0\u73ed\u3001\u52de\u9000\u81ea\u63d0\u600e\u9ebc\u7b97\u85aa\u8cc7\uff1f","\u6708\u85aa \xf7 30 \xd7 \u5728\u8077\u5929\u6578\uff08\u53ef\u4ee5\u6539\uff09\uff1b\u6700\u5f8c\u5de5\u4f5c\u65e5\u4e4b\u5f8c\u7684\u73ed\u4e0d\u7b97\u3002\u6838\u51c6\u7684\u52a0\u73ed\u81ea\u52d5\u52a0\u9032\u53bb\uff0c\u73ed\u8868\u4e0d\u7528\u6539\u9577\u3002\u85aa\u8cc7\u586b\u4e86\u81ea\u63d0 %\uff0c\u6bcf\u6708\u81ea\u52d5\u4ee3\u6263\u3002")
+B.b19=new A.A("\u70ba\u4ec0\u9ebc\u5f85\u532f\u6b3e\u770b\u4e0d\u5230\u67d0\u500b\u6708\u7684\u79df\u91d1\uff1f","\u300c\u5e33\u52d9 \u2192 \u5f85\u532f\u6b3e\u300d\u770b\u7684\u662f\u300c\u67d0\u500b\u6708\u7684\u5e33\u300d\uff0c\u4e0b\u500b\u6708\u4ed8\uff1b\u4e00\u6253\u958b\u662f\u4e0a\u500b\u6708\u7684\u5e33\uff0c\u8981\u770b\u5225\u7684\u6708\u4efd\u5728\u4e0a\u9762\u5207\u6708\u4efd\uff08\u53ea\u6709\u8001\u95c6\u770b\u5f97\u5230\uff09\u3002\u79df\u91d1\u5728\u4e0a\u9762\u7684\u300c\u79df\u91d1\u300d\uff1a\u7e3d\u89bd\u300c\u672c\u6708\u640d\u76ca\u300d\u586b\u7684\u623f\u79df\u6bcf\u500b\u6708\u6703\u81ea\u5df1\u51fa\u73fe\uff08\u6c92\u6539\u5c31\u6cbf\u7528\u4e0a\u6b21\u7684\u91d1\u984d\uff09\uff0c\u5f9e\u4f86\u6c92\u586b\u904e\u5c31\u4e0d\u6703\u51fa\u73fe\uff1b\u300c\u5e33\u52d9 \u2192 \u5176\u4ed6\u652f\u51fa\u660e\u7d30\u300d\u90a3\u4e00\u7b46\u7684\u300c\u5217\u5165\u5f85\u532f\u6b3e\u300d\u9078\u4e86\u300c\u5217\u5165\u79df\u91d1\u300d\u7684\u4e5f\u6703\u5217\u9032\u4f86\u3002")
+B.b08=new A.A("\u53f3\u4e0a\u89d2\u7684\u300c\u5c0f\u71c8\u300d\uff08AI \u5ba2\u670d\uff09\u53ef\u4ee5\u554f\u4ec0\u9ebc\uff1f","App \u600e\u9ebc\u7528\u3001\u6578\u5b57\u600e\u9ebc\u7b97\u51fa\u4f86\u7684\u3001\u6578\u5b57\u5c0d\u4e0d\u4e0a\uff0c\u90fd\u53ef\u4ee5\u554f\uff1b\u770b\u4e0d\u61c2\u7684\u756b\u9762\u53ef\u4ee5\u6309\u300c\u9644\u7167\u7247\u3001\u622a\u5716\u300d\u4e00\u8d77\u554f\uff08\u4e00\u984c\u6700\u591a 3 \u5f35\uff09\u3002\u8001\u95c6\u53ef\u4ee5\u7528\u8b1b\u7684\u6539\u8a02\u4f4d\u3001\u6392\u73ed\u8a2d\u5b9a\uff0c\u9084\u6709\u652f\u51fa\u3001\u6703\u8a08\u79d1\u76ee\u7b97\u5728\u54ea\u500b\u5927\u9805\uff0c\u71df\u6536\u8a18\u932f\u65e5\u671f\u4e5f\u80fd\u8acb\u5b83\u79fb\u5230\u6b63\u78ba\u7684\u90a3\u5929\uff1b\u5e97\u9577\u53ef\u4ee5\u6539\u6392\u73ed\u8a2d\u5b9a\u3002\u90fd\u6703\u5148\u5217\u51fa\u6539\u524d\u3001\u6539\u5f8c\uff0c\u6309\u78ba\u8a8d\u624d\u6539\uff0c24 \u5c0f\u6642\u5167\u53ef\u4ee5\u6539\u56de\u53bb\u3002\u8ddf App\u3001\u5e97\u88e1\u7121\u95dc\u7684\u554f\u984c\u5b83\u6703\u5a49\u62d2\u3002")
+B.b2a=new A.A("\u5c0f\u71c8\u6539\u932f\u4e86\u600e\u9ebc\u6539\u56de\u4f86\uff1f\u6b63\u8077\u3001\u517c\u8077\u53ef\u4ee5\u554f\u55ce\uff1f","\u6539\u7684 24 \u5c0f\u6642\u5167\uff0c\u5728\u5c0f\u71c8\u53f3\u4e0a\u89d2\u300c\u6700\u8fd1\u7684\u4fee\u6539\u300d\u6309\u300c\u6539\u56de\u53bb\u300d\uff1b\u8d85\u904e 24 \u5c0f\u6642\u5c31\u5230 App \u81ea\u5df1\u6539\u3002\u6b63\u8077\u3001\u517c\u8077\u4e5f\u80fd\u554f\u5c0f\u71c8\uff0c\u4f46\u53ea\u56de\u7b54 App \u600e\u9ebc\u7528\uff1a\u4e0d\u67e5\u5e97\u88e1\u7684\u6578\u5b57\u3001\u4e0d\u6539\u8a2d\u5b9a\u3001\u4e0d\u80fd\u9644\u5716\uff0c\u4e5f\u4e0d\u7b97\u9019\u5bb6\u5e97\u7684 AI \u6b21\u6578\u3002\u8001\u95c6\u3001\u5e97\u9577\u9644\u5716\u554f\uff0c\u6bcf\u554f\u4e00\u6b21\u7b97\u4e00\u6b21 AI \u6b21\u6578\u3002")
+B.b_C=new A.A("\u60f3\u8981\u7684\u529f\u80fd\u6c92\u6709\u3001App \u58de\u6389\u4e86\uff0c\u600e\u9ebc\u8ddf\u4f60\u5011\u8aaa\uff1f","\u76f4\u63a5\u8ddf\u53f3\u4e0a\u89d2\u7684\u300c\u5c0f\u71c8\u300d\u8aaa\uff0c\u5b83\u6703\u5e6b\u4f60\u5beb\u4e00\u5f35\u9700\u6c42\u55ae\uff08\u5206\u300c\u529f\u80fd\u300d\u6216\u300c\u554f\u984c\u300d\uff09\uff0c\u4f60\u770b\u904e\u3001\u8981\u6539\u76f4\u63a5\u6539\uff0c\u6309\u300c\u9001\u51fa\u300d\u624d\u6703\u5bc4\u7d66\u6211\u5011\uff1b\u4e0d\u60f3\u9001\u6309\u300c\u4e0d\u7528\u9001\u300d\u3002\u53ea\u6709\u8001\u95c6\u3001\u5e97\u9577\u80fd\u9001\uff0c\u6bcf\u5bb6\u5e97\u6bcf\u500b\u6708\u6700\u591a 20 \u5f35\u3002\u6211\u5011\u56de\u8986\u5f8c\u4f60\u6703\u6536\u5230\u901a\u77e5\uff0c\u9001\u904e\u7684\u5728\u9700\u6c42\u55ae\u4e0b\u9762\u6309\u300c\u770b\u9001\u904e\u7684\u9700\u6c42\u55ae\u300d\u3002\u4e5f\u53ef\u4ee5\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8aaa\u660e\u300d\u6700\u4e0b\u9762\u6309\u300c\u5beb\u4fe1\u7d66\u6211\u5011\u300d\u3002")
+B.b22=new A.A("\u600e\u9ebc\u9080\u8acb\u540c\u4e8b\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u54e1\u5de5\u300d\u6309\u300c\u65b0\u589e\u54e1\u5de5\u300d\uff0c\u586b\u540d\u5b57\u3001\u9078\u8eab\u5206\uff08\u517c\u8077\u3001\u6b63\u8077\u3001\u5e97\u9577\uff1b\u8001\u95c6\u9084\u80fd\u9078\u300c\u81ea\u8a02\u300d\uff09\uff0c\u6309\u300c\u65b0\u589e\u300d\uff0c\u518d\u6309\u300c\u8907\u88fd\u7d66\u4ed6\u7684\u8a0a\u606f\u300d\u7528 LINE \u50b3\u7d66\u4ed6\u3002\u4ed6\u6703\u62ff\u5230\u6253\u5361\u5bc6\u78bc\u548c App \u9080\u8acb\u78bc\uff0c\u7528\u9080\u8acb\u78bc\u52a0\u5165\u5c31\u81ea\u52d5\u9023\u597d\uff0c\u4e0d\u7528\u53e6\u5916\u8a2d\u5b9a\u3002\u5df2\u7d93\u5728\u540d\u55ae\u4e0a\u3001\u9084\u6c92\u7528 App \u7684\u4eba\uff0c\u9ede\u4ed6\u6309\u300c\u9080\u8acb\u4ed6\u7528 App\u300d\u3002\u4ed6\u9ede\u8a0a\u606f\u88e1\u7684\u9023\u7d50\u3001\u5efa\u7acb\u5e33\u865f\u5c31\u6703\u52a0\u5165\u3002\u9080\u8acb\u78bc 14 \u5929\u5167\u6709\u6548\u3001\u53ea\u80fd\u7528\u4e00\u6b21\uff1b\u5fd8\u4e86\u6216\u904e\u671f\uff0c\u5728\u300c\u7b49\u5f85\u52a0\u5165\u300d\u7684\u6e05\u55ae\u6309\u300c\u91cd\u767c\u300d\u3002")
+B.aZL=new A.A("\u54e1\u5de5\u540d\u55ae\u5728\u54ea\u88e1\uff1f\u5e33\u865f\u548c\u73ed\u8868\u4e0a\u7684\u4eba\u6709\u4ec0\u9ebc\u4e0d\u540c\uff1f","\u5168\u90e8\u5728\u300c\u54e1\u5de5\u300d\u9019\u4e00\u9801\u7684\u300c\u25cb\u25cb\u6210\u54e1\u300d\u540d\u55ae\uff08\u25cb\u25cb\u662f\u5e97\u540d\uff1b\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u54e1\u5de5\u300d\uff09\uff0c\u4e00\u500b\u4eba\u4e00\u5217\uff1b\u9ede\u4eba\u5c31\u770b\u5f97\u5230\u73ed\u8868\u4e0a\u7684\u540d\u5b57\u3001App \u5e33\u865f\u3001\u96fb\u8a71\u548c\u85aa\u8cc7\u3002\n\u4e0d\u7528 App \u7684\u517c\u8077\u4e5f\u53ef\u4ee5\u653e\u9032\u4f86\uff1a\u5e97\u88e1\u7684\u5e73\u677f\u7528\u5bc6\u78bc\u6253\u5361\uff0c\u4e0d\u7528\u5e33\u865f\u3002\u8981\u8b93\u4ed6\u7528\u81ea\u5df1\u7684\u624b\u6a5f\u770b\u51fa\u52e4\u3001\u6536\u85aa\u8cc7\u55ae\uff0c\u9ede\u4ed6\u300c\u9080\u8acb\u4ed6\u7528 App\u300d\uff0c\u4ed6\u7528\u9080\u8acb\u78bc\u52a0\u5165\u5c31\u81ea\u52d5\u9023\u597d\u3002\n\u540d\u55ae\u4e0a\u5beb\u300c\u4e0d\u5728\u73ed\u8868\u4e0a\u300d\u7684\u662f\u4e0d\u7528\u6392\u73ed\u7684\u5e33\u865f\uff08\u8001\u95c6\u3001\u6703\u8a08\u3001\u6253\u5361\u5e73\u677f\uff09\uff1b\u8981\u6392\u73ed\u7684\u9ede\u4ed6\u6309\u300c\u52a0\u5230\u73ed\u8868\u300d\uff0c\u6703\u81ea\u52d5\u9023\u5230\u4ed6\u7684\u5e33\u865f\u3002")
+B.b_t=new A.A("\u5169\u500b\u4eba\u8981\u63db\u73ed\u600e\u9ebc\u8fa6\uff1f","\u300c\u73ed\u8868\u300d\u9ede\u5176\u4e2d\u4e00\u4eba\u7684\u90a3\u4e00\u683c \u2192\u300c\u63db\u73ed\uff1a\u8ddf\u53e6\u4e00\u683c\u5c0d\u8abf\u300d\uff0c\u518d\u9ede\u53e6\u4e00\u683c\uff08\u53ef\u4ee5\u63db\u5225\u9031\u3001\u5225\u4eba\uff09\uff0c\u78ba\u8a8d\u5c31\u63db\u597d\u3002\u586b\u4e86\u6307\u4f11\u3001\u7279\u4f11\uff0c\u6216\u53e6\u4e00\u5bb6\u5e97\u6709\u73ed\u7684\u683c\u5b50\u4e0d\u80fd\u63db\u3002")
+B.aZQ=new A.A("\u540c\u4e8b\u5fd8\u8a18\u5bc6\u78bc\u600e\u9ebc\u8fa6\uff1f","\u8001\u95c6\u5728\u300c\u54e1\u5de5\u300d\u9ede\u90a3\u500b\u4eba \u2192\u300c\u4fee\u6539\u8eab\u5206\u3001\u505c\u6b0a\u3001\u91cd\u8a2d\u5bc6\u78bc\u300d\u2192\u300c\u91cd\u8a2d\u767b\u5165\u5bc6\u78bc\u300d\uff0c\u628a\u81e8\u6642\u5bc6\u78bc\u7d66\u4ed6\uff0c\u4ed6\u767b\u5165\u5f8c\u6703\u88ab\u8981\u6c42\u8a2d\u65b0\u5bc6\u78bc\u3002\u81ea\u5df1\u5fd8\u8a18\uff1a\u5728\u767b\u5165\u9801\u6309\u300c\u5fd8\u8a18\u5bc6\u78bc\uff1f\u300d\uff0c\u7528 Email \u91cd\u8a2d\u3002")
+B.b1y=new A.A("\u5ba2\u4eba\u600e\u9ebc\u7dda\u4e0a\u8a02\u4f4d\uff1f","\u5728\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b0\u624b\u5f85\u8fa6 \u2192 \u8a2d\u5b9a\u7dda\u4e0a\u8a02\u4f4d\u300d\u5efa\u597d\u8a02\u4f4d\u7db2\u5740\uff0c\u628a\u7db2\u5740\u653e\u4e0a IG\u3001Google \u5546\u5bb6\u3001LINE\u3002\u5ba2\u4eba\u8a02\u597d\u6703\u51fa\u73fe\u5728\u4e0b\u65b9\u7684\u300c\u8a02\u4f4d\u300d\u5206\u9801\uff08\u7e3d\u89bd\u7684\u300c\u4eca\u65e5\u8a02\u4f4d\u300d\u5361\u7247\u4e5f\u9ede\u5f97\u9032\u53bb\uff09\uff1b\u81ea\u5df1\u65b0\u589e\u7684\u8a02\u4f4d\u3001\u73fe\u5834\u5ba2\u4e5f\u8a18\u5728\u90a3\u88e1\u3002\u53ea\u60f3\u81ea\u5df1\u8a18\u8a02\u4f4d\u3001\u4e0d\u958b\u653e\u5ba2\u4eba\u4e0a\u7db2\u8a02\uff0c\u4e00\u6a23\u5148\u8a2d\u597d\uff0c\u518d\u5230\u8a02\u4f4d\u8a2d\u5b9a\u66ab\u505c\u7dda\u4e0a\u8a02\u4f4d\u5c31\u597d\u3002")
+B.aZJ=new A.A("\u71df\u6536\u3001\u9032\u8ca8\u8a18\u932f\u4e86\u600e\u9ebc\u8fa6\uff1f","\u71df\u6536\u9ede\u90a3\u4e00\u5929\u5148\u770b\u65e5\u7d50\u660e\u7d30\uff0c\u518d\u6309\u300c\u4fee\u6539\u300d\uff1b\u9032\u8ca8\u9ede\u90a3\u4e00\u7b46\u5c31\u80fd\u4fee\u6539\uff1b\u71df\u6536\u4e5f\u53ef\u4ee5\u5728\u4fee\u6539\u756b\u9762\u6700\u4e0b\u9762\u522a\u9664\u3002\u522a\u6389\u5c31\u4e0d\u80fd\u81ea\u5df1\u5fa9\u539f\uff0c\u522a\u4e4b\u524d\u6703\u518d\u554f\u4e00\u6b21\u3002")
+B.b1E=new A.A("\u600e\u9ebc\u628a App \u653e\u5230\u624b\u6a5f\u684c\u9762\uff1f","\u7528 Safari\uff08iPhone\uff09\u6216 Chrome\uff08Android\uff09\u6253\u958b App\uff0c\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u6211\u7684\u5e33\u865f \u2192 \u52a0\u5230\u624b\u6a5f\u684c\u9762\u300d\u7167\u8457\u505a\uff1aAndroid \u6309\u300c\u5b89\u88dd\u5230\u624b\u6a5f\u684c\u9762\u300d\u5c31\u597d\uff1biPhone \u5f9e\u5206\u4eab\u9078\u55ae\u627e\u300c\u52a0\u5165\u4e3b\u756b\u9762\u300d\u3002\u5728 LINE \u88e1\u6253\u958b\u7684\u8981\u5148\u6539\u7528\u624b\u6a5f\u7684\u700f\u89bd\u5668\uff0cLINE \u88e1\u9762\u52a0\u4e0d\u4e86\u3002")
+B.b0D=new A.A("\u8cc7\u6599\u8ab0\u770b\u5f97\u5230\uff1f","\u6bcf\u5bb6\u5e97\u7684\u8cc7\u6599\u53ea\u6709\u9019\u5bb6\u5e97\u7684\u6210\u54e1\u770b\u5f97\u5230\uff0c\u770b\u5f97\u5230\u54ea\u4e9b\u7167\u8eab\u5206\uff1a\n\u8001\u95c6\uff1a\u5168\u90e8\u3002\n\u5e97\u9577\uff1a\u71df\u6536\u3001\u9032\u8ca8\u3001\u6210\u672c\u7387\u90fd\u770b\u5f97\u5230\uff0c\u53ef\u4ee5\u6838\u92b7\u9032\u8ca8\u3001\u6838\u51c6\u76e4\u9ede\u3001\u6392\u73ed\u3001\u65b0\u589e\u54e1\u5de5\uff1b\u770b\u4e0d\u5230\u79df\u91d1\u548c\u640d\u76ca\u3002\u54e1\u5de5\u7684\u85aa\u8cc7\u7167\u8001\u95c6\u7684\u8a2d\u5b9a\uff08\u300c\u54e1\u5de5\u300d\u9801\u6700\u4e0b\u9762\u300c\u5e97\u9577\u770b\u5f97\u5230\u85aa\u8cc7\u300d\uff1b\u770b\u5f97\u5230\u7684\u6642\u5019\uff0c\u81ea\u5df1\u7684\u90a3\u4e00\u4efd\u4e5f\u770b\u4e0d\u5230\uff09\u3002\n\u6b63\u8077\uff1a\u53ef\u4ee5\u767b\u8a18\u71df\u6536\u3001\u9032\u8ca8\u3001\u76e4\u9ede\uff0c\u770b\u5f97\u5230\u6700\u8fd1\u5169\u5929\u7684\uff1b\u5168\u5e97\u71df\u6536\u3001\u6210\u672c\u7387\u3001\u9032\u8ca8\u55ae\u50f9\u8981\u8001\u95c6\u5728\u300c\u54e1\u5de5\u300d\u9801\u6253\u958b\u624d\u770b\u5f97\u5230\uff1b\u770b\u4e0d\u5230\u79df\u91d1\u3001\u4eba\u4e8b\u548c\u640d\u76ca\u3002\n\u517c\u8077\uff1a\u53ea\u770b\u5f97\u5230\u8a02\u4f4d\uff08\u65e9\u9910\u5e97\u3001\u98f2\u6599\u5e97\u662f\u9ede\u55ae\uff09\u3001\u5eab\u5b58\u3001\u73ed\u8868\u548c\u4ea4\u63a5\u3002")
+B.b32=new A.A("\u71df\u696d\u6642\u9593\u3001\u516c\u4f11\u5728\u54ea\u88e1\u6539\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u71df\u696d\u6642\u9593\u8207\u516c\u4f11\u300d\uff1a\u6bcf\u9031\u516c\u4f11\u3001\u6bcf\u5929\u5e7e\u9ede\u958b\u5230\u5e7e\u9ede\uff08\u6253\u70ca\u6bd4\u958b\u9580\u65e9\u5c31\u662f\u904e\u534a\u591c\uff0c\u4f8b\u5982 18:00 \u958b\u5230\u9694\u5929 02:00\uff09\u3002\u5e73\u65e5\u5047\u65e5\u4e0d\u4e00\u6a23\u3001\u6216\u4e2d\u5348\u665a\u4e0a\u5206\u5169\u6bb5\u71df\u696d\uff1a\u9078\u300c\u6bcf\u5929\u4e0d\u540c\u30fb\u5206\u5169\u6bb5\u300d\uff0c\u4e00\u5929\u4e00\u5929\u8a2d\uff0c\u53ef\u4ee5\u4e00\u6b21\u5957\u7528\u5230\u597d\u5e7e\u5929\u3002\u8a2d\u4e00\u6b21\uff0c\u8a02\u4f4d\u548c\u6392\u73ed\u4e00\u8d77\u7528\uff1a\u516c\u4f11\u90a3\u5929\u4e0d\u958b\u653e\u7dda\u4e0a\u8a02\u4f4d\u3001\u81ea\u52d5\u6392\u73ed\u4e5f\u4e0d\u6392\u4eba\uff0c\u5ba2\u4eba\u8a02\u4f4d\u9801\u4e0a\u7684\u71df\u696d\u6642\u9593\u4e5f\u8ddf\u8457\u6539\u3002\u53ea\u6709\u8001\u95c6\u80fd\u6539\uff0c\u5e97\u9577\u770b\u5f97\u5230\u3002\u81e8\u6642\u516c\u4f11\u3001\u5305\u5834\uff1a\u5230\u300c\u8a02\u4f4d\u8a2d\u5b9a\u300d\u7684\u300c\u7279\u6b8a\u65e5\u671f\uff08\u516c\u4f11\u3001\u5305\u5834\u3001\u6539\u540d\u984d\uff09\u300d\u3002")
+B.b_Q=new A.A("\u8a02\u4f4d\u7684\u6642\u6bb5\u3001\u540d\u984d\u5728\u54ea\u88e1\u6539\uff1f\u53ef\u4ee5\u66ab\u505c\u7dda\u4e0a\u8a02\u4f4d\u55ce\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u8a02\u4f4d\u8a2d\u5b9a\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u5ba2\u4eba\u53ef\u4ee5\u8a02\u7684\u6642\u6bb5\u3001\u6bcf\u5929\u540d\u984d\u3001\u6bcf\u500b\u6642\u6bb5\u6700\u591a\u5e7e\u7d44\u90fd\u5728\u9019\u88e1\uff1b\u4e5f\u53ef\u4ee5\u66ab\u505c\u7dda\u4e0a\u8a02\u4f4d\uff0c\u5ba2\u4eba\u7684\u8a02\u4f4d\u9801\u6703\u986f\u793a\u300c\u66ab\u505c\u7dda\u4e0a\u8a02\u4f4d\u300d\uff0c\u81ea\u5df1\u7167\u6a23\u80fd\u8a18\u96fb\u8a71\u8a02\u4f4d\u3001\u73fe\u5834\u5ba2\u3002")
+B.b0U=new A.A("\u8a02\u4f4d\u9801\u7684 logo\u3001\u5c01\u9762\u7167\u3001\u4ecb\u7d39\u600e\u9ebc\u63db\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u8a02\u4f4d\u9801\u7684\u6a23\u5b50\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u914d\u8272\u3001logo\u3001\u5c01\u9762\u7167\u3001\u4ecb\u7d39\u3001\u4f4e\u6d88\uff0c\u4e0a\u9762\u6709\u5373\u6642\u9810\u89bd\uff0c\u6309\u5132\u5b58\u5ba2\u4eba\u5c31\u770b\u5230\u65b0\u7684\u3002")
+B.b2j=new A.A("\u684c\u865f\u5728\u54ea\u88e1\u8a2d\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u684c\u4f4d\u300d\uff08\u8a02\u4f4d\u8a2d\u5b9a\u88e1\u4e5f\u6709\u300c\u684c\u4f4d\u300d\uff09\uff1a\u65b0\u589e\u3001\u522a\u9664\u684c\u865f\uff0c\u67d0\u4e00\u5929\u52a0\u958b\u6216\u4e0d\u958b\uff1b\u6309\u300c\u4e00\u6b21\u65b0\u589e\u4e00\u6392\u300d\u586b\u958b\u982d\u548c\u6578\u5b57\uff08\u4f8b\u5982 A\u30011 \u5230 6\uff09\uff0c\u5c31\u6703\u5efa\u597d A1\uff5eA6\uff0c\u5df2\u7d93\u6709\u7684\u684c\u865f\u6703\u8df3\u904e\u3002\u8a2d\u597d\u4e4b\u5f8c\uff0c\u8a02\u4f4d\u9801\u7684\u6642\u9593\u8ef8\u3001\u5ea7\u4f4d\u5716\u5c31\u80fd\u6392\u684c\u3002")
+B.b2A=new A.A("\u65e9\u9910\u5e97\u3001\u98f2\u6599\u5e97\u600e\u9ebc\u9ede\u55ae\u3001\u6536\u9322\uff1f","\u6309\u9910\u9ede\u52a0\u9032\u4f86\uff0c\u6309\u300c\u73fe\u91d1\u6536\u8a16\u300d\u5c31\u6536\u597d\uff1b\u7d66 100\u3001500 \u5148\u6309\u300c\u6536 100\u300d\u770b\u627e\u591a\u5c11\uff0c\u884c\u52d5\u652f\u4ed8\u3001\u5237\u5361\u6309\u90a3\u4e00\u9846\u518d\u6309\u5927\u6309\u9215\u3002\u9084\u6c92\u8981\u6536\u7684\u6309\u300c\u9001\u51fa\u30fb\u7a0d\u5f8c\u6536\u300d\uff0c\u4f86\u62ff\u6642\u5728\u300c\u770b\u55ae\u300d\u6309\u300c\u6536\u73fe $X\u300d\u3002\u52a0\u6599\u3001\u5099\u8a3b\u5728\u90a3\u4e00\u6a23\u4e0b\u9762\u6309\uff1b\u8981\u597d\u5e7e\u4efd\uff0c\u6309\u4efd\u6578\u76f4\u63a5\u6253\u6578\u5b57\u3002\u6536\u7684\u9322\u81ea\u52d5\u8a18\u9032\u6bcf\u65e5\u71df\u6536\u3002")
+B.b_o=new A.A("\u4e2d\u676f\u3001\u5927\u676f\u3001\u751c\u5ea6\u3001\u51b0\u584a\u600e\u9ebc\u8a2d\uff1f","\u300c\u8a2d\u5b9a \u2192 \u83dc\u55ae\u300d\u9ede\u90a3\u6a23\u9910\u9ede\uff0c\u50f9\u9322\u4e0b\u9762\u6309\u300c\u5206\u5927\u5c0f\u300d\u586b\u4e2d\u676f\u3001\u5927\u676f\u5404\u81ea\u7684\u50f9\u9322\uff0c\u9ede\u55ae\u7684\u683c\u5b50\u4e0a\u5c31\u6709\u5169\u500b\u50f9\u9322\u53ef\u4ee5\u6309\u3002\u751c\u5ea6\u3001\u51b0\u584a\u5728\u83dc\u55ae\u4e0a\u9762\u7684\u300c\u9078\u9805\u300d\uff1a\u9078\u300c\u4e00\u5b9a\u9078\u4e00\u500b\u300d\uff0c\u6253\u958b\u300c\u6bcf\u6b21\u90fd\u8981\u554f\u5ba2\u4eba\u300d\uff0c\u6c92\u9078\u5c31\u4e0d\u80fd\u7d50\u5e33\uff1b\u81ea\u5099\u676f\u9019\u7a2e\u6e1b\u9322\u7684\uff0c\u50f9\u9322\u65c1\u908a\u6309\u300c\u6e1b\u300d\u3002")
+B.b_3=new A.A("\u600e\u9ebc\u6253\u6298\u3001\u62db\u5f85\u3001\u54e1\u5de5\u9910\uff1f","\u300c\u9ede\u55ae\u300d\u4e0b\u9762\u7684\u300c\u9810\u8a02\u30fb\u6298\u6263\u300d\u9078 9 \u6298\u3001\u6298 10 \u5143\u3001\u62db\u5f85\uff0c\u6216\u81ea\u5df1\u6253\uff1b\u9001\u51fa\u9084\u6c92\u6536\u7684\u55ae\uff0c\u6536\u9322\u6642\u4e5f\u80fd\u9078\u3002\u4e00\u5171\u5c11\u6536\u591a\u5c11\uff0c\u5728\u53f3\u4e0a\u89d2\u300c\u4eca\u65e5 $X\u300d\u770b\u5f97\u5230\u3002\u4e0d\u8b93\u54e1\u5de5\u6253\u6298\uff1a\u300c\u8a2d\u5b9a \u2192 \u9ede\u55ae\u8a2d\u5b9a\u300d\u95dc\u6389\u300c\u6b63\u8077\u3001\u517c\u8077\u4e5f\u80fd\u6253\u6298\u300d\u3002")
+B.b0Q=new A.A("\u719f\u5ba2\u6bcf\u6b21\u90fd\u9ede\u4e00\u6a23\u7684\uff0c\u600e\u9ebc\u5b58\u6210\u8001\u6a23\u5b50\uff1f","\u9ede\u597d\u4ed6\u8981\u7684\uff0c\u6309\u300c\u9810\u8a02\u30fb\u6298\u6263\u300d\u2192\u300c\u5b58\u6210\u8001\u6a23\u5b50\u300d\u53d6\u500b\u540d\u5b57\u3002\u4e0b\u6b21\u5728\u5206\u985e\u90a3\u4e00\u6392\u7684\u300c\u8001\u6a23\u5b50\u300d\u6309\u4e00\u4e0b\u5c31\u6574\u4efd\u52a0\u9032\u4f86\uff1b\u9577\u6309\u6539\u540d\u3001\u522a\u6389\u3002\u770b\u55ae\u7684 \u22ef \u4e5f\u80fd\u628a\u90a3\u5f35\u55ae\u5b58\u8d77\u4f86\u3002")
+B.b_R=new A.A("\u73cd\u73e0\u3001\u86cb\u9905\u8ce3\u5b8c\u4e86\u600e\u9ebc\u6a19\uff1f","\u5728\u300c\u9ede\u55ae\u300d\u9577\u6309\u90a3\u6a23\u9910\u9ede\uff0c\u52a0\u6599\u9019\u7a2e\u9078\u9805\u4e5f\u662f\u9577\u6309\u3002\u6ac3\u6aaf\u548c\u5ba2\u4eba\u6383\u78bc\u90fd\u9ede\u4e0d\u5230\uff0c\u9694\u4e00\u500b\u71df\u696d\u65e5\u81ea\u52d5\u6062\u5fa9\uff1b\u63d0\u65e9\u88dc\u5230\u8ca8\u518d\u9577\u6309\u4e00\u6b21\u3002")
+B.b0X=new A.A("\u98f2\u6599\u7684\u676f\u8cbc\u600e\u9ebc\u5370\uff1f","\u300c\u770b\u55ae\u300d\u90a3\u5f35\u55ae\u7684 \u22ef \u6309\u300c\u5370\u676f\u8cbc\u300d\uff0c\u4e00\u676f\u4e00\u5f35\uff1a\u53d6\u9910\u865f\u3001\u7b2c\u5e7e\u676f\u3001\u751c\u5ea6\u51b0\u584a\u52a0\u6599\u3001\u5099\u8a3b\u3002\u7528\u9019\u53f0\u88dd\u7f6e\u81ea\u5df1\u7684\u5217\u5370\uff0c\u6a19\u7c64\u6a5f\u8981\u5148\u5728\u9019\u53f0\u88dd\u597d\uff1b\u6a19\u7c64\u5927\u5c0f\u5728\u5217\u5370\u90a3\u4e00\u9801\u9078\u3002")
+B.b_w=new A.A("Uber Eats\u3001foodpanda \u7684\u55ae\u600e\u9ebc\u8a18\uff1f","\u300c\u8a2d\u5b9a \u2192 \u9ede\u55ae\u8a2d\u5b9a\u300d\u628a\u300c\u5916\u9001\u5e73\u53f0\u300d\u6253\u52fe\u3002\u5e73\u53f0\u7684\u55ae\u7167\u9ede\uff0c\u6536\u6b3e\u9078\u300c\u5916\u9001\u5e73\u53f0\u300d\u3001\u6253\u4e0a\u55ae\u865f\u518d\u9001\u51fa\uff0c\u770b\u55ae\u4e0a\u6703\u5beb\u300c\u5916\u9001\u300d\u548c\u55ae\u865f\u3002\u62bd\u6210\u5728\u300c\u8a2d\u5b9a \u2192 \u6536\u6b3e\u65b9\u5f0f\u8207\u71df\u6536\u5206\u985e\u300d\u586b\u5e7e %\uff0c\u640d\u76ca\u81ea\u52d5\u6263\u3002")
+B.b1i=new A.A("\u54ea\u6a23\u8ce3\u6700\u591a\u3001\u5e7e\u9ede\u6700\u5fd9\uff0c\u5728\u54ea\u88e1\u770b\uff1f","\u300c\u9ede\u55ae\u300d\u53f3\u4e0a\u89d2\u300c\u4eca\u65e5 $X\u300d\u2192\u300c\u92b7\u552e\u5206\u6790\u300d\uff1a\u4eca\u5929\u3001\u8fd1 7 \u5929\u3001\u672c\u6708\uff0c\u6bcf\u4e00\u6a23\u3001\u52a0\u6599\u3001\u5927\u5c0f\u676f\u5404\u5e7e\u4efd\uff0c\u6bcf\u500b\u5c0f\u6642\u5e7e\u5f35\u55ae\u3002")
+B.b1N=new A.A("\u5ba2\u4eba\u53ef\u4ee5\u81ea\u5df1\u6383\u78bc\u9ede\u9910\u55ce\uff1f","\u300c\u8a2d\u5b9a \u2192 \u6383\u78bc\u9ede\u9910\u300d\u6253\u958b\uff1a\u5916\u5e36\u7db2\u5740\u653e\u4e0a LINE\u3001IG\uff0c\u5167\u7528\u4e00\u684c\u4e00\u5f35 QR\u3002\u5ba2\u4eba\u9ede\u7684\u55ae\u81ea\u5df1\u9032\u300c\u770b\u55ae\u300d\uff0c\u6309\u300c\u63a5\u55ae\u300d\u624d\u958b\u59cb\u505a\u3002\u4f11\u606f\u6642\u9593\u4e0d\u6536\u55ae\uff08\u7167\u300c\u71df\u696d\u6642\u9593\u8207\u516c\u4f11\u300d\uff09\uff1b\u592a\u5fd9\u5728\u300c\u9ede\u55ae\u300d\u4e0a\u9762\u6309\u66ab\u505c 15\u300130\u300160 \u5206\u9418\u3002")
+B.b2l=new A.A("\u5e97\u88e1\u653e\u4e00\u53f0\u5e73\u677f\u770b\u55ae\uff08\u4e0d\u7528\u51fa\u55ae\u6a5f\uff09\u600e\u9ebc\u7528\uff1f","\u5e73\u677f\u6253\u958b\u300c\u9ede\u55ae\u300d\uff0c\u6309\u53f3\u4e0a\u89d2\u300c\u5168\u87a2\u5e55\u300d\uff1a\u87a2\u5e55\u4e0d\u6703\u81ea\u5df1\u95dc\uff0c\u4e00\u5f35\u55ae\u4e00\u6b04\u3001\u5b57\u5f88\u5927\uff0c\u5148\u4f86\u7684\u5728\u5de6\u908a\u3002\u5ba2\u4eba\u6383\u78bc\u9ede\u7684\u55ae\u6703\u81ea\u5df1\u51fa\u73fe\u3001\u5538\u4e00\u8072\uff1b\u9ede\u5b8c\u55ae\u653e\u8457\u5e7e\u79d2\u6703\u81ea\u5df1\u56de\u770b\u55ae\u3002\u5b57\u7684\u5927\u5c0f\u5728\u53f3\u4e0a\u89d2 \u22ef\u3002\u6c92\u6309\u300c\u96e2\u958b\u5168\u87a2\u5e55\u300d\uff0c\u9019\u53f0\u4e0b\u6b21\u6253\u958b\u6703\u76f4\u63a5\u56de\u5168\u87a2\u5e55\u3002")
+B.b21=new A.A("\u714e\u53f0\u3001\u98f2\u6599\u5427\u5404\u653e\u4e00\u53f0\u5e73\u677f\uff0c\u53ef\u4ee5\u53ea\u770b\u81ea\u5df1\u8981\u505a\u7684\u55ce\uff1f","\u53ef\u4ee5\u3002\u90a3\u53f0\u6253\u958b\u5168\u87a2\u5e55\uff0c\u53f3\u4e0a\u89d2 \u22ef \u2192\u300c\u9019\u53f0\u53ea\u770b\u2026\u300d\u52fe\u81ea\u5df1\u8981\u505a\u7684\u5206\u985e\u3002\u505a\u597d\u6309\u300c\u9019\u7ad9\u597d\u4e86\u300d\uff0c\u6574\u5f35\u55ae\u6bcf\u4e00\u7ad9\u90fd\u597d\u4e86\u624d\u6309\u300c\u5b8c\u6210\u300d\u3002\u53ea\u8a18\u5728\u90a3\u4e00\u53f0\u3002")
+B.b_b=new A.A("\u96fb\u8a71\u3001LINE \u9810\u8a02\u600e\u9ebc\u8a18\uff1f","\u5148\u6309\u5ba2\u4eba\u8981\u7684\u9910\u9ede\uff0c\u518d\u6309\u300c\u9810\u8a02\u30fb\u6298\u6263\u300d\u2192 \u9078\u300c10 \u5206\u9418\u5f8c\u300d\u9019\u985e\u5e7e\u9ede\u4f86\u62ff\u3001\u586b\u96fb\u8a71\u672b\u56db\u78bc \u2192 \u6309\u300c\u78ba\u8a8d\u9810\u8a02\u300d\u5c31\u9001\u51fa\uff0c\u4f86\u62ff\u518d\u6536\u9322\u3002\u300c\u770b\u55ae\u300d\u7167\u5e7e\u9ede\u4f86\u62ff\u6392\uff0c\u5beb\u300c09:15 \u53d6\u300d\u3002")
+B.b38=new A.A("\u8a02\u4f4d\u600e\u9ebc\u6392\u684c\uff1f","\u5728\u300c\u8a02\u4f4d\u300d\u5206\u9801\u9ede\u90a3\u4e00\u7d44\u8a02\u4f4d \u2192\u300c\u6392\u684c\u300d\uff0c\u52fe\u8981\u5750\u7684\u684c\u5b50\uff08\u4eba\u591a\u53ef\u4ee5\u52fe\u597d\u5e7e\u5f35\u4f75\u684c\uff0c\u300c\u53ef\u4ee5\u8ddf\u65c1\u908a\u7684\u684c\u5b50\u4f75\u684c\u300d\u8981\u5148\u5728\u684c\u4f4d\u6253\u958b\uff09\u3002\u6642\u9593\u8ef8\u4e0a\u300c\u672a\u6392\u684c\u300d\u90a3\u4e00\u5217\u9ede\u4e00\u4e0b\u4e5f\u80fd\u6392\uff1b\u5ea7\u4f4d\u5716\u9ede\u7a7a\u8457\u7684\u684c\u5b50\u53ef\u4ee5\u76f4\u63a5\u767b\u8a18\u73fe\u5834\u5ba2\u3002\u684c\u5b50\u5728\u5ea7\u4f4d\u5716\u7684\u4f4d\u7f6e\uff0c\u8001\u95c6\u3001\u5e97\u9577\u6309\u300c\u6392\u7248\u300d\u9577\u6309\u62d6\u66f3\u5c31\u80fd\u79fb\u3002")
+B.b_d=new A.A("\u5e97\u540d\u3001\u5730\u5740\u3001\u96fb\u8a71\u5728\u54ea\u88e1\u6539\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u5e97\u5bb6\u8cc7\u6599\u300d\uff1a\u5e97\u540d\u3001\u5730\u5740\u3001\u96fb\u8a71\u3001\u8a02\u4f4d\u7db2\u5740\u3002\u8a02\u4f4d\u7db2\u5740\u5efa\u597d\u4e4b\u5f8c\uff0c\u8001\u95c6\u53ef\u4ee5\u5728\u9019\u88e1\u6539\u4e00\u6b21\uff08\u6309\u300c\u6539\u8a02\u4f4d\u7db2\u5740\uff08\u53ea\u80fd\u6539\u4e00\u6b21\uff09\u300d\uff09\uff1b\u6539\u4e86\u4e4b\u5f8c\u820a\u7db2\u5740\u6703\u81ea\u52d5\u8f49\u5230\u65b0\u7db2\u5740\uff0c\u5df2\u7d93\u767c\u51fa\u53bb\u7684\u9023\u7d50\u3001QR code \u7167\u6a23\u80fd\u7528\u3002")
+B.b_v=new A.A("\u5ee0\u5546\u7684\u96fb\u8a71\u3001\u532f\u6b3e\u5e33\u865f\u5728\u54ea\u88e1\u586b\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u5ee0\u5546\u8cc7\u6599\u300d\uff1a\u806f\u7d61\u65b9\u5f0f\u3001\u532f\u6b3e\u5e33\u865f\u3001\u7d50\u5e33\u65e5\uff0c\u548c\u540c\u4e00\u5bb6\u5ee0\u5546\u7684\u4e0d\u540c\u5beb\u6cd5\uff08\u4e5f\u53eb\u505a\uff09\u3002\u5e33\u865f\u586b\u597d\uff0c\u5e33\u52d9\u7684\u300c\u5f85\u532f\u6b3e\u300d\u5c31\u770b\u5f97\u5230\u3001\u53ef\u4ee5\u8907\u88fd\u3002")
+B.b2k=new A.A("\u73fe\u91d1\u3001\u5237\u5361\u3001\u5916\u9001\u5e73\u53f0\u9019\u4e9b\u6536\u6b3e\u65b9\u5f0f\u5728\u54ea\u88e1\u8a2d\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u6536\u6b3e\u65b9\u5f0f\u8207\u71df\u6536\u5206\u985e\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u6709\u54ea\u4e9b\u6536\u6b3e\u65b9\u5f0f\uff08\u73fe\u91d1\u3001\u5237\u5361\u3001\u884c\u52d5\u652f\u4ed8\u3001\u5916\u9001\u5e73\u53f0\uff09\uff0c\u71df\u6536\u600e\u9ebc\u5206\u985e\u3002\u5916\u9001\u5e73\u53f0\u53ef\u4ee5\u586b\u62bd\u6210\u5e7e %\uff0c\u7e3d\u89bd\u7684\u640d\u76ca\u6703\u81ea\u52d5\u6263\u3002")
+B.b29=new A.A("\u5ba2\u4eba\u5148\u4ed8\u7684\u8a02\u91d1\uff08\u62bc\u91d1\uff09\u600e\u9ebc\u8a18\uff1f","\u5ba2\u4eba\u4f86\u7684\u90a3\u5929\u518d\u7b97\u71df\u6536\uff1a\u767b\u8a18\u71df\u6536\u6642\uff0c\u5df2\u7d93\u6536\u904e\u7684\u8a02\u91d1\u586b\u5728\u300c\u8a02\u91d1\u300d\uff0c\u8ddf\u73fe\u91d1\u3001\u5237\u5361\u52a0\u8d77\u4f86\u5c31\u662f\u90a3\u5929\u7684\u6d88\u8cbb\u3002\u6536\u5230\u8a02\u91d1\u90a3\u5929\u4e0d\u7528\u8a18\u71df\u6536\uff0c\u9322\u5148\u53e6\u5916\u653e\u3002\u6c92\u6709\u300c\u8a02\u91d1\u300d\u9019\u4e00\u683c\uff0c\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u6536\u6b3e\u65b9\u5f0f\u8207\u71df\u6536\u5206\u985e\u300d\u65b0\u589e\u4e00\u7a2e\u6536\u6b3e\u65b9\u5f0f\u3002")
+B.b0c=new A.A("\u6708\u5e95\u8981\u532f\u7d66\u5ee0\u5546\u3001\u54e1\u5de5\u7684\u9322\u5728\u54ea\u88e1\u770b\uff1f","\u4e0b\u65b9\u300c\u5e33\u52d9\u300d\u5206\u9801\u7684\u300c\u5f85\u532f\u6b3e\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u85aa\u8cc7\u3001\u6708\u7d50\u5ee0\u5546\u3001\u79df\u91d1\u3001\u5176\u4ed6\u5206\u958b\u5217\uff0c\u6bcf\u4e00\u7b46\u53ef\u4ee5\u52fe\u300c\u5df2\u532f\u6b3e\u300d\u3001\u8907\u88fd\u5e33\u865f\u3002\u624b\u52d5\u52a0\u3001\u300c\u6bcf\u500b\u6708\u90fd\u6709\u300d\u7684\uff0c\u6539\u91d1\u984d\u53ea\u5f9e\u6b63\u5728\u770b\u7684\u90a3\u500b\u6708\u8d77\u7b97\u3002")
+B.b1G=new A.A("\u6708\u5e95\u600e\u9ebc\u8ddf\u5ee0\u5546\u5c0d\u5e33\uff1f","\u300c\u5e33\u52d9\u300d\u7684\u300c\u6708\u7d50\u5ee0\u5546\u300d\uff1a\u9032\u8ca8\u5408\u8a08\u8ddf\u8acb\u6b3e\u55ae\u4e00\u6a23\uff0c\u5c31\u52fe\u300c\u5df2\u6838\u5c0d\u300d\uff0c\u6703\u5217\u5165\u5f85\u532f\u6b3e\u3002\u4e0d\u4e00\u6a23\u5c31\u9ede\u5ee0\u5546\u9032\u53bb\uff0c\u586b\u300c\u5ee0\u5546\u8acb\u6b3e\u91d1\u984d\u300d\u770b\u5dee\u591a\u5c11\uff0c\u518d\u4e00\u5f35\u4e00\u5f35\u6838\u5c0d\uff1b\u6700\u5f8c\u7167\u9032\u8ca8\u4ed8\uff0c\u6216\u7167\u8acb\u6b3e\u4ed8\uff08\u53ea\u6709\u8001\u95c6\u80fd\u6309\uff09\u3002\u9032\u8ca8\u6210\u672c\u4e0d\u6703\u6539\u8b8a\u3002")
+B.b0O=new A.A("\u52fe\u597d\u7684\u300c\u5df2\u6838\u5c0d\u300d\u600e\u9ebc\u4e0d\u898b\u4e86\uff1f","\u52fe\u597d\u4e4b\u5f8c\u90a3\u5bb6\u7684\u9032\u8ca8\u91d1\u984d\u8b8a\u4e86\uff08\u88dc\u767b\u3001\u4fee\u6539\u3001\u9000\u8ca8\uff09\uff0c\u6703\u81ea\u52d5\u53d6\u6d88\u300c\u5df2\u6838\u5c0d\u300d\u3001\u5148\u79fb\u51fa\u5f85\u532f\u6b3e\uff0c\u4e26\u901a\u77e5\u4f60\u3002\u9ede\u9032\u53bb\u770b\u5f9e\u591a\u5c11\u8b8a\u591a\u5c11\uff0c\u6c92\u554f\u984c\u518d\u52fe\u4e00\u6b21\u3002\u5df2\u7d93\u532f\u904e\u7684\uff0c\u5f85\u532f\u6b3e\u6703\u5beb\u9084\u5dee\u591a\u5c11\u3002")
+B.b3b=new A.A("\u9032\u8ca8\u5df2\u6838\u92b7\uff0c\u9084\u8981\u4ed8\u5ee0\u5546\u55ce\uff1f","\u6838\u92b7\u53ea\u4ee3\u8868\u55ae\u64da\u6838\u904e\u3002\u8981\u4ed8\u7684\u9322\u770b\u300c\u5e33\u52d9 \u2192 \u5f85\u532f\u6b3e\u300d\uff1a\u52fe\u4e86\u300c\u5df2\u6838\u5c0d\u300d\u7684\u5ee0\u5546\u624d\u6703\u5217\u9032\u4f86\uff0c\u5408\u4f75\u532f\u6b3e\u8981\u6574\u7d44\u90fd\u52fe\u3002\u638c\u71c8\u4e0d\u6703\u81ea\u52d5\u8f49\u5e33\uff0c\u4ed8\u5b8c\u518d\u52fe\u300c\u5df2\u532f\u6b3e\u300d\u3002")
+B.b0n=new A.A("\u6708\u8cbb\u591a\u5c11\uff1f\u8a66\u7528\u9084\u5269\u5e7e\u5929\uff1f\u600e\u9ebc\u52a0\u5206\u5e97\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b9\u6848\u8207\u4ed8\u6b3e\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u8a66\u7528\u5230\u54ea\u4e00\u5929\u3001\u6bcf\u6708\u8cbb\u7528\uff08990 \u5143\uff0c\u6bcf\u591a\u4e00\u5bb6\u5206\u5e97 +690 \u5143\uff0c\u90fd\u542b\u71df\u696d\u7a05\uff09\u3001\u65b0\u589e\u5206\u5e97\u3001\u95dc\u9589\u5206\u5e97\u90fd\u5728\u9019\u88e1\u3002")
+B.aZB=new A.A("\u8a66\u7528\u5230\u671f\u4ee5\u5f8c\uff0c\u8cc7\u6599\u6703\u600e\u6a23\uff1f","\u514d\u8cbb\u8a66\u7528 60 \u5929\u3002\u5230\u671f\u9084\u6c92\u958b\u901a\uff1a\u8cc7\u6599\u4e00\u7b46\u90fd\u4e0d\u6703\u5c11\uff0c\u53ea\u662f\u8b8a\u6210\u53ea\u80fd\u770b\u3001\u4e0d\u80fd\u65b0\u589e\u6216\u4fee\u6539\uff0c\u7167\u6a23\u53ef\u4ee5\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u532f\u51fa\u8cc7\u6599\u300d\uff1b\u54e1\u5de5\u7167\u5e38\u6253\u5361\u3002\u8a66\u7528\u7d50\u675f 14 \u5929\u5f8c\uff0c\u5ba2\u4eba\u7684\u7dda\u4e0a\u8a02\u4f4d\u9801\u6703\u66ab\u505c\uff08\u5ba2\u4eba\u6703\u770b\u5230\u300c\u8acb\u76f4\u63a5\u806f\u7d61\u5e97\u5bb6\u300d\uff09\u3002\u8981\u7e7c\u7e8c\u7528\uff0c\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b9\u6848\u8207\u4ed8\u6b3e\u300d\u6309\u300c\u806f\u7d61\u958b\u901a\u300d\uff0c\u958b\u901a\u5f8c\u99ac\u4e0a\u6062\u5fa9\u3002")
+B.b0I=new A.A("\u8cc7\u6599\u53ef\u4ee5\u532f\u51fa\u6216\u5099\u4efd\u55ce\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u532f\u51fa\u8cc7\u6599\u300d\uff1a\u71df\u6536\u3001\u9032\u8ca8\u3001\u8a02\u4f4d\u3001\u73ed\u8868\u9019\u4e9b\u8cc7\u6599\u4e0b\u8f09\u6210 Excel \u81ea\u5df1\u7559\u5b58\u3002")
+B.b2_=new A.A("\u5e97\u88e1\u7684\u4e8b\u53ef\u4ee5\u767c\u5230 LINE \u7fa4\u7d44\u55ce\uff1f","\u8001\u95c6\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 LINE\u300d\u7167 1\uff5e4 \u6b65\u505a\uff08\u6709\u5716\u89e3\uff09\u3002\u7fa4\u7d44\u88e1\u6bcf\u500b\u4eba\u90fd\u80fd @\u6a5f\u5668\u4eba \u554f\u73ed\u8868\u3001\u4ea4\u63a5\u3001\u5eab\u5b58\u9019\u985e\u7684\u4e8b\uff1b\u71df\u696d\u984d\u3001\u5ba2\u4eba\u96fb\u8a71\u8981\u8001\u95c6\u3001\u5e97\u9577\u79c1\u8a0a\u554f\u3002")
+B.b2S=new A.A("\u600e\u9ebc\u6539\u81ea\u5df1\u7684\u767b\u5165\u5bc6\u78bc\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u6211\u7684\u5e33\u865f \u2192 \u4fee\u6539\u767b\u5165\u5bc6\u78bc\u300d\uff0c\u8a2d\u4e00\u7d44\u65b0\u5bc6\u78bc\u5c31\u597d\u3002")
+B.b0v=new A.A("\u53ef\u4ee5\u7528\u81ea\u5df1\u7684 Claude\u3001ChatGPT \u554f\u5e97\u88e1\u7684\u4e8b\u55ce\uff1f","\u53ef\u4ee5\uff0c\u4e09\u6b65\uff1a\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 AI \u71df\u904b\u9577\u300d\u9078 Claude \u6216 ChatGPT\uff0c\u6309\u300c\u8907\u88fd\u7db2\u5740\uff0c\u6253\u958b Claude\u300d\uff08\u8981\u7528\u700f\u89bd\u5668\uff0c\u7db2\u5740\u6703\u81ea\u52d5\u8907\u88fd\u597d\uff09\uff1b\u5728\u6253\u958b\u7684\u9801\u9762\u6309\u300c\u65b0\u589e\u81ea\u8a02\u9023\u63a5\u5668\u300d\uff0c\u540d\u7a31\u6253\u300c\u638c\u71c8\u300d\u3001\u7db2\u5740\u8cbc\u4e0a\uff08ChatGPT \u662f\u300c\u65b0\u589e\u300d\u2192\u300c\u5efa\u7acb\u81ea\u8a02 MCP \u4f3a\u670d\u5668\u300d\uff0c\u9a57\u8b49\u65b9\u5f0f\u9078 OAuth\uff09\uff1b\u518d\u767b\u5165\u638c\u71c8\u3001\u6309\u300c\u5141\u8a31\u300d\u3002\u8001\u95c6\u7b2c\u4e00\u6b21\u6309\u6703\u9806\u4fbf\u6253\u958b\u300c\u8b93\u9019\u5bb6\u5e97\u53ef\u4ee5\u63a5\u300d\uff1b\u5e97\u9577\u8981\u7b49\u8001\u95c6\u6253\u958b\u3002\u4e4b\u5f8c\u5728\u5c0d\u8a71\u88e1\u76f4\u63a5\u554f\u71df\u696d\u984d\u3001\u8a02\u4f4d\u3001\u73ed\u8868\uff0c\u4e5f\u80fd\u8acb\u5b83\u65b0\u589e\u3001\u4fee\u6539\u3001\u522a\u9664\u5e97\u88e1\u7684\u8cc7\u6599\uff08\u7bc4\u570d\u8ddf\u4f60\u5728 App \u88e1\u4e00\u6a23\uff09\u3002\u8001\u95c6\u3001\u5e97\u9577\u90fd\u80fd\u63a5\uff1b\u96fb\u8a71\u3001Email\u3001\u8eab\u5206\u8b49\u3001\u9280\u884c\u5e33\u865f\u4e0d\u6703\u7d66\u5b83\u3002AI \u6bcf\u4e00\u6b21\u6539\u4e86\u4ec0\u9ebc\uff0c\u8001\u95c6\u5728\u540c\u4e00\u9801\u4e0b\u9762\u300c\u6700\u8fd1 AI \u505a\u4e86\u4ec0\u9ebc\u300d\u9ede\u9032\u53bb\u770b\u5f97\u5230\uff0c\u6309\u300c\u6539\u56de\u9019\u4e00\u6b21\u300d\u5c31\u653e\u56de\u539f\u672c\u7684\u6a23\u5b50\u3002")
+B.b1t=new A.A("\u5546\u5708\u88e1\uff0c\u5225\u5bb6\u5e97\u770b\u5f97\u5230\u6211\u5011\u5e97\u7684\u4ec0\u9ebc\uff1f","\u53ea\u770b\u5f97\u5230\u4f60\u7684\u540d\u7247\u3001\u4f60\u767c\u7684\u8cbc\u6587\u548c\u7559\u8a00\uff0c\u9084\u6709\u4f60\u50b3\u7d66\u5c0d\u65b9\u7684\u79c1\u8a0a\u3002\u71df\u6536\u3001\u85aa\u8cc7\u3001\u54e1\u5de5\u3001\u8a02\u4f4d\u3001\u5ba2\u4eba\u8cc7\u6599\u90fd\u770b\u4e0d\u5230\u3002")
+B.b3c=new A.A("\u5546\u5708\u7684\u8cbc\u6587\u767c\u932f\u4e86\uff0c\u600e\u9ebc\u6539\uff1f","\u6253\u958b\u90a3\u7bc7\u8cbc\u6587\u6309\u300c\u4fee\u6539\u300d\uff0c\u6a19\u984c\u3001\u5167\u5bb9\u3001\u65e5\u671f\u3001\u4eba\u6578\u90fd\u80fd\u6539\uff1b\u5206\u985e\u548c\u7167\u7247\u4e0d\u80fd\u6539\uff0c\u8981\u63db\u5c31\u522a\u6389\u91cd\u767c\u3002\u627e\u5230\u4eba\u4e86\u6309\u300c\u6539\u6210\u5df2\u89e3\u6c7a\u300d\uff0c\u6703\u6536\u6210\u4e00\u884c\u3002\u4e00\u5929\u6700\u591a\u767c 5 \u7bc7\uff0c\u522a\u6389\u7684\u4e0d\u7b97\u3002")
+B.b09=new A.A("\u5546\u5708\u6709\u4eba\u56de\u6211\uff0c\u624b\u6a5f\u6703\u901a\u77e5\u55ce\uff1f","\u300c\u8a0a\u606f\u300d\u6703\u6709\u7d05\u9ede\u3002\u8981\u624b\u6a5f\u901a\u77e5\u7684\u8a71\uff0c\u5230\u300c\u638c\u71c8\u5546\u5708 \u2192 \u672c\u5e97\u300d\u6253\u958b\u300c\u624b\u6a5f\u901a\u77e5\u300d\uff0c\u9019\u652f\u624b\u6a5f\u4e5f\u8981\u5728\u300c\u6211\u7684\u5e33\u865f \u2192 \u624b\u6a5f\u901a\u77e5\u300d\u6253\u958b\u3002\u901a\u77e5\u4e0d\u5beb\u5e97\u540d\u548c\u5167\u5bb9\u3002")
+B.b36=new A.A("\u638c\u6ac3\u662f\u4e0d\u662f\u6539\u540d\u4e86\uff1f","\u5c0d\uff0c2026 \u5e74 12 \u6708\u8d77\u300c\u638c\u6ac3\u300d\u6539\u53eb\u300c\u638c\u71c8\u300d\uff0c\u53f3\u4e0a\u89d2\u7684 AI \u5ba2\u670d\u8ddf\u8457\u6539\u53eb\u300c\u5c0f\u71c8\u300d\u3002\u5e33\u865f\u3001\u8cc7\u6599\u3001\u7db2\u5740\u90fd\u7167\u820a\uff0c\u4ec0\u9ebc\u90fd\u4e0d\u7528\u91cd\u65b0\u8a2d\u5b9a\uff1b\u624b\u6a5f\u684c\u9762\u7684\u5716\u793a\u3001\u63a5\u597d\u7684 Claude \u6216 ChatGPT \u4e5f\u7167\u6a23\u80fd\u7528\u3002")
+B.aKX=s([B.b10,B.b2m,B.b3h,B.b14,B.b0M,B.b26,B.b2q,B.b0e,B.b0j,B.b19,B.b08,B.b2a,B.b_C,B.b22,B.aZL,B.b_t,B.aZQ,B.b1y,B.aZJ,B.b1E,B.b0D,B.b32,B.b_Q,B.b0U,B.b2j,B.b2A,B.b_o,B.b_3,B.b0Q,B.b_R,B.b0X,B.b_w,B.b1i,B.b1N,B.b2l,B.b21,B.b_b,B.b38,B.b_d,B.b_v,B.b2k,B.b29,B.b0c,B.b1G,B.b0O,B.b3b,B.b0n,B.aZB,B.b0I,B.b2_,B.b2S,B.b0v,B.b1t,B.b3c,B.b09,B.b36],t.L)
 B.xH=s(["Jan.","Feb.","M\xe4rz","Apr.","Mai","Juni","Juli","Aug.","Sept.","Okt.","Nov.","Dez."],t.s)
 B.xI=s(["Sunntig","M\xe4\xe4ntig","Ziischtig","Mittwuch","Dunschtig","Friitig","Samschtig"],t.s)
 B.Uo=s(["pred Kristusom","po Kristusu"],t.s)
@@ -264448,70 +264505,13 @@ B.UB=s(["y \u0569. MMMM d, EEEE","dd MMMM, y \u0569.","dd MMM, y \u0569.","dd.MM
 B.xQ=s(["\u0d12\u0d28\u0d4d\u0d28\u0d3e\u0d02 \u0d2a\u0d3e\u0d26\u0d02","\u0d30\u0d23\u0d4d\u0d1f\u0d3e\u0d02 \u0d2a\u0d3e\u0d26\u0d02","\u0d2e\u0d42\u0d28\u0d4d\u0d28\u0d3e\u0d02 \u0d2a\u0d3e\u0d26\u0d02","\u0d28\u0d3e\u0d32\u0d3e\u0d02 \u0d2a\u0d3e\u0d26\u0d02"],t.s)
 B.UC=s(["1-\u0447\u0435\u0439\u0440\u0435\u043a","2-\u0447\u0435\u0439\u0440\u0435\u043a","3-\u0447\u0435\u0439\u0440\u0435\u043a","4-\u0447\u0435\u0439\u0440\u0435\u043a"],t.s)
 B.xR=s(["S","Ll","M","M","I","G","S"],t.s)
-B.b12=new A.A("\u5ba2\u55ae\u50f9\u3001\u6210\u672c\u7387\u600e\u9ebc\u7b97\uff1f\uff08\u9152\u6c34\u3001\u98f2\u54c1\u3001\u9910\u9ede\u6210\u672c\u7387\uff09","\u5ba2\u55ae\u50f9\uff1d\u71df\u6536 \xf7 \u4f86\u5ba2\u6578\uff0c\u53ea\u7b97\u6709\u586b\u4f86\u5ba2\u6578\u7684\u65e5\u5b50\uff1b\u7e3d\u89bd\u5ba2\u55ae\u50f9\u4e0b\u9762\u5beb\u300c\u6709\u5ba2\u6578 N/M \u5929\u300d\u3002\u5404\u985e\u6210\u672c\u7387\uff1d\u90a3\u4e00\u985e\u7684\u9032\u8ca8 \xf7 \u90a3\u4e00\u985e\u7684\u71df\u6536\uff0c\u4f8b\u5982\u9152\u6c34\u6210\u672c\u7387\uff1d\u9152\u6c34\u9032\u8ca8 \xf7 \u9152\u6c34\u6536\u5165\uff08\u5496\u5561\u5ef3\u53eb\u98f2\u54c1\u3001\u9910\u9ede\uff0c\u9910\u5ef3\u53eb\u98f2\u6599\u3001\u9910\u9ede\uff09\u3002\u9032\u8ca8\u6210\u672c\u7387\uff1d\u9032\u8ca8\uff08\u4e0d\u542b\u96dc\u9805\uff09\xf7 \u71df\u6536\uff1b\u96dc\u9805\u53e6\u5916\u7b97\uff0c\u662f\u5360\u7e3d\u71df\u6536\u7684\u6bd4\u4f8b\u3002\u6578\u5b57\u90fd\u5728\u7e3d\u89bd\u300c\u9032\u8ca8\u6210\u672c\u7387\u300d\u90a3\u4e00\u6bb5\uff1b\u9000\u8ca8\u6703\u6263\u6389\uff0c\u6309\u4e86\u300c\u6210\u672c\u7b97\u5230\u4e0b\u500b\u6708\u300d\u7684\u9032\u8ca8\u7b97\u5728\u4e0b\u500b\u6708\u3002")
-B.b2o=new A.A("\u8de8\u6708\u600e\u9ebc\u7b97\uff1f\u6708\u5e95\u8cb7\u3001\u4e0b\u500b\u6708\u624d\u7528\u7684\u9032\u8ca8\uff0c\u8de8\u591c\u3001\u8de8\u5e74\u7684\u73ed","\u9032\u8ca8\uff1a\u5728\u300c\u9032\u8ca8\u8207\u5eab\u5b58\u300d\u9ede\u90a3\u4e00\u7b46\uff0c\u6309\u300c\u6210\u672c\u7b97\u5230\u4e0b\u500b\u6708\uff08\u4e0b\u500b\u6708\u624d\u7528\uff09\u300d\uff0c\u6210\u672c\u7387\u3001\u640d\u76ca\u5c31\u7b97\u5230\u4e0b\u500b\u6708\uff08\u6b21\u6708\uff09\uff0c\u9032\u8ca8\u9801\u7167\u539f\u672c\u7684\u6708\u4efd\u5217\uff1b\u6309\u932f\u4e86\u9ede\u540c\u4e00\u7b46\u6539\u56de\u4f86\u3002\u8de8\u591c\u7684\u73ed\uff1a\u73ed\u8868\u76f4\u63a5\u6392\u5230\u9694\u5929\uff0c\u4f8b\u5982 20:00\uff5e02:00 \u7b97 6 \u5c0f\u6642\uff0c\u7b97\u5728\u958b\u59cb\u90a3\u5929\u3002\u8de8\u5e74\u6392\u73ed\uff1a\u73ed\u8868\u9801\u6309\u6708\u4efd\u53f3\u908a\u7684\u300c\u4e0b\u500b\u6708\u300d\u5207\u904e\u53bb\uff0c\u518d\u6309\u300c\u81ea\u52d5\u6392 \u25cb \u6708\u73ed\u8868\u300d\u3002\u5f85\u532f\u6b3e\uff1a\u4f8b\u5982 12 \u6708\u7684\u5e33\u5728 1 \u6708\u4ed8\uff0c\u5728\u300c\u5e33\u52d9 \u2192 \u5f85\u532f\u6b3e\u300d\u4e0a\u9762\u5207\u6708\u4efd\u770b\u3002")
-B.b3h=new A.A("\u70ba\u4ec0\u9ebc\u71df\u6536\u9801\u7684\u6309\u9215\u8b8a\u6210\u300c\u4fee\u6539\u4eca\u5929\u7684\u71df\u6536\u300d\uff1f","\u4eca\u5929\uff08\u71df\u696d\u65e5\uff0c\u9810\u8a2d\u65e9\u4e0a 6 \u9ede\u63db\u65e5\uff0c\u65e9\u9910\u5e97\u3001\u5c0f\u5403\u5e97\u662f\u51cc\u6668 3 \u9ede\uff1b\u8001\u95c6\u53ef\u4ee5\u5728\u300c\u5e97\u5bb6\u8cc7\u6599\u300d\u6539\uff09\u5df2\u7d93\u767b\u8a18\u904e\u71df\u6536\uff0c\u6309\u9215\u5c31\u6703\u8b8a\u6210\u300c\u4fee\u6539\u4eca\u5929\u7684\u71df\u6536\u300d\uff0c\u6309\u4e0b\u53bb\u662f\u6539\u4eca\u5929\u90a3\u4e00\u7b46\uff1b\u4e00\u5929\u53ea\u6709\u4e00\u7b46\uff0c\u4e0d\u6703\u91cd\u8907\u3002\u9084\u6c92\u767b\u8a18\u6642\u6309\u9215\u5beb\u300c\u767b\u8a18\u71df\u6536\u300d\u3002\u8981\u767b\u8a18\u524d\u5e7e\u5929\u7684\uff0c\u6309\u71df\u6536\u9801\u6e05\u55ae\u6700\u4e0a\u9762\u7684\u300c\u88dc\u767b\u524d\u5e7e\u5929\u300d\uff0c\u8868\u55ae\u88e1\u9ede\u65e5\u671f\u53ef\u4ee5\u63db\u3002")
-B.b17=new A.A("\u7e3d\u89bd\u300c\u672c\u6708\u640d\u76ca\u300d\u7684\u4eba\u4e8b\u662f\u600e\u9ebc\u7b97\u7684\uff1f","\u4eba\u4e8b\uff1d\u4eba\u4e8b\u85aa\u8cc7\uff0b\u52de\u5065\u4fdd\u30fb\u52de\u9000\u7684\u516c\u53f8\u8ca0\u64d4\uff08\u7167\u6bcf\u500b\u4eba\u7684\u6295\u4fdd\u7d1a\u8ddd\u81ea\u52d5\u7b97\uff09\uff0b\u300c\u5e33\u52d9 \u2192 \u5176\u4ed6\u652f\u51fa\u660e\u7d30\u300d\u5927\u9805\u662f\u4eba\u4e8b\u7684\uff0b\u6bcf\u6708\u56fa\u5b9a\u7684\u4eba\u4e8b\u3002\u4eba\u4e8b\u85aa\u8cc7\u5728\u7e3d\u89bd\u300c\u672c\u6708\u640d\u76ca\u300d\u586b\uff1b\u90a3\u500b\u6708\u6c92\u586b\uff0c\u5c31\u81ea\u52d5\u7528\u85aa\u8cc7\u9810\u4f30\uff08\u7167\u85aa\u8cc7\u548c\u73ed\u8868\u7b97\u51fa\u4f86\u8981\u767c\u7684\u85aa\u6c34\uff09\uff0c\u85aa\u8cc7\u767c\u5e03\u5f8c\u6539\u7528\u5be6\u969b\u61c9\u767c\u3002\u5361\u7247\u4e0a\u51fa\u73fe\u300c\u4eba\u4e8b\u9810\u4f30\u4e0d\u5b8c\u6574\u300d\uff0c\u5f8c\u9762\u6703\u5beb\u7f3a\u4e86\u4ec0\u9ebc\uff0c\u4f8b\u5982\u8ab0\u6c92\u6709\u85aa\u8cc7\u8cc7\u6599\u3001\u54ea\u5e7e\u73ed\u6c92\u8a2d\u6642\u9593\u3002")
-B.b0P=new A.A("\u52de\u5065\u4fdd\u7684\u516c\u53f8\u8ca0\u64d4\u600e\u9ebc\u7b97\uff1f\u8981\u81ea\u5df1\u8a18\u55ce\uff1f","\u4e0d\u7528\u3002App \u7167\u6bcf\u500b\u4eba\u7684\u6295\u4fdd\u85aa\u8cc7\uff08\u54e1\u5de5\u8cc7\u6599\u7684\u85aa\u8cc7\u8a2d\u5b9a\uff09\uff0c\u7528\u4eca\u5e74\u7684\u8cbb\u7387\u7b97\u516c\u53f8\u8981\u4ed8\u7684\u52de\u4fdd\u3001\u5c31\u4fdd\u3001\u8077\u707d\uff08\u7167\u9910\u98f2\u696d 0.19%\uff09\u3001\u588a\u511f\u3001\u5065\u4fdd\uff08\u542b\u5e73\u5747\u7737\u53e3\uff09\u548c 6% \u52de\u9000\uff0c\u81ea\u52d5\u7b97\u9032\u7e3d\u89bd\u672c\u6708\u640d\u76ca\u7684\u4eba\u4e8b\u3001\u532f\u51fa\u640d\u76ca\u8868\uff0c\u300c\u5e33\u52d9 \u2192 \u5f85\u532f\u6b3e\u300d\u6bcf\u6708\u4e5f\u591a\u4e00\u7b46\u300c\u52de\u5065\u4fdd\u30fb\u52de\u9000\u300d\u63d0\u9192\u7e73\u8cbb\uff08\u9023\u54e1\u5de5\u81ea\u4ed8\u3001\u85aa\u8cc7\u55ae\u4ee3\u6263\u7684\u4e00\u8d77\uff09\u3002\u9019\u662f\u4f9d\u6295\u4fdd\u7d1a\u8ddd\u8a66\u7b97\uff0c\u8acb\u4ee5\u52de\u4fdd\u5c40\u3001\u5065\u4fdd\u7f72\u7e73\u8cbb\u55ae\u70ba\u6e96\u3002\u6642\u85aa\u7684\u4eba\u6c92\u586b\u6295\u4fdd\u85aa\u8cc7\u5c31\u4e0d\u7b97\uff0c\u7e3d\u89bd\u6703\u5beb\u662f\u8ab0\uff1b\u65e5\u85aa\u7684\u4eba\u4e0d\u7b97\u3002\u60f3\u81ea\u5df1\u8a18\uff1a\u5230\u300c\u8a2d\u5b9a \u2192 \u6bcf\u6708\u56fa\u5b9a\u652f\u51fa\u300d\u628a\u52de\u5065\u4fdd\u7684\u958b\u95dc\u95dc\u6389\uff0c\u4e0d\u7136\u6703\u7b97\u5169\u6b21\u3002")
-B.aZP=new A.A("\u5f9e\u6536\u9280\u6a5f\u62ff\u73fe\u91d1\u4ed8\u83dc\u9322\uff0c\u6253\u70ca\u9ede\u73fe\u91d1\u6703\u8b8a\u77ed\u6536\u55ce\uff1f","\u4e0d\u6703\u3002\u300c\u65b0\u589e\u9032\u8ca8\u300d\u7684\u4ed8\u6b3e\u65b9\u5f0f\u9078\u300c\u73fe\u91d1\u300d\uff0c\u300c\u5f9e\u6536\u9280\u6a5f\u62ff\u7684\u9322\u300d\u6253\u52fe\uff0c\u6253\u70ca\u7684\u61c9\u6709\u73fe\u91d1\u5c31\u6703\u6263\u6389\u9019\u7b46\u3002\u7528\u81ea\u5df1\u7684\u9322\u6216\u53e6\u5916\u7684\u96f6\u7528\u91d1\u4ed8\u7684\uff0c\u628a\u52fe\u62ff\u6389\u3002")
-B.aZF=new A.A("\u672c\u6708\u640d\u76ca\u5207\u300c\u672a\u7a05\u300d\u662f\u600e\u9ebc\u7b97\u7684\uff1f","\u71df\u6536\u5148\u6263\u6389\u542b\u5728\u88e1\u9762\u7684\u71df\u696d\u7a05\uff1b\u4f60\u5728\u300c\u5176\u4ed6\u652f\u51fa\u660e\u7d30\u300d\u8a18\u7684\u300c\u71df\u696d\u7a05\u300d\u5c31\u4e0d\u6703\u518d\u6263\u4e00\u6b21\u3002\u532f\u51fa\u640d\u76ca\u8868\u6700\u4e0b\u9762\u7684\u300c\u6263\u71df\u696d\u7a05\u5f8c\u300d\u4e5f\u662f\u540c\u4e00\u500b\u7b97\u6cd5\u3002")
-B.b0g=new A.A("\u570b\u5b9a\u5047\u65e5\u4e0a\u73ed\uff0c\u85aa\u8cc7\u52a0\u500d\u9084\u662f\u4e0d\u52a0\u767c\uff1f","\u8001\u95c6\u5728\u85aa\u8cc7\u9801\u7684\u300c\u570b\u5b9a\u5047\u65e5\u4e0a\u73ed\u300d\u9078\u3002\u53ea\u6539\u4e00\u500b\u4eba\uff1a\u9ede\u4ed6 \u2192\u300c\u4fee\u6539\u300d\uff0c\u90a3\u4e00\u5929\u53ef\u4ee5\u9078\u52a0\u500d\u767c\u3001\u4e0d\u52a0\u767c\u6216\u8abf\u5230\u5225\u5929\u3002")
-B.b0l=new A.A("\u6708\u4e2d\u5230\u8077\u3001\u96e2\u8077\u3001\u52a0\u73ed\u3001\u52de\u9000\u81ea\u63d0\u600e\u9ebc\u7b97\u85aa\u8cc7\uff1f","\u6708\u85aa \xf7 30 \xd7 \u5728\u8077\u5929\u6578\uff08\u53ef\u4ee5\u6539\uff09\uff1b\u6700\u5f8c\u5de5\u4f5c\u65e5\u4e4b\u5f8c\u7684\u73ed\u4e0d\u7b97\u3002\u6838\u51c6\u7684\u52a0\u73ed\u81ea\u52d5\u52a0\u9032\u53bb\uff0c\u73ed\u8868\u4e0d\u7528\u6539\u9577\u3002\u85aa\u8cc7\u586b\u4e86\u81ea\u63d0 %\uff0c\u6bcf\u6708\u81ea\u52d5\u4ee3\u6263\u3002")
-B.b1c=new A.A("\u70ba\u4ec0\u9ebc\u5f85\u532f\u6b3e\u770b\u4e0d\u5230\u67d0\u500b\u6708\u7684\u79df\u91d1\uff1f","\u300c\u5e33\u52d9 \u2192 \u5f85\u532f\u6b3e\u300d\u770b\u7684\u662f\u300c\u67d0\u500b\u6708\u7684\u5e33\u300d\uff0c\u4e0b\u500b\u6708\u4ed8\uff1b\u4e00\u6253\u958b\u662f\u4e0a\u500b\u6708\u7684\u5e33\uff0c\u8981\u770b\u5225\u7684\u6708\u4efd\u5728\u4e0a\u9762\u5207\u6708\u4efd\uff08\u53ea\u6709\u8001\u95c6\u770b\u5f97\u5230\uff09\u3002\u79df\u91d1\u5728\u4e0a\u9762\u7684\u300c\u79df\u91d1\u300d\uff1a\u7e3d\u89bd\u300c\u672c\u6708\u640d\u76ca\u300d\u586b\u7684\u623f\u79df\u6bcf\u500b\u6708\u6703\u81ea\u5df1\u51fa\u73fe\uff08\u6c92\u6539\u5c31\u6cbf\u7528\u4e0a\u6b21\u7684\u91d1\u984d\uff09\uff0c\u5f9e\u4f86\u6c92\u586b\u904e\u5c31\u4e0d\u6703\u51fa\u73fe\uff1b\u300c\u5e33\u52d9 \u2192 \u5176\u4ed6\u652f\u51fa\u660e\u7d30\u300d\u90a3\u4e00\u7b46\u7684\u300c\u5217\u5165\u5f85\u532f\u6b3e\u300d\u9078\u4e86\u300c\u5217\u5165\u79df\u91d1\u300d\u7684\u4e5f\u6703\u5217\u9032\u4f86\u3002")
-B.b0b=new A.A("\u53f3\u4e0a\u89d2\u7684\u300c\u5c0f\u71c8\u300d\uff08AI \u5ba2\u670d\uff09\u53ef\u4ee5\u554f\u4ec0\u9ebc\uff1f","App \u600e\u9ebc\u7528\u3001\u6578\u5b57\u600e\u9ebc\u7b97\u51fa\u4f86\u7684\u3001\u6578\u5b57\u5c0d\u4e0d\u4e0a\uff0c\u90fd\u53ef\u4ee5\u554f\uff1b\u770b\u4e0d\u61c2\u7684\u756b\u9762\u53ef\u4ee5\u6309\u300c\u9644\u7167\u7247\u3001\u622a\u5716\u300d\u4e00\u8d77\u554f\uff08\u4e00\u984c\u6700\u591a 3 \u5f35\uff09\u3002\u8001\u95c6\u53ef\u4ee5\u7528\u8b1b\u7684\u6539\u8a02\u4f4d\u3001\u6392\u73ed\u8a2d\u5b9a\uff0c\u9084\u6709\u652f\u51fa\u3001\u6703\u8a08\u79d1\u76ee\u7b97\u5728\u54ea\u500b\u5927\u9805\uff0c\u71df\u6536\u8a18\u932f\u65e5\u671f\u4e5f\u80fd\u8acb\u5b83\u79fb\u5230\u6b63\u78ba\u7684\u90a3\u5929\uff1b\u5e97\u9577\u53ef\u4ee5\u6539\u6392\u73ed\u8a2d\u5b9a\u3002\u90fd\u6703\u5148\u5217\u51fa\u6539\u524d\u3001\u6539\u5f8c\uff0c\u6309\u78ba\u8a8d\u624d\u6539\uff0c24 \u5c0f\u6642\u5167\u53ef\u4ee5\u6539\u56de\u53bb\u3002\u8ddf App\u3001\u5e97\u88e1\u7121\u95dc\u7684\u554f\u984c\u5b83\u6703\u5a49\u62d2\u3002")
-B.b2c=new A.A("\u5c0f\u71c8\u6539\u932f\u4e86\u600e\u9ebc\u6539\u56de\u4f86\uff1f\u6b63\u8077\u3001\u517c\u8077\u53ef\u4ee5\u554f\u55ce\uff1f","\u6539\u7684 24 \u5c0f\u6642\u5167\uff0c\u5728\u5c0f\u71c8\u53f3\u4e0a\u89d2\u300c\u6700\u8fd1\u7684\u4fee\u6539\u300d\u6309\u300c\u6539\u56de\u53bb\u300d\uff1b\u8d85\u904e 24 \u5c0f\u6642\u5c31\u5230 App \u81ea\u5df1\u6539\u3002\u6b63\u8077\u3001\u517c\u8077\u4e5f\u80fd\u554f\u5c0f\u71c8\uff0c\u4f46\u53ea\u56de\u7b54 App \u600e\u9ebc\u7528\uff1a\u4e0d\u67e5\u5e97\u88e1\u7684\u6578\u5b57\u3001\u4e0d\u6539\u8a2d\u5b9a\u3001\u4e0d\u80fd\u9644\u5716\uff0c\u4e5f\u4e0d\u7b97\u9019\u5bb6\u5e97\u7684 AI \u6b21\u6578\u3002\u8001\u95c6\u3001\u5e97\u9577\u9644\u5716\u554f\uff0c\u6bcf\u554f\u4e00\u6b21\u7b97\u4e00\u6b21 AI \u6b21\u6578\u3002")
-B.b_E=new A.A("\u60f3\u8981\u7684\u529f\u80fd\u6c92\u6709\u3001App \u58de\u6389\u4e86\uff0c\u600e\u9ebc\u8ddf\u4f60\u5011\u8aaa\uff1f","\u76f4\u63a5\u8ddf\u53f3\u4e0a\u89d2\u7684\u300c\u5c0f\u71c8\u300d\u8aaa\uff0c\u5b83\u6703\u5e6b\u4f60\u5beb\u4e00\u5f35\u9700\u6c42\u55ae\uff08\u5206\u300c\u529f\u80fd\u300d\u6216\u300c\u554f\u984c\u300d\uff09\uff0c\u4f60\u770b\u904e\u3001\u8981\u6539\u76f4\u63a5\u6539\uff0c\u6309\u300c\u9001\u51fa\u300d\u624d\u6703\u5bc4\u7d66\u6211\u5011\uff1b\u4e0d\u60f3\u9001\u6309\u300c\u4e0d\u7528\u9001\u300d\u3002\u53ea\u6709\u8001\u95c6\u3001\u5e97\u9577\u80fd\u9001\uff0c\u6bcf\u5bb6\u5e97\u6bcf\u500b\u6708\u6700\u591a 20 \u5f35\u3002\u6211\u5011\u56de\u8986\u5f8c\u4f60\u6703\u6536\u5230\u901a\u77e5\uff0c\u9001\u904e\u7684\u5728\u9700\u6c42\u55ae\u4e0b\u9762\u6309\u300c\u770b\u9001\u904e\u7684\u9700\u6c42\u55ae\u300d\u3002\u4e5f\u53ef\u4ee5\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8aaa\u660e\u300d\u6700\u4e0b\u9762\u6309\u300c\u5beb\u4fe1\u7d66\u6211\u5011\u300d\u3002")
-B.b25=new A.A("\u600e\u9ebc\u9080\u8acb\u540c\u4e8b\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u54e1\u5de5\u300d\u6309\u300c\u65b0\u589e\u54e1\u5de5\u300d\uff0c\u586b\u540d\u5b57\u3001\u9078\u8eab\u5206\uff08\u517c\u8077\u3001\u6b63\u8077\u3001\u5e97\u9577\uff1b\u8001\u95c6\u9084\u80fd\u9078\u300c\u81ea\u8a02\u300d\uff09\uff0c\u6309\u300c\u65b0\u589e\u300d\uff0c\u518d\u6309\u300c\u8907\u88fd\u7d66\u4ed6\u7684\u8a0a\u606f\u300d\u7528 LINE \u50b3\u7d66\u4ed6\u3002\u4ed6\u6703\u62ff\u5230\u6253\u5361\u5bc6\u78bc\u548c App \u9080\u8acb\u78bc\uff0c\u7528\u9080\u8acb\u78bc\u52a0\u5165\u5c31\u81ea\u52d5\u9023\u597d\uff0c\u4e0d\u7528\u53e6\u5916\u8a2d\u5b9a\u3002\u5df2\u7d93\u5728\u540d\u55ae\u4e0a\u3001\u9084\u6c92\u7528 App \u7684\u4eba\uff0c\u9ede\u4ed6\u6309\u300c\u9080\u8acb\u4ed6\u7528 App\u300d\u3002\u4ed6\u9ede\u8a0a\u606f\u88e1\u7684\u9023\u7d50\u3001\u5efa\u7acb\u5e33\u865f\u5c31\u6703\u52a0\u5165\u3002\u9080\u8acb\u78bc 14 \u5929\u5167\u6709\u6548\u3001\u53ea\u80fd\u7528\u4e00\u6b21\uff1b\u5fd8\u4e86\u6216\u904e\u671f\uff0c\u5728\u300c\u7b49\u5f85\u52a0\u5165\u300d\u7684\u6e05\u55ae\u6309\u300c\u91cd\u767c\u300d\u3002")
-B.aZM=new A.A("\u54e1\u5de5\u540d\u55ae\u5728\u54ea\u88e1\uff1f\u5e33\u865f\u548c\u73ed\u8868\u4e0a\u7684\u4eba\u6709\u4ec0\u9ebc\u4e0d\u540c\uff1f","\u5168\u90e8\u5728\u300c\u54e1\u5de5\u300d\u9019\u4e00\u9801\u7684\u300c\u25cb\u25cb\u6210\u54e1\u300d\u540d\u55ae\uff08\u25cb\u25cb\u662f\u5e97\u540d\uff1b\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u54e1\u5de5\u300d\uff09\uff0c\u4e00\u500b\u4eba\u4e00\u5217\uff1b\u9ede\u4eba\u5c31\u770b\u5f97\u5230\u73ed\u8868\u4e0a\u7684\u540d\u5b57\u3001App \u5e33\u865f\u3001\u96fb\u8a71\u548c\u85aa\u8cc7\u3002\n\u4e0d\u7528 App \u7684\u517c\u8077\u4e5f\u53ef\u4ee5\u653e\u9032\u4f86\uff1a\u5e97\u88e1\u7684\u5e73\u677f\u7528\u5bc6\u78bc\u6253\u5361\uff0c\u4e0d\u7528\u5e33\u865f\u3002\u8981\u8b93\u4ed6\u7528\u81ea\u5df1\u7684\u624b\u6a5f\u770b\u51fa\u52e4\u3001\u6536\u85aa\u8cc7\u55ae\uff0c\u9ede\u4ed6\u300c\u9080\u8acb\u4ed6\u7528 App\u300d\uff0c\u4ed6\u7528\u9080\u8acb\u78bc\u52a0\u5165\u5c31\u81ea\u52d5\u9023\u597d\u3002\n\u540d\u55ae\u4e0a\u5beb\u300c\u4e0d\u5728\u73ed\u8868\u4e0a\u300d\u7684\u662f\u4e0d\u7528\u6392\u73ed\u7684\u5e33\u865f\uff08\u8001\u95c6\u3001\u6703\u8a08\u3001\u6253\u5361\u5e73\u677f\uff09\uff1b\u8981\u6392\u73ed\u7684\u9ede\u4ed6\u6309\u300c\u52a0\u5230\u73ed\u8868\u300d\uff0c\u6703\u81ea\u52d5\u9023\u5230\u4ed6\u7684\u5e33\u865f\u3002")
-B.b_v=new A.A("\u5169\u500b\u4eba\u8981\u63db\u73ed\u600e\u9ebc\u8fa6\uff1f","\u300c\u73ed\u8868\u300d\u9ede\u5176\u4e2d\u4e00\u4eba\u7684\u90a3\u4e00\u683c \u2192\u300c\u63db\u73ed\uff1a\u8ddf\u53e6\u4e00\u683c\u5c0d\u8abf\u300d\uff0c\u518d\u9ede\u53e6\u4e00\u683c\uff08\u53ef\u4ee5\u63db\u5225\u9031\u3001\u5225\u4eba\uff09\uff0c\u78ba\u8a8d\u5c31\u63db\u597d\u3002\u586b\u4e86\u6307\u4f11\u3001\u7279\u4f11\uff0c\u6216\u53e6\u4e00\u5bb6\u5e97\u6709\u73ed\u7684\u683c\u5b50\u4e0d\u80fd\u63db\u3002")
-B.aZS=new A.A("\u540c\u4e8b\u5fd8\u8a18\u5bc6\u78bc\u600e\u9ebc\u8fa6\uff1f","\u8001\u95c6\u5728\u300c\u54e1\u5de5\u300d\u9ede\u90a3\u500b\u4eba \u2192\u300c\u4fee\u6539\u8eab\u5206\u3001\u505c\u6b0a\u3001\u91cd\u8a2d\u5bc6\u78bc\u300d\u2192\u300c\u91cd\u8a2d\u767b\u5165\u5bc6\u78bc\u300d\uff0c\u628a\u81e8\u6642\u5bc6\u78bc\u7d66\u4ed6\uff0c\u4ed6\u767b\u5165\u5f8c\u6703\u88ab\u8981\u6c42\u8a2d\u65b0\u5bc6\u78bc\u3002\u81ea\u5df1\u5fd8\u8a18\uff1a\u5728\u767b\u5165\u9801\u6309\u300c\u5fd8\u8a18\u5bc6\u78bc\uff1f\u300d\uff0c\u7528 Email \u91cd\u8a2d\u3002")
-B.b1B=new A.A("\u5ba2\u4eba\u600e\u9ebc\u7dda\u4e0a\u8a02\u4f4d\uff1f","\u5728\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b0\u624b\u5f85\u8fa6 \u2192 \u8a2d\u5b9a\u7dda\u4e0a\u8a02\u4f4d\u300d\u5efa\u597d\u8a02\u4f4d\u7db2\u5740\uff0c\u628a\u7db2\u5740\u653e\u4e0a IG\u3001Google \u5546\u5bb6\u3001LINE\u3002\u5ba2\u4eba\u8a02\u597d\u6703\u51fa\u73fe\u5728\u4e0b\u65b9\u7684\u300c\u8a02\u4f4d\u300d\u5206\u9801\uff08\u7e3d\u89bd\u7684\u300c\u4eca\u65e5\u8a02\u4f4d\u300d\u5361\u7247\u4e5f\u9ede\u5f97\u9032\u53bb\uff09\uff1b\u81ea\u5df1\u65b0\u589e\u7684\u8a02\u4f4d\u3001\u73fe\u5834\u5ba2\u4e5f\u8a18\u5728\u90a3\u88e1\u3002\u53ea\u60f3\u81ea\u5df1\u8a18\u8a02\u4f4d\u3001\u4e0d\u958b\u653e\u5ba2\u4eba\u4e0a\u7db2\u8a02\uff0c\u4e00\u6a23\u5148\u8a2d\u597d\uff0c\u518d\u5230\u8a02\u4f4d\u8a2d\u5b9a\u66ab\u505c\u7dda\u4e0a\u8a02\u4f4d\u5c31\u597d\u3002")
-B.aZK=new A.A("\u71df\u6536\u3001\u9032\u8ca8\u8a18\u932f\u4e86\u600e\u9ebc\u8fa6\uff1f","\u71df\u6536\u9ede\u90a3\u4e00\u5929\u5148\u770b\u65e5\u7d50\u660e\u7d30\uff0c\u518d\u6309\u300c\u4fee\u6539\u300d\uff1b\u9032\u8ca8\u9ede\u90a3\u4e00\u7b46\u5c31\u80fd\u4fee\u6539\uff1b\u71df\u6536\u4e5f\u53ef\u4ee5\u5728\u4fee\u6539\u756b\u9762\u6700\u4e0b\u9762\u522a\u9664\u3002\u522a\u6389\u5c31\u4e0d\u80fd\u81ea\u5df1\u5fa9\u539f\uff0c\u522a\u4e4b\u524d\u6703\u518d\u554f\u4e00\u6b21\u3002")
-B.b1H=new A.A("\u600e\u9ebc\u628a App \u653e\u5230\u624b\u6a5f\u684c\u9762\uff1f","\u7528 Safari\uff08iPhone\uff09\u6216 Chrome\uff08Android\uff09\u6253\u958b App\uff0c\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u6211\u7684\u5e33\u865f \u2192 \u52a0\u5230\u624b\u6a5f\u684c\u9762\u300d\u7167\u8457\u505a\uff1aAndroid \u6309\u300c\u5b89\u88dd\u5230\u624b\u6a5f\u684c\u9762\u300d\u5c31\u597d\uff1biPhone \u5f9e\u5206\u4eab\u9078\u55ae\u627e\u300c\u52a0\u5165\u4e3b\u756b\u9762\u300d\u3002\u5728 LINE \u88e1\u6253\u958b\u7684\u8981\u5148\u6539\u7528\u624b\u6a5f\u7684\u700f\u89bd\u5668\uff0cLINE \u88e1\u9762\u52a0\u4e0d\u4e86\u3002")
-B.b0G=new A.A("\u8cc7\u6599\u8ab0\u770b\u5f97\u5230\uff1f","\u6bcf\u5bb6\u5e97\u7684\u8cc7\u6599\u53ea\u6709\u9019\u5bb6\u5e97\u7684\u6210\u54e1\u770b\u5f97\u5230\uff0c\u770b\u5f97\u5230\u54ea\u4e9b\u7167\u8eab\u5206\uff1a\n\u8001\u95c6\uff1a\u5168\u90e8\u3002\n\u5e97\u9577\uff1a\u71df\u6536\u3001\u9032\u8ca8\u3001\u6210\u672c\u7387\u90fd\u770b\u5f97\u5230\uff0c\u53ef\u4ee5\u6838\u92b7\u9032\u8ca8\u3001\u6838\u51c6\u76e4\u9ede\u3001\u6392\u73ed\u3001\u65b0\u589e\u54e1\u5de5\uff1b\u770b\u4e0d\u5230\u79df\u91d1\u548c\u640d\u76ca\u3002\u54e1\u5de5\u7684\u85aa\u8cc7\u7167\u8001\u95c6\u7684\u8a2d\u5b9a\uff08\u300c\u54e1\u5de5\u300d\u9801\u6700\u4e0b\u9762\u300c\u5e97\u9577\u770b\u5f97\u5230\u85aa\u8cc7\u300d\uff1b\u770b\u5f97\u5230\u7684\u6642\u5019\uff0c\u81ea\u5df1\u7684\u90a3\u4e00\u4efd\u4e5f\u770b\u4e0d\u5230\uff09\u3002\n\u6b63\u8077\uff1a\u53ef\u4ee5\u767b\u8a18\u71df\u6536\u3001\u9032\u8ca8\u3001\u76e4\u9ede\uff0c\u770b\u5f97\u5230\u6700\u8fd1\u5169\u5929\u7684\uff1b\u5168\u5e97\u71df\u6536\u3001\u6210\u672c\u7387\u3001\u9032\u8ca8\u55ae\u50f9\u8981\u8001\u95c6\u5728\u300c\u54e1\u5de5\u300d\u9801\u6253\u958b\u624d\u770b\u5f97\u5230\uff1b\u770b\u4e0d\u5230\u79df\u91d1\u3001\u4eba\u4e8b\u548c\u640d\u76ca\u3002\n\u517c\u8077\uff1a\u53ea\u770b\u5f97\u5230\u8a02\u4f4d\uff08\u65e9\u9910\u5e97\u3001\u98f2\u6599\u5e97\u662f\u9ede\u55ae\uff09\u3001\u5eab\u5b58\u3001\u73ed\u8868\u548c\u4ea4\u63a5\u3002")
-B.b32=new A.A("\u71df\u696d\u6642\u9593\u3001\u516c\u4f11\u5728\u54ea\u88e1\u6539\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u71df\u696d\u6642\u9593\u8207\u516c\u4f11\u300d\uff1a\u6bcf\u9031\u516c\u4f11\u3001\u6bcf\u5929\u5e7e\u9ede\u958b\u5230\u5e7e\u9ede\uff08\u6253\u70ca\u6bd4\u958b\u9580\u65e9\u5c31\u662f\u904e\u534a\u591c\uff0c\u4f8b\u5982 18:00 \u958b\u5230\u9694\u5929 02:00\uff09\u3002\u5e73\u65e5\u5047\u65e5\u4e0d\u4e00\u6a23\u3001\u6216\u4e2d\u5348\u665a\u4e0a\u5206\u5169\u6bb5\u71df\u696d\uff1a\u9078\u300c\u6bcf\u5929\u4e0d\u540c\u30fb\u5206\u5169\u6bb5\u300d\uff0c\u4e00\u5929\u4e00\u5929\u8a2d\uff0c\u53ef\u4ee5\u4e00\u6b21\u5957\u7528\u5230\u597d\u5e7e\u5929\u3002\u8a2d\u4e00\u6b21\uff0c\u8a02\u4f4d\u548c\u6392\u73ed\u4e00\u8d77\u7528\uff1a\u516c\u4f11\u90a3\u5929\u4e0d\u958b\u653e\u7dda\u4e0a\u8a02\u4f4d\u3001\u81ea\u52d5\u6392\u73ed\u4e5f\u4e0d\u6392\u4eba\uff0c\u5ba2\u4eba\u8a02\u4f4d\u9801\u4e0a\u7684\u71df\u696d\u6642\u9593\u4e5f\u8ddf\u8457\u6539\u3002\u53ea\u6709\u8001\u95c6\u80fd\u6539\uff0c\u5e97\u9577\u770b\u5f97\u5230\u3002\u81e8\u6642\u516c\u4f11\u3001\u5305\u5834\uff1a\u5230\u300c\u8a02\u4f4d\u8a2d\u5b9a\u300d\u7684\u300c\u7279\u6b8a\u65e5\u671f\uff08\u516c\u4f11\u3001\u5305\u5834\u3001\u6539\u540d\u984d\uff09\u300d\u3002")
-B.b_T=new A.A("\u8a02\u4f4d\u7684\u6642\u6bb5\u3001\u540d\u984d\u5728\u54ea\u88e1\u6539\uff1f\u53ef\u4ee5\u66ab\u505c\u7dda\u4e0a\u8a02\u4f4d\u55ce\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u8a02\u4f4d\u8a2d\u5b9a\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u5ba2\u4eba\u53ef\u4ee5\u8a02\u7684\u6642\u6bb5\u3001\u6bcf\u5929\u540d\u984d\u3001\u6bcf\u500b\u6642\u6bb5\u6700\u591a\u5e7e\u7d44\u90fd\u5728\u9019\u88e1\uff1b\u4e5f\u53ef\u4ee5\u66ab\u505c\u7dda\u4e0a\u8a02\u4f4d\uff0c\u5ba2\u4eba\u7684\u8a02\u4f4d\u9801\u6703\u986f\u793a\u300c\u66ab\u505c\u7dda\u4e0a\u8a02\u4f4d\u300d\uff0c\u81ea\u5df1\u7167\u6a23\u80fd\u8a18\u96fb\u8a71\u8a02\u4f4d\u3001\u73fe\u5834\u5ba2\u3002")
-B.b0W=new A.A("\u8a02\u4f4d\u9801\u7684 logo\u3001\u5c01\u9762\u7167\u3001\u4ecb\u7d39\u600e\u9ebc\u63db\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u8a02\u4f4d\u9801\u7684\u6a23\u5b50\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u914d\u8272\u3001logo\u3001\u5c01\u9762\u7167\u3001\u4ecb\u7d39\u3001\u4f4e\u6d88\uff0c\u4e0a\u9762\u6709\u5373\u6642\u9810\u89bd\uff0c\u6309\u5132\u5b58\u5ba2\u4eba\u5c31\u770b\u5230\u65b0\u7684\u3002")
-B.b2l=new A.A("\u684c\u865f\u5728\u54ea\u88e1\u8a2d\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u684c\u4f4d\u300d\uff08\u8a02\u4f4d\u8a2d\u5b9a\u88e1\u4e5f\u6709\u300c\u684c\u4f4d\u300d\uff09\uff1a\u65b0\u589e\u3001\u522a\u9664\u684c\u865f\uff0c\u67d0\u4e00\u5929\u52a0\u958b\u6216\u4e0d\u958b\uff1b\u6309\u300c\u4e00\u6b21\u65b0\u589e\u4e00\u6392\u300d\u586b\u958b\u982d\u548c\u6578\u5b57\uff08\u4f8b\u5982 A\u30011 \u5230 6\uff09\uff0c\u5c31\u6703\u5efa\u597d A1\uff5eA6\uff0c\u5df2\u7d93\u6709\u7684\u684c\u865f\u6703\u8df3\u904e\u3002\u8a2d\u597d\u4e4b\u5f8c\uff0c\u8a02\u4f4d\u9801\u7684\u6642\u9593\u8ef8\u3001\u5ea7\u4f4d\u5716\u5c31\u80fd\u6392\u684c\u3002")
-B.b2B=new A.A("\u65e9\u9910\u5e97\u3001\u98f2\u6599\u5e97\u600e\u9ebc\u9ede\u55ae\u3001\u6536\u9322\uff1f","\u6309\u9910\u9ede\u52a0\u9032\u4f86\uff0c\u6309\u300c\u73fe\u91d1\u6536\u8a16\u300d\u5c31\u6536\u597d\uff1b\u7d66 100\u3001500 \u5148\u6309\u300c\u6536 100\u300d\u770b\u627e\u591a\u5c11\uff0c\u884c\u52d5\u652f\u4ed8\u3001\u5237\u5361\u6309\u90a3\u4e00\u9846\u518d\u6309\u5927\u6309\u9215\u3002\u9084\u6c92\u8981\u6536\u7684\u6309\u300c\u9001\u51fa\u30fb\u7a0d\u5f8c\u6536\u300d\uff0c\u4f86\u62ff\u6642\u5728\u300c\u770b\u55ae\u300d\u6309\u300c\u6536\u73fe $X\u300d\u3002\u52a0\u6599\u3001\u5099\u8a3b\u5728\u90a3\u4e00\u6a23\u4e0b\u9762\u6309\uff1b\u8981\u597d\u5e7e\u4efd\uff0c\u6309\u4efd\u6578\u76f4\u63a5\u6253\u6578\u5b57\u3002\u6536\u7684\u9322\u81ea\u52d5\u8a18\u9032\u6bcf\u65e5\u71df\u6536\u3002")
-B.b_q=new A.A("\u4e2d\u676f\u3001\u5927\u676f\u3001\u751c\u5ea6\u3001\u51b0\u584a\u600e\u9ebc\u8a2d\uff1f","\u300c\u8a2d\u5b9a \u2192 \u83dc\u55ae\u300d\u9ede\u90a3\u6a23\u9910\u9ede\uff0c\u50f9\u9322\u4e0b\u9762\u6309\u300c\u5206\u5927\u5c0f\u300d\u586b\u4e2d\u676f\u3001\u5927\u676f\u5404\u81ea\u7684\u50f9\u9322\uff0c\u9ede\u55ae\u7684\u683c\u5b50\u4e0a\u5c31\u6709\u5169\u500b\u50f9\u9322\u53ef\u4ee5\u6309\u3002\u751c\u5ea6\u3001\u51b0\u584a\u5728\u83dc\u55ae\u4e0a\u9762\u7684\u300c\u9078\u9805\u300d\uff1a\u9078\u300c\u4e00\u5b9a\u9078\u4e00\u500b\u300d\uff0c\u6253\u958b\u300c\u6bcf\u6b21\u90fd\u8981\u554f\u5ba2\u4eba\u300d\uff0c\u6c92\u9078\u5c31\u4e0d\u80fd\u7d50\u5e33\uff1b\u81ea\u5099\u676f\u9019\u7a2e\u6e1b\u9322\u7684\uff0c\u50f9\u9322\u65c1\u908a\u6309\u300c\u6e1b\u300d\u3002")
-B.b_5=new A.A("\u600e\u9ebc\u6253\u6298\u3001\u62db\u5f85\u3001\u54e1\u5de5\u9910\uff1f","\u300c\u9ede\u55ae\u300d\u4e0b\u9762\u7684\u300c\u9810\u8a02\u30fb\u6298\u6263\u300d\u9078 9 \u6298\u3001\u6298 10 \u5143\u3001\u62db\u5f85\uff0c\u6216\u81ea\u5df1\u6253\uff1b\u9001\u51fa\u9084\u6c92\u6536\u7684\u55ae\uff0c\u6536\u9322\u6642\u4e5f\u80fd\u9078\u3002\u4e00\u5171\u5c11\u6536\u591a\u5c11\uff0c\u5728\u53f3\u4e0a\u89d2\u300c\u4eca\u65e5 $X\u300d\u770b\u5f97\u5230\u3002\u4e0d\u8b93\u54e1\u5de5\u6253\u6298\uff1a\u300c\u8a2d\u5b9a \u2192 \u9ede\u55ae\u8a2d\u5b9a\u300d\u95dc\u6389\u300c\u6b63\u8077\u3001\u517c\u8077\u4e5f\u80fd\u6253\u6298\u300d\u3002")
-B.b0S=new A.A("\u719f\u5ba2\u6bcf\u6b21\u90fd\u9ede\u4e00\u6a23\u7684\uff0c\u600e\u9ebc\u5b58\u6210\u8001\u6a23\u5b50\uff1f","\u9ede\u597d\u4ed6\u8981\u7684\uff0c\u6309\u300c\u9810\u8a02\u30fb\u6298\u6263\u300d\u2192\u300c\u5b58\u6210\u8001\u6a23\u5b50\u300d\u53d6\u500b\u540d\u5b57\u3002\u4e0b\u6b21\u5728\u5206\u985e\u90a3\u4e00\u6392\u7684\u300c\u8001\u6a23\u5b50\u300d\u6309\u4e00\u4e0b\u5c31\u6574\u4efd\u52a0\u9032\u4f86\uff1b\u9577\u6309\u6539\u540d\u3001\u522a\u6389\u3002\u770b\u55ae\u7684 \u22ef \u4e5f\u80fd\u628a\u90a3\u5f35\u55ae\u5b58\u8d77\u4f86\u3002")
-B.b_U=new A.A("\u73cd\u73e0\u3001\u86cb\u9905\u8ce3\u5b8c\u4e86\u600e\u9ebc\u6a19\uff1f","\u5728\u300c\u9ede\u55ae\u300d\u9577\u6309\u90a3\u6a23\u9910\u9ede\uff0c\u52a0\u6599\u9019\u7a2e\u9078\u9805\u4e5f\u662f\u9577\u6309\u3002\u6ac3\u6aaf\u548c\u5ba2\u4eba\u6383\u78bc\u90fd\u9ede\u4e0d\u5230\uff0c\u9694\u4e00\u500b\u71df\u696d\u65e5\u81ea\u52d5\u6062\u5fa9\uff1b\u63d0\u65e9\u88dc\u5230\u8ca8\u518d\u9577\u6309\u4e00\u6b21\u3002")
-B.b0Z=new A.A("\u98f2\u6599\u7684\u676f\u8cbc\u600e\u9ebc\u5370\uff1f","\u300c\u770b\u55ae\u300d\u90a3\u5f35\u55ae\u7684 \u22ef \u6309\u300c\u5370\u676f\u8cbc\u300d\uff0c\u4e00\u676f\u4e00\u5f35\uff1a\u53d6\u9910\u865f\u3001\u7b2c\u5e7e\u676f\u3001\u751c\u5ea6\u51b0\u584a\u52a0\u6599\u3001\u5099\u8a3b\u3002\u7528\u9019\u53f0\u88dd\u7f6e\u81ea\u5df1\u7684\u5217\u5370\uff0c\u6a19\u7c64\u6a5f\u8981\u5148\u5728\u9019\u53f0\u88dd\u597d\uff1b\u6a19\u7c64\u5927\u5c0f\u5728\u5217\u5370\u90a3\u4e00\u9801\u9078\u3002")
-B.b_y=new A.A("Uber Eats\u3001foodpanda \u7684\u55ae\u600e\u9ebc\u8a18\uff1f","\u300c\u8a2d\u5b9a \u2192 \u9ede\u55ae\u8a2d\u5b9a\u300d\u628a\u300c\u5916\u9001\u5e73\u53f0\u300d\u6253\u52fe\u3002\u5e73\u53f0\u7684\u55ae\u7167\u9ede\uff0c\u6536\u6b3e\u9078\u300c\u5916\u9001\u5e73\u53f0\u300d\u3001\u6253\u4e0a\u55ae\u865f\u518d\u9001\u51fa\uff0c\u770b\u55ae\u4e0a\u6703\u5beb\u300c\u5916\u9001\u300d\u548c\u55ae\u865f\u3002\u62bd\u6210\u5728\u300c\u8a2d\u5b9a \u2192 \u6536\u6b3e\u65b9\u5f0f\u8207\u71df\u6536\u5206\u985e\u300d\u586b\u5e7e %\uff0c\u640d\u76ca\u81ea\u52d5\u6263\u3002")
-B.b1l=new A.A("\u54ea\u6a23\u8ce3\u6700\u591a\u3001\u5e7e\u9ede\u6700\u5fd9\uff0c\u5728\u54ea\u88e1\u770b\uff1f","\u300c\u9ede\u55ae\u300d\u53f3\u4e0a\u89d2\u300c\u4eca\u65e5 $X\u300d\u2192\u300c\u92b7\u552e\u5206\u6790\u300d\uff1a\u4eca\u5929\u3001\u8fd1 7 \u5929\u3001\u672c\u6708\uff0c\u6bcf\u4e00\u6a23\u3001\u52a0\u6599\u3001\u5927\u5c0f\u676f\u5404\u5e7e\u4efd\uff0c\u6bcf\u500b\u5c0f\u6642\u5e7e\u5f35\u55ae\u3002")
-B.b1Q=new A.A("\u5ba2\u4eba\u53ef\u4ee5\u81ea\u5df1\u6383\u78bc\u9ede\u9910\u55ce\uff1f","\u300c\u8a2d\u5b9a \u2192 \u6383\u78bc\u9ede\u9910\u300d\u6253\u958b\uff1a\u5916\u5e36\u7db2\u5740\u653e\u4e0a LINE\u3001IG\uff0c\u5167\u7528\u4e00\u684c\u4e00\u5f35 QR\u3002\u5ba2\u4eba\u9ede\u7684\u55ae\u81ea\u5df1\u9032\u300c\u770b\u55ae\u300d\uff0c\u6309\u300c\u63a5\u55ae\u300d\u624d\u958b\u59cb\u505a\u3002\u4f11\u606f\u6642\u9593\u4e0d\u6536\u55ae\uff08\u7167\u300c\u71df\u696d\u6642\u9593\u8207\u516c\u4f11\u300d\uff09\uff1b\u592a\u5fd9\u5728\u300c\u9ede\u55ae\u300d\u4e0a\u9762\u6309\u66ab\u505c 15\u300130\u300160 \u5206\u9418\u3002")
-B.b2n=new A.A("\u5e97\u88e1\u653e\u4e00\u53f0\u5e73\u677f\u770b\u55ae\uff08\u4e0d\u7528\u51fa\u55ae\u6a5f\uff09\u600e\u9ebc\u7528\uff1f","\u5e73\u677f\u6253\u958b\u300c\u9ede\u55ae\u300d\uff0c\u6309\u53f3\u4e0a\u89d2\u300c\u5168\u87a2\u5e55\u300d\uff1a\u87a2\u5e55\u4e0d\u6703\u81ea\u5df1\u95dc\uff0c\u4e00\u5f35\u55ae\u4e00\u6b04\u3001\u5b57\u5f88\u5927\uff0c\u5148\u4f86\u7684\u5728\u5de6\u908a\u3002\u5ba2\u4eba\u6383\u78bc\u9ede\u7684\u55ae\u6703\u81ea\u5df1\u51fa\u73fe\u3001\u5538\u4e00\u8072\uff1b\u9ede\u5b8c\u55ae\u653e\u8457\u5e7e\u79d2\u6703\u81ea\u5df1\u56de\u770b\u55ae\u3002\u5b57\u7684\u5927\u5c0f\u5728\u53f3\u4e0a\u89d2 \u22ef\u3002\u6c92\u6309\u300c\u96e2\u958b\u5168\u87a2\u5e55\u300d\uff0c\u9019\u53f0\u4e0b\u6b21\u6253\u958b\u6703\u76f4\u63a5\u56de\u5168\u87a2\u5e55\u3002")
-B.b24=new A.A("\u714e\u53f0\u3001\u98f2\u6599\u5427\u5404\u653e\u4e00\u53f0\u5e73\u677f\uff0c\u53ef\u4ee5\u53ea\u770b\u81ea\u5df1\u8981\u505a\u7684\u55ce\uff1f","\u53ef\u4ee5\u3002\u90a3\u53f0\u6253\u958b\u5168\u87a2\u5e55\uff0c\u53f3\u4e0a\u89d2 \u22ef \u2192\u300c\u9019\u53f0\u53ea\u770b\u2026\u300d\u52fe\u81ea\u5df1\u8981\u505a\u7684\u5206\u985e\u3002\u505a\u597d\u6309\u300c\u9019\u7ad9\u597d\u4e86\u300d\uff0c\u6574\u5f35\u55ae\u6bcf\u4e00\u7ad9\u90fd\u597d\u4e86\u624d\u6309\u300c\u5b8c\u6210\u300d\u3002\u53ea\u8a18\u5728\u90a3\u4e00\u53f0\u3002")
-B.b_d=new A.A("\u96fb\u8a71\u3001LINE \u9810\u8a02\u600e\u9ebc\u8a18\uff1f","\u5148\u6309\u5ba2\u4eba\u8981\u7684\u9910\u9ede\uff0c\u518d\u6309\u300c\u9810\u8a02\u30fb\u6298\u6263\u300d\u2192 \u9078\u300c10 \u5206\u9418\u5f8c\u300d\u9019\u985e\u5e7e\u9ede\u4f86\u62ff\u3001\u586b\u96fb\u8a71\u672b\u56db\u78bc \u2192 \u6309\u300c\u78ba\u8a8d\u9810\u8a02\u300d\u5c31\u9001\u51fa\uff0c\u4f86\u62ff\u518d\u6536\u9322\u3002\u300c\u770b\u55ae\u300d\u7167\u5e7e\u9ede\u4f86\u62ff\u6392\uff0c\u5beb\u300c09:15 \u53d6\u300d\u3002")
-B.b38=new A.A("\u8a02\u4f4d\u600e\u9ebc\u6392\u684c\uff1f","\u5728\u300c\u8a02\u4f4d\u300d\u5206\u9801\u9ede\u90a3\u4e00\u7d44\u8a02\u4f4d \u2192\u300c\u6392\u684c\u300d\uff0c\u52fe\u8981\u5750\u7684\u684c\u5b50\uff08\u4eba\u591a\u53ef\u4ee5\u52fe\u597d\u5e7e\u5f35\u4f75\u684c\uff0c\u300c\u53ef\u4ee5\u8ddf\u65c1\u908a\u7684\u684c\u5b50\u4f75\u684c\u300d\u8981\u5148\u5728\u684c\u4f4d\u6253\u958b\uff09\u3002\u6642\u9593\u8ef8\u4e0a\u300c\u672a\u6392\u684c\u300d\u90a3\u4e00\u5217\u9ede\u4e00\u4e0b\u4e5f\u80fd\u6392\uff1b\u5ea7\u4f4d\u5716\u9ede\u7a7a\u8457\u7684\u684c\u5b50\u53ef\u4ee5\u76f4\u63a5\u767b\u8a18\u73fe\u5834\u5ba2\u3002\u684c\u5b50\u5728\u5ea7\u4f4d\u5716\u7684\u4f4d\u7f6e\uff0c\u8001\u95c6\u3001\u5e97\u9577\u6309\u300c\u6392\u7248\u300d\u9577\u6309\u62d6\u66f3\u5c31\u80fd\u79fb\u3002")
-B.b_f=new A.A("\u5e97\u540d\u3001\u5730\u5740\u3001\u96fb\u8a71\u5728\u54ea\u88e1\u6539\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u5e97\u5bb6\u8cc7\u6599\u300d\uff1a\u5e97\u540d\u3001\u5730\u5740\u3001\u96fb\u8a71\u3001\u8a02\u4f4d\u7db2\u5740\u3002\u8a02\u4f4d\u7db2\u5740\u5efa\u597d\u4e4b\u5f8c\uff0c\u8001\u95c6\u53ef\u4ee5\u5728\u9019\u88e1\u6539\u4e00\u6b21\uff08\u6309\u300c\u6539\u8a02\u4f4d\u7db2\u5740\uff08\u53ea\u80fd\u6539\u4e00\u6b21\uff09\u300d\uff09\uff1b\u6539\u4e86\u4e4b\u5f8c\u820a\u7db2\u5740\u6703\u81ea\u52d5\u8f49\u5230\u65b0\u7db2\u5740\uff0c\u5df2\u7d93\u767c\u51fa\u53bb\u7684\u9023\u7d50\u3001QR code \u7167\u6a23\u80fd\u7528\u3002")
-B.b_x=new A.A("\u5ee0\u5546\u7684\u96fb\u8a71\u3001\u532f\u6b3e\u5e33\u865f\u5728\u54ea\u88e1\u586b\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u5ee0\u5546\u8cc7\u6599\u300d\uff1a\u806f\u7d61\u65b9\u5f0f\u3001\u532f\u6b3e\u5e33\u865f\u3001\u7d50\u5e33\u65e5\uff0c\u548c\u540c\u4e00\u5bb6\u5ee0\u5546\u7684\u4e0d\u540c\u5beb\u6cd5\uff08\u4e5f\u53eb\u505a\uff09\u3002\u5e33\u865f\u586b\u597d\uff0c\u5e33\u52d9\u7684\u300c\u5f85\u532f\u6b3e\u300d\u5c31\u770b\u5f97\u5230\u3001\u53ef\u4ee5\u8907\u88fd\u3002")
-B.b2m=new A.A("\u73fe\u91d1\u3001\u5237\u5361\u3001\u5916\u9001\u5e73\u53f0\u9019\u4e9b\u6536\u6b3e\u65b9\u5f0f\u5728\u54ea\u88e1\u8a2d\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u6536\u6b3e\u65b9\u5f0f\u8207\u71df\u6536\u5206\u985e\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u6709\u54ea\u4e9b\u6536\u6b3e\u65b9\u5f0f\uff08\u73fe\u91d1\u3001\u5237\u5361\u3001\u884c\u52d5\u652f\u4ed8\u3001\u5916\u9001\u5e73\u53f0\uff09\uff0c\u71df\u6536\u600e\u9ebc\u5206\u985e\u3002\u5916\u9001\u5e73\u53f0\u53ef\u4ee5\u586b\u62bd\u6210\u5e7e %\uff0c\u7e3d\u89bd\u7684\u640d\u76ca\u6703\u81ea\u52d5\u6263\u3002")
-B.b2b=new A.A("\u5ba2\u4eba\u5148\u4ed8\u7684\u8a02\u91d1\uff08\u62bc\u91d1\uff09\u600e\u9ebc\u8a18\uff1f","\u5ba2\u4eba\u4f86\u7684\u90a3\u5929\u518d\u7b97\u71df\u6536\uff1a\u767b\u8a18\u71df\u6536\u6642\uff0c\u5df2\u7d93\u6536\u904e\u7684\u8a02\u91d1\u586b\u5728\u300c\u8a02\u91d1\u300d\uff0c\u8ddf\u73fe\u91d1\u3001\u5237\u5361\u52a0\u8d77\u4f86\u5c31\u662f\u90a3\u5929\u7684\u6d88\u8cbb\u3002\u6536\u5230\u8a02\u91d1\u90a3\u5929\u4e0d\u7528\u8a18\u71df\u6536\uff0c\u9322\u5148\u53e6\u5916\u653e\u3002\u6c92\u6709\u300c\u8a02\u91d1\u300d\u9019\u4e00\u683c\uff0c\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 \u6536\u6b3e\u65b9\u5f0f\u8207\u71df\u6536\u5206\u985e\u300d\u65b0\u589e\u4e00\u7a2e\u6536\u6b3e\u65b9\u5f0f\u3002")
-B.b_R=new A.A("\u6708\u5e95\u8981\u532f\u7d66\u5ee0\u5546\u3001\u54e1\u5de5\u7684\u9322\u5728\u54ea\u88e1\u770b\uff1f","\u4e0b\u65b9\u300c\u5e33\u52d9\u300d\u5206\u9801\u7684\u300c\u5f85\u532f\u6b3e\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u85aa\u8cc7\u3001\u6708\u7d50\u5ee0\u5546\u3001\u79df\u91d1\u3001\u5176\u4ed6\u5206\u958b\u5217\uff0c\u6bcf\u4e00\u7b46\u53ef\u4ee5\u52fe\u300c\u5df2\u532f\u6b3e\u300d\u3001\u8907\u88fd\u5e33\u865f\u3002\u81ea\u5df1\u624b\u52d5\u52a0\u3001\u300c\u6bcf\u500b\u6708\u90fd\u6709\u300d\u7684\uff0c\u6539\u91d1\u984d\u53ea\u5f9e\u6b63\u5728\u770b\u7684\u90a3\u500b\u6708\u8d77\u7b97\uff0c\u4e4b\u524d\u7684\u7167\u820a\u3002")
-B.b1J=new A.A("\u6708\u5e95\u600e\u9ebc\u8ddf\u5ee0\u5546\u5c0d\u5e33\uff1f","\u300c\u5e33\u52d9\u300d\u7684\u300c\u6708\u7d50\u5ee0\u5546\u300d\uff1a\u9032\u8ca8\u5408\u8a08\u8ddf\u8acb\u6b3e\u55ae\u4e00\u6a23\uff0c\u5c31\u52fe\u300c\u5df2\u6838\u5c0d\u300d\uff0c\u6703\u5217\u5165\u5f85\u532f\u6b3e\u3002\u4e0d\u4e00\u6a23\u5c31\u9ede\u5ee0\u5546\u9032\u53bb\uff0c\u586b\u300c\u5ee0\u5546\u8acb\u6b3e\u91d1\u984d\u300d\u770b\u5dee\u591a\u5c11\uff0c\u518d\u4e00\u5f35\u4e00\u5f35\u6838\u5c0d\uff1b\u6700\u5f8c\u7167\u9032\u8ca8\u4ed8\uff0c\u6216\u7167\u8acb\u6b3e\u4ed8\uff08\u53ea\u6709\u8001\u95c6\u80fd\u6309\uff09\u3002\u9032\u8ca8\u6210\u672c\u4e0d\u6703\u6539\u8b8a\u3002")
-B.b16=new A.A("\u52fe\u597d\u7684\u300c\u5df2\u6838\u5c0d\u300d\u600e\u9ebc\u4e0d\u898b\u4e86\uff1f","\u52fe\u597d\u4e4b\u5f8c\u90a3\u5bb6\u7684\u9032\u8ca8\u91d1\u984d\u8b8a\u4e86\uff08\u88dc\u767b\u3001\u4fee\u6539\u3001\u9000\u8ca8\uff09\uff0c\u6703\u81ea\u52d5\u53d6\u6d88\u300c\u5df2\u6838\u5c0d\u300d\u3001\u5148\u79fb\u51fa\u5f85\u532f\u6b3e\uff0c\u4e26\u901a\u77e5\u4f60\u3002\u9ede\u9032\u53bb\u770b\u5f9e\u591a\u5c11\u8b8a\u591a\u5c11\uff0c\u6c92\u554f\u984c\u518d\u52fe\u4e00\u6b21\u3002\u5df2\u7d93\u532f\u904e\u7684\uff0c\u5f85\u532f\u6b3e\u6703\u5beb\u9084\u5dee\u591a\u5c11\uff0c\u88dc\u532f\u597d\u6309\u4e00\u4e0b\u5c31\u597d\u3002")
-B.b3b=new A.A("\u9032\u8ca8\u5df2\u6838\u92b7\uff0c\u9084\u8981\u4ed8\u5ee0\u5546\u55ce\uff1f","\u6838\u92b7\u53ea\u4ee3\u8868\u55ae\u64da\u6838\u904e\u3002\u8981\u4ed8\u7684\u9322\u770b\u300c\u5e33\u52d9 \u2192 \u5f85\u532f\u6b3e\u300d\uff1a\u52fe\u4e86\u300c\u5df2\u6838\u5c0d\u300d\u7684\u5ee0\u5546\u624d\u6703\u5217\u9032\u4f86\uff0c\u5408\u4f75\u532f\u6b3e\u8981\u6574\u7d44\u90fd\u52fe\u3002\u638c\u71c8\u4e0d\u6703\u81ea\u52d5\u8f49\u5e33\uff0c\u4ed8\u5b8c\u518d\u52fe\u300c\u5df2\u532f\u6b3e\u300d\u3002")
-B.b0p=new A.A("\u6708\u8cbb\u591a\u5c11\uff1f\u8a66\u7528\u9084\u5269\u5e7e\u5929\uff1f\u600e\u9ebc\u52a0\u5206\u5e97\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b9\u6848\u8207\u4ed8\u6b3e\u300d\uff08\u53ea\u6709\u8001\u95c6\uff09\uff1a\u8a66\u7528\u5230\u54ea\u4e00\u5929\u3001\u6bcf\u6708\u8cbb\u7528\uff08990 \u5143\uff0c\u6bcf\u591a\u4e00\u5bb6\u5206\u5e97 +690 \u5143\uff0c\u90fd\u542b\u71df\u696d\u7a05\uff09\u3001\u65b0\u589e\u5206\u5e97\u3001\u95dc\u9589\u5206\u5e97\u90fd\u5728\u9019\u88e1\u3002")
-B.aZB=new A.A("\u8a66\u7528\u5230\u671f\u4ee5\u5f8c\uff0c\u8cc7\u6599\u6703\u600e\u6a23\uff1f","\u514d\u8cbb\u8a66\u7528 60 \u5929\u3002\u5230\u671f\u9084\u6c92\u958b\u901a\uff1a\u8cc7\u6599\u4e00\u7b46\u90fd\u4e0d\u6703\u5c11\uff0c\u53ea\u662f\u8b8a\u6210\u53ea\u80fd\u770b\u3001\u4e0d\u80fd\u65b0\u589e\u6216\u4fee\u6539\uff0c\u7167\u6a23\u53ef\u4ee5\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u532f\u51fa\u8cc7\u6599\u300d\uff1b\u54e1\u5de5\u7167\u5e38\u6253\u5361\u3002\u8a66\u7528\u7d50\u675f 14 \u5929\u5f8c\uff0c\u5ba2\u4eba\u7684\u7dda\u4e0a\u8a02\u4f4d\u9801\u6703\u66ab\u505c\uff08\u5ba2\u4eba\u6703\u770b\u5230\u300c\u8acb\u76f4\u63a5\u806f\u7d61\u5e97\u5bb6\u300d\uff09\u3002\u8981\u7e7c\u7e8c\u7528\uff0c\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u65b9\u6848\u8207\u4ed8\u6b3e\u300d\u6309\u300c\u806f\u7d61\u958b\u901a\u300d\uff0c\u958b\u901a\u5f8c\u99ac\u4e0a\u6062\u5fa9\u3002")
-B.b0L=new A.A("\u8cc7\u6599\u53ef\u4ee5\u532f\u51fa\u6216\u5099\u4efd\u55ce\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u532f\u51fa\u8cc7\u6599\u300d\uff1a\u71df\u6536\u3001\u9032\u8ca8\u3001\u8a02\u4f4d\u3001\u73ed\u8868\u9019\u4e9b\u8cc7\u6599\u4e0b\u8f09\u6210 Excel \u81ea\u5df1\u7559\u5b58\u3002")
-B.b22=new A.A("\u5e97\u88e1\u7684\u4e8b\u53ef\u4ee5\u767c\u5230 LINE \u7fa4\u7d44\u55ce\uff1f","\u8001\u95c6\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u8a2d\u5b9a \u2192 LINE\u300d\u7167 1\uff5e4 \u6b65\u505a\uff08\u6709\u5716\u89e3\uff09\u3002\u7fa4\u7d44\u88e1\u6bcf\u500b\u4eba\u90fd\u80fd @\u6a5f\u5668\u4eba \u554f\u73ed\u8868\u3001\u4ea4\u63a5\u3001\u5eab\u5b58\u9019\u985e\u7684\u4e8b\uff1b\u71df\u696d\u984d\u3001\u5ba2\u4eba\u96fb\u8a71\u8981\u8001\u95c6\u3001\u5e97\u9577\u79c1\u8a0a\u554f\u3002")
-B.b2T=new A.A("\u600e\u9ebc\u6539\u81ea\u5df1\u7684\u767b\u5165\u5bc6\u78bc\uff1f","\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 \u6211\u7684\u5e33\u865f \u2192 \u4fee\u6539\u767b\u5165\u5bc6\u78bc\u300d\uff0c\u8a2d\u4e00\u7d44\u65b0\u5bc6\u78bc\u5c31\u597d\u3002")
-B.b0y=new A.A("\u53ef\u4ee5\u7528\u81ea\u5df1\u7684 Claude\u3001ChatGPT \u554f\u5e97\u88e1\u7684\u4e8b\u55ce\uff1f","\u53ef\u4ee5\uff0c\u4e09\u6b65\uff1a\u5230\u300c\u53f3\u4e0a\u89d2 \u22ef \u2192 AI \u71df\u904b\u9577\u300d\u9078 Claude \u6216 ChatGPT\uff0c\u6309\u300c\u8907\u88fd\u7db2\u5740\uff0c\u6253\u958b Claude\u300d\uff08\u8981\u7528\u700f\u89bd\u5668\uff0c\u7db2\u5740\u6703\u81ea\u52d5\u8907\u88fd\u597d\uff09\uff1b\u5728\u6253\u958b\u7684\u9801\u9762\u6309\u300c\u65b0\u589e\u81ea\u8a02\u9023\u63a5\u5668\u300d\uff0c\u540d\u7a31\u6253\u300c\u638c\u71c8\u300d\u3001\u7db2\u5740\u8cbc\u4e0a\uff08ChatGPT \u662f\u300c\u65b0\u589e\u300d\u2192\u300c\u5efa\u7acb\u81ea\u8a02 MCP \u4f3a\u670d\u5668\u300d\uff0c\u9a57\u8b49\u65b9\u5f0f\u9078 OAuth\uff09\uff1b\u518d\u767b\u5165\u638c\u71c8\u3001\u6309\u300c\u5141\u8a31\u300d\u3002\u8001\u95c6\u7b2c\u4e00\u6b21\u6309\u6703\u9806\u4fbf\u6253\u958b\u300c\u8b93\u9019\u5bb6\u5e97\u53ef\u4ee5\u63a5\u300d\uff1b\u5e97\u9577\u8981\u7b49\u8001\u95c6\u6253\u958b\u3002\u4e4b\u5f8c\u5728\u5c0d\u8a71\u88e1\u76f4\u63a5\u554f\u71df\u696d\u984d\u3001\u8a02\u4f4d\u3001\u73ed\u8868\uff0c\u4e5f\u80fd\u8acb\u5b83\u65b0\u589e\u3001\u4fee\u6539\u3001\u522a\u9664\u5e97\u88e1\u7684\u8cc7\u6599\uff08\u7bc4\u570d\u8ddf\u4f60\u5728 App \u88e1\u4e00\u6a23\uff09\u3002\u8001\u95c6\u3001\u5e97\u9577\u90fd\u80fd\u63a5\uff1b\u96fb\u8a71\u3001Email\u3001\u8eab\u5206\u8b49\u3001\u9280\u884c\u5e33\u865f\u4e0d\u6703\u7d66\u5b83\u3002AI \u6bcf\u4e00\u6b21\u6539\u4e86\u4ec0\u9ebc\uff0c\u8001\u95c6\u5728\u540c\u4e00\u9801\u4e0b\u9762\u300c\u6700\u8fd1 AI \u505a\u4e86\u4ec0\u9ebc\u300d\u9ede\u9032\u53bb\u770b\u5f97\u5230\uff0c\u6309\u300c\u6539\u56de\u9019\u4e00\u6b21\u300d\u5c31\u653e\u56de\u539f\u672c\u7684\u6a23\u5b50\u3002")
-B.b1w=new A.A("\u5546\u5708\u88e1\uff0c\u5225\u5bb6\u5e97\u770b\u5f97\u5230\u6211\u5011\u5e97\u7684\u4ec0\u9ebc\uff1f","\u53ea\u770b\u5f97\u5230\u4f60\u7684\u540d\u7247\u3001\u4f60\u767c\u7684\u8cbc\u6587\u548c\u7559\u8a00\uff0c\u9084\u6709\u4f60\u50b3\u7d66\u5c0d\u65b9\u7684\u79c1\u8a0a\u3002\u71df\u6536\u3001\u85aa\u8cc7\u3001\u54e1\u5de5\u3001\u8a02\u4f4d\u3001\u5ba2\u4eba\u8cc7\u6599\u90fd\u770b\u4e0d\u5230\u3002")
-B.b3c=new A.A("\u5546\u5708\u7684\u8cbc\u6587\u767c\u932f\u4e86\uff0c\u600e\u9ebc\u6539\uff1f","\u6253\u958b\u90a3\u7bc7\u8cbc\u6587\u6309\u300c\u4fee\u6539\u300d\uff0c\u6a19\u984c\u3001\u5167\u5bb9\u3001\u65e5\u671f\u3001\u4eba\u6578\u90fd\u80fd\u6539\uff1b\u5206\u985e\u548c\u7167\u7247\u4e0d\u80fd\u6539\uff0c\u8981\u63db\u5c31\u522a\u6389\u91cd\u767c\u3002\u627e\u5230\u4eba\u4e86\u6309\u300c\u6539\u6210\u5df2\u89e3\u6c7a\u300d\uff0c\u6703\u6536\u6210\u4e00\u884c\u3002\u4e00\u5929\u6700\u591a\u767c 5 \u7bc7\uff0c\u522a\u6389\u7684\u4e0d\u7b97\u3002")
-B.b0c=new A.A("\u5546\u5708\u6709\u4eba\u56de\u6211\uff0c\u624b\u6a5f\u6703\u901a\u77e5\u55ce\uff1f","\u300c\u8a0a\u606f\u300d\u6703\u6709\u7d05\u9ede\u3002\u8981\u624b\u6a5f\u901a\u77e5\u7684\u8a71\uff0c\u5230\u300c\u638c\u71c8\u5546\u5708 \u2192 \u672c\u5e97\u300d\u6253\u958b\u300c\u624b\u6a5f\u901a\u77e5\u300d\uff0c\u9019\u652f\u624b\u6a5f\u4e5f\u8981\u5728\u300c\u6211\u7684\u5e33\u865f \u2192 \u624b\u6a5f\u901a\u77e5\u300d\u6253\u958b\u3002\u901a\u77e5\u4e0d\u5beb\u5e97\u540d\u548c\u5167\u5bb9\u3002")
-B.b36=new A.A("\u638c\u6ac3\u662f\u4e0d\u662f\u6539\u540d\u4e86\uff1f","\u5c0d\uff0c2026 \u5e74 12 \u6708\u8d77\u300c\u638c\u6ac3\u300d\u6539\u53eb\u300c\u638c\u71c8\u300d\uff0c\u53f3\u4e0a\u89d2\u7684 AI \u5ba2\u670d\u8ddf\u8457\u6539\u53eb\u300c\u5c0f\u71c8\u300d\u3002\u5e33\u865f\u3001\u8cc7\u6599\u3001\u7db2\u5740\u90fd\u7167\u820a\uff0c\u4ec0\u9ebc\u90fd\u4e0d\u7528\u91cd\u65b0\u8a2d\u5b9a\uff1b\u624b\u6a5f\u684c\u9762\u7684\u5716\u793a\u3001\u63a5\u597d\u7684 Claude \u6216 ChatGPT \u4e5f\u7167\u6a23\u80fd\u7528\u3002")
-B.aL7=s([B.b12,B.b2o,B.b3h,B.b17,B.b0P,B.aZP,B.aZF,B.b0g,B.b0l,B.b1c,B.b0b,B.b2c,B.b_E,B.b25,B.aZM,B.b_v,B.aZS,B.b1B,B.aZK,B.b1H,B.b0G,B.b32,B.b_T,B.b0W,B.b2l,B.b2B,B.b_q,B.b_5,B.b0S,B.b_U,B.b0Z,B.b_y,B.b1l,B.b1Q,B.b2n,B.b24,B.b_d,B.b38,B.b_f,B.b_x,B.b2m,B.b2b,B.b_R,B.b1J,B.b16,B.b3b,B.b0p,B.aZB,B.b0L,B.b22,B.b2T,B.b0y,B.b1w,B.b3c,B.b0c,B.b36],t.L)
 B.bs0=new A.w("\u4fee\u6539\u5167\u5bb9",null,null,null,null,null,null,null,null,null,null)
 B.aAn=new A.uG(B.kM,B.bs0,null,null,null,null,null,null,null,null,null,!0,null,null,!1,null,null,null,!1,null,null,null,null,null,null,null,null,!0,null,null)
 B.aYh=new A.ih("edit",null,!0,48,null,null,null,B.aAn,null,t.wI)
 B.di=new A.w("\u522a\u9664",null,null,null,null,null,null,null,null,null,null)
 B.aAl=new A.uG(B.kN,B.di,null,null,null,null,null,null,null,null,null,!0,null,null,!1,null,null,null,!1,null,null,null,null,null,null,null,null,!0,null,null)
 B.aYj=new A.ih("delete",null,!0,48,null,null,null,B.aAl,null,t.wI)
-B.aL8=s([B.aYh,B.aYj],t.Do)
+B.aL7=s([B.aYh,B.aYj],t.Do)
 B.UD=s(["Cyn Crist","Oed Crist"],t.s)
 B.UE=s(["gener","febrer","mar\xe7","abril","maig","juny","juliol","agost","setembre","octubre","novembre","desembre"],t.s)
 B.hF=s([0,1996959894,3993919788,2567524794,124634137,1886057615,3915621685,2657392035,249268274,2044508324,3772115230,2547177864,162941995,2125561021,3887607047,2428444049,498536548,1789927666,4089016648,2227061214,450548861,1843258603,4107580753,2211677639,325883990,1684777152,4251122042,2321926636,335633487,1661365465,4195302755,2366115317,997073096,1281953886,3579855332,2724688242,1006888145,1258607687,3524101629,2768942443,901097722,1119000684,3686517206,2898065728,853044451,1172266101,3705015759,2882616665,651767980,1373503546,3369554304,3218104598,565507253,1454621731,3485111705,3099436303,671266974,1594198024,3322730930,2970347812,795835527,1483230225,3244367275,3060149565,1994146192,31158534,2563907772,4023717930,1907459465,112637215,2680153253,3904427059,2013776290,251722036,2517215374,3775830040,2137656763,141376813,2439277719,3865271297,1802195444,476864866,2238001368,4066508878,1812370925,453092731,2181625025,4111451223,1706088902,314042704,2344532202,4240017532,1658658271,366619977,2362670323,4224994405,1303535960,984961486,2747007092,3569037538,1256170817,1037604311,2765210733,3554079995,1131014506,879679996,2909243462,3663771856,1141124467,855842277,2852801631,3708648649,1342533948,654459306,3188396048,3373015174,1466479909,544179635,3110523913,3462522015,1591671054,702138776,2966460450,3352799412,1504918807,783551873,3082640443,3233442989,3988292384,2596254646,62317068,1957810842,3939845945,2647816111,81470997,1943803523,3814918930,2489596804,225274430,2053790376,3826175755,2466906013,167816743,2097651377,4027552580,2265490386,503444072,1762050814,4150417245,2154129355,426522225,1852507879,4275313526,2312317920,282753626,1742555852,4189708143,2394877945,397917763,1622183637,3604390888,2714866558,953729732,1340076626,3518719985,2797360999,1068828381,1219638859,3624741850,2936675148,906185462,1090812512,3747672003,2825379669,829329135,1181335161,3412177804,3160834842,628085408,1382605366,3423369109,3138078467,570562233,1426400815,3317316542,2998733608,733239954,1555261956,3268935591,3050360625,752459403,1541320221,2607071920,3965973030,1969922972,40735498,2617837225,3943577151,1913087877,83908371,2512341634,3803740692,2075208622,213261112,2463272603,3855990285,2094854071,198958881,2262029012,4057260610,1759359992,534414190,2176718541,4139329115,1873836001,414664567,2282248934,4279200368,1711684554,285281116,2405801727,4167216745,1634467795,376229701,2685067896,3608007406,1308918612,956543938,2808555105,3495958263,1231636301,1047427035,2932959818,3654703836,1088359270,936918e3,2847714899,3736837829,1202900863,817233897,3183342108,3401237130,1404277552,615818150,3134207493,3453421203,1423857449,601450431,3009837614,3294710456,1567103746,711928724,3020668471,3272380065,1510334235,755167117],t.t)
@@ -264526,36 +264526,36 @@ B.d8=s(["\u65e5","\u4e00","\u4e8c","\u4e09","\u56db","\u4e94","\u516d"],t.s)
 B.xT=s(["\u10d9\u10d5\u10d8","\u10dd\u10e0\u10e8","\u10e1\u10d0\u10db","\u10dd\u10d7\u10ee","\u10ee\u10e3\u10d7","\u10de\u10d0\u10e0","\u10e8\u10d0\u10d1"],t.s)
 B.xU=s(["\u0a9c\u0abe\u0aa8\u0acd\u0aaf\u0ac1","\u0aab\u0ac7\u0aac\u0acd\u0ab0\u0ac1","\u0aae\u0abe\u0ab0\u0acd\u0a9a","\u0a8f\u0aaa\u0acd\u0ab0\u0abf\u0ab2","\u0aae\u0ac7","\u0a9c\u0ac2\u0aa8","\u0a9c\u0ac1\u0ab2\u0abe\u0a88","\u0a91\u0a97\u0ab8\u0acd\u0a9f","\u0ab8\u0aaa\u0acd\u0a9f\u0ac7","\u0a91\u0a95\u0acd\u0a9f\u0acb","\u0aa8\u0ab5\u0ac7","\u0aa1\u0abf\u0ab8\u0ac7"],t.s)
 B.xV=s(["ned.","pon.","tor.","sre.","\u010det.","pet.","sob."],t.s)
-B.aLj=s(["\u0da2\u0db1","\u0db4\u0dd9\u0db6","\u0db8\u0dcf\u0dbb\u0dca","\u0d85\u0db4\u0dca\u200d\u0dbb\u0dda\u0dbd\u0dca","\u0db8\u0dd0\u0dba\u0dd2","\u0da2\u0dd6\u0db1\u0dd2","\u0da2\u0dd6\u0dbd\u0dd2","\u0d85\u0d9c\u0ddd","\u0dc3\u0dd0\u0db4\u0dca","\u0d94\u0d9a\u0dca","\u0db1\u0ddc\u0dc0\u0dd0","\u0daf\u0dd9\u0dc3\u0dd0"],t.s)
-B.aLk=s(["s\xe1nz\xe1 m\xeds\xe1to ya yambo","s\xe1nz\xe1 m\xeds\xe1to ya m\xedbal\xe9","s\xe1nz\xe1 m\xeds\xe1to ya m\xeds\xe1to","s\xe1nz\xe1 m\xeds\xe1to ya m\xednei"],t.s)
+B.aLi=s(["\u0da2\u0db1","\u0db4\u0dd9\u0db6","\u0db8\u0dcf\u0dbb\u0dca","\u0d85\u0db4\u0dca\u200d\u0dbb\u0dda\u0dbd\u0dca","\u0db8\u0dd0\u0dba\u0dd2","\u0da2\u0dd6\u0db1\u0dd2","\u0da2\u0dd6\u0dbd\u0dd2","\u0d85\u0d9c\u0ddd","\u0dc3\u0dd0\u0db4\u0dca","\u0d94\u0d9a\u0dca","\u0db1\u0ddc\u0dc0\u0dd0","\u0daf\u0dd9\u0dc3\u0dd0"],t.s)
+B.aLj=s(["s\xe1nz\xe1 m\xeds\xe1to ya yambo","s\xe1nz\xe1 m\xeds\xe1to ya m\xedbal\xe9","s\xe1nz\xe1 m\xeds\xe1to ya m\xeds\xe1to","s\xe1nz\xe1 m\xeds\xe1to ya m\xednei"],t.s)
 B.xW=s(["jan.","feb.","mars","apr.","maj","juni","juli","aug.","sep.","okt.","nov.","dec."],t.s)
-B.aLo=s([47,47,47,47,72,97,122,147],t.t)
+B.aLn=s([47,47,47,47,72,97,122,147],t.t)
 B.UI=s(["p\u0159. n. l.","n. l."],t.s)
 B.UJ=s([0,1,3,7,15,31,63,127,255],t.t)
-B.aLs=s([0.35,1],t.n)
+B.aLr=s([0.35,1],t.n)
 B.xX=s(["niedz.","pon.","wt.","\u015br.","czw.","pt.","sob."],t.s)
 B.UK=s(["d MMMM y, EEEE","d MMMM y","d MMM y","dd.MM.yy"],t.s)
 B.UL=s(["abans de Crist","despr\xe9s de Crist"],t.s)
 B.xY=s(["janv.","febr.","marts","apr.","maijs","j\u016bn.","j\u016bl.","aug.","sept.","okt.","nov.","dec."],t.s)
 B.cp=s(["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sept","Oct","Nov","Dec"],t.s)
 B.xZ=s(["D\xe9 Domhnaigh","D\xe9 Luain","D\xe9 M\xe1irt","D\xe9 C\xe9adaoin","D\xe9ardaoin","D\xe9 hAoine","D\xe9 Sathairn"],t.s)
-B.aLt=s(["linked","cancel","error"],t.s)
-B.aLu=s(["list_hide","list_add","list_alias"],t.s)
+B.aLs=s(["linked","cancel","error"],t.s)
+B.aLt=s(["list_hide","list_add","list_alias"],t.s)
 B.UM=s(["1-\u0448\u044b \u043a\u0432.","2-\u0433\u0456 \u043a\u0432.","3-\u0446\u0456 \u043a\u0432.","4-\u0442\u044b \u043a\u0432."],t.s)
 B.ER=s([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15],t.t)
 B.UN=s(["trimestrul I","trimestrul al II-lea","trimestrul al III-lea","trimestrul al IV-lea"],t.s)
 B.mV=s(["D","L","M","M","G","V","S"],t.s)
-B.b2G=new A.A("\u6309\u53f3\u4e0a\u89d2\u300c\u684c\u4f4d\u8a2d\u5b9a\u300d","\u6309\u4e0a\u9762\u7684\u300c\u684c\u4f4d\u300d")
-B.b26=new A.A("\uff08\u8001\u95c6\u53ef\u5728\u53f3\u4e0a\u89d2\u8a2d\u5b9a\u958b\u555f\uff09","\uff08\u8001\u95c6\u53ef\u6309\u4e0a\u9762\u7684\u300c\u8a02\u4f4d\u8a2d\u5b9a\u300d\u958b\u555f\uff09")
-B.b0F=new A.A("\u30fb\u5148\u8a08\u5165\uff0c\u7b49\u65e5\u5831\u8868\u5e36\u5165","")
-B.b2Q=new A.A("\u5c0d\u61c9 App \u5e33\u865f","\u9023\u7d50\u624b\u6a5f\u5e33\u865f")
-B.b_N=new A.A("\u5c0d\u61c9\u5e33\u865f","\u9023\u7d50\u624b\u6a5f\u5e33\u865f")
-B.b2g=new A.A("\u96fb\u8a71\u8a02\u4f4d","\u624b\u52d5\u65b0\u589e\u8a02\u4f4d")
+B.b2F=new A.A("\u6309\u53f3\u4e0a\u89d2\u300c\u684c\u4f4d\u8a2d\u5b9a\u300d","\u6309\u4e0a\u9762\u7684\u300c\u684c\u4f4d\u300d")
+B.b23=new A.A("\uff08\u8001\u95c6\u53ef\u5728\u53f3\u4e0a\u89d2\u8a2d\u5b9a\u958b\u555f\uff09","\uff08\u8001\u95c6\u53ef\u6309\u4e0a\u9762\u7684\u300c\u8a02\u4f4d\u8a2d\u5b9a\u300d\u958b\u555f\uff09")
+B.b0C=new A.A("\u30fb\u5148\u8a08\u5165\uff0c\u7b49\u65e5\u5831\u8868\u5e36\u5165","")
+B.b2P=new A.A("\u5c0d\u61c9 App \u5e33\u865f","\u9023\u7d50\u624b\u6a5f\u5e33\u865f")
+B.b_L=new A.A("\u5c0d\u61c9\u5e33\u865f","\u9023\u7d50\u624b\u6a5f\u5e33\u865f")
+B.b2e=new A.A("\u96fb\u8a71\u8a02\u4f4d","\u624b\u52d5\u65b0\u589e\u8a02\u4f4d")
 B.b2Y=new A.A("\u9032\u8ca8\u5831\u50f9","\u9032\u8ca8\u55ae\u50f9\u8868")
-B.b0B=new A.A("\u8a02\u4f4d\u7db2\u5740\u4ee3\u865f","\u8a02\u4f4d\u7db2\u5740\u7d50\u5c3e")
-B.b2P=new A.A("\u4eba\u529b\uff0f\u8981","\u4e0a\u73ed\uff0f\u9700\u8981")
-B.b0x=new A.A("\u4eba\u529b","\u4e0a\u73ed")
-B.aLw=s([B.b2G,B.b26,B.b0F,B.b2Q,B.b_N,B.b2g,B.b2Y,B.b0B,B.b2P,B.b0x],t.L)
+B.b0y=new A.A("\u8a02\u4f4d\u7db2\u5740\u4ee3\u865f","\u8a02\u4f4d\u7db2\u5740\u7d50\u5c3e")
+B.b2O=new A.A("\u4eba\u529b\uff0f\u8981","\u4e0a\u73ed\uff0f\u9700\u8981")
+B.b0u=new A.A("\u4eba\u529b","\u4e0a\u73ed")
+B.aLv=s([B.b2F,B.b23,B.b0C,B.b2P,B.b_L,B.b2e,B.b2Y,B.b0y,B.b2O,B.b0u],t.L)
 B.UO=s([-1440,0,1440],t.t)
 B.UP=s(["\u0406 \u0442\u043e\u049b\u0441\u0430\u043d","\u0406\u0406 \u0442\u043e\u049b\u0441\u0430\u043d","\u0406\u0406\u0406 \u0442\u043e\u049b\u0441\u0430\u043d","IV \u0442\u043e\u049b\u0441\u0430\u043d"],t.s)
 B.jI=s(["\u1010\u1014\u1004\u103a\u1039\u1002\u1014\u103d\u1031","\u1010\u1014\u1004\u103a\u1039\u101c\u102c","\u1021\u1004\u103a\u1039\u1002\u102b","\u1017\u102f\u1012\u1039\u1013\u101f\u1030\u1038","\u1000\u103c\u102c\u101e\u1015\u1010\u1031\u1038","\u101e\u1031\u102c\u1000\u103c\u102c","\u1005\u1014\u1031"],t.s)
@@ -264563,19 +264563,19 @@ B.UQ=s(["\u5099\u8a3b","\u8aaa\u660e","note","notes","memo","remark"],t.s)
 B.UR=s(["1. \u0442\u0440\u0438\u043c\u0435\u0441\u0435\u0447\u0438\u0435","2. \u0442\u0440\u0438\u043c\u0435\u0441\u0435\u0447\u0438\u0435","3. \u0442\u0440\u0438\u043c\u0435\u0441\u0435\u0447\u0438\u0435","4. \u0442\u0440\u0438\u043c\u0435\u0441\u0435\u0447\u0438\u0435"],t.s)
 B.y_=s(["\u5148\u751f","\u5c0f\u59d0"],t.s)
 B.y0=s(["N","P","\xda","S","\u010c","P","S"],t.s)
-B.aLz=s(["y, MMMM d, EEEE","y, MMMM d","y, MMM d","d/M/yy"],t.s)
+B.aLy=s(["y, MMMM d, EEEE","y, MMMM d","y, MMM d","d/M/yy"],t.s)
 B.US=s(["1 \u0dc0\u0db1 \u0d9a\u0dcf\u0dbb\u0dca\u0dad\u0dd4\u0dc0","2 \u0dc0\u0db1 \u0d9a\u0dcf\u0dbb\u0dca\u0dad\u0dd4\u0dc0","3 \u0dc0\u0db1 \u0d9a\u0dcf\u0dbb\u0dca\u0dad\u0dd4\u0dc0","4 \u0dc0\u0db1 \u0d9a\u0dcf\u0dbb\u0dca\u0dad\u0dd4\u0dc0"],t.s)
 B.UT=s(["EEEE, d MMMM y\u202f'\u0433'.","d MMMM y\u202f'\u0433'.","d MMM y\u202f'\u0433'.","d.MM.yy"],t.s)
 B.jJ=s(["\u0e21.\u0e04.","\u0e01.\u0e1e.","\u0e21\u0e35.\u0e04.","\u0e40\u0e21.\u0e22.","\u0e1e.\u0e04.","\u0e21\u0e34.\u0e22.","\u0e01.\u0e04.","\u0e2a.\u0e04.","\u0e01.\u0e22.","\u0e15.\u0e04.","\u0e1e.\u0e22.","\u0e18.\u0e04."],t.s)
 B.UU=s(["\u041d\u044d\u0433\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440","\u0425\u043e\u0451\u0440\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0413\u0443\u0440\u0430\u0432\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0414\u04e9\u0440\u04e9\u0432\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440","\u0422\u0430\u0432\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0417\u0443\u0440\u0433\u0430\u0430\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0414\u043e\u043b\u043e\u043e\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u041d\u0430\u0439\u043c\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0415\u0441\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440","\u0410\u0440\u0430\u0432\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0410\u0440\u0432\u0430\u043d \u043d\u044d\u0433\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440","\u0410\u0440\u0432\u0430\u043d \u0445\u043e\u0451\u0440\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440"],t.s)
 B.mW=s(["dom.","seg.","ter.","qua.","qui.","sex.","s\xe1b."],t.s)
 B.y1=s(["n","p","t","s","\u010d","p","s"],t.s)
-B.aLE=s(["enabled","display_name","address","phone","contact_note","contact_note_i18n","slot_times","weekday_slot_times","closed_weekdays","max_groups_per_day","max_guests_per_day","max_party","days_ahead","same_day_cutoff","large_party_size","max_large_groups_per_day","max_groups_per_slot","auto_noshow_minutes"],t.s)
-B.aLF=s(["\u9032\u8ca8","\u5eab\u5b58"],t.s)
+B.aLD=s(["enabled","display_name","address","phone","contact_note","contact_note_i18n","slot_times","weekday_slot_times","closed_weekdays","max_groups_per_day","max_guests_per_day","max_party","days_ahead","same_day_cutoff","large_party_size","max_large_groups_per_day","max_groups_per_slot","auto_noshow_minutes"],t.s)
+B.aLE=s(["\u9032\u8ca8","\u5eab\u5b58"],t.s)
 B.UV=s(["\u0434\u043e \u043d\u0430\u0448\u043e\u0457 \u0435\u0440\u0438","\u043d\u0430\u0448\u043e\u0457 \u0435\u0440\u0438"],t.s)
 B.UW=s(["\u1018\u102e\u1005\u102e","\u1021\u1012\u1031\u102e"],t.s)
-B.aLG=s(["mobile","card","delivery"],t.s)
-B.aLH=s(["\u0126d","Tn","Tl","Er","\u0126m","\u0120m","Sb"],t.s)
+B.aLF=s(["mobile","card","delivery"],t.s)
+B.aLG=s(["\u0126d","Tn","Tl","Er","\u0126m","\u0120m","Sb"],t.s)
 B.y2=s(["S","M","T","K","T","P","L"],t.s)
 B.y3=s(["So.","Ma.","Di.","Wo.","Do.","Vr.","Sa."],t.s)
 B.UX=s(["\u10eb\u10d5\u10d4\u10da\u10d8 \u10ec\u10d4\u10da\u10d7\u10d0\u10e6\u10e0\u10d8\u10ea\u10ee\u10d5\u10d8\u10d7","\u10d0\u10ee\u10d0\u10da\u10d8 \u10ec\u10d4\u10da\u10d7\u10d0\u10e6\u10e0\u10d8\u10ea\u10ee\u10d5\u10d8\u10d7"],t.s)
@@ -264587,7 +264587,7 @@ B.y6=s(["\u049a","\u0410","\u041d","\u0421","\u041c","\u041c","\u0428","\u0422",
 B.UZ=s(["\u099c\u09be\u09a8\u09c1\u09af\u09bc\u09be\u09b0\u09c0","\u09ab\u09c7\u09ac\u09cd\u09b0\u09c1\u09af\u09bc\u09be\u09b0\u09c0","\u09ae\u09be\u09b0\u09cd\u099a","\u098f\u09aa\u09cd\u09b0\u09bf\u09b2","\u09ae\u09c7","\u099c\u09c1\u09a8","\u099c\u09c1\u09b2\u09be\u0987","\u0986\u0997\u09b8\u09cd\u099f","\u09b8\u09c7\u09aa\u09cd\u099f\u09c7\u09ae\u09cd\u09ac\u09b0","\u0985\u0995\u09cd\u099f\u09cb\u09ac\u09b0","\u09a8\u09ad\u09c7\u09ae\u09cd\u09ac\u09b0","\u09a1\u09bf\u09b8\u09c7\u09ae\u09cd\u09ac\u09b0"],t.s)
 B.V_=s(["p.m.\u0113.","m.\u0113."],t.s)
 B.V0=s(["EEEE, MMMM d, y","MMMM d, y","MMM d, y","d/M/yy"],t.s)
-B.aLM=s(["sunnuntaina","maanantaina","tiistaina","keskiviikkona","torstaina","perjantaina","lauantaina"],t.s)
+B.aLL=s(["sunnuntaina","maanantaina","tiistaina","keskiviikkona","torstaina","perjantaina","lauantaina"],t.s)
 B.V1=s(["voor Christus","na Christus"],t.s)
 B.V2=s(["Alah","Alats","Tal","Alar","Alak","Zom","Asab"],t.s)
 B.V3=s(["\u04af.\u04e9.","\u04af.\u0445."],t.s)
@@ -264596,29 +264596,29 @@ B.b4f=new A.fj(["demo-cafe-milk","\u4e73\u54c1","drink",!1])
 B.b4a=new A.fj(["demo-cafe-drink","\u98f2\u54c1\u539f\u6599","drink",!1])
 B.b4x=new A.fj(["demo-cafe-food","\u751c\u9ede\u8f15\u98df","food",!1])
 B.b4h=new A.fj(["demo-cafe-misc","\u5305\u6750\u8017\u6750","other",!0])
-B.aLQ=s([B.b4d,B.b4f,B.b4a,B.b4x,B.b4h],A.b1("M<+(e,e,e,x)>"))
+B.aLP=s([B.b4d,B.b4f,B.b4a,B.b4x,B.b4h],A.b1("M<+(e,e,e,x)>"))
 B.V4=s(["newPassword"],t.s)
 B.y7=s(["H:mm:ss (zzzz)","H:mm:ss (z)","H:mm:ss","H:mm"],t.s)
 B.V5=s(["SAN","ORK","OKB","OKS","OKN","OKT","OMK"],t.s)
 B.y8=s(["\u0b30\u0b2c\u0b3f\u0b2c\u0b3e\u0b30","\u0b38\u0b4b\u0b2e\u0b2c\u0b3e\u0b30","\u0b2e\u0b19\u0b4d\u0b17\u0b33\u0b2c\u0b3e\u0b30","\u0b2c\u0b41\u0b27\u0b2c\u0b3e\u0b30","\u0b17\u0b41\u0b30\u0b41\u0b2c\u0b3e\u0b30","\u0b36\u0b41\u0b15\u0b4d\u0b30\u0b2c\u0b3e\u0b30","\u0b36\u0b28\u0b3f\u0b2c\u0b3e\u0b30"],t.s)
 B.ph=s(["1er trimestre","2e trimestre","3e trimestre","4e trimestre"],t.s)
 B.hG=s(["jan.","fev.","mar.","abr.","mai.","jun.","jul.","ago.","set.","out.","nov.","dez."],t.s)
-B.aLR=s(["\u0c09","\u0c38\u0c3e"],t.s)
+B.aLQ=s(["\u0c09","\u0c38\u0c3e"],t.s)
 B.y9=s(["ne","po","ut","st","\u0161t","pi","so"],t.s)
 B.kW=s(["1. Quartal","2. Quartal","3. Quartal","4. Quartal"],t.s)
 B.ya=s(["\u0458\u0430\u043d","\u0444\u0435\u0431","\u043c\u0430\u0440","\u0430\u043f\u0440","\u043c\u0430\u0458","\u0458\u0443\u043d","\u0458\u0443\u043b","\u0430\u0432\u0433","\u0441\u0435\u043f","\u043e\u043a\u0442","\u043d\u043e\u0432","\u0434\u0435\u0446"],t.s)
 B.dE=s(["domingo","lunes","martes","mi\xe9rcoles","jueves","viernes","s\xe1bado"],t.s)
-B.aLU=s([11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22e3,23100,24e3,25250,26400,27600,28590,29500,30300,31800,33300,34800,36300,38200,40100,42e3,43900,45800],t.t)
+B.aLT=s([11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22e3,23100,24e3,25250,26400,27600,28590,29500,30300,31800,33300,34800,36300,38200,40100,42e3,43900,45800],t.t)
 B.V6=s(["\u0399\u03b1\u03bd\u03bf\u03c5\u03ac\u03c1\u03b9\u03bf\u03c2","\u03a6\u03b5\u03b2\u03c1\u03bf\u03c5\u03ac\u03c1\u03b9\u03bf\u03c2","\u039c\u03ac\u03c1\u03c4\u03b9\u03bf\u03c2","\u0391\u03c0\u03c1\u03af\u03bb\u03b9\u03bf\u03c2","\u039c\u03ac\u03b9\u03bf\u03c2","\u0399\u03bf\u03cd\u03bd\u03b9\u03bf\u03c2","\u0399\u03bf\u03cd\u03bb\u03b9\u03bf\u03c2","\u0391\u03cd\u03b3\u03bf\u03c5\u03c3\u03c4\u03bf\u03c2","\u03a3\u03b5\u03c0\u03c4\u03ad\u03bc\u03b2\u03c1\u03b9\u03bf\u03c2","\u039f\u03ba\u03c4\u03ce\u03b2\u03c1\u03b9\u03bf\u03c2","\u039d\u03bf\u03ad\u03bc\u03b2\u03c1\u03b9\u03bf\u03c2","\u0394\u03b5\u03ba\u03ad\u03bc\u03b2\u03c1\u03b9\u03bf\u03c2"],t.s)
-B.aLX=s(["\u0a2a\u0a42.\u0a26\u0a41.","\u0a2c\u0a3e.\u0a26\u0a41."],t.s)
+B.aLW=s(["\u0a2a\u0a42.\u0a26\u0a41.","\u0a2c\u0a3e.\u0a26\u0a41."],t.s)
 B.V7=s(["\u042f\u043d\u0432\u0430\u0440\u044c","\u0424\u0435\u0432\u0440\u0430\u043b\u044c","\u041c\u0430\u0440\u0442","\u0410\u043f\u0440\u0435\u043b\u044c","\u041c\u0430\u0439","\u0418\u044e\u043d\u044c","\u0418\u044e\u043b\u044c","\u0410\u0432\u0433\u0443\u0441\u0442","\u0421\u0435\u043d\u0442\u044f\u0431\u0440\u044c","\u041e\u043a\u0442\u044f\u0431\u0440\u044c","\u041d\u043e\u044f\u0431\u0440\u044c","\u0414\u0435\u043a\u0430\u0431\u0440\u044c"],t.s)
 B.aWV=new A.rZ(!0,"\u4ea4\u901a\u6d25\u8cbc",600)
 B.aWU=new A.rZ(!1,"\u5236\u670d",300)
-B.aLY=s([B.aWV,B.aWU],t.QN)
-B.aLZ=s([3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],t.t)
+B.aLX=s([B.aWV,B.aWU],t.QN)
+B.aLY=s([3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],t.t)
 B.V8=s(["Krisztus el\u0151tt","id\u0151sz\xe1m\xedt\xe1sunk szerint"],t.s)
 B.hH=s(["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"],t.s)
-B.aM0=s(["bar","cafe","restaurant","other","drink"],t.s)
+B.aM_=s(["bar","cafe","restaurant","other","drink"],t.s)
 B.V9=s([B.iU,B.lP,B.Iw,B.qD,B.Ix],A.b1("M<oK>"))
 B.Va=s(["owner","manager","staff","all"],t.s)
 B.Vb=s(["Roimh Chr\xedost","Anno Domini"],t.s)
@@ -264632,13 +264632,13 @@ B.yb=s(["\u0c06","\u0c38\u0c4b","\u0c2e","\u0c2c\u0c41","\u0c17\u0c41","\u0c36\u
 B.yc=s(["\u043d","\u043f","\u0443","\u0441","\u0447","\u043f","\u0441"],t.s)
 B.Vc=s(["\u0d9a\u0dca\u200d\u0dbb\u0dd2.\u0db4\u0dd6.","\u0d9a\u0dca\u200d\u0dbb\u0dd2.\u0dc0."],t.s)
 B.Vd=s(["EEEE d MMMM y","d MMMM y","d MMM y","y/M/d"],t.s)
-B.aM1=s([1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],t.t)
+B.aM0=s([1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],t.t)
 B.yd=s(["sij","velj","o\u017eu","tra","svi","lip","srp","kol","ruj","lis","stu","pro"],t.s)
 B.Ve=s(["\u0908\u0938\u093e-\u092a\u0942\u0930\u094d\u0935","\u0908\u0938\u0935\u0940 \u0938\u0928"],t.s)
-B.aM2=s(["\u6309\u4e0b\u9762\u300c\u8907\u88fd\u7db2\u5740\u300d","\u6253\u958b Safari\uff08iPhone\uff09\u6216 Chrome\uff08Android\uff09\uff0c\u8cbc\u4e0a\u7db2\u5740\u6253\u958b","\u518d\u5f9e\u700f\u89bd\u5668\u52a0\u5230\u684c\u9762"],t.s)
+B.aM1=s(["\u6309\u4e0b\u9762\u300c\u8907\u88fd\u7db2\u5740\u300d","\u6253\u958b Safari\uff08iPhone\uff09\u6216 Chrome\uff08Android\uff09\uff0c\u8cbc\u4e0a\u7db2\u5740\u6253\u958b","\u518d\u5f9e\u700f\u89bd\u5668\u52a0\u5230\u684c\u9762"],t.s)
 B.Vf=s(["y\u5e74M\u6708d\u65e5 EEEE","y\u5e74M\u6708d\u65e5","y\u5e74M\u6708d\u65e5","y/M/d"],t.s)
 B.Vg=s(["\u063a.\u0645.","\u063a.\u0648."],t.s)
-B.aM5=s([31800,33300,34800,36300,38200,40100,42e3,43900,45800,48200,50600,53e3,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,15e4,156400,162800,169200,175600,182e3,189500,197e3,204500,212e3,219500,228200,236900,245600,254300,263e3,273e3,283e3,293e3,303e3,313e3],t.t)
+B.aM4=s([31800,33300,34800,36300,38200,40100,42e3,43900,45800,48200,50600,53e3,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,15e4,156400,162800,169200,175600,182e3,189500,197e3,204500,212e3,219500,228200,236900,245600,254300,263e3,273e3,283e3,293e3,303e3,313e3],t.t)
 B.EU=s(["payroll","rent","misc"],t.s)
 B.Vh=s(["Jannar","Frar","Marzu","April","Mejju","\u0120unju","Lulju","Awwissu","Settembru","Ottubru","Novembru","Di\u010bembru"],t.s)
 B.Vi=s(["pdC","ddC"],t.s)
@@ -264647,25 +264647,25 @@ B.Vk=s(["Jan","Fra","Mar","Apr","Mej","\u0120un","Lul","Aww","Set","Ott","Nov","
 B.Vl=s(["f\xf6re Kristus","efter Kristus"],t.s)
 B.Vm=s(["\u043d\u044f\u043c","\u0434\u0430\u0432\u0430\u0430","\u043c\u044f\u0433\u043c\u0430\u0440","\u043b\u0445\u0430\u0433\u0432\u0430","\u043f\u04af\u0440\u044d\u0432","\u0431\u0430\u0430\u0441\u0430\u043d","\u0431\u044f\u043c\u0431\u0430"],t.s)
 B.Vn=s(["S","K","R","S","N","T","M"],t.s)
-B.aM6=s(["\u65e5\u671f","\u985e\u5225","\u5ee0\u5546","\u6458\u8981","\u91d1\u984d","\u4ed8\u6b3e\u65b9\u5f0f","\u5df2\u6838\u92b7","\u6c92\u55ae\u64da","\u8a08\u5165"],t.s)
+B.aM5=s(["\u65e5\u671f","\u985e\u5225","\u5ee0\u5546","\u6458\u8981","\u91d1\u984d","\u4ed8\u6b3e\u65b9\u5f0f","\u5df2\u6838\u92b7","\u6c92\u55ae\u64da","\u8a08\u5165"],t.s)
 B.Vo=s(["\u03c0\u03c1\u03bf \u03a7\u03c1\u03b9\u03c3\u03c4\u03bf\u03cd","\u03bc\u03b5\u03c4\u03ac \u03a7\u03c1\u03b9\u03c3\u03c4\u03cc\u03bd"],t.s)
-B.aM7=s(["\u0d2c\u0d3f.\u0d38\u0d3f.","\u0d0e\u0d21\u0d3f"],t.s)
+B.aM6=s(["\u0d2c\u0d3f.\u0d38\u0d3f.","\u0d0e\u0d21\u0d3f"],t.s)
 B.bjO=new A.w("\u53ef\u4ee5\u52a0\u597d\u5e7e\u500b",null,null,null,null,null,null,null,null,null,null)
 B.acZ=new A.db(!1,null,B.bjO,t.Mt)
 B.bon=new A.w("\u4e00\u5b9a\u9078\u4e00\u500b",null,null,null,null,null,null,null,null,null,null)
 B.acY=new A.db(!0,null,B.bon,t.Mt)
-B.aM8=s([B.acZ,B.acY],t.st)
+B.aM7=s([B.acZ,B.acY],t.st)
 B.b3Y=new A.cl(B.oK,"\u81e8\u6642\u7f3a\u4eba\uff0c\u554f\u9644\u8fd1\u7684\u5e97","\u4e09\u5929\u5167\u8981\u7528\u4eba\uff0c\u540c\u5340\u7684\u5e97\u6703\u6536\u5230\u901a\u77e5\u3002")
 B.b3F=new A.cl(B.MH,"\u627e\u5e97\u4e00\u8d77\u505a\u6d3b\u52d5","\u806f\u540d\u5957\u9910\u3001\u5e02\u96c6\u3001\u4e92\u76f8\u653e\u50b3\u55ae\u3002")
 B.ate=new A.ao(61287,"MaterialIcons",!1)
 B.b40=new A.cl(B.ate,"\u5668\u6750\u8b93\u51fa\u3001\u627e\u4e8c\u624b","\u88fd\u51b0\u6a5f\u3001\u78e8\u8c46\u6a5f\u3001\u684c\u6905\u676f\u76e4\u3002")
 B.b3t=new A.cl(B.ih,"\u79c1\u8a0a\u5225\u5bb6\u8001\u95c6","\u5c0d\u65b9\u63a5\u53d7\u9080\u8acb\u624d\u6703\u958b\u59cb\u804a\u3002")
-B.aMa=s([B.b3Y,B.b3F,B.b40,B.b3t],A.b1("M<+(ao,e,e)>"))
+B.aM9=s([B.b3Y,B.b3F,B.b40,B.b3t],A.b1("M<+(ao,e,e)>"))
 B.Vp=s(["Sul","Lun","Meurzh","Merc\u02bcher","Yaou","Gwener","Sadorn"],t.s)
 B.ye=s(["domingo","luns","martes","m\xe9rcores","xoves","venres","s\xe1bado"],t.s)
-B.aMg=s(["1er trimestre","2.\xba trimestre","3er trimestre","4.\xba trimestre"],t.s)
-B.aMh=s(["contract","quote","warranty","insurance","license","statement","other"],t.s)
-B.aMi=s(["12:00","13:00","18:00","19:00","20:00"],t.s)
+B.aMf=s(["1er trimestre","2.\xba trimestre","3er trimestre","4.\xba trimestre"],t.s)
+B.aMg=s(["contract","quote","warranty","insurance","license","statement","other"],t.s)
+B.aMh=s(["12:00","13:00","18:00","19:00","20:00"],t.s)
 B.yf=s(["\u0d1c\u0d28\u0d41\u0d35\u0d30\u0d3f","\u0d2b\u0d46\u0d2c\u0d4d\u0d30\u0d41\u0d35\u0d30\u0d3f","\u0d2e\u0d3e\u0d7c\u0d1a\u0d4d\u0d1a\u0d4d","\u0d0f\u0d2a\u0d4d\u0d30\u0d3f\u0d7d","\u0d2e\u0d47\u0d2f\u0d4d","\u0d1c\u0d42\u0d7a","\u0d1c\u0d42\u0d32\u0d48","\u0d13\u0d17\u0d38\u0d4d\u0d31\u0d4d\u0d31\u0d4d","\u0d38\u0d46\u0d2a\u0d4d\u0d31\u0d4d\u0d31\u0d02\u0d2c\u0d7c","\u0d12\u0d15\u0d4d\u200c\u0d1f\u0d4b\u0d2c\u0d7c","\u0d28\u0d35\u0d02\u0d2c\u0d7c","\u0d21\u0d3f\u0d38\u0d02\u0d2c\u0d7c"],t.s)
 B.Vq=s(["sausio","vasario","kovo","baland\u017eio","gegu\u017e\u0117s","bir\u017eelio","liepos","rugpj\u016b\u010dio","rugs\u0117jo","spalio","lapkri\u010dio","gruod\u017eio"],t.s)
 B.Vr=s(["miloddan avvalgi","milodiy"],t.s)
@@ -264675,15 +264675,15 @@ B.bnh=new A.w("\u542b\u7a05",null,null,null,null,null,null,null,null,null,null)
 B.ad5=new A.db(!1,null,B.bnh,t.Mt)
 B.bq0=new A.w("\u672a\u7a05",null,null,null,null,null,null,null,null,null,null)
 B.adq=new A.db(!0,null,B.bq0,t.Mt)
-B.aMk=s([B.ad5,B.adq],t.st)
+B.aMj=s([B.ad5,B.adq],t.st)
 B.jK=s(["\u043d\u0434","\u043f\u043d","\u0432\u0442","\u0441\u0440","\u0447\u0442","\u043f\u0442","\u0441\u0431"],t.s)
 B.yg=s(["S","V","K","B","G","B","L","R","R","S","L","G"],t.s)
 B.yh=s(["Januarie","Februarie","Maart","April","Mei","Junie","Julie","Augustus","September","Oktober","November","Desember"],t.s)
-B.aMo=s(["1F"],t.s)
+B.aMn=s(["1F"],t.s)
 B.aDh=s([0.001200833568784504,0.002389694492170889,0.0002795742885861124],t.n)
 B.aJ0=s([0.0005891086651375999,0.0029785502573438758,0.0003270666104008398],t.n)
 B.aE3=s([0.00010146692491640572,0.0005364214359186694,0.0032979401770712076],t.n)
-B.aMr=s([B.aDh,B.aJ0,B.aE3],t.zg)
+B.aMq=s([B.aDh,B.aJ0,B.aE3],t.zg)
 B.EV=s(["roster","shiftTimes","schedule","firstPlan"],t.s)
 B.Vu=s(["Alahady","Alatsinainy","Talata","Alarobia","Alakamisy","Zoma","Asabotsy"],t.s)
 B.Vv=s(["\u099c\u09be\u09a8\u09c1","\u09ab\u09c7\u09ac","\u09ae\u09be\u09b0\u09cd\u099a","\u098f\u09aa\u09cd\u09b0\u09bf","\u09ae\u09c7","\u099c\u09c1\u09a8","\u099c\u09c1\u09b2","\u0986\u0997","\u09b8\u09c7\u09aa","\u0985\u0995\u09cd\u099f\u09cb","\u09a8\u09ad\u09c7","\u09a1\u09bf\u09b8\u09c7"],t.s)
@@ -264704,72 +264704,72 @@ B.b3S=new A.cl("\u4fdd\u96aa\u8cbb","misc",null)
 B.b3n=new A.cl("\u624b\u7e8c\u8cbb","misc","card_fee")
 B.b3L=new A.cl("\u6703\u8a08\u5e2b","misc",null)
 B.b4_=new A.cl("\u5167\u5e33\u8a18\u5e33\u8cbb","misc",null)
-B.aMu=s([B.b3l,B.b3T,B.b42,B.b3U,B.b46,B.b3I,B.b3B,B.b3Q,B.b3O,B.b3R,B.b3K,B.b43,B.b3D,B.b3S,B.b3n,B.b3L,B.b4_],A.b1("M<+(e,e,e?)>"))
+B.aMt=s([B.b3l,B.b3T,B.b42,B.b3U,B.b46,B.b3I,B.b3B,B.b3Q,B.b3O,B.b3R,B.b3K,B.b43,B.b3D,B.b3S,B.b3n,B.b3L,B.b4_],A.b1("M<+(e,e,e?)>"))
 B.jV=new A.xe(0,"auto")
 B.FV=new A.xe(1,"ichef")
 B.FW=new A.xe(2,"eats365")
 B.FX=new A.xe(3,"dudoo")
 B.a5F=new A.xe(4,"other")
-B.aMw=s([B.jV,B.FV,B.FW,B.FX,B.a5F],A.b1("M<xe>"))
-B.aMx=s([45,95,45,20,45,90,45,45,45],t.n)
+B.aMv=s([B.jV,B.FV,B.FW,B.FX,B.a5F],A.b1("M<xe>"))
+B.aMw=s([45,95,45,20,45,90,45,45,45],t.n)
 B.Vw=s(["y MMMM d, EEEE","y MMMM d","y MMM d","y-MM-dd"],t.s)
 B.yi=s(["led","\xfano","b\u0159e","dub","kv\u011b","\u010dvn","\u010dvc","srp","z\xe1\u0159","\u0159\xedj","lis","pro"],t.s)
-B.aMz=s([120,120,20,45,20,15,20,120,120],t.n)
+B.aMy=s([120,120,20,45,20,15,20,120,120],t.n)
 B.pi=s(["antes de Cristo","depois de Cristo"],t.s)
 B.Vx=s(["domenie","lunis","martars","miercus","joibe","vinars","sabide"],t.s)
 B.Vy=s(["trim. I","trim. II","trim. III","trim. IV"],t.s)
 B.aJd=s(["\u623f\u79df","\u79df\u91d1"],t.s)
-B.aN_=s(["\u54e1\u5de5","\u540c\u4e8b","\u5e97\u54e1","\u5925\u4f34","\u4eba\u54e1"],t.s)
-B.aMP=s(["\u9080\u8acb","\u52a0\u5165","\u9080\u8acb\u78bc"],t.s)
-B.aLC=s(["\u63db\u73ed","\u5c0d\u8abf","\u8abf\u73ed","\u4ea4\u63db\u73ed"],t.s)
-B.aMD=s(["\u5fd8\u8a18\u6253\u5361","\u5fd8\u6253\u5361","\u6f0f\u6253\u5361","\u88dc\u767b","\u88dc\u6253\u5361"],t.s)
-B.aHu=s(["\u85aa\u6c34","\u85aa\u8cc7","\u5de5\u8cc7","\u85aa\u8cc7\u55ae"],t.s)
+B.aMZ=s(["\u54e1\u5de5","\u540c\u4e8b","\u5e97\u54e1","\u5925\u4f34","\u4eba\u54e1"],t.s)
+B.aMO=s(["\u9080\u8acb","\u52a0\u5165","\u9080\u8acb\u78bc"],t.s)
+B.aLB=s(["\u63db\u73ed","\u5c0d\u8abf","\u8abf\u73ed","\u4ea4\u63db\u73ed"],t.s)
+B.aMC=s(["\u5fd8\u8a18\u6253\u5361","\u5fd8\u6253\u5361","\u6f0f\u6253\u5361","\u88dc\u767b","\u88dc\u6253\u5361"],t.s)
+B.aHv=s(["\u85aa\u6c34","\u85aa\u8cc7","\u5de5\u8cc7","\u85aa\u8cc7\u55ae"],t.s)
 B.aFs=s(["\u4f11\u5047","\u6307\u4f11","\u8acb\u5047","\u6392\u4f11","\u60f3\u4f11"],t.s)
 B.aNL=s(["\u71df\u6536","\u71df\u696d\u984d","\u696d\u7e3e","\u65e5\u7d50"],t.s)
-B.aMb=s(["\u8a02\u4f4d","\u9810\u7d04","\u8a02\u684c"],t.s)
-B.aH8=s(["\u5bc6\u78bc","\u767b\u5165\u5bc6\u78bc"],t.s)
+B.aMa=s(["\u8a02\u4f4d","\u9810\u7d04","\u8a02\u684c"],t.s)
+B.aH9=s(["\u5bc6\u78bc","\u767b\u5165\u5bc6\u78bc"],t.s)
 B.aCA=s(["\u684c\u9762","\u4e3b\u756b\u9762","\u5b89\u88dd","\u6377\u5f91"],t.s)
-B.aFI=s(["\u71df\u696d\u6642\u9593","\u958b\u5e97\u6642\u9593","\u5e7e\u9ede\u958b","\u958b\u9580","\u6253\u70ca","\u71df\u696d","\u5348\u4f11","\u5e73\u65e5","\u5047\u65e5","\u9031\u672b"],t.s)
-B.aLy=s(["\u516c\u4f11","\u5e97\u4f11","\u4f11\u606f\u65e5","\u516c\u4f11\u65e5","\u4e0d\u71df\u696d"],t.s)
+B.aFJ=s(["\u71df\u696d\u6642\u9593","\u958b\u5e97\u6642\u9593","\u5e7e\u9ede\u958b","\u958b\u9580","\u6253\u70ca","\u71df\u696d","\u5348\u4f11","\u5e73\u65e5","\u5047\u65e5","\u9031\u672b"],t.s)
+B.aLx=s(["\u516c\u4f11","\u5e97\u4f11","\u4f11\u606f\u65e5","\u516c\u4f11\u65e5","\u4e0d\u71df\u696d"],t.s)
 B.aJg=s(["\u5ee0\u5546","\u4f9b\u61c9\u5546","\u9032\u8ca8\u5546"],t.s)
-B.aLh=s(["\u532f\u6b3e","\u8f49\u5e33","\u4ed8\u6b3e"],t.s)
-B.aLL=s(["\u5c0d\u5e33","\u8acb\u6b3e","\u8acb\u6b3e\u55ae","\u5df2\u6838\u5c0d"],t.s)
-B.aNf=s(["\u684c\u4f4d","\u684c\u865f","\u5ea7\u4f4d","\u6392\u684c","\u4f75\u684c"],t.s)
+B.aLg=s(["\u532f\u6b3e","\u8f49\u5e33","\u4ed8\u6b3e"],t.s)
+B.aLK=s(["\u5c0d\u5e33","\u8acb\u6b3e","\u8acb\u6b3e\u55ae","\u5df2\u6838\u5c0d"],t.s)
+B.aNe=s(["\u684c\u4f4d","\u684c\u865f","\u5ea7\u4f4d","\u6392\u684c","\u4f75\u684c"],t.s)
 B.aKt=s(["\u6708\u8cbb","\u8cbb\u7528","\u50f9\u9322","\u6536\u8cbb","\u65b9\u6848","\u8a02\u95b1"],t.s)
-B.aGG=s(["\u532f\u51fa","\u5099\u4efd","\u4e0b\u8f09"],t.s)
+B.aGH=s(["\u532f\u51fa","\u5099\u4efd","\u4e0b\u8f09"],t.s)
 B.aJ1=s(["\u8a66\u7528","\u5230\u671f","\u904e\u671f","\u53ea\u80fd\u770b","\u958b\u901a"],t.s)
-B.aHk=s(["\u5ba2\u55ae","\u5ba2\u55ae\u50f9","\u5e73\u5747\u6d88\u8cbb"],t.s)
-B.aHa=s(["\u6210\u672c\u7387","\u9152\u6c34\u6210\u672c\u7387","\u98f2\u54c1\u6210\u672c\u7387","\u9910\u9ede\u6210\u672c\u7387","\u98f2\u6599\u6210\u672c\u7387","\u9032\u8ca8\u6210\u672c\u7387"],t.s)
-B.aMs=s(["\u4f4e\u6d88","\u6700\u4f4e\u6d88\u8cbb","\u6bcf\u4eba\u4f4e\u6d88"],t.s)
-B.aGj=s(["\u62bd\u6210","\u5916\u9001\u62bd\u6210","\u5e73\u53f0\u62bd\u6210","\u5916\u9001\u5e73\u53f0"],t.s)
+B.aHl=s(["\u5ba2\u55ae","\u5ba2\u55ae\u50f9","\u5e73\u5747\u6d88\u8cbb"],t.s)
+B.aHb=s(["\u6210\u672c\u7387","\u9152\u6c34\u6210\u672c\u7387","\u98f2\u54c1\u6210\u672c\u7387","\u9910\u9ede\u6210\u672c\u7387","\u98f2\u6599\u6210\u672c\u7387","\u9032\u8ca8\u6210\u672c\u7387"],t.s)
+B.aMr=s(["\u4f4e\u6d88","\u6700\u4f4e\u6d88\u8cbb","\u6bcf\u4eba\u4f4e\u6d88"],t.s)
+B.aGk=s(["\u62bd\u6210","\u5916\u9001\u62bd\u6210","\u5e73\u53f0\u62bd\u6210","\u5916\u9001\u5e73\u53f0"],t.s)
 B.aBp=s(["\u6536\u6b3e","\u6536\u9322","\u4ed8\u9322","\u7d50\u5e33","\u6536\u9280"],t.s)
-B.aLc=s(["\u9ede\u55ae","\u9ede\u9910","\u51fa\u55ae","\u770b\u55ae","pos"],t.s)
+B.aLb=s(["\u9ede\u55ae","\u9ede\u9910","\u51fa\u55ae","\u770b\u55ae","pos"],t.s)
 B.aNO=s(["\u6298\u6263","\u6253\u6298","\u512a\u60e0","\u62db\u5f85","\u54e1\u5de5\u9910"],t.s)
 B.aEW=s(["\u8ce3\u5b8c","\u552e\u5b8c","\u7f3a\u8ca8","\u6c92\u4e86"],t.s)
 B.aIb=s(["\u5927\u5c0f","\u4e2d\u676f","\u5927\u676f","\u676f\u578b","\u5c3a\u5bf8"],t.s)
 B.aB2=s(["\u751c\u5ea6","\u51b0\u584a","\u51b0\u91cf","\u5c11\u51b0","\u534a\u7cd6"],t.s)
-B.aN7=s(["\u719f\u5ba2","\u8001\u6a23\u5b50","\u5e38\u5ba2"],t.s)
-B.aHj=s(["\u98f2\u6599\u5e97","\u624b\u6416\u98f2","\u624b\u6416","\u8336\u98f2"],t.s)
+B.aN6=s(["\u719f\u5ba2","\u8001\u6a23\u5b50","\u5e38\u5ba2"],t.s)
+B.aHk=s(["\u98f2\u6599\u5e97","\u624b\u6416\u98f2","\u624b\u6416","\u8336\u98f2"],t.s)
 B.aEY=s(["\u8a02\u91d1","\u62bc\u91d1","\u8a02\u4f4d\u8a02\u91d1","\u9810\u4ed8"],t.s)
-B.aGu=s(["\u96dc\u9805","\u96dc\u652f","\u5176\u4ed6\u652f\u51fa"],t.s)
-B.aLN=s(["\u52de\u5065\u4fdd","\u52de\u4fdd","\u5065\u4fdd","\u52de\u9000"],t.s)
+B.aGv=s(["\u96dc\u9805","\u96dc\u652f","\u5176\u4ed6\u652f\u51fa"],t.s)
+B.aLM=s(["\u52de\u5065\u4fdd","\u52de\u4fdd","\u5065\u4fdd","\u52de\u9000"],t.s)
 B.aIp=s(["\u5546\u5708","\u9644\u8fd1\u7684\u5e97","\u9694\u58c1\u5e97","\u540c\u696d"],t.s)
-B.aLd=s(["\u638c\u71c8","\u638c\u6ac3"],t.s)
-B.aFW=s(["\u5c0f\u71c8","\u5c0f\u638c\u6ac3"],t.s)
-B.EW=s([B.aJd,B.aN_,B.aMP,B.aLC,B.aMD,B.aHu,B.aFs,B.aNL,B.aMb,B.aH8,B.aCA,B.aFI,B.aLy,B.aJg,B.aLh,B.aLL,B.aNf,B.aKt,B.aGG,B.aJ1,B.aHk,B.aHa,B.aMs,B.aGj,B.aBp,B.aLc,B.aNO,B.aEW,B.aIb,B.aB2,B.aN7,B.aHj,B.aEY,B.aGu,B.aLN,B.aIp,B.aLd,B.aFW],t.rj)
+B.aLc=s(["\u638c\u71c8","\u638c\u6ac3"],t.s)
+B.aFX=s(["\u5c0f\u71c8","\u5c0f\u638c\u6ac3"],t.s)
+B.EW=s([B.aJd,B.aMZ,B.aMO,B.aLB,B.aMC,B.aHv,B.aFs,B.aNL,B.aMa,B.aH9,B.aCA,B.aFJ,B.aLx,B.aJg,B.aLg,B.aLK,B.aNe,B.aKt,B.aGH,B.aJ1,B.aHl,B.aHb,B.aMr,B.aGk,B.aBp,B.aLb,B.aNO,B.aEW,B.aIb,B.aB2,B.aN6,B.aHk,B.aEY,B.aGv,B.aLM,B.aIp,B.aLc,B.aFX],t.rj)
 B.Vz=s(["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"],t.s)
-B.aMC=s([0,0,1,2,3],t.t)
+B.aMB=s([0,0,1,2,3],t.t)
 B.VB=s(["Okwokubanza","Okwakabiri","Okwakashatu","Okwakana","Okwakataana","Okwamukaaga","Okwamushanju","Okwamunaana","Okwamwenda","Okwaikumi","Okwaikumi na kumwe","Okwaikumi na ibiri"],t.s)
 B.yk=s(["Ocak","\u015eubat","Mart","Nisan","May\u0131s","Haziran","Temmuz","A\u011fustos","Eyl\xfcl","Ekim","Kas\u0131m","Aral\u0131k"],t.s)
 B.WA=new A.rQ("zh",null,"TW")
 B.aNX=new A.rQ("en",null,null)
-B.aMF=s([B.WA,B.aNX],t.ss)
-B.b1s=new A.A("demo-mgr-1","\u5e97\u9577\u5c0f\u7f8e")
+B.aME=s([B.WA,B.aNX],t.ss)
+B.b1p=new A.A("demo-mgr-1","\u5e97\u9577\u5c0f\u7f8e")
 B.b3f=new A.A("demo-mgr-2","\u5e97\u9577\u963f\u660e")
-B.aMH=s([B.b1s,B.b3f],t.L)
+B.aMG=s([B.b1p,B.b3f],t.L)
 B.yl=s(["\u0c1c\u0c28","\u0c2b\u0c3f\u0c2c\u0c4d\u0c30","\u0c2e\u0c3e\u0c30\u0c4d\u0c1a\u0c3f","\u0c0f\u0c2a\u0c4d\u0c30\u0c3f","\u0c2e\u0c47","\u0c1c\u0c42\u0c28\u0c4d","\u0c1c\u0c41\u0c32\u0c48","\u0c06\u0c17","\u0c38\u0c46\u0c2a\u0c4d\u0c1f\u0c46\u0c02","\u0c05\u0c15\u0c4d\u0c1f\u0c4b","\u0c28\u0c35\u0c02","\u0c21\u0c3f\u0c38\u0c46\u0c02"],t.s)
-B.aMI=s(["kalo saba f\u0254l\u0254","kalo saba filanan","kalo saba sabanan","kalo saba naaninan"],t.s)
-B.aMJ=s(["\u54e1\u5de5\u540d\u518a\u532f\u5165\u8aaa\u660e","","\u66b1\u7a31\uff1a\u5fc5\u586b\uff0c\u6700\u591a 20 \u500b\u5b57\uff0c\u5c31\u662f\u73ed\u8868\u4e0a\u986f\u793a\u7684\u540d\u5b57\uff08\u7167\u7247\u8fa8\u8b58\u3001\u6392\u73ed\u90fd\u9760\u5b83\uff09\u3002\u540c\u4e00\u4efd\u6a94\u6848\u88e1\u4e0d\u80fd\u91cd\u8907\u3002","\u5168\u540d\uff1a\u53ef\u4ee5\u7a7a\u767d\uff0c\u6700\u591a 40 \u500b\u5b57\uff08\u85aa\u8cc7\u55ae\u4e0a\u7528\u5168\u540d\uff09\u3002","\u6b63\u8077\uff0f\u517c\u8077\uff1a\u6b63\u8077\u6216\u517c\u8077\uff0c\u7a7a\u767d\uff1d\u6b63\u8077\u3002","\u5230\u8077\u65e5\uff1a\u4f8b 2026-03-01\uff1b\u53ef\u4ee5\u7a7a\u767d\u3002","\u96fb\u8a71\u3001\u7dca\u6025\u806f\u7d61\u96fb\u8a71\uff1a\u53ef\u4ee5\u7a7a\u767d\uff1b\u6709\u586b\u8981\u662f\u6b63\u78ba\u7684\u96fb\u8a71\u3002","","\u8d77\u85aa\uff08\u53ef\u4ee5\u6574\u6bb5\u7a7a\u767d\uff0c\u4e4b\u5f8c\u5728\u300c\u54e1\u5de5\u300d\u9ede\u4eba\u518d\u586b\uff09\uff1a","\u8a08\u85aa\u65b9\u5f0f\uff1a\u6708\u85aa\u3001\u6642\u85aa\u6216\u65e5\u85aa\u3002","\u8d77\u85aa\u91d1\u984d\uff1a\u6708\u85aa\u586b\u4e00\u500b\u6708\u3001\u6642\u85aa\u586b\u4e00\u5c0f\u6642\u3001\u65e5\u85aa\u586b\u4e00\u5929\u7684\u91d1\u984d\u3002","\u8d77\u85aa\u751f\u6548\u65e5\uff1a\u7a7a\u767d\uff1d\u7528\u5230\u8077\u65e5\uff1b\u5169\u500b\u90fd\u7a7a\u767d\u5c31\u4e0d\u80fd\u586b\u8d77\u85aa\u3002","\u6295\u4fdd\u7d1a\u8ddd\uff1a\u53ef\u4ee5\u7a7a\u767d\u3002","\u53ea\u6709\u8001\u95c6\uff08\u6216\u8001\u95c6\u5141\u8a31\u770b\u85aa\u8cc7\u7684\u5e97\u9577\uff09\u80fd\u532f\u5165\u8d77\u85aa\uff1b\u4e0d\u80fd\u770b\u85aa\u8cc7\u7684\u4eba\u8acb\u628a\u8d77\u85aa\u90a3\u5e7e\u6b04\u6e05\u7a7a\u3002","","\u8eab\u5206\u8b49\u3001\u9280\u884c\u5e33\u865f\u4e0d\u653e\u9032\u532f\u5165\uff1a\u8acb\u5728 App\u300c\u54e1\u5de5\u300d\u9ede\u4eba\u4e00\u4f4d\u4e00\u4f4d\u586b\u3002","\u73ed\u8868\u4e0a\u5df2\u7d93\u6709\u540c\u4e00\u500b\u66b1\u7a31\u7684\u4eba\uff08\u5305\u542b\u5df2\u505c\u7528\u7684\uff09\u6703\u7565\u904e\u3001\u4e0d\u6539\u539f\u672c\u7684\u8cc7\u6599\u3002","\u4efb\u4f55\u4e00\u5217\u6709\u554f\u984c\u5c31\u6574\u6279\u4e0d\u532f\u5165\uff0c\u6539\u597d\u518d\u9078\u4e00\u6b21\u6a94\u6848\u3002","\u532f\u5165\u5f8c\u5728 App\u300c\u532f\u5165\u3001\u532f\u51fa\u54e1\u5de5\u540d\u518a\u300d\u53ef\u4ee5\u6574\u6279\u5fa9\u539f\uff08\u505c\u7528\uff0c\u4e0d\u522a\u9664\uff1b\u5df2\u7d93\u6709\u6253\u5361\u6216\u85aa\u8cc7\u7684\u4eba\u6703\u7559\u8457\uff09\u3002"],t.s)
+B.aMH=s(["kalo saba f\u0254l\u0254","kalo saba filanan","kalo saba sabanan","kalo saba naaninan"],t.s)
+B.aMI=s(["\u54e1\u5de5\u540d\u518a\u532f\u5165\u8aaa\u660e","","\u66b1\u7a31\uff1a\u5fc5\u586b\uff0c\u6700\u591a 20 \u500b\u5b57\uff0c\u5c31\u662f\u73ed\u8868\u4e0a\u986f\u793a\u7684\u540d\u5b57\uff08\u7167\u7247\u8fa8\u8b58\u3001\u6392\u73ed\u90fd\u9760\u5b83\uff09\u3002\u540c\u4e00\u4efd\u6a94\u6848\u88e1\u4e0d\u80fd\u91cd\u8907\u3002","\u5168\u540d\uff1a\u53ef\u4ee5\u7a7a\u767d\uff0c\u6700\u591a 40 \u500b\u5b57\uff08\u85aa\u8cc7\u55ae\u4e0a\u7528\u5168\u540d\uff09\u3002","\u6b63\u8077\uff0f\u517c\u8077\uff1a\u6b63\u8077\u6216\u517c\u8077\uff0c\u7a7a\u767d\uff1d\u6b63\u8077\u3002","\u5230\u8077\u65e5\uff1a\u4f8b 2026-03-01\uff1b\u53ef\u4ee5\u7a7a\u767d\u3002","\u96fb\u8a71\u3001\u7dca\u6025\u806f\u7d61\u96fb\u8a71\uff1a\u53ef\u4ee5\u7a7a\u767d\uff1b\u6709\u586b\u8981\u662f\u6b63\u78ba\u7684\u96fb\u8a71\u3002","","\u8d77\u85aa\uff08\u53ef\u4ee5\u6574\u6bb5\u7a7a\u767d\uff0c\u4e4b\u5f8c\u5728\u300c\u54e1\u5de5\u300d\u9ede\u4eba\u518d\u586b\uff09\uff1a","\u8a08\u85aa\u65b9\u5f0f\uff1a\u6708\u85aa\u3001\u6642\u85aa\u6216\u65e5\u85aa\u3002","\u8d77\u85aa\u91d1\u984d\uff1a\u6708\u85aa\u586b\u4e00\u500b\u6708\u3001\u6642\u85aa\u586b\u4e00\u5c0f\u6642\u3001\u65e5\u85aa\u586b\u4e00\u5929\u7684\u91d1\u984d\u3002","\u8d77\u85aa\u751f\u6548\u65e5\uff1a\u7a7a\u767d\uff1d\u7528\u5230\u8077\u65e5\uff1b\u5169\u500b\u90fd\u7a7a\u767d\u5c31\u4e0d\u80fd\u586b\u8d77\u85aa\u3002","\u6295\u4fdd\u7d1a\u8ddd\uff1a\u53ef\u4ee5\u7a7a\u767d\u3002","\u53ea\u6709\u8001\u95c6\uff08\u6216\u8001\u95c6\u5141\u8a31\u770b\u85aa\u8cc7\u7684\u5e97\u9577\uff09\u80fd\u532f\u5165\u8d77\u85aa\uff1b\u4e0d\u80fd\u770b\u85aa\u8cc7\u7684\u4eba\u8acb\u628a\u8d77\u85aa\u90a3\u5e7e\u6b04\u6e05\u7a7a\u3002","","\u8eab\u5206\u8b49\u3001\u9280\u884c\u5e33\u865f\u4e0d\u653e\u9032\u532f\u5165\uff1a\u8acb\u5728 App\u300c\u54e1\u5de5\u300d\u9ede\u4eba\u4e00\u4f4d\u4e00\u4f4d\u586b\u3002","\u73ed\u8868\u4e0a\u5df2\u7d93\u6709\u540c\u4e00\u500b\u66b1\u7a31\u7684\u4eba\uff08\u5305\u542b\u5df2\u505c\u7528\u7684\uff09\u6703\u7565\u904e\u3001\u4e0d\u6539\u539f\u672c\u7684\u8cc7\u6599\u3002","\u4efb\u4f55\u4e00\u5217\u6709\u554f\u984c\u5c31\u6574\u6279\u4e0d\u532f\u5165\uff0c\u6539\u597d\u518d\u9078\u4e00\u6b21\u6a94\u6848\u3002","\u532f\u5165\u5f8c\u5728 App\u300c\u532f\u5165\u3001\u532f\u51fa\u54e1\u5de5\u540d\u518a\u300d\u53ef\u4ee5\u6574\u6279\u5fa9\u539f\uff08\u505c\u7528\uff0c\u4e0d\u522a\u9664\uff1b\u5df2\u7d93\u6709\u6253\u5361\u6216\u85aa\u8cc7\u7684\u4eba\u6703\u7559\u8457\uff09\u3002"],t.s)
 B.VC=s(["salary","vendor","rent","fixed"],t.s)
 B.VD=s(["\u043f\u0440\u0435\u0434\u0438 \u0425\u0440\u0438\u0441\u0442\u0430","\u0441\u043b\u0435\u0434 \u0425\u0440\u0438\u0441\u0442\u0430"],t.s)
 B.ym=s(["\u0441","\u043b","\u0441","\u043a","\u043c","\u0447","\u043b","\u0436","\u0432","\u043a","\u043b","\u0441"],t.s)
@@ -264785,18 +264785,18 @@ B.a1w=new A.pa(8,"symbolModifier")
 B.VE=s([B.n5,B.n6,B.n7,B.n8,B.Fw,B.Fx,B.Fy,B.Fz,B.a1w],A.b1("M<pa>"))
 B.bht=new A.w("\u5176\u4ed6",null,null,null,null,null,null,null,null,null,null)
 B.ad8=new A.db("other",null,B.bht,t.F)
-B.aMN=s([B.IR,B.ad8],t.CK)
+B.aMM=s([B.IR,B.ad8],t.CK)
 B.yn=s(["E","P","M","A","M","Hun","Hul","Ago","Set","Okt","Nob","Dis"],t.s)
 B.VF=s(["08:00-12:00","12:00-16:00","16:00-20:00"],t.s)
 B.VG=s(["Kabla ya Kristo","Baada ya Kristo"],t.s)
 B.aeT=new A.avf()
 B.aeZ=new A.aBL()
 B.aeP=new A.atR()
-B.aMR=s([B.aeT,B.aeZ,B.aeP],t.a9)
+B.aMQ=s([B.aeT,B.aeZ,B.aeP],t.a9)
 B.VH=s(["\u0db4\u0dd9.\u0dc0.","\u0db4.\u0dc0."],t.s)
 B.yo=s(["\u0d89","\u0dc3","\u0d85","\u0db6","\u0db6\u0dca\u200d\u0dbb","\u0dc3\u0dd2","\u0dc3\u0dd9"],t.s)
 B.VI=s(["eram\u0131zdan \u0259vv\u0259l","yeni era"],t.s)
-B.aMT=s(["\u13cc\u13be\u13b4","\u13d2\u13af\u13f1\u13a2"],t.s)
+B.aMS=s(["\u13cc\u13be\u13b4","\u13d2\u13af\u13f1\u13a2"],t.s)
 B.cO=s(["1st quarter","2nd quarter","3rd quarter","4th quarter"],t.s)
 B.VJ=s(["\u0e01\u0e48\u0e2d\u0e19 \u0e04.\u0e28.","\u0e04.\u0e28."],t.s)
 B.VK=s(["L\u0101pule","Po\u02bbakahi","Po\u02bbalua","Po\u02bbakolu","Po\u02bbah\u0101","Po\u02bbalima","Po\u02bbaono"],t.s)
@@ -264805,13 +264805,13 @@ B.yp=s(["jan","shk","mar","pri","maj","qer","korr","gush","sht","tet","n\xebn","
 B.yq=s(["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"],t.s)
 B.VM=s(["cccc d. MMMM y","d. MMMM y","d.M.y","d.M.y"],t.s)
 B.VN=s(["\u09e7\u09ae\u0983 \u09a4\u09bf\u0983","\u09e8\u09af\u09bc\u0983 \u09a4\u09bf\u0983","\u09e9\u09af\u09bc\u0983 \u09a4\u09bf\u0983","\u09ea\u09f0\u09cd\u09a5\u0983 \u09a4\u09bf\u0983"],t.s)
-B.aMX=s(["terms","privacy","dpa"],t.s)
+B.aMW=s(["terms","privacy","dpa"],t.s)
 B.yr=s(["S","M","B","T","S","H","M"],t.s)
 B.VO=s(["\u0c95\u0ccd\u0cb0\u0cbf\u0cb8\u0ccd\u0ca4 \u0caa\u0cc2\u0cb0\u0ccd\u0cb5","\u0c95\u0ccd\u0cb0\u0cbf\u0cb8\u0ccd\u0ca4 \u0cb6\u0c95"],t.s)
 B.io=s(["antes de Cristo","despu\xe9s de Cristo"],t.s)
 B.b3X=new A.iS("drink",!1,"\u9152\u6c34")
 B.b3G=new A.iS("food",!1,"\u9910\u98df")
-B.aMZ=s([B.b3X,B.b3G,B.G8],t.II)
+B.aMY=s([B.b3X,B.b3G,B.G8],t.II)
 B.ys=s([!0,!1],t.HZ)
 B.jL=s(["\uc77c","\uc6d4","\ud654","\uc218","\ubaa9","\uae08","\ud1a0"],t.s)
 B.yt=s(["1-\u0439 \u043a\u0432.","2-\u0439 \u043a\u0432.","3-\u0439 \u043a\u0432.","4-\u0439 \u043a\u0432."],t.s)
@@ -264819,42 +264819,42 @@ B.EX=s(["1F","2F","3F"],t.s)
 B.hI=s(["domingo","segunda-feira","ter\xe7a-feira","quarta-feira","quinta-feira","sexta-feira","s\xe1bado"],t.s)
 B.c5=s(["1\u6708","2\u6708","3\u6708","4\u6708","5\u6708","6\u6708","7\u6708","8\u6708","9\u6708","10\u6708","11\u6708","12\u6708"],t.s)
 B.aI5=s(["1","2","3"],t.s)
-B.aH5=s(["4","5","6"],t.s)
+B.aH6=s(["4","5","6"],t.s)
 B.aFx=s(["7","8","9"],t.s)
-B.aN4=s([B.aI5,B.aH5,B.aFx],t.rj)
+B.aN3=s([B.aI5,B.aH6,B.aFx],t.rj)
 B.VP=s(["Kristo aurretik","Kristo ondoren"],t.s)
 B.yu=s(["\u043d\u0435\u0434","\u043f\u043e\u043d","\u0443\u0442\u043e","\u0441\u0440\u0435","\u0447\u0435\u0442","\u043f\u0435\u0442","\u0441\u0443\u0431"],t.s)
 B.VQ=s(["\u0126ad","Tne","Tli","Erb","\u0126am","\u0120im","Sib"],t.s)
 B.VR=s(["d.","l.","m.","m.","x.","v.","s."],t.s)
 B.VS=s(["1. \u0161tvr\u0165rok","2. \u0161tvr\u0165rok","3. \u0161tvr\u0165rok","4. \u0161tvr\u0165rok"],t.s)
-B.b_V=new A.A("\u770b\u5230\u4f60\u5011\u5728\u627e\u88fd\u51b0\u6a5f\uff0c\u9084\u9700\u8981\u55ce\uff1f","\u9084\u9700\u8981\uff0c\u8acb\u554f\u6a5f\u5668\u6709\u591a\u5bec\uff1f")
-B.b2_=new A.A("\u5bec\u516d\u5341\u516c\u5206\u3002","\u6df1\u5ea6\u5462\uff1f")
-B.b2E=new A.A("\u4e94\u5341\u4e94\u516c\u5206\u3002","\u662f\u6c23\u51b7\u7684\u55ce\uff1f")
-B.b_j=new A.A("\u5c0d\uff0c\u5169\u5074\u8981\u7559\u6563\u71b1\u7a7a\u9593\u3002","\u4e86\u89e3\uff0c\u6709\u9644\u6ffe\u6c34\u5668\u55ce\uff1f")
-B.b2K=new A.A("\u6ffe\u6c34\u5668\u8981\u81ea\u5df1\u6e96\u5099\u3002","\u6c92\u554f\u984c\uff0c\u6211\u5011\u6709\u3002")
-B.b1S=new A.A("\u4f60\u5011\u9700\u8981\u4ec0\u9ebc\u51b0\uff1f","\u505a\u51b7\u98f2\u7684\u65b9\u51b0\u3002")
-B.b_i=new A.A("\u53ef\u4ee5\u5148\u4f86\u8a66\u51b0\u3002","\u4ec0\u9ebc\u6642\u9593\u65b9\u4fbf\uff1f")
-B.b0_=new A.A("\u4e0b\u5348\u53ef\u4ee5\u3002","\u4e09\u9ede\u597d\u55ce\uff1f")
-B.aZO=new A.A("\u597d\uff0c\u6211\u5011\u5148\u958b\u6a5f\u3002","\u8b1d\u8b1d\uff01")
-B.b2e=new A.A("\u904e\u4f86\u524d\u518d\u8ddf\u6211\u8aaa\u4e00\u8072\u3002","\u6c92\u554f\u984c\u3002")
-B.aZW=new A.A("\u627e\u5230\u539f\u5ee0\u6392\u6c34\u7ba1\u4e86\uff0c\u4e5f\u6703\u9644\u4e0a\u3002","\u592a\u597d\u4e86\u3002")
-B.b_P=new A.A("\u8981\u5148\u7559\u4e00\u4e9b\u51b0\u584a\u55ce\uff1f","\u597d\uff0c\u6211\u5011\u6703\u5e36\u4fdd\u51b7\u888b\u3002")
-B.b0Y=new A.A("\u5230\u9644\u8fd1\u4e86\u55ce\uff1f","\u518d\u4e94\u5206\u9418\u3002")
+B.b_S=new A.A("\u770b\u5230\u4f60\u5011\u5728\u627e\u88fd\u51b0\u6a5f\uff0c\u9084\u9700\u8981\u55ce\uff1f","\u9084\u9700\u8981\uff0c\u8acb\u554f\u6a5f\u5668\u6709\u591a\u5bec\uff1f")
+B.b1X=new A.A("\u5bec\u516d\u5341\u516c\u5206\u3002","\u6df1\u5ea6\u5462\uff1f")
+B.b2D=new A.A("\u4e94\u5341\u4e94\u516c\u5206\u3002","\u662f\u6c23\u51b7\u7684\u55ce\uff1f")
+B.b_h=new A.A("\u5c0d\uff0c\u5169\u5074\u8981\u7559\u6563\u71b1\u7a7a\u9593\u3002","\u4e86\u89e3\uff0c\u6709\u9644\u6ffe\u6c34\u5668\u55ce\uff1f")
+B.b2J=new A.A("\u6ffe\u6c34\u5668\u8981\u81ea\u5df1\u6e96\u5099\u3002","\u6c92\u554f\u984c\uff0c\u6211\u5011\u6709\u3002")
+B.b1P=new A.A("\u4f60\u5011\u9700\u8981\u4ec0\u9ebc\u51b0\uff1f","\u505a\u51b7\u98f2\u7684\u65b9\u51b0\u3002")
+B.b_g=new A.A("\u53ef\u4ee5\u5148\u4f86\u8a66\u51b0\u3002","\u4ec0\u9ebc\u6642\u9593\u65b9\u4fbf\uff1f")
+B.b_X=new A.A("\u4e0b\u5348\u53ef\u4ee5\u3002","\u4e09\u9ede\u597d\u55ce\uff1f")
+B.aZN=new A.A("\u597d\uff0c\u6211\u5011\u5148\u958b\u6a5f\u3002","\u8b1d\u8b1d\uff01")
+B.b2c=new A.A("\u904e\u4f86\u524d\u518d\u8ddf\u6211\u8aaa\u4e00\u8072\u3002","\u6c92\u554f\u984c\u3002")
+B.aZU=new A.A("\u627e\u5230\u539f\u5ee0\u6392\u6c34\u7ba1\u4e86\uff0c\u4e5f\u6703\u9644\u4e0a\u3002","\u592a\u597d\u4e86\u3002")
+B.b_N=new A.A("\u8981\u5148\u7559\u4e00\u4e9b\u51b0\u584a\u55ce\uff1f","\u597d\uff0c\u6211\u5011\u6703\u5e36\u4fdd\u51b7\u888b\u3002")
+B.b0W=new A.A("\u5230\u9644\u8fd1\u4e86\u55ce\uff1f","\u518d\u4e94\u5206\u9418\u3002")
 B.b33=new A.A("\u9580\u53e3\u898b\u3002","\u770b\u5230\u4f60\u5011\u4e86\u3002")
-B.b29=new A.A("\u6a5f\u5668\u5408\u7528\u55ce\uff1f","\u5f88\u9069\u5408\uff0c\u60f3\u7d04\u6642\u9593\u642c\u3002")
-B.b0o=new A.A("\u5e73\u65e5\u4e0b\u5348\u90fd\u53ef\u4ee5\u3002","\u9031\u4e09\u597d\u55ce\uff1f")
-B.b1v=new A.A("\u53ef\u4ee5\uff0c\u5169\u9ede\u524d\u90fd\u5728\u3002","\u90a3\u6211\u5011\u4e00\u9ede\u534a\u5230\u3002")
-B.b_D=new A.A("\u8a18\u5f97\u5e36\u63a8\u8eca\u3002","\u5df2\u7d93\u501f\u5230\u4e86\u3002")
-B.b_I=new A.A("\u524d\u4e00\u5929\u6703\u5148\u6392\u7a7a\u6c34\u3002","\u8b1d\u8b1d\uff01")
-B.b0I=new A.A("\u9700\u8981\u5e6b\u5fd9\u5305\u88dd\u55ce\uff1f","\u6211\u5011\u6703\u81ea\u5099\u4fdd\u8b77\u588a\u3002")
-B.b2I=new A.A("\u597d\uff0c\u5074\u9580\u6703\u5148\u6e05\u7a7a\u3002","\u592a\u597d\u4e86\u3002")
-B.b_o=new A.A("\u8aaa\u660e\u66f8\u6703\u653e\u5728\u65c1\u908a\u3002","\u6536\u5230\u3002")
-B.b_2=new A.A("\u6e05\u6f54\u4fdd\u990a\u7684\u90e8\u5206\u4e5f\u6709\u9644\u5716\u3002","\u9019\u6a23\u5c31\u65b9\u4fbf\u591a\u4e86\u3002")
-B.b0f=new A.A("\u8981\u518d\u9644\u4e00\u628a\u51b0\u93df\u55ce\uff1f","\u597d\u554a\uff0c\u8b1d\u8b1d\u3002")
-B.b14=new A.A("\u9084\u6709\u5176\u4ed6\u9700\u6c42\u55ce\uff1f","\u60f3\u554f\u4e00\u4e0b\u9644\u8fd1\u597d\u505c\u8eca\u55ce\uff1f")
-B.b21=new A.A("\u5074\u9580\u53ef\u4ee5\u81e8\u505c\u642c\u8ca8\u3002","\u597d\uff0c\u6211\u5011\u6703\u5148\u628a\u63a8\u8eca\u6e96\u5099\u597d\u3002")
-B.b1p=new A.A("\u5230\u7684\u6642\u5019\u518d\u50b3\u500b\u8a0a\u606f\u3002","\u6c92\u554f\u984c\uff0c\u9031\u4e09\u898b\uff01")
-B.aN5=s([B.b_V,B.b2_,B.b2E,B.b_j,B.b2K,B.b1S,B.b_i,B.b0_,B.aZO,B.b2e,B.aZW,B.b_P,B.b0Y,B.b33,B.b29,B.b0o,B.b1v,B.b_D,B.b_I,B.b0I,B.b2I,B.b_o,B.b_2,B.b0f,B.b14,B.b21,B.b1p],t.L)
+B.b27=new A.A("\u6a5f\u5668\u5408\u7528\u55ce\uff1f","\u5f88\u9069\u5408\uff0c\u60f3\u7d04\u6642\u9593\u642c\u3002")
+B.b0m=new A.A("\u5e73\u65e5\u4e0b\u5348\u90fd\u53ef\u4ee5\u3002","\u9031\u4e09\u597d\u55ce\uff1f")
+B.b1s=new A.A("\u53ef\u4ee5\uff0c\u5169\u9ede\u524d\u90fd\u5728\u3002","\u90a3\u6211\u5011\u4e00\u9ede\u534a\u5230\u3002")
+B.b_B=new A.A("\u8a18\u5f97\u5e36\u63a8\u8eca\u3002","\u5df2\u7d93\u501f\u5230\u4e86\u3002")
+B.b_G=new A.A("\u524d\u4e00\u5929\u6703\u5148\u6392\u7a7a\u6c34\u3002","\u8b1d\u8b1d\uff01")
+B.b0F=new A.A("\u9700\u8981\u5e6b\u5fd9\u5305\u88dd\u55ce\uff1f","\u6211\u5011\u6703\u81ea\u5099\u4fdd\u8b77\u588a\u3002")
+B.b2H=new A.A("\u597d\uff0c\u5074\u9580\u6703\u5148\u6e05\u7a7a\u3002","\u592a\u597d\u4e86\u3002")
+B.b_m=new A.A("\u8aaa\u660e\u66f8\u6703\u653e\u5728\u65c1\u908a\u3002","\u6536\u5230\u3002")
+B.b_0=new A.A("\u6e05\u6f54\u4fdd\u990a\u7684\u90e8\u5206\u4e5f\u6709\u9644\u5716\u3002","\u9019\u6a23\u5c31\u65b9\u4fbf\u591a\u4e86\u3002")
+B.b0d=new A.A("\u8981\u518d\u9644\u4e00\u628a\u51b0\u93df\u55ce\uff1f","\u597d\u554a\uff0c\u8b1d\u8b1d\u3002")
+B.b12=new A.A("\u9084\u6709\u5176\u4ed6\u9700\u6c42\u55ce\uff1f","\u60f3\u554f\u4e00\u4e0b\u9644\u8fd1\u597d\u505c\u8eca\u55ce\uff1f")
+B.b1Z=new A.A("\u5074\u9580\u53ef\u4ee5\u81e8\u505c\u642c\u8ca8\u3002","\u597d\uff0c\u6211\u5011\u6703\u5148\u628a\u63a8\u8eca\u6e96\u5099\u597d\u3002")
+B.b1m=new A.A("\u5230\u7684\u6642\u5019\u518d\u50b3\u500b\u8a0a\u606f\u3002","\u6c92\u554f\u984c\uff0c\u9031\u4e09\u898b\uff01")
+B.aN4=s([B.b_S,B.b1X,B.b2D,B.b_h,B.b2J,B.b1P,B.b_g,B.b_X,B.aZN,B.b2c,B.aZU,B.b_N,B.b0W,B.b33,B.b27,B.b0m,B.b1s,B.b_B,B.b_G,B.b0F,B.b2H,B.b_m,B.b_0,B.b0d,B.b12,B.b1Z,B.b1m],t.L)
 B.VT=s(["1kv","2kv","3kv","4kv"],t.s)
 B.EY=s(["\u793a\u7bc4\u9152\u5427","\u793a\u7bc4\u5496\u5561\u9928"],t.s)
 B.afH=new A.al(0.14901960784313725,0,0,0,B.D)
@@ -264862,7 +264862,7 @@ B.jU=new A.L(0,3)
 B.acy=new A.e9(0,B.bv,B.afH,B.jU,8)
 B.agR=new A.al(0.058823529411764705,0,0,0,B.D)
 B.acH=new A.e9(0,B.bv,B.agR,B.jU,1)
-B.aN8=s([B.acy,B.acH],t.sq)
+B.aN7=s([B.acy,B.acH],t.sq)
 B.VU=s(["\u091c\u0928\u0970","\u092b\u093c\u0930\u0970","\u092e\u093e\u0930\u094d\u091a","\u0905\u092a\u094d\u0930\u0948\u0932","\u092e\u0908","\u091c\u0942\u0928","\u091c\u0941\u0932\u0970","\u0905\u0917\u0970","\u0938\u093f\u0924\u0970","\u0905\u0915\u094d\u0924\u0942\u0970","\u0928\u0935\u0970","\u0926\u093f\u0938\u0970"],t.s)
 B.VV=s(["\u044f\u043d\u0432.","\u0444\u0435\u0432\u0440.","\u043c\u0430\u0440.","\u0430\u043f\u0440.","\u043c\u0430\u044f","\u0438\u044e\u043d.","\u0438\u044e\u043b.","\u0430\u0432\u0433.","\u0441\u0435\u043d\u0442.","\u043e\u043a\u0442.","\u043d\u043e\u044f\u0431.","\u0434\u0435\u043a."],t.s)
 B.VW=s(["\u0a24\u0a3f\u0a2e\u0a3e\u0a39\u0a401","\u0a24\u0a3f\u0a2e\u0a3e\u0a39\u0a402","\u0a24\u0a3f\u0a2e\u0a3e\u0a39\u0a403","\u0a24\u0a3f\u0a2e\u0a3e\u0a39\u0a404"],t.s)
@@ -264876,7 +264876,7 @@ B.b47=new A.iS("drink",!1,"\u8336\u8449")
 B.b3y=new A.iS("drink",!1,"\u6c34\u679c")
 B.b3w=new A.iS("drink",!1,"\u7cd6\u548c\u914d\u6599")
 B.b3E=new A.iS("other",!0,"\u676f\u5b50\u5305\u6750")
-B.aNb=s([B.b47,B.a5X,B.b3y,B.b3w,B.b3E,B.G8],t.II)
+B.aNa=s([B.b47,B.a5X,B.b3y,B.b3w,B.b3E,B.G8],t.II)
 B.VY=s(["\u03a41","\u03a42","\u03a43","\u03a44"],t.s)
 B.VZ=s(["EEEE, d MMMM y\u202f'\u0440'.","d MMMM y\u202f'\u0440'.","d MMM y\u202f'\u0440'.","dd.MM.yy"],t.s)
 B.yy=s(["yakshanba","dushanba","seshanba","chorshanba","payshanba","juma","shanba"],t.s)
@@ -264891,11 +264891,11 @@ B.W0=s(["\u0633\u200c\u0645\u06f1","\u0633\u200c\u0645\u06f2","\u0633\u200c\u064
 B.fD=s(["\u064a\u0646\u0627\u064a\u0631","\u0641\u0628\u0631\u0627\u064a\u0631","\u0645\u0627\u0631\u0633","\u0623\u0628\u0631\u064a\u0644","\u0645\u0627\u064a\u0648","\u064a\u0648\u0646\u064a\u0648","\u064a\u0648\u0644\u064a\u0648","\u0623\u063a\u0633\u0637\u0633","\u0633\u0628\u062a\u0645\u0628\u0631","\u0623\u0643\u062a\u0648\u0628\u0631","\u0646\u0648\u0641\u0645\u0628\u0631","\u062f\u064a\u0633\u0645\u0628\u0631"],t.s)
 B.W1=s(["1\ubd84\uae30","2\ubd84\uae30","3\ubd84\uae30","4\ubd84\uae30"],t.s)
 B.dF=s(["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"],t.s)
-B.b_W=new A.A(null,"\u4e0d\u8ffd\u8e64")
-B.b1E=new A.A("daily","\u6bcf\u5929\u76e4")
-B.b0w=new A.A("weekly","\u6bcf\u9031\u76e4")
-B.aNh=s([B.b_W,B.b1E,B.b0w],t.Og)
-B.aNi=s(["y MMMM d, EEEE","y MMMM d","y MMM d","d/M/yy"],t.s)
+B.b_T=new A.A(null,"\u4e0d\u8ffd\u8e64")
+B.b1B=new A.A("daily","\u6bcf\u5929\u76e4")
+B.b0t=new A.A("weekly","\u6bcf\u9031\u76e4")
+B.aNg=s([B.b_T,B.b1B,B.b0t],t.Og)
+B.aNh=s(["y MMMM d, EEEE","y MMMM d","y MMM d","d/M/yy"],t.s)
 B.W2=s(["vendor","salary","rent","other"],t.s)
 B.W3=s(["\u65e5\u671f","\u71df\u696d\u65e5","\u71df\u696d\u65e5\u671f","\u65e5","date","day"],t.s)
 B.W4=s(["\u0ec4\u0e95\u0ea3\u0ea1\u0eb2\u0e94 1","\u0ec4\u0e95\u0ea3\u0ea1\u0eb2\u0e94 2","\u0ec4\u0e95\u0ea3\u0ea1\u0eb2\u0e94 3","\u0ec4\u0e95\u0ea3\u0ea1\u0eb2\u0e94 4"],t.s)
@@ -264941,10 +264941,10 @@ B.aNB=s([11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22e3,23100,
 B.jY=new A.A(2,1)
 B.h1=new A.A(3,1)
 B.nk=new A.A(4,1)
-B.aGS=s([B.jY,B.jY,B.jY,B.h1,B.nk,B.nk,B.h1],t.gX)
-B.aZJ=new A.A("B","18:00-01:00")
-B.b1I=new A.A("BL","19:00-02:00")
-B.aDa=s([B.aZJ,B.b1I],t.L)
+B.aGT=s([B.jY,B.jY,B.jY,B.h1,B.nk,B.nk,B.h1],t.gX)
+B.aZI=new A.A("B","18:00-01:00")
+B.b1F=new A.A("BL","19:00-02:00")
+B.aDa=s([B.aZI,B.b1F],t.L)
 B.zj={B:0,BL:1}
 B.aSa=new A.ab(B.zj,["\u665a\u73ed","\u665a\u73ed\u5230\u6536"],t.w)
 B.aDM=s(["18:00-23:00","20:00-02:00"],t.s)
@@ -264952,56 +264952,56 @@ B.Fl=new A.ab(B.zj,[1,1],t.eL)
 B.a18=new A.ab(B.zj,[2,1],t.eL)
 B.a19=new A.ab(B.zj,[2,2],t.eL)
 B.aIF=s([B.Fl,B.Fl,B.Fl,B.a18,B.a19,B.a19,B.a18],t.xN)
-B.b7y=new A.tf("bar","\u9152\u5427","\u665a\u4e0a\u71df\u696d\u3001\u9031\u4e94\u516d\u6700\u5fd9",B.Mp,B.aGS,B.aDa,B.aSa,B.aDM,B.aIF)
+B.b7y=new A.tf("bar","\u9152\u5427","\u665a\u4e0a\u71df\u696d\u3001\u9031\u4e94\u516d\u6700\u5fd9",B.Mp,B.aGT,B.aDa,B.aSa,B.aDM,B.aIF)
 B.aEF=s([B.jY,B.jY,B.jY,B.jY,B.jY,B.h1,B.h1],t.gX)
-B.b2z=new A.A("AM","08:00-16:00")
+B.b2y=new A.A("AM","08:00-16:00")
 B.b3d=new A.A("PM","12:00-20:00")
-B.aGe=s([B.b2z,B.b3d],t.L)
+B.aGf=s([B.b2y,B.b3d],t.L)
 B.FC={AM:0,PM:1}
 B.aQ3=new A.ab(B.FC,["\u65e9\u73ed","\u5348\u73ed"],t.w)
 B.pw=new A.ab(B.FC,[1,1],t.eL)
 B.a0F=new A.ab(B.FC,[2,1],t.eL)
 B.aC5=s([B.pw,B.pw,B.pw,B.pw,B.pw,B.a0F,B.a0F],t.xN)
-B.b7A=new A.tf("cafe","\u5496\u5561\u5ef3","\u767d\u5929\u71df\u696d\u3001\u9031\u672b\u8f03\u5fd9",B.Mq,B.aEF,B.aGe,B.aQ3,B.VF,B.aC5)
+B.b7A=new A.tf("cafe","\u5496\u5561\u5ef3","\u767d\u5929\u71df\u696d\u3001\u9031\u672b\u8f03\u5fd9",B.Mq,B.aEF,B.aGf,B.aQ3,B.VF,B.aC5)
 B.zF=new A.A(4,2)
 B.G3=new A.A(5,2)
-B.aMV=s([B.zF,B.zF,B.zF,B.zF,B.G3,B.G3,B.G3],t.gX)
-B.b2O=new A.A("L","10:30-15:00")
-B.b07=new A.A("D","16:30-22:00")
-B.b11=new A.A("F","11:00-21:00")
-B.aFw=s([B.b2O,B.b07,B.b11],t.L)
+B.aMU=s([B.zF,B.zF,B.zF,B.zF,B.G3,B.G3,B.G3],t.gX)
+B.b2N=new A.A("L","10:30-15:00")
+B.b04=new A.A("D","16:30-22:00")
+B.b1_=new A.A("F","11:00-21:00")
+B.aFw=s([B.b2N,B.b04,B.b1_],t.L)
 B.aU9={L:0,D:1,F:2}
 B.aPr=new A.ab(B.aU9,["\u5348\u73ed","\u665a\u73ed","\u5168\u5929"],t.w)
-B.aLD=s(["11:00-15:00","17:00-21:00"],t.s)
+B.aLC=s(["11:00-15:00","17:00-21:00"],t.s)
 B.a1E={L:0,D:1}
 B.zd=new A.ab(B.a1E,[2,2],t.eL)
 B.Fr=new A.ab(B.a1E,[2,3],t.eL)
-B.aH2=s([B.zd,B.zd,B.zd,B.zd,B.Fr,B.Fr,B.Fr],t.xN)
-B.b7w=new A.tf("restaurant","\u9910\u5ef3","\u5348\u9910\u3001\u665a\u9910\u5169\u500b\u5c16\u5cf0",B.Mv,B.aMV,B.aFw,B.aPr,B.aLD,B.aH2)
+B.aH3=s([B.zd,B.zd,B.zd,B.zd,B.Fr,B.Fr,B.Fr],t.xN)
+B.b7w=new A.tf("restaurant","\u9910\u5ef3","\u5348\u9910\u3001\u665a\u9910\u5169\u500b\u5c16\u5cf0",B.Mv,B.aMU,B.aFw,B.aPr,B.aLC,B.aH3)
 B.at6=new A.ao(61171,"MaterialIcons",!1)
-B.aHE=s([B.h1,B.h1,B.h1,B.h1,B.h1,B.h1,B.h1],t.gX)
-B.b1t=new A.A("M","05:30-10:30")
-B.b1o=new A.A("A","10:30-14:00")
-B.aI8=s([B.b1t,B.b1o],t.L)
+B.aHF=s([B.h1,B.h1,B.h1,B.h1,B.h1,B.h1,B.h1],t.gX)
+B.b1q=new A.A("M","05:30-10:30")
+B.b1l=new A.A("A","10:30-14:00")
+B.aI8=s([B.b1q,B.b1l],t.L)
 B.a1F={M:0,A:1}
 B.aS8=new A.ab(B.a1F,["\u65e9\u73ed","\u5348\u73ed"],t.w)
 B.aJ4=s(["05:30-10:30","10:30-14:00"],t.s)
 B.l9=new A.ab(B.a1F,[2,1],t.eL)
-B.aKR=s([B.l9,B.l9,B.l9,B.l9,B.l9,B.l9,B.l9],t.xN)
-B.b7z=new A.tf("other","\u65e9\u9910\u5e97\u3001\u5c0f\u5403\u5e97","\u4e00\u65e9\u958b\u5e97\u3001\u4e2d\u5348\u524d\u5f8c\u6536",B.at6,B.aHE,B.aI8,B.aS8,B.aJ4,B.aKR)
+B.aKQ=s([B.l9,B.l9,B.l9,B.l9,B.l9,B.l9,B.l9],t.xN)
+B.b7z=new A.tf("other","\u65e9\u9910\u5e97\u3001\u5c0f\u5403\u5e97","\u4e00\u65e9\u958b\u5e97\u3001\u4e2d\u5348\u524d\u5f8c\u6536",B.at6,B.aHF,B.aI8,B.aS8,B.aJ4,B.aKQ)
 B.atu=new A.ao(61817,"MaterialIcons",!1)
 B.G2=new A.A(5,1)
 B.aL0=s([B.nk,B.nk,B.nk,B.nk,B.G2,B.G2,B.G2],t.gX)
-B.b2J=new A.A("D","10:00-16:00")
-B.aZU=new A.A("N","16:00-22:00")
-B.aLl=s([B.b2J,B.aZU],t.L)
+B.b2I=new A.A("D","10:00-16:00")
+B.aZS=new A.A("N","16:00-22:00")
+B.aLk=s([B.b2I,B.aZS],t.L)
 B.FD={D:0,N:1}
 B.aPs=new A.ab(B.FD,["\u65e9\u73ed","\u665a\u73ed"],t.w)
 B.aNp=s(["10:00-14:00","14:00-18:00","18:00-22:00"],t.s)
 B.z3=new A.ab(B.FD,[2,2],t.eL)
 B.Fd=new A.ab(B.FD,[2,3],t.eL)
-B.aLb=s([B.z3,B.z3,B.z3,B.z3,B.Fd,B.Fd,B.Fd],t.xN)
-B.b7x=new A.tf("drink","\u98f2\u6599\u5e97","\u4e0b\u5348\u3001\u665a\u4e0a\u6700\u5fd9\uff0c\u5de5\u8b80\u751f\u8f2a\u73ed",B.atu,B.aL0,B.aLl,B.aPs,B.aNp,B.aLb)
+B.aLa=s([B.z3,B.z3,B.z3,B.z3,B.Fd,B.Fd,B.Fd],t.xN)
+B.b7x=new A.tf("drink","\u98f2\u6599\u5e97","\u4e0b\u5348\u3001\u665a\u4e0a\u6700\u5fd9\uff0c\u5de5\u8b80\u751f\u8f2a\u73ed",B.atu,B.aL0,B.aLk,B.aPs,B.aNp,B.aLa)
 B.F_=s([B.b7y,B.b7A,B.b7w,B.b7z,B.b7x],A.b1("M<tf>"))
 B.Do=new A.nW(100)
 B.aqY=new A.nW(200)
@@ -265035,20 +265035,20 @@ B.yQ=s(["Domh","Luan","M\xe1irt","C\xe9ad","D\xe9ar","Aoine","Sath"],t.s)
 B.aVz=new A.L(18.5,5)
 B.aVl=new A.L(18.5,19)
 B.aNR=s([B.aVz,B.aVl],A.b1("M<L>"))
-B.b1D=new A.A(0.7078,8.3194)
-B.b_Q=new A.A(0.7895,2.4523)
+B.b1A=new A.A(0.7078,8.3194)
+B.b_O=new A.A(0.7895,2.4523)
 B.b2Z=new A.A(0.8379,1.8528)
-B.b_g=new A.A(0.8701,1.6891)
-B.b19=new A.A(0.8932,1.5806)
-B.b_w=new A.A(0.9107,1.5043)
-B.b_M=new A.A(0.9244,1.447)
-B.b_H=new A.A(0.9355,1.4037)
-B.b1a=new A.A(0.9448,1.3701)
-B.aZG=new A.A(0.9526,1.3431)
-B.b0E=new A.A(0.9594,1.3212)
-B.b1g=new A.A(0.9653,1.3032)
-B.b2a=new A.A(0.9705,1.288)
-B.Wu=s([B.b1D,B.b_Q,B.b2Z,B.b_g,B.b19,B.b_w,B.b_M,B.b_H,B.b1a,B.aZG,B.b0E,B.b1g,B.b2a],t.UP)
+B.b_e=new A.A(0.8701,1.6891)
+B.b16=new A.A(0.8932,1.5806)
+B.b_u=new A.A(0.9107,1.5043)
+B.b_K=new A.A(0.9244,1.447)
+B.b_F=new A.A(0.9355,1.4037)
+B.b17=new A.A(0.9448,1.3701)
+B.aZF=new A.A(0.9526,1.3431)
+B.b0B=new A.A(0.9594,1.3212)
+B.b1d=new A.A(0.9653,1.3032)
+B.b28=new A.A(0.9705,1.288)
+B.Wu=s([B.b1A,B.b_O,B.b2Z,B.b_e,B.b16,B.b_u,B.b_K,B.b_F,B.b17,B.aZF,B.b0B,B.b1d,B.b28],t.UP)
 B.Wv=s(["\u09aa\u09cd\u09f0\u09a5\u09ae \u09a4\u09bf\u09a8\u09bf\u09ae\u09be\u09b9","\u09a6\u09cd\u09ac\u09bf\u09a4\u09c0\u09af\u09bc \u09a4\u09bf\u09a8\u09bf\u09ae\u09be\u09b9","\u09a4\u09c3\u09a4\u09c0\u09af\u09bc \u09a4\u09bf\u09a8\u09bf\u09ae\u09be\u09b9","\u099a\u09a4\u09c1\u09f0\u09cd\u09a5 \u09a4\u09bf\u09a8\u09bf\u09ae\u09be\u09b9"],t.s)
 B.yR=s(["sk","pr","an","tr","kt","pn","\u0161t"],t.s)
 B.yS=s(["januar","februar","marec","april","maj","junij","julij","avgust","september","oktober","november","december"],t.s)
@@ -265106,10 +265106,10 @@ B.aPw=new A.ab(B.aUB,["\u738b\u5148\u751f",4,"20:00"],t.yf)
 B.aUM={"\u963f\u660e":0,"\u5c0f\u5b89":1,"\u963f\u54f2":2,"\u5c0f\u9b5a":3,"\u963f\u51f1":4,"\u82b3\u82b3":5}
 B.jR=new A.ab(B.aUM,["\u6797\u5fd7\u660e","\u9673\u6021\u5b89","\u5f35\u54f2\u744b","\u4f59\u66c9\u96ef","\u738b\u51f1\u6587","\u674e\u82b3\u82b3"],t.w)
 B.aUD={"revenue:read":0,"purchases:read":1,"pos:write":2}
-B.b1f=new A.A("\u8b80\u53d6\u6bcf\u65e5\u71df\u6536","\u67e5\u6307\u5b9a\u71df\u696d\u65e5\u7684\u6de8\u71df\u6536\u3002")
-B.b28=new A.A("\u8b80\u53d6\u9032\u8ca8\u6708\u7e3d\u984d","\u67e5\u6307\u5b9a\u6210\u672c\u6708\u4efd\u7684\u91d1\u984d\u548c\u7b46\u6578\u3002")
-B.b0D=new A.A("\u9001\u5165 POS \u65e5\u5831","\u9001\u51fa\u91d1\u984d\u4f9b\u6838\u5c0d\uff0c\u4e0d\u6703\u6539\u5e33\u3002")
-B.z4=new A.ab(B.aUD,[B.b1f,B.b28,B.b0D],t.dM)
+B.b1c=new A.A("\u8b80\u53d6\u6bcf\u65e5\u71df\u6536","\u67e5\u6307\u5b9a\u71df\u696d\u65e5\u7684\u6de8\u71df\u6536\u3002")
+B.b25=new A.A("\u8b80\u53d6\u9032\u8ca8\u6708\u7e3d\u984d","\u67e5\u6307\u5b9a\u6210\u672c\u6708\u4efd\u7684\u91d1\u984d\u548c\u7b46\u6578\u3002")
+B.b0A=new A.A("\u9001\u5165 POS \u65e5\u5831","\u9001\u51fa\u91d1\u984d\u4f9b\u6838\u5c0d\uff0c\u4e0d\u6703\u6539\u5e33\u3002")
+B.z4=new A.ab(B.aUD,[B.b1c,B.b25,B.b0A],t.dM)
 B.aUX={yc:0,xc:1}
 B.a0v=new A.ab(B.aUX,["\u793a\u7bc4\u9152\u5427","\u793a\u7bc4\u5496\u5561\u9928"],t.w)
 B.aUa={accounts:0,revenue:1}
@@ -265122,7 +265122,7 @@ B.hi=new A.al(0.1411764705882353,0,0,0,B.D)
 B.h_=new A.L(0,1)
 B.ack=new A.e9(0,B.bv,B.hi,B.h_,1)
 B.acs=new A.e9(0,B.bv,B.fN,B.h_,3)
-B.aM_=s([B.act,B.ack,B.acs],t.sq)
+B.aLZ=s([B.act,B.ack,B.acs],t.sq)
 B.acr=new A.e9(-2,B.bv,B.hh,B.jU,1)
 B.acE=new A.e9(0,B.bv,B.hi,B.zk,2)
 B.acm=new A.e9(0,B.bv,B.fN,B.h_,5)
@@ -265130,7 +265130,7 @@ B.aDD=s([B.acr,B.acE,B.acm],t.sq)
 B.acl=new A.e9(-2,B.bv,B.hh,B.jU,3)
 B.aco=new A.e9(0,B.bv,B.hi,B.jU,4)
 B.acO=new A.e9(0,B.bv,B.fN,B.h_,8)
-B.aL9=s([B.acl,B.aco,B.acO],t.sq)
+B.aL8=s([B.acl,B.aco,B.acO],t.sq)
 B.acq=new A.e9(-1,B.bv,B.hh,B.zk,4)
 B.a1L=new A.L(0,4)
 B.acA=new A.e9(0,B.bv,B.hi,B.a1L,5)
@@ -265168,8 +265168,8 @@ B.acp=new A.e9(-7,B.bv,B.hh,B.aV1,15)
 B.aV5=new A.L(0,24)
 B.acJ=new A.e9(3,B.bv,B.hi,B.aV5,38)
 B.acC=new A.e9(8,B.bv,B.fN,B.a1M,46)
-B.aGv=s([B.acp,B.acJ,B.acC],t.sq)
-B.aPy=new A.e2([0,B.TA,1,B.aM_,2,B.aDD,3,B.aL9,4,B.aBr,6,B.aEu,8,B.aC3,9,B.aCz,12,B.aFm,16,B.aFk,24,B.aGv],A.b1("e2<o,z<e9>>"))
+B.aGw=s([B.acp,B.acJ,B.acC],t.sq)
+B.aPy=new A.e2([0,B.TA,1,B.aLZ,2,B.aDD,3,B.aL8,4,B.aBr,6,B.aEu,8,B.aC3,9,B.aCz,12,B.aFm,16,B.aFk,24,B.aGw],A.b1("e2<o,z<e9>>"))
 B.GF=new A.c0(B.fV,!1,!1,!0,!1,B.ao)
 B.fW=new A.Z(4294968066)
 B.GC=new A.c0(B.fW,!1,!1,!0,!1,B.ao)
@@ -265648,12 +265648,12 @@ B.ba0=new A.kW(48,"##0.0")
 B.b9W=new A.kW(49,"@")
 B.a0z=new A.e2([0,B.bJ,1,B.A3,2,B.a7H,3,B.lx,4,B.b9U,9,B.b9Y,10,B.qf,11,B.ba_,12,B.b9Z,13,B.ba3,14,B.a7F,15,B.b9S,16,B.b9R,17,B.b9T,18,B.ba7,19,B.ba4,20,B.a7I,21,B.ba5,22,B.a7G,37,B.ba2,38,B.ba1,39,B.b9V,40,B.b9X,45,B.ba6,46,B.ba8,47,B.ba9,48,B.ba0,49,B.b9W],A.b1("e2<o,mk>"))
 B.aTA={store:0,vendor:1,date:2,number:3,total:4}
-B.aG7=s(["\u5e97\u540d","\u5e97\u5225","\u9580\u5e02","\u9580\u5e02\u540d\u7a31","\u5206\u5e97","\u5e97\u5bb6\u540d\u7a31","\u8cb7\u65b9","\u8cb7\u53d7\u4eba","\u5ba2\u6236","\u5ba2\u6236\u540d\u7a31","\u9001\u8ca8\u5c0d\u8c61"],t.s)
-B.aHP=s(["\u5ee0\u5546","\u5ee0\u5546\u540d\u7a31","\u4f9b\u61c9\u5546","\u4f9b\u61c9\u5546\u540d\u7a31","\u8ce3\u65b9","\u92b7\u8ca8\u5ee0\u5546"],t.s)
+B.aG8=s(["\u5e97\u540d","\u5e97\u5225","\u9580\u5e02","\u9580\u5e02\u540d\u7a31","\u5206\u5e97","\u5e97\u5bb6\u540d\u7a31","\u8cb7\u65b9","\u8cb7\u53d7\u4eba","\u5ba2\u6236","\u5ba2\u6236\u540d\u7a31","\u9001\u8ca8\u5c0d\u8c61"],t.s)
+B.aHQ=s(["\u5ee0\u5546","\u5ee0\u5546\u540d\u7a31","\u4f9b\u61c9\u5546","\u4f9b\u61c9\u5546\u540d\u7a31","\u8ce3\u65b9","\u92b7\u8ca8\u5ee0\u5546"],t.s)
 B.aDe=s(["\u65e5\u671f","\u4ea4\u6613\u65e5\u671f","\u92b7\u8ca8\u65e5\u671f","\u51fa\u8ca8\u65e5\u671f","\u9001\u8ca8\u65e5\u671f","\u55ae\u64da\u65e5\u671f","\u958b\u55ae\u65e5\u671f"],t.s)
 B.aCE=s(["\u55ae\u865f","\u92b7\u8ca8\u55ae\u865f","\u9001\u8ca8\u55ae\u865f","\u51fa\u8ca8\u55ae\u865f","\u55ae\u64da\u7de8\u865f","\u55ae\u64da\u865f\u78bc","\u92b7\u8ca8\u55ae\u7de8\u865f"],t.s)
 B.aJf=s(["\u7e3d\u8a08","\u5408\u8a08","\u7e3d\u91d1\u984d","\u7e3d\u984d","\u7e3d\u50f9","\u61c9\u4ed8\u7e3d\u984d","\u672c\u5f35\u91d1\u984d","\u672c\u55ae\u5408\u8a08","\u542b\u7a05\u7e3d\u984d","\u542b\u7a05\u5408\u8a08","\u542b\u7a05\u91d1\u984d","\u61c9\u4ed8\u91d1\u984d","\u5be6\u4ed8\u91d1\u984d"],t.s)
-B.a0A=new A.ab(B.aTA,[B.aG7,B.aHP,B.aDe,B.aCE,B.aJf],t.VJ)
+B.a0A=new A.ab(B.aTA,[B.aG8,B.aHQ,B.aDe,B.aCE,B.aJf],t.VJ)
 B.aUP={category:0,title:1,body:2,on:3,time:4,people:5,pay:6}
 B.Fe=new A.ab(B.aUP,["\u5206\u985e","\u6a19\u984c","\u5167\u5bb9","\u54ea\u4e00\u5929","\u6642\u6bb5","\u5e7e\u4f4d","\u85aa\u8cc7"],t.w)
 B.At=new A.xX(2,"down")
@@ -265688,16 +265688,16 @@ B.Gi=new A.lp(B.dL,B.zO)
 B.aPG=new A.e2([B.q2,B.aew,B.q3,B.IY,B.b86,B.IY,B.a7f,B.IZ,B.a7g,B.Bu,B.a76,B.J5,B.iB,B.b5l,B.iC,B.b5k,B.k1,B.b5n,B.k2,B.b5m,B.nq,B.Gi,B.nr,B.zP],t.Fp)
 B.aTs={"\u52de\u4fdd":0,"\u5065\u4fdd":1,"\u52de\u9000":2,"\u96fb\u8cbb":3,"\u6c34\u8cbb":4,"\u96fb\u4fe1\u8cbb":5,"\u71df\u696d\u7a05":6,"\u6703\u8a08\u8cbb":7,"\u79df\u8cc3\u7a05":8,"\u5176\u4ed6":9}
 B.aIM=s(["\u52de\u5065\u4fdd","\u52de\u4fdd"],t.s)
-B.aMS=s(["\u52de\u5065\u4fdd","\u5065\u4fdd"],t.s)
+B.aMR=s(["\u52de\u5065\u4fdd","\u5065\u4fdd"],t.s)
 B.aBB=s(["\u9000\u4f11\u91d1","\u52de\u9000","\u52de\u5065\u4fdd"],t.s)
 B.aE2=s(["\u6c34\u96fb","\u96fb\u8cbb"],t.s)
-B.aGi=s(["\u6c34\u96fb","\u6c34\u8cbb"],t.s)
+B.aGj=s(["\u6c34\u96fb","\u6c34\u8cbb"],t.s)
 B.aKi=s(["\u90f5\u96fb","\u96fb\u4fe1"],t.s)
-B.aLr=s(["\u71df\u696d\u7a05"],t.s)
-B.aMQ=s(["\u6703\u8a08"],t.s)
-B.aFX=s(["\u79df\u8cc3\u7a05"],t.s)
-B.aLa=s(["\u96dc\u9805"],t.s)
-B.aPH=new A.ab(B.aTs,[B.aIM,B.aMS,B.aBB,B.aE2,B.aGi,B.aKi,B.aLr,B.aMQ,B.aFX,B.aLa],t.VJ)
+B.aLq=s(["\u71df\u696d\u7a05"],t.s)
+B.aMP=s(["\u6703\u8a08"],t.s)
+B.aFY=s(["\u79df\u8cc3\u7a05"],t.s)
+B.aL9=s(["\u96dc\u9805"],t.s)
+B.aPH=new A.ab(B.aTs,[B.aIM,B.aMR,B.aBB,B.aE2,B.aGj,B.aKi,B.aLq,B.aMP,B.aFY,B.aL9],t.VJ)
 B.aTL={Abort:0,Again:1,AltLeft:2,AltRight:3,ArrowDown:4,ArrowLeft:5,ArrowRight:6,ArrowUp:7,AudioVolumeDown:8,AudioVolumeMute:9,AudioVolumeUp:10,Backquote:11,Backslash:12,Backspace:13,BracketLeft:14,BracketRight:15,BrightnessDown:16,BrightnessUp:17,BrowserBack:18,BrowserFavorites:19,BrowserForward:20,BrowserHome:21,BrowserRefresh:22,BrowserSearch:23,BrowserStop:24,CapsLock:25,Comma:26,ContextMenu:27,ControlLeft:28,ControlRight:29,Convert:30,Copy:31,Cut:32,Delete:33,Digit0:34,Digit1:35,Digit2:36,Digit3:37,Digit4:38,Digit5:39,Digit6:40,Digit7:41,Digit8:42,Digit9:43,DisplayToggleIntExt:44,Eject:45,End:46,Enter:47,Equal:48,Esc:49,Escape:50,F1:51,F10:52,F11:53,F12:54,F13:55,F14:56,F15:57,F16:58,F17:59,F18:60,F19:61,F2:62,F20:63,F21:64,F22:65,F23:66,F24:67,F3:68,F4:69,F5:70,F6:71,F7:72,F8:73,F9:74,Find:75,Fn:76,FnLock:77,GameButton1:78,GameButton10:79,GameButton11:80,GameButton12:81,GameButton13:82,GameButton14:83,GameButton15:84,GameButton16:85,GameButton2:86,GameButton3:87,GameButton4:88,GameButton5:89,GameButton6:90,GameButton7:91,GameButton8:92,GameButton9:93,GameButtonA:94,GameButtonB:95,GameButtonC:96,GameButtonLeft1:97,GameButtonLeft2:98,GameButtonMode:99,GameButtonRight1:100,GameButtonRight2:101,GameButtonSelect:102,GameButtonStart:103,GameButtonThumbLeft:104,GameButtonThumbRight:105,GameButtonX:106,GameButtonY:107,GameButtonZ:108,Help:109,Home:110,Hyper:111,Insert:112,IntlBackslash:113,IntlRo:114,IntlYen:115,KanaMode:116,KeyA:117,KeyB:118,KeyC:119,KeyD:120,KeyE:121,KeyF:122,KeyG:123,KeyH:124,KeyI:125,KeyJ:126,KeyK:127,KeyL:128,KeyM:129,KeyN:130,KeyO:131,KeyP:132,KeyQ:133,KeyR:134,KeyS:135,KeyT:136,KeyU:137,KeyV:138,KeyW:139,KeyX:140,KeyY:141,KeyZ:142,KeyboardLayoutSelect:143,Lang1:144,Lang2:145,Lang3:146,Lang4:147,Lang5:148,LaunchApp1:149,LaunchApp2:150,LaunchAssistant:151,LaunchControlPanel:152,LaunchMail:153,LaunchScreenSaver:154,MailForward:155,MailReply:156,MailSend:157,MediaFastForward:158,MediaPause:159,MediaPlay:160,MediaPlayPause:161,MediaRecord:162,MediaRewind:163,MediaSelect:164,MediaStop:165,MediaTrackNext:166,MediaTrackPrevious:167,MetaLeft:168,MetaRight:169,MicrophoneMuteToggle:170,Minus:171,NonConvert:172,NumLock:173,Numpad0:174,Numpad1:175,Numpad2:176,Numpad3:177,Numpad4:178,Numpad5:179,Numpad6:180,Numpad7:181,Numpad8:182,Numpad9:183,NumpadAdd:184,NumpadBackspace:185,NumpadClear:186,NumpadClearEntry:187,NumpadComma:188,NumpadDecimal:189,NumpadDivide:190,NumpadEnter:191,NumpadEqual:192,NumpadMemoryAdd:193,NumpadMemoryClear:194,NumpadMemoryRecall:195,NumpadMemoryStore:196,NumpadMemorySubtract:197,NumpadMultiply:198,NumpadParenLeft:199,NumpadParenRight:200,NumpadSubtract:201,Open:202,PageDown:203,PageUp:204,Paste:205,Pause:206,Period:207,Power:208,PrintScreen:209,PrivacyScreenToggle:210,Props:211,Quote:212,Resume:213,ScrollLock:214,Select:215,SelectTask:216,Semicolon:217,ShiftLeft:218,ShiftRight:219,ShowAllWindows:220,Slash:221,Sleep:222,Space:223,Super:224,Suspend:225,Tab:226,Turbo:227,Undo:228,WakeUp:229,ZoomToggle:230}
 B.aPJ=new A.ab(B.aTL,[458907,458873,458978,458982,458833,458832,458831,458834,458881,458879,458880,458805,458801,458794,458799,458800,786544,786543,786980,786986,786981,786979,786983,786977,786982,458809,458806,458853,458976,458980,458890,458876,458875,458828,458791,458782,458783,458784,458785,458786,458787,458788,458789,458790,65717,786616,458829,458792,458798,458793,458793,458810,458819,458820,458821,458856,458857,458858,458859,458860,458861,458862,458811,458863,458864,458865,458866,458867,458812,458813,458814,458815,458816,458817,458818,458878,18,19,392961,392970,392971,392972,392973,392974,392975,392976,392962,392963,392964,392965,392966,392967,392968,392969,392977,392978,392979,392980,392981,392982,392983,392984,392985,392986,392987,392988,392989,392990,392991,458869,458826,16,458825,458852,458887,458889,458888,458756,458757,458758,458759,458760,458761,458762,458763,458764,458765,458766,458767,458768,458769,458770,458771,458772,458773,458774,458775,458776,458777,458778,458779,458780,458781,787101,458896,458897,458898,458899,458900,786836,786834,786891,786847,786826,786865,787083,787081,787084,786611,786609,786608,786637,786610,786612,786819,786615,786613,786614,458979,458983,24,458797,458891,458835,458850,458841,458842,458843,458844,458845,458846,458847,458848,458849,458839,458939,458968,458969,458885,458851,458836,458840,458855,458963,458962,458961,458960,458964,458837,458934,458935,458838,458868,458830,458827,458877,458824,458807,458854,458822,23,458915,458804,21,458823,458871,786850,458803,458977,458981,787103,458808,65666,458796,17,20,458795,22,458874,65667,786994],t.eL)
 B.aUu={title:0,short_name:1,intro:2,address_i18n:3,directions_i18n:4,min_spend_text:5}
@@ -265761,30 +265761,30 @@ B.b8g=new A.c0(B.ef,!1,!1,!0,!1,B.ao)
 B.a0D=new A.e2([B.b8l,B.az,B.b7Q,B.az,B.a75,B.az,B.a72,B.az,B.b8c,B.az,B.b81,B.az,B.b8q,B.az,B.b8g,B.az],t.Fp)
 B.a1H={payroll_base:0,rent_base:1,card_fee:2,purchase_misc:3}
 B.aPZ=new A.ab(B.a1H,["\u4eba\u4e8b\u6bcf\u6708\u91d1\u984d","\u623f\u79df\u6bcf\u6708\u91d1\u984d","\u624b\u7e8c\u8cbb\u81ea\u52d5","\u9032\u8ca8\u96dc\u9805"],t.w)
-B.b_J=new A.A("\u4eba\u4e8b\u6bcf\u6708\u91d1\u984d\uff08\u7e3d\u89bd\u586b\u7684\u3001\u6216\u85aa\u8cc7\u9810\u4f30\uff09","payroll")
-B.b_n=new A.A("\u623f\u79df\u6bcf\u6708\u91d1\u984d\uff08\u7e3d\u89bd\u586b\u7684\uff09","rent")
+B.b_H=new A.A("\u4eba\u4e8b\u6bcf\u6708\u91d1\u984d\uff08\u7e3d\u89bd\u586b\u7684\u3001\u6216\u85aa\u8cc7\u9810\u4f30\uff09","payroll")
+B.b_l=new A.A("\u623f\u79df\u6bcf\u6708\u91d1\u984d\uff08\u7e3d\u89bd\u586b\u7684\uff09","rent")
 B.aZA=new A.A("\u5237\u5361\u624b\u7e8c\u8cbb\uff08\u81ea\u52d5\u7b97\uff09","misc")
-B.b1u=new A.A("\u9032\u8ca8\u7684\u96dc\u9805\u985e","misc")
-B.z7=new A.ab(B.a1H,[B.b_J,B.b_n,B.aZA,B.b1u],t.dM)
+B.b1r=new A.A("\u9032\u8ca8\u7684\u96dc\u9805\u985e","misc")
+B.z7=new A.ab(B.a1H,[B.b_H,B.b_l,B.aZA,B.b1r],t.dM)
 B.aUo={name:0,unit:1,category:2,par:3,cycle:4,cost:5}
 B.aIy=s(["\u54c1\u540d","\u540d\u7a31","\u54c1\u9805","\u54c1\u9805\u540d\u7a31","\u5546\u54c1\u540d\u7a31","\u5546\u54c1","name","item","product"],t.s)
-B.aHQ=s(["\u55ae\u4f4d","unit","uom"],t.s)
+B.aHR=s(["\u55ae\u4f4d","unit","uom"],t.s)
 B.aCI=s(["\u5206\u985e","\u985e\u5225","\u7a2e\u985e","category","type"],t.s)
-B.aNg=s(["\u5b89\u5168\u91cf","\u5b89\u5168\u5eab\u5b58","\u5b89\u5168\u5b58\u91cf","\u6700\u4f4e\u5eab\u5b58","\u6700\u4f4e\u91cf","par","parlevel","min","minimum"],t.s)
+B.aNf=s(["\u5b89\u5168\u91cf","\u5b89\u5168\u5eab\u5b58","\u5b89\u5168\u5b58\u91cf","\u6700\u4f4e\u5eab\u5b58","\u6700\u4f4e\u91cf","par","parlevel","min","minimum"],t.s)
 B.aDK=s(["\u591a\u4e45\u76e4\u4e00\u6b21","\u76e4\u9ede\u983b\u7387","\u76e4\u9ede\u9031\u671f","\u91cd\u9ede\u54c1\u9805","cycle","countcycle"],t.s)
 B.aEB=s(["\u6210\u672c\u50f9","\u6210\u672c","\u9032\u50f9","\u55ae\u50f9","cost","costprice","price"],t.s)
-B.aQ_=new A.ab(B.aUo,[B.aIy,B.aHQ,B.aCI,B.aNg,B.aDK,B.aEB],t.VJ)
+B.aQ_=new A.ab(B.aUo,[B.aIy,B.aHR,B.aCI,B.aNf,B.aDK,B.aEB],t.VJ)
 B.aTS={alias:0,list_alias:1,list_hide:2,list_add:3,hint_add:4,hint_remove:5,hint_alias:6,hint_hide:7,petty_hint_hide:8}
-B.b1i=new A.A("\u5408\u4f75\u5beb\u6cd5","\u9019\u500b\u5beb\u6cd5\u4e00\u5f8b\u7576\u6210\u540c\u4e00\u5bb6\uff1a\u9032\u8ca8\u5340\u584a\u3001\u9078\u64c7\u5ee0\u5546\u3001\u5e38\u7528\u5ee0\u5546\u90fd\u6703\u5408\u4f75")
-B.b06=new A.A("\u6e05\u55ae\u6539\u540d","\u53ea\u5728\u65b0\u589e\u9032\u8ca8\u300c\u9078\u64c7\u5ee0\u5546\u300d\u6e05\u55ae\u88e1\u63db\u6210\u53e6\u4e00\u500b\u540d\u5b57")
-B.b08=new A.A("\u6e05\u55ae\u4e0d\u986f\u793a","\u300c\u9078\u64c7\u5ee0\u5546\u300d\u6e05\u55ae\u4e0d\u5217\u51fa\u9019\u500b\u540d\u5b57")
-B.aZX=new A.A("\u6e05\u55ae\u4e00\u5b9a\u5217\u51fa","\u5c31\u7b97\u6700\u8fd1\u6c92\u9032\u8ca8\uff0c\u300c\u9078\u64c7\u5ee0\u5546\u300d\u6e05\u55ae\u4e5f\u5217\u51fa\u4f86")
-B.b1r=new A.A("\u5e38\u7528\u5ee0\u5546","\u9078\u4e86\u9019\u500b\u985e\u5225\u6642\uff0c\u63d0\u793a\u9019\u5bb6\u5ee0\u5546")
-B.b27=new A.A("\u63d0\u793a\u62ff\u6389","\u9019\u500b\u985e\u5225\u4e0d\u63d0\u793a\u9019\u5bb6\u5ee0\u5546")
-B.b_c=new A.A("\u63d0\u793a\u6539\u540d","\u63d0\u793a\u88e1\u7684\u9019\u500b\u540d\u5b57\u63db\u6210\u53e6\u4e00\u500b")
-B.b15=new A.A("\u9019\u985e\u4e0d\u63d0\u793a","\u9019\u500b\u985e\u5225\u4e0d\u986f\u793a\u5e38\u7528\u5ee0\u5546")
-B.b0z=new A.A("\u73fe\u91d1\u4e0d\u5e36\u5ee0\u5546","\u7528\u73fe\u91d1\u4ed8\u6b3e\u6642\uff0c\u9019\u500b\u985e\u5225\u4e0d\u81ea\u52d5\u5e36\u5165\u3001\u4e0d\u63d0\u793a\u5ee0\u5546")
-B.Fg=new A.ab(B.aTS,[B.b1i,B.b06,B.b08,B.aZX,B.b1r,B.b27,B.b_c,B.b15,B.b0z],t.dM)
+B.b1f=new A.A("\u5408\u4f75\u5beb\u6cd5","\u9019\u500b\u5beb\u6cd5\u4e00\u5f8b\u7576\u6210\u540c\u4e00\u5bb6\uff1a\u9032\u8ca8\u5340\u584a\u3001\u9078\u64c7\u5ee0\u5546\u3001\u5e38\u7528\u5ee0\u5546\u90fd\u6703\u5408\u4f75")
+B.b03=new A.A("\u6e05\u55ae\u6539\u540d","\u53ea\u5728\u65b0\u589e\u9032\u8ca8\u300c\u9078\u64c7\u5ee0\u5546\u300d\u6e05\u55ae\u88e1\u63db\u6210\u53e6\u4e00\u500b\u540d\u5b57")
+B.b05=new A.A("\u6e05\u55ae\u4e0d\u986f\u793a","\u300c\u9078\u64c7\u5ee0\u5546\u300d\u6e05\u55ae\u4e0d\u5217\u51fa\u9019\u500b\u540d\u5b57")
+B.aZV=new A.A("\u6e05\u55ae\u4e00\u5b9a\u5217\u51fa","\u5c31\u7b97\u6700\u8fd1\u6c92\u9032\u8ca8\uff0c\u300c\u9078\u64c7\u5ee0\u5546\u300d\u6e05\u55ae\u4e5f\u5217\u51fa\u4f86")
+B.b1o=new A.A("\u5e38\u7528\u5ee0\u5546","\u9078\u4e86\u9019\u500b\u985e\u5225\u6642\uff0c\u63d0\u793a\u9019\u5bb6\u5ee0\u5546")
+B.b24=new A.A("\u63d0\u793a\u62ff\u6389","\u9019\u500b\u985e\u5225\u4e0d\u63d0\u793a\u9019\u5bb6\u5ee0\u5546")
+B.b_a=new A.A("\u63d0\u793a\u6539\u540d","\u63d0\u793a\u88e1\u7684\u9019\u500b\u540d\u5b57\u63db\u6210\u53e6\u4e00\u500b")
+B.b13=new A.A("\u9019\u985e\u4e0d\u63d0\u793a","\u9019\u500b\u985e\u5225\u4e0d\u986f\u793a\u5e38\u7528\u5ee0\u5546")
+B.b0w=new A.A("\u73fe\u91d1\u4e0d\u5e36\u5ee0\u5546","\u7528\u73fe\u91d1\u4ed8\u6b3e\u6642\uff0c\u9019\u500b\u985e\u5225\u4e0d\u81ea\u52d5\u5e36\u5165\u3001\u4e0d\u63d0\u793a\u5ee0\u5546")
+B.Fg=new A.ab(B.aTS,[B.b1f,B.b03,B.b05,B.aZV,B.b1o,B.b24,B.b_a,B.b13,B.b0w],t.dM)
 B.aUg={"\u53f0\u5317\u5e02":0,"\u65b0\u5317\u5e02":1,"\u6843\u5712\u5e02":2,"\u53f0\u4e2d\u5e02":3,"\u53f0\u5357\u5e02":4,"\u9ad8\u96c4\u5e02":5,"\u57fa\u9686\u5e02":6,"\u65b0\u7af9\u5e02":7,"\u5609\u7fa9\u5e02":8,"\u65b0\u7af9\u7e23":9,"\u82d7\u6817\u7e23":10,"\u5f70\u5316\u7e23":11,"\u5357\u6295\u7e23":12,"\u96f2\u6797\u7e23":13,"\u5609\u7fa9\u7e23":14,"\u5c4f\u6771\u7e23":15,"\u5b9c\u862d\u7e23":16,"\u82b1\u84ee\u7e23":17,"\u53f0\u6771\u7e23":18,"\u6f8e\u6e56\u7e23":19,"\u91d1\u9580\u7e23":20,"\u9023\u6c5f\u7e23":21}
 B.aFl=s(["\u4e2d\u6b63\u5340","\u5927\u540c\u5340","\u4e2d\u5c71\u5340","\u677e\u5c71\u5340","\u5927\u5b89\u5340","\u842c\u83ef\u5340","\u4fe1\u7fa9\u5340","\u58eb\u6797\u5340","\u5317\u6295\u5340","\u5167\u6e56\u5340","\u5357\u6e2f\u5340","\u6587\u5c71\u5340"],t.s)
 B.aBD=s(["\u677f\u6a4b\u5340","\u4e09\u91cd\u5340","\u4e2d\u548c\u5340","\u6c38\u548c\u5340","\u65b0\u838a\u5340","\u65b0\u5e97\u5340","\u6a39\u6797\u5340","\u9daf\u6b4c\u5340","\u4e09\u5cfd\u5340","\u6de1\u6c34\u5340","\u6c50\u6b62\u5340","\u745e\u82b3\u5340","\u571f\u57ce\u5340","\u8606\u6d32\u5340","\u4e94\u80a1\u5340","\u6cf0\u5c71\u5340","\u6797\u53e3\u5340","\u6df1\u5751\u5340","\u77f3\u7887\u5340","\u576a\u6797\u5340","\u4e09\u829d\u5340","\u77f3\u9580\u5340","\u516b\u91cc\u5340","\u5e73\u6eaa\u5340","\u96d9\u6eaa\u5340","\u8ca2\u5bee\u5340","\u91d1\u5c71\u5340","\u842c\u91cc\u5340","\u70cf\u4f86\u5340"],t.s)
@@ -265792,31 +265792,31 @@ B.aNQ=s(["\u6843\u5712\u5340","\u4e2d\u58e2\u5340","\u5927\u6eaa\u5340","\u694a\
 B.aIW=s(["\u4e2d\u5340","\u6771\u5340","\u5357\u5340","\u897f\u5340","\u5317\u5340","\u5317\u5c6f\u5340","\u897f\u5c6f\u5340","\u5357\u5c6f\u5340","\u592a\u5e73\u5340","\u5927\u91cc\u5340","\u9727\u5cf0\u5340","\u70cf\u65e5\u5340","\u8c50\u539f\u5340","\u540e\u91cc\u5340","\u77f3\u5ca1\u5340","\u6771\u52e2\u5340","\u548c\u5e73\u5340","\u65b0\u793e\u5340","\u6f6d\u5b50\u5340","\u5927\u96c5\u5340","\u795e\u5ca1\u5340","\u5927\u809a\u5340","\u6c99\u9e7f\u5340","\u9f8d\u4e95\u5340","\u68a7\u68f2\u5340","\u6e05\u6c34\u5340","\u5927\u7532\u5340","\u5916\u57d4\u5340","\u5927\u5b89\u5340"],t.s)
 B.aKI=s(["\u4e2d\u897f\u5340","\u6771\u5340","\u5357\u5340","\u5317\u5340","\u5b89\u5e73\u5340","\u5b89\u5357\u5340","\u6c38\u5eb7\u5340","\u6b78\u4ec1\u5340","\u65b0\u5316\u5340","\u5de6\u93ae\u5340","\u7389\u4e95\u5340","\u6960\u897f\u5340","\u5357\u5316\u5340","\u4ec1\u5fb7\u5340","\u95dc\u5edf\u5340","\u9f8d\u5d0e\u5340","\u5b98\u7530\u5340","\u9ebb\u8c46\u5340","\u4f73\u91cc\u5340","\u897f\u6e2f\u5340","\u4e03\u80a1\u5340","\u5c07\u8ecd\u5340","\u5b78\u7532\u5340","\u5317\u9580\u5340","\u65b0\u71df\u5340","\u5f8c\u58c1\u5340","\u767d\u6cb3\u5340","\u6771\u5c71\u5340","\u516d\u7532\u5340","\u4e0b\u71df\u5340","\u67f3\u71df\u5340","\u9e7d\u6c34\u5340","\u5584\u5316\u5340","\u5927\u5167\u5340","\u5c71\u4e0a\u5340","\u65b0\u5e02\u5340","\u5b89\u5b9a\u5340"],t.s)
 B.aEa=s(["\u65b0\u8208\u5340","\u524d\u91d1\u5340","\u82d3\u96c5\u5340","\u9e7d\u57d5\u5340","\u9f13\u5c71\u5340","\u65d7\u6d25\u5340","\u524d\u93ae\u5340","\u4e09\u6c11\u5340","\u5de6\u71df\u5340","\u6960\u6893\u5340","\u5c0f\u6e2f\u5340","\u4ec1\u6b66\u5340","\u5927\u793e\u5340","\u5ca1\u5c71\u5340","\u8def\u7af9\u5340","\u963f\u84ee\u5340","\u7530\u5bee\u5340","\u71d5\u5de2\u5340","\u6a4b\u982d\u5340","\u6893\u5b98\u5340","\u5f4c\u9640\u5340","\u6c38\u5b89\u5340","\u6e56\u5167\u5340","\u9cf3\u5c71\u5340","\u5927\u5bee\u5340","\u6797\u5712\u5340","\u9ce5\u677e\u5340","\u5927\u6a39\u5340","\u65d7\u5c71\u5340","\u7f8e\u6fc3\u5340","\u516d\u9f9c\u5340","\u5167\u9580\u5340","\u6749\u6797\u5340","\u7532\u4ed9\u5340","\u6843\u6e90\u5340","\u90a3\u746a\u590f\u5340","\u8302\u6797\u5340","\u8304\u8423\u5340"],t.s)
-B.aMv=s(["\u4ec1\u611b\u5340","\u4fe1\u7fa9\u5340","\u4e2d\u6b63\u5340","\u4e2d\u5c71\u5340","\u5b89\u6a02\u5340","\u6696\u6696\u5340","\u4e03\u5835\u5340"],t.s)
+B.aMu=s(["\u4ec1\u611b\u5340","\u4fe1\u7fa9\u5340","\u4e2d\u6b63\u5340","\u4e2d\u5c71\u5340","\u5b89\u6a02\u5340","\u6696\u6696\u5340","\u4e03\u5835\u5340"],t.s)
 B.aJ_=s(["\u6771\u5340","\u5317\u5340","\u9999\u5c71\u5340"],t.s)
 B.aAy=s(["\u6771\u5340","\u897f\u5340"],t.s)
 B.aJn=s(["\u7af9\u5317\u5e02","\u7af9\u6771\u93ae","\u65b0\u57d4\u93ae","\u95dc\u897f\u93ae","\u6e56\u53e3\u9109","\u65b0\u8c50\u9109","\u828e\u6797\u9109","\u6a6b\u5c71\u9109","\u5317\u57d4\u9109","\u5bf6\u5c71\u9109","\u5ce8\u7709\u9109","\u5c16\u77f3\u9109","\u4e94\u5cf0\u9109"],t.s)
-B.aMj=s(["\u82d7\u6817\u5e02","\u982d\u4efd\u5e02","\u82d1\u88e1\u93ae","\u901a\u9704\u93ae","\u7af9\u5357\u93ae","\u5f8c\u9f8d\u93ae","\u5353\u862d\u93ae","\u5927\u6e56\u9109","\u516c\u9928\u9109","\u9285\u947c\u9109","\u5357\u5e84\u9109","\u982d\u5c4b\u9109","\u4e09\u7fa9\u9109","\u897f\u6e56\u9109","\u9020\u6a4b\u9109","\u4e09\u7063\u9109","\u7345\u6f6d\u9109","\u6cf0\u5b89\u9109"],t.s)
+B.aMi=s(["\u82d7\u6817\u5e02","\u982d\u4efd\u5e02","\u82d1\u88e1\u93ae","\u901a\u9704\u93ae","\u7af9\u5357\u93ae","\u5f8c\u9f8d\u93ae","\u5353\u862d\u93ae","\u5927\u6e56\u9109","\u516c\u9928\u9109","\u9285\u947c\u9109","\u5357\u5e84\u9109","\u982d\u5c4b\u9109","\u4e09\u7fa9\u9109","\u897f\u6e56\u9109","\u9020\u6a4b\u9109","\u4e09\u7063\u9109","\u7345\u6f6d\u9109","\u6cf0\u5b89\u9109"],t.s)
 B.aC4=s(["\u5f70\u5316\u5e02","\u54e1\u6797\u5e02","\u9e7f\u6e2f\u93ae","\u548c\u7f8e\u93ae","\u5317\u6597\u93ae","\u6eaa\u6e56\u93ae","\u7530\u4e2d\u93ae","\u4e8c\u6797\u93ae","\u7dda\u897f\u9109","\u4f38\u6e2f\u9109","\u798f\u8208\u9109","\u79c0\u6c34\u9109","\u82b1\u58c7\u9109","\u82ac\u5712\u9109","\u5927\u6751\u9109","\u57d4\u9e7d\u9109","\u57d4\u5fc3\u9109","\u6c38\u9756\u9109","\u793e\u982d\u9109","\u4e8c\u6c34\u9109","\u7530\u5c3e\u9109","\u57e4\u982d\u9109","\u82b3\u82d1\u9109","\u5927\u57ce\u9109","\u7af9\u5858\u9109","\u6eaa\u5dde\u9109"],t.s)
-B.aHc=s(["\u5357\u6295\u5e02","\u57d4\u91cc\u93ae","\u8349\u5c6f\u93ae","\u7af9\u5c71\u93ae","\u96c6\u96c6\u93ae","\u540d\u9593\u9109","\u9e7f\u8c37\u9109","\u4e2d\u5bee\u9109","\u9b5a\u6c60\u9109","\u570b\u59d3\u9109","\u6c34\u91cc\u9109","\u4fe1\u7fa9\u9109","\u4ec1\u611b\u9109"],t.s)
+B.aHd=s(["\u5357\u6295\u5e02","\u57d4\u91cc\u93ae","\u8349\u5c6f\u93ae","\u7af9\u5c71\u93ae","\u96c6\u96c6\u93ae","\u540d\u9593\u9109","\u9e7f\u8c37\u9109","\u4e2d\u5bee\u9109","\u9b5a\u6c60\u9109","\u570b\u59d3\u9109","\u6c34\u91cc\u9109","\u4fe1\u7fa9\u9109","\u4ec1\u611b\u9109"],t.s)
 B.aEO=s(["\u6597\u516d\u5e02","\u6597\u5357\u93ae","\u864e\u5c3e\u93ae","\u897f\u87ba\u93ae","\u571f\u5eab\u93ae","\u5317\u6e2f\u93ae","\u53e4\u5751\u9109","\u5927\u57e4\u9109","\u83bf\u6850\u9109","\u6797\u5167\u9109","\u4e8c\u5d19\u9109","\u5d19\u80cc\u9109","\u9ea5\u5bee\u9109","\u6771\u52e2\u9109","\u8912\u5fe0\u9109","\u53f0\u897f\u9109","\u5143\u9577\u9109","\u56db\u6e56\u9109","\u53e3\u6e56\u9109","\u6c34\u6797\u9109"],t.s)
-B.aGY=s(["\u592a\u4fdd\u5e02","\u6734\u5b50\u5e02","\u5e03\u888b\u93ae","\u5927\u6797\u93ae","\u6c11\u96c4\u9109","\u6eaa\u53e3\u9109","\u65b0\u6e2f\u9109","\u516d\u8173\u9109","\u6771\u77f3\u9109","\u7fa9\u7af9\u9109","\u9e7f\u8349\u9109","\u6c34\u4e0a\u9109","\u4e2d\u57d4\u9109","\u7af9\u5d0e\u9109","\u6885\u5c71\u9109","\u756a\u8def\u9109","\u5927\u57d4\u9109","\u963f\u91cc\u5c71\u9109"],t.s)
+B.aGZ=s(["\u592a\u4fdd\u5e02","\u6734\u5b50\u5e02","\u5e03\u888b\u93ae","\u5927\u6797\u93ae","\u6c11\u96c4\u9109","\u6eaa\u53e3\u9109","\u65b0\u6e2f\u9109","\u516d\u8173\u9109","\u6771\u77f3\u9109","\u7fa9\u7af9\u9109","\u9e7f\u8349\u9109","\u6c34\u4e0a\u9109","\u4e2d\u57d4\u9109","\u7af9\u5d0e\u9109","\u6885\u5c71\u9109","\u756a\u8def\u9109","\u5927\u57d4\u9109","\u963f\u91cc\u5c71\u9109"],t.s)
 B.aC1=s(["\u5c4f\u6771\u5e02","\u6f6e\u5dde\u93ae","\u6771\u6e2f\u93ae","\u6046\u6625\u93ae","\u842c\u4e39\u9109","\u9577\u6cbb\u9109","\u9e9f\u6d1b\u9109","\u4e5d\u5982\u9109","\u91cc\u6e2f\u9109","\u9e7d\u57d4\u9109","\u9ad8\u6a39\u9109","\u842c\u5dd2\u9109","\u5167\u57d4\u9109","\u7af9\u7530\u9109","\u65b0\u57e4\u9109","\u678b\u5bee\u9109","\u65b0\u5712\u9109","\u5d01\u9802\u9109","\u6797\u908a\u9109","\u5357\u5dde\u9109","\u4f73\u51ac\u9109","\u7409\u7403\u9109","\u8eca\u57ce\u9109","\u6eff\u5dde\u9109","\u678b\u5c71\u9109","\u4e09\u5730\u9580\u9109","\u9727\u53f0\u9109","\u746a\u5bb6\u9109","\u6cf0\u6b66\u9109","\u4f86\u7fa9\u9109","\u6625\u65e5\u9109","\u7345\u5b50\u9109","\u7261\u4e39\u9109"],t.s)
 B.aNV=s(["\u5b9c\u862d\u5e02","\u7f85\u6771\u93ae","\u8607\u6fb3\u93ae","\u982d\u57ce\u93ae","\u7901\u6eaa\u9109","\u58ef\u570d\u9109","\u54e1\u5c71\u9109","\u51ac\u5c71\u9109","\u4e94\u7d50\u9109","\u4e09\u661f\u9109","\u5927\u540c\u9109","\u5357\u6fb3\u9109"],t.s)
 B.aIz=s(["\u82b1\u84ee\u5e02","\u9cf3\u6797\u93ae","\u7389\u91cc\u93ae","\u65b0\u57ce\u9109","\u5409\u5b89\u9109","\u58fd\u8c50\u9109","\u5149\u5fa9\u9109","\u8c50\u6ff1\u9109","\u745e\u7a57\u9109","\u5bcc\u91cc\u9109","\u79c0\u6797\u9109","\u842c\u69ae\u9109","\u5353\u6eaa\u9109"],t.s)
 B.aEV=s(["\u53f0\u6771\u5e02","\u6210\u529f\u93ae","\u95dc\u5c71\u93ae","\u5351\u5357\u9109","\u9e7f\u91ce\u9109","\u6c60\u4e0a\u9109","\u6771\u6cb3\u9109","\u9577\u6ff1\u9109","\u592a\u9ebb\u91cc\u9109","\u5927\u6b66\u9109","\u7da0\u5cf6\u9109","\u6d77\u7aef\u9109","\u5ef6\u5e73\u9109","\u91d1\u5cf0\u9109","\u9054\u4ec1\u9109","\u862d\u5dbc\u9109"],t.s)
 B.aBE=s(["\u99ac\u516c\u5e02","\u6e56\u897f\u9109","\u767d\u6c99\u9109","\u897f\u5dbc\u9109","\u671b\u5b89\u9109","\u4e03\u7f8e\u9109"],t.s)
 B.aF_=s(["\u91d1\u57ce\u93ae","\u91d1\u6e56\u93ae","\u91d1\u6c99\u93ae","\u91d1\u5be7\u9109","\u70c8\u5dbc\u9109","\u70cf\u5775\u9109"],t.s)
-B.aFH=s(["\u5357\u7aff\u9109","\u5317\u7aff\u9109","\u8392\u5149\u9109","\u6771\u5f15\u9109"],t.s)
-B.hK=new A.ab(B.aUg,[B.aFl,B.aBD,B.aNQ,B.aIW,B.aKI,B.aEa,B.aMv,B.aJ_,B.aAy,B.aJn,B.aMj,B.aC4,B.aHc,B.aEO,B.aGY,B.aC1,B.aNV,B.aIz,B.aEV,B.aBE,B.aF_,B.aFH],t.VJ)
+B.aFI=s(["\u5357\u7aff\u9109","\u5317\u7aff\u9109","\u8392\u5149\u9109","\u6771\u5f15\u9109"],t.s)
+B.hK=new A.ab(B.aUg,[B.aFl,B.aBD,B.aNQ,B.aIW,B.aKI,B.aEa,B.aMu,B.aJ_,B.aAy,B.aJn,B.aMi,B.aC4,B.aHd,B.aEO,B.aGZ,B.aC1,B.aNV,B.aIz,B.aEV,B.aBE,B.aF_,B.aFI],t.VJ)
 B.G5=new A.A("\u6253\u958b LINE Official Account Manager","https://manager.line.biz/")
-B.aLv=s([B.G5],t.L)
-B.b1x=new A.A("LINE \u5b98\u65b9\u8aaa\u660e\uff08\u82f1\u6587\uff09","https://developers.line.biz/en/docs/messaging-api/getting-started/")
-B.aMW=s([B.G5,B.b1x],t.L)
+B.aLu=s([B.G5],t.L)
+B.b1u=new A.A("LINE \u5b98\u65b9\u8aaa\u660e\uff08\u82f1\u6587\uff09","https://developers.line.biz/en/docs/messaging-api/getting-started/")
+B.aMV=s([B.G5,B.b1u],t.L)
 B.a5M=new A.A("\u6253\u958b LINE Developers","https://developers.line.biz/console/")
 B.U1=s([B.a5M],t.L)
 B.aIa=s([B.a5M,B.G5],t.L)
-B.aQ0=new A.e2([0,B.aLv,1,B.aMW,2,B.U1,3,B.U1,5,B.aIa],A.b1("e2<o,z<+(e,e)>>"))
+B.aQ0=new A.e2([0,B.aLu,1,B.aMV,2,B.U1,3,B.U1,5,B.aIa],A.b1("e2<o,z<+(e,e)>>"))
 B.b5J=new A.fH(1,"hasCheckedState")
 B.b5P=new A.fH(2,"isChecked")
 B.b5O=new A.fH(268435456,"hasSelectedState")
@@ -266027,16 +266027,16 @@ B.a1J={name:0,par_level:1}
 B.aS6=new A.ab(B.a1J,["\u7434\u9152",4],t.yf)
 B.aS7=new A.ab(B.a1J,["\u7434\u9152",2],t.yf)
 B.aUk={date:0,guests:1,cash:2,credit_card:3,amex:4,deposit:5,drinks_revenue:6,food_revenue:7,project_amount:8,coffee_revenue:9,ramen_revenue:10,note:11}
-B.aLq=s(["\u73fe\u91d1","\u73fe\u91d1\u6536\u5165","cash"],t.s)
-B.aMy=s(["\u5237\u5361","\u4fe1\u7528\u5361","\u5237\u5361\u6536\u5165","card","creditcard","credit"],t.s)
+B.aLp=s(["\u73fe\u91d1","\u73fe\u91d1\u6536\u5165","cash"],t.s)
+B.aMx=s(["\u5237\u5361","\u4fe1\u7528\u5361","\u5237\u5361\u6536\u5165","card","creditcard","credit"],t.s)
 B.aJk=s(["ae","amex","\u7f8e\u570b\u904b\u901a","\u904b\u901a"],t.s)
 B.aJ5=s(["\u8a02\u91d1","\u5b9a\u91d1","deposit"],t.s)
 B.aKl=s(["\u9152\u6c34","\u9152\u5427","\u8abf\u9152","\u98f2\u6599","\u9152\u6c34\u6536\u5165","drinks","drink","bar","beverage"],t.s)
-B.aKX=s(["\u9910\u98df","\u9910\u9ede","\u98df\u7269","\u9910\u98df\u6536\u5165","food"],t.s)
-B.aMd=s(["\u5c08\u6848","\u6d3b\u52d5","project"],t.s)
+B.aKW=s(["\u9910\u98df","\u9910\u9ede","\u98df\u7269","\u9910\u98df\u6536\u5165","food"],t.s)
+B.aMc=s(["\u5c08\u6848","\u6d3b\u52d5","project"],t.s)
 B.aIs=s(["\u5496\u5561","coffee"],t.s)
-B.aHM=s(["\u62c9\u9eb5","ramen"],t.s)
-B.aS9=new A.ab(B.aUk,[B.W3,B.SV,B.aLq,B.aMy,B.aJk,B.aJ5,B.aKl,B.aKX,B.aMd,B.aIs,B.aHM,B.UQ],t.VJ)
+B.aHN=s(["\u62c9\u9eb5","ramen"],t.s)
+B.aS9=new A.ab(B.aUk,[B.W3,B.SV,B.aLp,B.aMx,B.aJk,B.aJ5,B.aKl,B.aKW,B.aMc,B.aIs,B.aHN,B.UQ],t.VJ)
 B.aTC={google:0,ig:1,fb:2,line:3,threads:4,site:5,qr:6}
 B.aSb=new A.ab(B.aTC,["Google","IG","FB","LINE","Threads","\u5b98\u7db2","\u5e97\u88e1\u7684 QR"],t.w)
 B.aV_={addressCity:0,addressCityAndState:1,addressState:2,birthday:3,birthdayDay:4,birthdayMonth:5,birthdayYear:6,countryCode:7,countryName:8,creditCardExpirationDate:9,creditCardExpirationDay:10,creditCardExpirationMonth:11,creditCardExpirationYear:12,creditCardFamilyName:13,creditCardGivenName:14,creditCardMiddleName:15,creditCardName:16,creditCardNumber:17,creditCardSecurityCode:18,creditCardType:19,email:20,emailOTPCode:21,familyName:22,fullStreetAddress:23,gender:24,givenName:25,impp:26,jobTitle:27,language:28,location:29,middleInitial:30,middleName:31,name:32,namePrefix:33,nameSuffix:34,newPassword:35,newUsername:36,nickname:37,oneTimeCode:38,organizationName:39,password:40,photo:41,postalAddress:42,postalAddressExtended:43,postalAddressExtendedPostalCode:44,postalCode:45,streetAddressLevel1:46,streetAddressLevel2:47,streetAddressLevel3:48,streetAddressLevel4:49,streetAddressLine1:50,streetAddressLine2:51,streetAddressLine3:52,sublocality:53,telephoneNumber:54,telephoneNumberAreaCode:55,telephoneNumberCountryCode:56,telephoneNumberDevice:57,telephoneNumberExtension:58,telephoneNumberLocal:59,telephoneNumberLocalPrefix:60,telephoneNumberLocalSuffix:61,telephoneNumberNational:62,transactionAmount:63,transactionCurrency:64,url:65,username:66}
@@ -266107,57 +266107,57 @@ B.aCj=s([54,null,null,8589935158],t.Z)
 B.aCk=s([55,null,null,8589935159],t.Z)
 B.aCl=s([56,null,null,8589935160],t.Z)
 B.aCn=s([57,null,null,8589935161],t.Z)
-B.aHe=s([8589934852,8589934852,8589934853,null],t.Z)
+B.aHf=s([8589934852,8589934852,8589934853,null],t.Z)
 B.aBH=s([4294967555,null,4294967555,null],t.Z)
 B.aBI=s([4294968065,null,null,8589935154],t.Z)
 B.aBJ=s([4294968066,null,null,8589935156],t.Z)
 B.aBK=s([4294968067,null,null,8589935158],t.Z)
 B.aBL=s([4294968068,null,null,8589935160],t.Z)
 B.aBQ=s([4294968321,null,null,8589935157],t.Z)
-B.aHf=s([8589934848,8589934848,8589934849,null],t.Z)
+B.aHg=s([8589934848,8589934848,8589934849,null],t.Z)
 B.aBG=s([4294967423,null,null,8589935150],t.Z)
 B.aBM=s([4294968069,null,null,8589935153],t.Z)
 B.aBF=s([4294967309,null,null,8589935117],t.Z)
 B.aBN=s([4294968070,null,null,8589935159],t.Z)
 B.aBR=s([4294968327,null,null,8589935152],t.Z)
-B.aHg=s([8589934854,8589934854,8589934855,null],t.Z)
+B.aHh=s([8589934854,8589934854,8589934855,null],t.Z)
 B.aBO=s([4294968071,null,null,8589935155],t.Z)
 B.aBP=s([4294968072,null,null,8589935161],t.Z)
-B.aHh=s([8589934850,8589934850,8589934851,null],t.Z)
-B.a1k=new A.e2(["*",B.aBS,"+",B.aBT,"-",B.aBU,".",B.aBV,"/",B.aBW,"0",B.aBX,"1",B.aBY,"2",B.aCe,"3",B.aCg,"4",B.aCh,"5",B.aCi,"6",B.aCj,"7",B.aCk,"8",B.aCl,"9",B.aCn,"Alt",B.aHe,"AltGraph",B.aBH,"ArrowDown",B.aBI,"ArrowLeft",B.aBJ,"ArrowRight",B.aBK,"ArrowUp",B.aBL,"Clear",B.aBQ,"Control",B.aHf,"Delete",B.aBG,"End",B.aBM,"Enter",B.aBF,"Home",B.aBN,"Insert",B.aBR,"Meta",B.aHg,"PageDown",B.aBO,"PageUp",B.aBP,"Shift",B.aHh],A.b1("e2<e,z<o?>>"))
+B.aHi=s([8589934850,8589934850,8589934851,null],t.Z)
+B.a1k=new A.e2(["*",B.aBS,"+",B.aBT,"-",B.aBU,".",B.aBV,"/",B.aBW,"0",B.aBX,"1",B.aBY,"2",B.aCe,"3",B.aCg,"4",B.aCh,"5",B.aCi,"6",B.aCj,"7",B.aCk,"8",B.aCl,"9",B.aCn,"Alt",B.aHf,"AltGraph",B.aBH,"ArrowDown",B.aBI,"ArrowLeft",B.aBJ,"ArrowRight",B.aBK,"ArrowUp",B.aBL,"Clear",B.aBQ,"Control",B.aHg,"Delete",B.aBG,"End",B.aBM,"Enter",B.aBF,"Home",B.aBN,"Insert",B.aBR,"Meta",B.aHh,"PageDown",B.aBO,"PageUp",B.aBP,"Shift",B.aHi],A.b1("e2<e,z<o?>>"))
 B.aCm=s([B.WH,null,null,B.a0n],t.J)
 B.aKx=s([B.a09,null,null,B.a0o],t.J)
 B.aF8=s([B.a0a,null,null,B.a0p],t.J)
-B.aHn=s([B.a0b,null,null,B.l2],t.J)
+B.aHo=s([B.a0b,null,null,B.l2],t.J)
 B.aAr=s([B.a0c,null,null,B.a0q],t.J)
-B.aMl=s([B.a0d,null,null,B.F9],t.J)
-B.aLp=s([B.a0e,null,null,B.pr],t.J)
+B.aMk=s([B.a0d,null,null,B.F9],t.J)
+B.aLo=s([B.a0e,null,null,B.pr],t.J)
 B.aCJ=s([B.a0f,null,null,B.l3],t.J)
-B.aN2=s([B.a0g,null,null,B.ps],t.J)
-B.aLm=s([B.a0h,null,null,B.l4],t.J)
+B.aN1=s([B.a0g,null,null,B.ps],t.J)
+B.aLl=s([B.a0h,null,null,B.l4],t.J)
 B.aCy=s([B.a0i,null,null,B.Fa],t.J)
 B.aB8=s([B.a0j,null,null,B.l5],t.J)
 B.aDL=s([B.a0k,null,null,B.pt],t.J)
 B.aKF=s([B.a0l,null,null,B.l6],t.J)
-B.aKW=s([B.a0m,null,null,B.pu],t.J)
+B.aKV=s([B.a0m,null,null,B.pu],t.J)
 B.aDi=s([B.pp,B.pp,B.z0,null],t.J)
-B.aMn=s([B.yX,null,B.yX,null],t.J)
-B.aG0=s([B.fV,null,null,B.l3],t.J)
-B.aG1=s([B.fW,null,null,B.l4],t.J)
-B.aG2=s([B.fX,null,null,B.l5],t.J)
-B.aMK=s([B.fY,null,null,B.l6],t.J)
-B.aLe=s([B.F3,null,null,B.Fa],t.J)
+B.aMm=s([B.yX,null,B.yX,null],t.J)
+B.aG1=s([B.fV,null,null,B.l3],t.J)
+B.aG2=s([B.fW,null,null,B.l4],t.J)
+B.aG3=s([B.fX,null,null,B.l5],t.J)
+B.aMJ=s([B.fY,null,null,B.l6],t.J)
+B.aLd=s([B.F3,null,null,B.Fa],t.J)
 B.aDj=s([B.po,B.po,B.z_,null],t.J)
 B.aIE=s([B.ef,null,null,B.l2],t.J)
-B.aG3=s([B.l_,null,null,B.pr],t.J)
+B.aG4=s([B.l_,null,null,B.pr],t.J)
 B.aCv=s([B.yW,null,null,B.F8],t.J)
-B.aG4=s([B.l0,null,null,B.pt],t.J)
-B.aLf=s([B.pn,null,null,B.F9],t.J)
+B.aG5=s([B.l0,null,null,B.pt],t.J)
+B.aLe=s([B.pn,null,null,B.F9],t.J)
 B.aDk=s([B.pq,B.pq,B.z1,null],t.J)
-B.aG5=s([B.pl,null,null,B.ps],t.J)
+B.aG6=s([B.pl,null,null,B.ps],t.J)
 B.aJm=s([B.pm,null,null,B.pu],t.J)
 B.aDl=s([B.jP,B.jP,B.l1,null],t.J)
-B.aSp=new A.e2(["*",B.aCm,"+",B.aKx,"-",B.aF8,".",B.aHn,"/",B.aAr,"0",B.aMl,"1",B.aLp,"2",B.aCJ,"3",B.aN2,"4",B.aLm,"5",B.aCy,"6",B.aB8,"7",B.aDL,"8",B.aKF,"9",B.aKW,"Alt",B.aDi,"AltGraph",B.aMn,"ArrowDown",B.aG0,"ArrowLeft",B.aG1,"ArrowRight",B.aG2,"ArrowUp",B.aMK,"Clear",B.aLe,"Control",B.aDj,"Delete",B.aIE,"End",B.aG3,"Enter",B.aCv,"Home",B.aG4,"Insert",B.aLf,"Meta",B.aDk,"PageDown",B.aG5,"PageUp",B.aJm,"Shift",B.aDl],A.b1("e2<e,z<Z?>>"))
+B.aSp=new A.e2(["*",B.aCm,"+",B.aKx,"-",B.aF8,".",B.aHo,"/",B.aAr,"0",B.aMk,"1",B.aLo,"2",B.aCJ,"3",B.aN1,"4",B.aLl,"5",B.aCy,"6",B.aB8,"7",B.aDL,"8",B.aKF,"9",B.aKV,"Alt",B.aDi,"AltGraph",B.aMm,"ArrowDown",B.aG1,"ArrowLeft",B.aG2,"ArrowRight",B.aG3,"ArrowUp",B.aMJ,"Clear",B.aLd,"Control",B.aDj,"Delete",B.aIE,"End",B.aG4,"Enter",B.aCv,"Home",B.aG5,"Insert",B.aLe,"Meta",B.aDk,"PageDown",B.aG6,"PageUp",B.aJm,"Shift",B.aDl],A.b1("e2<e,z<Z?>>"))
 B.oR=new A.Eo(0,"menu")
 B.azX=new A.ke("\u6211\u7684\u5b98\u65b9\u5e33\u865f",B.oR,!1,null,null)
 B.E1=new A.Eo(1,"button")
@@ -266168,8 +266168,8 @@ B.aA1=new A.ke("\u5e33\u865f\u8a2d\u5b9a",B.oR,!1,null,null)
 B.azY=new A.ke("\u56de\u61c9\u8a2d\u5b9a",B.oR,!1,null,null)
 B.NM=new A.ke("Messaging API",B.oR,!0,null,null)
 B.azZ=new A.ke("\u555f\u7528 Messaging API",B.E1,!0,null,null)
-B.aG9=s([B.aA1,B.azY,B.NM,B.azZ],t.GT)
-B.aAa=new A.wP("LINE Official Account Manager","\u53f3\u4e0a\u89d2\u300c\u8a2d\u5b9a\u300d",B.aG9)
+B.aGa=s([B.aA1,B.azY,B.NM,B.azZ],t.GT)
+B.aAa=new A.wP("LINE Official Account Manager","\u53f3\u4e0a\u89d2\u300c\u8a2d\u5b9a\u300d",B.aGa)
 B.aA9=new A.ke("Basic settings",B.oR,!0,null,null)
 B.tC=new A.Eo(2,"field")
 B.aA_=new A.ke("Channel ID",B.tC,!1,"1234567890",null)
@@ -266185,8 +266185,8 @@ B.E2=new A.Eo(3,"toggle")
 B.aA5=new A.ke("Use webhook",B.E2,!0,!0,"\u6253\u958b")
 B.aA0=new A.ke("\u81ea\u52d5\u56de\u61c9\u8a0a\u606f",B.E2,!0,!1,"\u95dc\u6389")
 B.aA8=new A.ke("\u5141\u8a31\u52a0\u5165\u7fa4\u7d44\u6216\u591a\u4eba\u804a\u5929\u5ba4",B.E2,!0,!0,"\u6253\u958b")
-B.aGg=s([B.aA5,B.aA0,B.aA8],t.GT)
-B.aAf=new A.wP("LINE Developers \uff0b Official Account Manager","\u4e09\u500b\u958b\u95dc",B.aGg)
+B.aGh=s([B.aA5,B.aA0,B.aA8],t.GT)
+B.aAf=new A.wP("LINE Developers \uff0b Official Account Manager","\u4e09\u500b\u958b\u95dc",B.aGh)
 B.NL=new A.Eo(4,"chat")
 B.aA7=new A.ke("\u7d81\u5b9a \u5e97\u540d 123456",B.NL,!0,null,"\u5728\u7fa4\u7d44\u6253")
 B.aA3=new A.ke("\u5df2\u7d81\u5b9a\uff0c\u4e4b\u5f8c\u7684\u901a\u77e5\u6703\u767c\u5230\u9019\u500b\u7fa4\u7d44",B.NL,!1,"bot",null)
@@ -266197,15 +266197,15 @@ B.aUh={month_off:0,min_shifts:1,max_shifts:2,max_consecutive:3,no_weekdays:4}
 B.aSr=new A.ab(B.aUh,["\u6bcf\u6708\u4f11\u5e7e\u5929","\u6bcf\u6708\u6700\u5c11\u4e0a\u5e7e\u5929","\u6bcf\u6708\u6700\u591a\u4e0a\u5e7e\u5929","\u6700\u591a\u9023\u4e0a\u5e7e\u5929","\u56fa\u5b9a\u4e0d\u6392\u7684\u661f\u671f"],t.w)
 B.aUN={date:0,time:1,party:2,name:3,phone:4,email:5,note:6,lang:7,status:8}
 B.aL_=s(["\u65e5\u671f","\u8a02\u4f4d\u65e5\u671f","\u7528\u9910\u65e5\u671f","date"],t.s)
-B.aMB=s(["\u6642\u9593","\u8a02\u4f4d\u6642\u9593","\u7528\u9910\u6642\u9593","\u6642\u6bb5","time"],t.s)
-B.aGX=s(["\u4eba\u6578","\u4f4d\u6578","\u5927\u4eba","\u4eba","party","guests","pax","size"],t.s)
+B.aMA=s(["\u6642\u9593","\u8a02\u4f4d\u6642\u9593","\u7528\u9910\u6642\u9593","\u6642\u6bb5","time"],t.s)
+B.aGY=s(["\u4eba\u6578","\u4f4d\u6578","\u5927\u4eba","\u4eba","party","guests","pax","size"],t.s)
 B.aIR=s(["\u59d3\u540d","\u540d\u5b57","\u8a02\u4f4d\u4eba","\u5ba2\u4eba","\u806f\u7d61\u4eba","name","guest"],t.s)
 B.PN=s(["\u96fb\u8a71","\u624b\u6a5f","\u806f\u7d61\u96fb\u8a71","phone","mobile","tel"],t.s)
-B.aLP=s(["email","e-mail","\u4fe1\u7bb1","\u96fb\u5b50\u90f5\u4ef6"],t.s)
-B.aFP=s(["\u5099\u8a3b","\u9700\u6c42","\u7279\u6b8a\u9700\u6c42","note","notes","memo","remark"],t.s)
-B.aME=s(["\u8a9e\u8a00","lang","language"],t.s)
-B.aH7=s(["\u72c0\u614b","\u8a02\u4f4d\u72c0\u614b","status","state"],t.s)
-B.a1l=new A.ab(B.aUN,[B.aL_,B.aMB,B.aGX,B.aIR,B.PN,B.aLP,B.aFP,B.aME,B.aH7],t.VJ)
+B.aLO=s(["email","e-mail","\u4fe1\u7bb1","\u96fb\u5b50\u90f5\u4ef6"],t.s)
+B.aFQ=s(["\u5099\u8a3b","\u9700\u6c42","\u7279\u6b8a\u9700\u6c42","note","notes","memo","remark"],t.s)
+B.aMD=s(["\u8a9e\u8a00","lang","language"],t.s)
+B.aH8=s(["\u72c0\u614b","\u8a02\u4f4d\u72c0\u614b","status","state"],t.s)
+B.a1l=new A.ab(B.aUN,[B.aL_,B.aMA,B.aGY,B.aIR,B.PN,B.aLO,B.aFQ,B.aMD,B.aH8],t.VJ)
 B.aUK={"demo-mumian":0,"demo-riverside":1,"demo-night":2,"demo-corner":3,"demo-tea":4,"demo-egg":5,"demo-slow":6}
 B.ah6=new A.kI("demo-mumian","\u6728\u68c9\u5c0f\u9928","\u53f0\u5317\u5e02\u4e2d\u5c71\u5340","restaurant","\u5df7\u5b50\u88e1\u7684\u5bb6\u5e38\u83dc",!1,"11:30\u201321:00\uff0c\u9031\u4e00\u4f11",null)
 B.ah2=new A.kI("demo-riverside","\u6cb3\u5cb8\u9eb5\u5305\u574a","\u53f0\u5317\u5e02\u5927\u540c\u5340","bakery","\u6bcf\u5929\u65e9\u4e0a\u4e03\u9ede\u51fa\u7210",!1,"07:00\u201319:00","riverside.bakery")
@@ -266220,8 +266220,8 @@ B.Fo=new A.ab(B.aUG,["\u5217\u5165\u79df\u91d1","\u5217\u5165\u96dc\u9805"],t.w)
 B.FE={zh:0,en:1,ja:2}
 B.pB=new A.ab(B.FE,["\u4e2d\u6587","English","\u65e5\u672c\u8a9e"],t.w)
 B.aSv=new A.ab(B.FE,["\u71df\u696d\u6642\u9593","Hours","\u55b6\u696d\u6642\u9593"],t.w)
-B.aGa=s(["\u9031\u4e00","\u9031\u4e8c","\u9031\u4e09","\u9031\u56db","\u9031\u4e94","\u9031\u516d","\u9031\u65e5"],t.s)
-B.aSw=new A.ab(B.FE,[B.aGa,B.En,B.Tb],t.VJ)
+B.aGb=s(["\u9031\u4e00","\u9031\u4e8c","\u9031\u4e09","\u9031\u56db","\u9031\u4e94","\u9031\u516d","\u9031\u65e5"],t.s)
+B.aSw=new A.ab(B.FE,[B.aGb,B.En,B.Tb],t.VJ)
 B.aTH={request_deadline:0,prefer_run:1,off_per_day:2,off_month_max:3}
 B.aSx=new A.ab(B.aTH,["\u586b\u73ed\u622a\u6b62\u65e5","\u76e1\u91cf\u4e0d\u9023\u4e0a","\u540c\u4e00\u5929\u6700\u591a\u5e7e\u4f4d\u6307\u4f11","\u6bcf\u4eba\u6bcf\u6708\u6700\u591a\u6307\u4f11"],t.w)
 B.aUc={"\u71df\u6536":0,"\u9032\u8ca8":1,"\u5eab\u5b58":2}
@@ -266231,9 +266231,9 @@ B.zc=new A.ab(B.aTn,["\u5408\u7d04","\u5831\u50f9\u55ae","\u4fdd\u56fa","\u4fdd\
 B.aU_={KeyA:0,KeyB:1,KeyC:2,KeyD:3,KeyE:4,KeyF:5,KeyG:6,KeyH:7,KeyI:8,KeyJ:9,KeyK:10,KeyL:11,KeyM:12,KeyN:13,KeyO:14,KeyP:15,KeyQ:16,KeyR:17,KeyS:18,KeyT:19,KeyU:20,KeyV:21,KeyW:22,KeyX:23,KeyY:24,KeyZ:25,Digit1:26,Digit2:27,Digit3:28,Digit4:29,Digit5:30,Digit6:31,Digit7:32,Digit8:33,Digit9:34,Digit0:35,Minus:36,Equal:37,BracketLeft:38,BracketRight:39,Backslash:40,Semicolon:41,Quote:42,Backquote:43,Comma:44,Period:45,Slash:46}
 B.Fp=new A.ab(B.aU_,["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z","1","2","3","4","5","6","7","8","9","0","-","=","[","]","\\",";","'","`",",",".","/"],t.w)
 B.aU7={booking:0,money:1,schedule:2,attendance:3,walkin:4}
-B.aLB=s(["members","schedule"],t.s)
-B.aLA=s(["members","attendance"],t.s)
-B.a1m=new A.ab(B.aU7,[B.SX,B.yj,B.aLB,B.aLA,B.yj],t.VJ)
+B.aLA=s(["members","schedule"],t.s)
+B.aLz=s(["members","attendance"],t.s)
+B.a1m=new A.ab(B.aU7,[B.SX,B.yj,B.aLA,B.aLz,B.yj],t.VJ)
 B.adK=new A.z7()
 B.adI=new A.z5()
 B.adL=new A.z8()
@@ -266243,24 +266243,24 @@ B.aU3={spam:0,fraud:1,harass:2,privacy:3,other:4}
 B.Fq=new A.ab(B.aU3,["\u5ee3\u544a\u6216\u6d17\u7248","\u8a50\u9a19\u6216\u53ef\u7591","\u9a37\u64fe\u6216\u653b\u64ca","\u6d29\u6f0f\u5225\u4eba\u7684\u500b\u8cc7","\u5176\u4ed6"],t.w)
 B.aU1={name:0,full_name:1,kind:2,hire_date:3,phone:4,emergency_contact:5,emergency_phone:6,pay_type:7,amount:8,effective_from:9,insured_salary:10}
 B.aJj=s(["\u66b1\u7a31","\u73ed\u8868\u540d\u5b57","\u73ed\u8868\u4e0a\u7684\u540d\u5b57","\u7dbd\u865f","\u7a31\u547c","nickname"],t.s)
-B.aLW=s(["\u5168\u540d","\u672c\u540d","\u771f\u5be6\u59d3\u540d","\u59d3\u540d","\u54e1\u5de5\u59d3\u540d","fullname","name"],t.s)
+B.aLV=s(["\u5168\u540d","\u672c\u540d","\u771f\u5be6\u59d3\u540d","\u59d3\u540d","\u54e1\u5de5\u59d3\u540d","fullname","name"],t.s)
 B.aEi=s(["\u6b63\u8077\uff0f\u517c\u8077","\u6b63\u8077/\u517c\u8077","\u6b63\u8077\u517c\u8077","\u8eab\u5206","\u8077\u5225","\u985e\u5225","\u96c7\u7528\u985e\u5225","type","kind"],t.s)
 B.aDn=s(["\u5230\u8077\u65e5","\u5230\u8077\u65e5\u671f","\u5165\u8077\u65e5","\u5230\u8077","hiredate","startdate"],t.s)
-B.aNc=s(["\u7dca\u6025\u806f\u7d61\u4eba","emergencycontact"],t.s)
+B.aNb=s(["\u7dca\u6025\u806f\u7d61\u4eba","emergencycontact"],t.s)
 B.aNu=s(["\u7dca\u6025\u806f\u7d61\u96fb\u8a71","\u7dca\u6025\u806f\u7d61\u4eba\u96fb\u8a71","\u7dca\u6025\u96fb\u8a71","emergencyphone"],t.s)
-B.aGH=s(["\u8a08\u85aa\u65b9\u5f0f","\u85aa\u8cc7\u65b9\u5f0f","\u8a08\u85aa","paytype"],t.s)
-B.aFZ=s(["\u8d77\u85aa\u91d1\u984d","\u8d77\u85aa","\u85aa\u8cc7","\u91d1\u984d","\u6708\u85aa\uff0f\u6642\u85aa","\u5e95\u85aa","salary","amount","rate"],t.s)
+B.aGI=s(["\u8a08\u85aa\u65b9\u5f0f","\u85aa\u8cc7\u65b9\u5f0f","\u8a08\u85aa","paytype"],t.s)
+B.aG_=s(["\u8d77\u85aa\u91d1\u984d","\u8d77\u85aa","\u85aa\u8cc7","\u91d1\u984d","\u6708\u85aa\uff0f\u6642\u85aa","\u5e95\u85aa","salary","amount","rate"],t.s)
 B.aD4=s(["\u8d77\u85aa\u751f\u6548\u65e5","\u751f\u6548\u65e5","\u85aa\u8cc7\u751f\u6548\u65e5","effectivefrom"],t.s)
-B.aNd=s(["\u6295\u4fdd\u7d1a\u8ddd","\u6295\u4fdd\u85aa\u8cc7","\u52de\u4fdd\u7d1a\u8ddd","insuredsalary"],t.s)
-B.a1n=new A.ab(B.aU1,[B.aJj,B.aLW,B.aEi,B.aDn,B.PN,B.aNc,B.aNu,B.aGH,B.aFZ,B.aD4,B.aNd],t.VJ)
+B.aNc=s(["\u6295\u4fdd\u7d1a\u8ddd","\u6295\u4fdd\u85aa\u8cc7","\u52de\u4fdd\u7d1a\u8ddd","insuredsalary"],t.s)
+B.a1n=new A.ab(B.aU1,[B.aJj,B.aLV,B.aEi,B.aDn,B.PN,B.aNb,B.aNu,B.aGI,B.aG_,B.aD4,B.aNc],t.VJ)
 B.aTT={"zh-Hant":0,"zh-TW":1,"zh-MO":2,"zh-HK":3,ja:4,ko:5,zh:6,"zh-Hans":7,"zh-CN":8}
 B.Ek=s(["Noto Sans TC"],t.s)
-B.aHB=s(["Noto Sans HK","Noto Sans TC"],t.s)
+B.aHC=s(["Noto Sans HK","Noto Sans TC"],t.s)
 B.aCq=s(["Noto Sans JP"],t.s)
 B.aBn=s(["Noto Sans KR"],t.s)
 B.RF=s(["Noto Sans SC"],t.s)
 B.aNr=s(["Noto Sans SC","Noto Sans TC"],t.s)
-B.ze=new A.ab(B.aTT,[B.Ek,B.Ek,B.Ek,B.aHB,B.aCq,B.aBn,B.RF,B.RF,B.aNr],t.VJ)
+B.ze=new A.ab(B.aTT,[B.Ek,B.Ek,B.Ek,B.aHC,B.aCq,B.aBn,B.RF,B.RF,B.aNr],t.VJ)
 B.a1o=new A.e2([B.qp,-7,B.k8,1,B.At,7,B.iP,-1],A.b1("e2<xX,o>"))
 B.aTF={Abort:0,Again:1,AltLeft:2,AltRight:3,ArrowDown:4,ArrowLeft:5,ArrowRight:6,ArrowUp:7,AudioVolumeDown:8,AudioVolumeMute:9,AudioVolumeUp:10,Backquote:11,Backslash:12,Backspace:13,BracketLeft:14,BracketRight:15,BrightnessDown:16,BrightnessUp:17,BrowserBack:18,BrowserFavorites:19,BrowserForward:20,BrowserHome:21,BrowserRefresh:22,BrowserSearch:23,BrowserStop:24,CapsLock:25,Comma:26,ContextMenu:27,ControlLeft:28,ControlRight:29,Convert:30,Copy:31,Cut:32,Delete:33,Digit0:34,Digit1:35,Digit2:36,Digit3:37,Digit4:38,Digit5:39,Digit6:40,Digit7:41,Digit8:42,Digit9:43,DisplayToggleIntExt:44,Eject:45,End:46,Enter:47,Equal:48,Escape:49,Esc:50,F1:51,F10:52,F11:53,F12:54,F13:55,F14:56,F15:57,F16:58,F17:59,F18:60,F19:61,F2:62,F20:63,F21:64,F22:65,F23:66,F24:67,F3:68,F4:69,F5:70,F6:71,F7:72,F8:73,F9:74,Find:75,Fn:76,FnLock:77,GameButton1:78,GameButton10:79,GameButton11:80,GameButton12:81,GameButton13:82,GameButton14:83,GameButton15:84,GameButton16:85,GameButton2:86,GameButton3:87,GameButton4:88,GameButton5:89,GameButton6:90,GameButton7:91,GameButton8:92,GameButton9:93,GameButtonA:94,GameButtonB:95,GameButtonC:96,GameButtonLeft1:97,GameButtonLeft2:98,GameButtonMode:99,GameButtonRight1:100,GameButtonRight2:101,GameButtonSelect:102,GameButtonStart:103,GameButtonThumbLeft:104,GameButtonThumbRight:105,GameButtonX:106,GameButtonY:107,GameButtonZ:108,Help:109,Home:110,Hyper:111,Insert:112,IntlBackslash:113,IntlRo:114,IntlYen:115,KanaMode:116,KeyA:117,KeyB:118,KeyC:119,KeyD:120,KeyE:121,KeyF:122,KeyG:123,KeyH:124,KeyI:125,KeyJ:126,KeyK:127,KeyL:128,KeyM:129,KeyN:130,KeyO:131,KeyP:132,KeyQ:133,KeyR:134,KeyS:135,KeyT:136,KeyU:137,KeyV:138,KeyW:139,KeyX:140,KeyY:141,KeyZ:142,KeyboardLayoutSelect:143,Lang1:144,Lang2:145,Lang3:146,Lang4:147,Lang5:148,LaunchApp1:149,LaunchApp2:150,LaunchAssistant:151,LaunchControlPanel:152,LaunchMail:153,LaunchScreenSaver:154,MailForward:155,MailReply:156,MailSend:157,MediaFastForward:158,MediaPause:159,MediaPlay:160,MediaPlayPause:161,MediaRecord:162,MediaRewind:163,MediaSelect:164,MediaStop:165,MediaTrackNext:166,MediaTrackPrevious:167,MetaLeft:168,MetaRight:169,MicrophoneMuteToggle:170,Minus:171,NonConvert:172,NumLock:173,Numpad0:174,Numpad1:175,Numpad2:176,Numpad3:177,Numpad4:178,Numpad5:179,Numpad6:180,Numpad7:181,Numpad8:182,Numpad9:183,NumpadAdd:184,NumpadBackspace:185,NumpadClear:186,NumpadClearEntry:187,NumpadComma:188,NumpadDecimal:189,NumpadDivide:190,NumpadEnter:191,NumpadEqual:192,NumpadMemoryAdd:193,NumpadMemoryClear:194,NumpadMemoryRecall:195,NumpadMemoryStore:196,NumpadMemorySubtract:197,NumpadMultiply:198,NumpadParenLeft:199,NumpadParenRight:200,NumpadSubtract:201,Open:202,PageDown:203,PageUp:204,Paste:205,Pause:206,Period:207,Power:208,PrintScreen:209,PrivacyScreenToggle:210,Props:211,Quote:212,Resume:213,ScrollLock:214,Select:215,SelectTask:216,Semicolon:217,ShiftLeft:218,ShiftRight:219,ShowAllWindows:220,Slash:221,Sleep:222,Space:223,Super:224,Suspend:225,Tab:226,Turbo:227,Undo:228,WakeUp:229,ZoomToggle:230}
 B.a4K=new A.as(458907)
@@ -266824,8 +266824,8 @@ B.aWX=new A.x2(1,"sameName")
 B.aWY=new A.x2(2,"guessed")
 B.a21=new A.x2(3,"none")
 B.a5T=new A.A(null,null)
-B.aGB=s([B.a5T],t.bM)
-B.aWZ=new A.uQ(B.aGB)
+B.aGC=s([B.a5T],t.bM)
+B.aWZ=new A.uQ(B.aGC)
 B.aJN=s([],t.bM)
 B.aX_=new A.uQ(B.aJN)
 B.a22=new A.t_(5,5,10,10)
@@ -266907,17 +266907,17 @@ B.aEC=s(["pg-ice"],t.s)
 B.aYE=new A.hA("pi-tea","pc-drink","\u7d05\u8336",20,0,!0,!1,B.aEC,!0,0,null,null)
 B.aIl=s(["pg-size-milk","pg-ice"],t.s)
 B.aYF=new A.hA("pi-milktea","pc-drink","\u5976\u8336",30,1,!0,!1,B.aIl,!0,0,null,null)
-B.aHO=s(["pg-size-soy","pg-ice"],t.s)
-B.aYB=new A.hA("pi-soy","pc-drink","\u8c46\u6f3f",20,2,!0,!1,B.aHO,!1,0,null,null)
+B.aHP=s(["pg-size-soy","pg-ice"],t.s)
+B.aYB=new A.hA("pi-soy","pc-drink","\u8c46\u6f3f",20,2,!0,!1,B.aHP,!1,0,null,null)
 B.aBZ=s([B.aYD,B.aYC,B.aYJ,B.aYH,B.aYI,B.aYG,B.aYE,B.aYF,B.aYB],t.b0)
 B.aYT=new A.ea("po-egg","pg-add","\u52a0\u86cb",10,0,!0,!1,null)
 B.aYV=new A.ea("po-cheese","pg-add","\u52a0\u8d77\u53f8",10,1,!0,!1,null)
-B.aMc=s([B.aYT,B.aYV],t.lA)
-B.aYM=new A.i_("pg-add","\u52a0\u6599",0,2,0,!0,B.aMc,"normal")
+B.aMb=s([B.aYT,B.aYV],t.lA)
+B.aYM=new A.i_("pg-add","\u52a0\u6599",0,2,0,!0,B.aMb,"normal")
 B.aYX=new A.ea("po-milk-mid","pg-size-milk","\u4e2d\u676f",0,0,!0,!1,null)
 B.aYY=new A.ea("po-milk-big","pg-size-milk","\u5927\u676f",5,1,!0,!1,null)
-B.aKV=s([B.aYX,B.aYY],t.lA)
-B.aYN=new A.i_("pg-size-milk","\u5927\u5c0f",1,1,-1,!0,B.aKV,"size")
+B.aKU=s([B.aYX,B.aYY],t.lA)
+B.aYN=new A.i_("pg-size-milk","\u5927\u5c0f",1,1,-1,!0,B.aKU,"size")
 B.aYQ=new A.ea("po-soy-mid","pg-size-soy","\u4e2d\u676f",0,0,!0,!1,null)
 B.aYS=new A.ea("po-soy-big","pg-size-soy","\u5927\u676f",5,1,!0,!1,null)
 B.aDW=s([B.aYQ,B.aYS],t.lA)
@@ -266928,9 +266928,9 @@ B.aYR=new A.ea("po-noice","pg-ice","\u53bb\u51b0",0,2,!0,!1,null)
 B.aYP=new A.ea("po-hot","pg-ice","\u71b1\u7684",5,3,!0,!1,null)
 B.aEp=s([B.aYU,B.aYW,B.aYR,B.aYP],t.lA)
 B.aYL=new A.i_("pg-ice","\u51b0\u584a",1,1,1,!0,B.aEp,"normal")
-B.aGK=s([B.aYM,B.aYN,B.aYO,B.aYL],t.ey)
+B.aGL=s([B.aYM,B.aYN,B.aYO,B.aYL],t.ey)
 B.aZ2=new A.uZ(!0,"demo0000000000000000000000000000",!1,!0,null,40,30,30,!0,!1,B.Es,"out",!0,!0)
-B.aYK=new A.hc(B.aEN,B.aBZ,B.aGK,B.aZ2)
+B.aYK=new A.hc(B.aEN,B.aBZ,B.aGL,B.aZ2)
 B.dX=new A.WP(B.t,B.t,B.t,!1,!1,0)
 B.b57=new A.ii(B.cZ,"\u627e\u4e0d\u5230\u65e5\u671f\u548c\u91d1\u984d\u7684\u6b04\u4f4d\uff0c\u770b\u4e0d\u51fa\u662f\u54ea\u4e00\u7a2e POS \u5831\u8868",B.bP,B.d7,B.dX)
 B.aYZ=new A.Fq(B.b57,B.t,null,!1)
@@ -266971,105 +266971,105 @@ B.aZD=new A.A("19:00","01:00")
 B.aZE=new A.A("",!1)
 B.G1=new A.A(1,31)
 B.jX=new A.A(1,400)
-B.aZI=new A.A(1,744)
+B.aZH=new A.A(1,744)
 B.hU=new A.YI(2,"collapsed")
-B.aZN=new A.A(B.hU,B.hU)
+B.aZM=new A.A(B.hU,B.hU)
 B.zE=new A.A("\u5916\u9001\u5e73\u53f0","delivery")
 B.iw=new A.A(2,99999999)
-B.aZQ=new A.A("_other","\u5176\u4ed6")
-B.aZR=new A.A("ignored","\u5ffd\u7565")
-B.aZT=new A.A(0.5,0.5)
-B.aZV=new A.A("\u91d1\u9470","keys")
+B.aZO=new A.A("_other","\u5176\u4ed6")
+B.aZP=new A.A("ignored","\u5ffd\u7565")
+B.aZR=new A.A(0.5,0.5)
+B.aZT=new A.A("\u91d1\u9470","keys")
 B.a5L=new A.A("note","\u5099\u8a3b")
-B.aZZ=new A.A("\u9080\u8acb\u6c92\u6709\u6210\u7acb","\u9080\u8acb\u88ab\u5a49\u62d2\u5f8c\uff0c\u767c\u51fa\u9080\u8acb\u7684\u5e97\u5bb6 30 \u5929\u5167\u4e0d\u80fd\u518d\u9080\u3002")
+B.aZX=new A.A("\u9080\u8acb\u6c92\u6709\u6210\u7acb","\u9080\u8acb\u88ab\u5a49\u62d2\u5f8c\uff0c\u767c\u51fa\u9080\u8acb\u7684\u5e97\u5bb6 30 \u5929\u5167\u4e0d\u80fd\u518d\u9080\u3002")
 B.bL1=new A.Ii(2,"lastMonth")
-B.b_7=new A.A(B.bL1,"\u4e0a\u500b\u6708")
-B.b_9=new A.I3("\u9152\u6c34","\u9910\u98df")
-B.b_a=new A.A("delivery","\u5916\u9001\u5e73\u53f0")
+B.b_5=new A.A(B.bL1,"\u4e0a\u500b\u6708")
+B.b_7=new A.I3("\u9152\u6c34","\u9910\u98df")
+B.b_8=new A.A("delivery","\u5916\u9001\u5e73\u53f0")
 B.aaU=new A.Ii(0,"week")
-B.b_k=new A.A(B.aaU,"\u8fd1 7 \u5929")
-B.b_p=new A.A("\u6c92\u5beb\u5ee0\u5546\uff0c\u88dc\u4e0a\u624d\u80fd\u6838\u5c0d\u3001\u5217\u6b3e",!0)
-B.b_t=new A.A("08:00","18:00")
-B.b_u=new A.A(null,"\u73fe\u5728")
-B.b_A=new A.A("\u98f2\u54c1","drink")
-B.b_C=new A.A("\u5176\u4ed6","other")
-B.b_F=new A.A("\u8f15\u98df","food")
+B.b_i=new A.A(B.aaU,"\u8fd1 7 \u5929")
+B.b_n=new A.A("\u6c92\u5beb\u5ee0\u5546\uff0c\u88dc\u4e0a\u624d\u80fd\u6838\u5c0d\u3001\u5217\u6b3e",!0)
+B.b_r=new A.A("08:00","18:00")
+B.b_s=new A.A(null,"\u73fe\u5728")
+B.b_y=new A.A("\u98f2\u54c1","drink")
+B.b_A=new A.A("\u5176\u4ed6","other")
+B.b_D=new A.A("\u8f15\u98df","food")
 B.bKI=new A.C1(2,"month")
-B.b_L=new A.A(B.bKI,"\u672c\u6708")
-B.b_X=new A.A("\u7b49\u5c0d\u65b9\u63a5\u53d7\u9080\u8acb","\u5c0d\u65b9\u63a5\u53d7\u524d\u4e0d\u80fd\u518d\u50b3\u30027 \u5929\u6c92\u56de\u6703\u81ea\u52d5\u904e\u671f\u3002")
-B.b_Y=new A.A("cash","\u73fe\u91d1")
-B.b00=new A.A("\u806f\u7d61\u6211\u5011\u958b\u901a\u4ee5\u5f8c","\u99ac\u4e0a\u6062\u5fa9\uff0c\u8cc7\u6599\u4e00\u7b46\u90fd\u4e0d\u6703\u5c11")
+B.b_J=new A.A(B.bKI,"\u672c\u6708")
+B.b_U=new A.A("\u7b49\u5c0d\u65b9\u63a5\u53d7\u9080\u8acb","\u5c0d\u65b9\u63a5\u53d7\u524d\u4e0d\u80fd\u518d\u50b3\u30027 \u5929\u6c92\u56de\u6703\u81ea\u52d5\u904e\u671f\u3002")
+B.b_V=new A.A("cash","\u73fe\u91d1")
+B.b_Y=new A.A("\u806f\u7d61\u6211\u5011\u958b\u901a\u4ee5\u5f8c","\u99ac\u4e0a\u6062\u5fa9\uff0c\u8cc7\u6599\u4e00\u7b46\u90fd\u4e0d\u6703\u5c11")
 B.G4=new A.A("\u98f2\u6599","drink")
 B.a5N=new A.A("guests","\u4f86\u5ba2\u6578")
-B.b02=new A.A("ramen_revenue","\u62c9\u9eb5")
-B.b0a=new A.A("project_amount","\u5c08\u6848")
+B.b0_=new A.A("ramen_revenue","\u62c9\u9eb5")
+B.b07=new A.A("project_amount","\u5c08\u6848")
 B.bJq=new A.op(null,null,!0)
-B.b0m=new A.A(B.bJq,null)
+B.b0k=new A.A(B.bJq,null)
 B.bKJ=new A.C1(3,"lastMonth")
-B.b0q=new A.A(B.bKJ,"\u4e0a\u500b\u6708")
-B.b0s=new A.A("\u9080\u8acb\u5df2\u904e\u671f","\u5c0d\u65b9 7 \u5929\u6c92\u6709\u56de\u8986\u3002\u60f3\u518d\u804a\u53ef\u4ee5\u91cd\u65b0\u9080\u8acb\u3002")
-B.b0A=new A.A("\u9152\u6c34","drink")
-B.b0H=new A.A("\u672a\u9078\u6703\u8a08\u79d1\u76ee",!0)
-B.b0J=new A.A("\u5546\u5708\u525b\u958b\u59cb\uff0c\u4f60\u662f\u7b2c\u4e00\u5bb6","\u4e4b\u5f8c\u52a0\u5165\u7684\u5e97\u90fd\u770b\u5f97\u5230\u4f60\u3002")
+B.b0o=new A.A(B.bKJ,"\u4e0a\u500b\u6708")
+B.b0q=new A.A("\u9080\u8acb\u5df2\u904e\u671f","\u5c0d\u65b9 7 \u5929\u6c92\u6709\u56de\u8986\u3002\u60f3\u518d\u804a\u53ef\u4ee5\u91cd\u65b0\u9080\u8acb\u3002")
+B.b0x=new A.A("\u9152\u6c34","drink")
+B.b0E=new A.A("\u672a\u9078\u6703\u8a08\u79d1\u76ee",!0)
+B.b0G=new A.A("\u5546\u5708\u525b\u958b\u59cb\uff0c\u4f60\u662f\u7b2c\u4e00\u5bb6","\u4e4b\u5f8c\u52a0\u5165\u7684\u5e97\u90fd\u770b\u5f97\u5230\u4f60\u3002")
 B.a5O=new A.A("date","\u65e5\u671f")
-B.b0M=new A.A("deposit","\u8a02\u91d1")
-B.b0N=new A.A(B.aF,0)
+B.b0J=new A.A("deposit","\u8a02\u91d1")
+B.b0K=new A.A(B.aF,0)
 B.a5P=new A.A("\u9910\u9ede","food")
-B.b0T=new A.A("\u96f6\u552e","other")
-B.b0V=new A.A("\u5df2\u7d93\u4e0d\u80fd\u50b3\u8a0a\u606f","\u76ee\u524d\u7121\u6cd5\u806f\u7d61\u9019\u5bb6\u5e97\uff0c\u4ecd\u53ef\u67e5\u770b\u4e4b\u524d\u7684\u5c0d\u8a71\u3002")
-B.b10=new A.A("\u5168\u90e8\u90fd\u770b\u5f97\u5230",!1)
-B.b13=new A.A("checked","\u5b8c\u6210\u6838\u5c0d")
-B.b18=new A.A("other","\u4e0d\u7b97\u6210\u672c\u7387")
-B.b1e=new A.A("\u8a02\u91d1","cash")
-B.b1m=new A.A("amex","AE")
+B.b0R=new A.A("\u96f6\u552e","other")
+B.b0T=new A.A("\u5df2\u7d93\u4e0d\u80fd\u50b3\u8a0a\u606f","\u76ee\u524d\u7121\u6cd5\u806f\u7d61\u9019\u5bb6\u5e97\uff0c\u4ecd\u53ef\u67e5\u770b\u4e4b\u524d\u7684\u5c0d\u8a71\u3002")
+B.b0Z=new A.A("\u5168\u90e8\u90fd\u770b\u5f97\u5230",!1)
+B.b11=new A.A("checked","\u5b8c\u6210\u6838\u5c0d")
+B.b15=new A.A("other","\u4e0d\u7b97\u6210\u672c\u7387")
+B.b1b=new A.A("\u8a02\u91d1","cash")
+B.b1j=new A.A("amex","AE")
 B.a5Q=new A.I0(0,0)
-B.b1n=new A.A("en","\u82f1\u6587")
+B.b1k=new A.A("en","\u82f1\u6587")
 B.a5R=new A.tD(null,48e4)
 B.a5S=new A.tD(null,null)
 B.A8=new A.YI(0,"left")
 B.A9=new A.YI(1,"right")
-B.b1q=new A.A(B.A8,B.A9)
+B.b1n=new A.A(B.A8,B.A9)
 B.bLE=new A.I2(1,1)
-B.b1y=new A.A("drinks_revenue","\u9152\u6c34")
-B.b1z=new A.A(B.q_,B.q0)
-B.b1A=new A.a3L(1,0)
-B.b1F=new A.A(B.q0,B.q_)
-B.b1K=new A.A("\u9019\u5bb6\u5e97\u5df2\u96e2\u958b\u5546\u5708","\u4e4b\u524d\u7684\u5c0d\u8a71\u9084\u7559\u8457\u7d66\u4f60\u770b\uff0c\u4f46\u4e0d\u80fd\u518d\u50b3\u8a0a\u606f\u3002")
-B.b1L=new A.A(null,"\u5168\u90e8")
-B.b1M=new A.A(!1,!1)
-B.b1N=new A.A(!1,null)
-B.b1O=new A.A(!1,!0)
-B.b1T=new A.A("cash","\u4e00\u822c\u6536\u6b3e")
-B.b1U=new A.A("\u4f7f\u7528\u7d00\u9304","logs")
-B.b1V=new A.A(B.pX,B.pY)
-B.b1W=new A.Pa(null,null)
-B.b1X=new A.A("booking","\u6ac3\u6aaf\u9ede\u55ae\u3001\u6536\u9322")
-B.b1Y=new A.A("\u8ddf\u4e0a\u9762\u540c\u4e00\u5bb6\uff0c\u4e00\u8d77\u6838\u5c0d",!1)
-B.b20=new A.A("\u751c\u9ede","food")
-B.b2f=new A.A("_preset","\u8001\u6a23\u5b50")
-B.b2h=new A.A("_fav","\u5e38\u7528")
-B.b2i=new A.A("misc","\u96dc\u9805")
-B.b2p=new A.A("food_revenue","\u9910\u98df")
-B.b2r=new A.A("\u9910\u98df","food")
+B.b1v=new A.A("drinks_revenue","\u9152\u6c34")
+B.b1w=new A.A(B.q_,B.q0)
+B.b1x=new A.a3L(1,0)
+B.b1C=new A.A(B.q0,B.q_)
+B.b1H=new A.A("\u9019\u5bb6\u5e97\u5df2\u96e2\u958b\u5546\u5708","\u4e4b\u524d\u7684\u5c0d\u8a71\u9084\u7559\u8457\u7d66\u4f60\u770b\uff0c\u4f46\u4e0d\u80fd\u518d\u50b3\u8a0a\u606f\u3002")
+B.b1I=new A.A(null,"\u5168\u90e8")
+B.b1J=new A.A(!1,!1)
+B.b1K=new A.A(!1,null)
+B.b1L=new A.A(!1,!0)
+B.b1Q=new A.A("cash","\u4e00\u822c\u6536\u6b3e")
+B.b1R=new A.A("\u4f7f\u7528\u7d00\u9304","logs")
+B.b1S=new A.A(B.pX,B.pY)
+B.b1T=new A.Pa(null,null)
+B.b1U=new A.A("booking","\u6ac3\u6aaf\u9ede\u55ae\u3001\u6536\u9322")
+B.b1V=new A.A("\u8ddf\u4e0a\u9762\u540c\u4e00\u5bb6\uff0c\u4e00\u8d77\u6838\u5c0d",!1)
+B.b1Y=new A.A("\u751c\u9ede","food")
+B.b2d=new A.A("_preset","\u8001\u6a23\u5b50")
+B.b2f=new A.A("_fav","\u5e38\u7528")
+B.b2g=new A.A("misc","\u96dc\u9805")
+B.b2n=new A.A("food_revenue","\u9910\u98df")
+B.b2p=new A.A("\u9910\u98df","food")
 B.aaM=new A.C1(0,"today")
-B.b2s=new A.A(B.aaM,"\u4eca\u5929")
-B.b2t=new A.A("POS \u65e5\u5831","pos")
-B.b2u=new A.A(null,B.a21)
-B.b2v=new A.A(null,!1)
-B.b2w=new A.A(null,!0)
-B.b2x=new A.A(B.pY,B.pX)
-B.b2y=new A.A("card","\u7b97\u5237\u5361\u624b\u7e8c\u8cbb")
-B.b2A=new A.I3("\u98f2\u54c1","\u9910\u9ede")
+B.b2r=new A.A(B.aaM,"\u4eca\u5929")
+B.b2s=new A.A("POS \u65e5\u5831","pos")
+B.b2t=new A.A(null,B.a21)
+B.b2u=new A.A(null,!1)
+B.b2v=new A.A(null,!0)
+B.b2w=new A.A(B.pY,B.pX)
+B.b2x=new A.A("card","\u7b97\u5237\u5361\u624b\u7e8c\u8cbb")
+B.b2z=new A.I3("\u98f2\u54c1","\u9910\u9ede")
 B.aaV=new A.Ii(1,"month")
-B.b2D=new A.A(B.aaV,"\u672c\u6708")
+B.b2C=new A.A(B.aaV,"\u672c\u6708")
 B.a5U=new A.I4(!1,null)
-B.b2F=new A.I4(!0,null)
-B.b2H=new A.A("coffee_revenue","\u5496\u5561")
-B.b2L=new A.A("ja","\u65e5\u6587")
-B.b2R=new A.A(2,"\u5360\u71df\u6536")
-B.b2S=new A.I3("\u98f2\u6599","\u9910\u9ede")
-B.b2U=new A.A(!0,!1)
-B.b2V=new A.A(!0,!0)
+B.b2E=new A.I4(!0,null)
+B.b2G=new A.A("coffee_revenue","\u5496\u5561")
+B.b2K=new A.A("ja","\u65e5\u6587")
+B.b2Q=new A.A(2,"\u5360\u71df\u6536")
+B.b2R=new A.I3("\u98f2\u6599","\u9910\u9ede")
+B.b2T=new A.A(!0,!1)
+B.b2U=new A.A(!0,!0)
 B.b2W=new A.A(null,"\u5168\u90e8\u985e\u578b")
 B.b2X=new A.A(B.A9,B.A8)
 B.a5V=new A.A("refund","\u9000\u6b3e\uff0f\u6298\u8b93")
@@ -267736,8 +267736,8 @@ B.baM=new A.oi("\u52a0\u73ed",null,null)
 B.baN=new A.oi("\u51fa\u52e4",null,null)
 B.baT=new A.oi("\u539f\u59cb\u7d00\u9304",null,null)
 B.baV=new A.oi("\u6253\u5361\u6a5f",null,null)
-B.aHH=s([B.baQ,B.baU,B.baM,B.baN,B.baT,B.baV],t.p)
-B.baI=new A.Gp(B.aHH,null,!0,2,null,null,B.rA,B.a7T,null)
+B.aHI=s([B.baQ,B.baU,B.baM,B.baN,B.baT,B.baV],t.p)
+B.baI=new A.Gp(B.aHI,null,!0,2,null,null,B.rA,B.a7T,null)
 B.baO=new A.oi("\u958b\u59cb\u4f7f\u7528",null,null)
 B.baR=new A.oi("\u898f\u5247",null,null)
 B.aE6=s([B.baO,B.baR],t.p)
@@ -270910,7 +270910,7 @@ s($,"dUc","drM",()=>A.b_D(A.cn([B.F6],t.bd)))
 s($,"dVy","dsH",()=>A.b_D(A.cn([B.F7],t.bd)))
 s($,"dWO","dcE",()=>A.d6X(B.aEn,t.N))
 s($,"dWF","dtk",()=>{var q=null
-return A.aw(["af",A.aM(B.R7,B.T5,B.an,B.ON,B.RD,6,5,B.yh,"af",B.a2,B.vz,B.Rz,B.uc,B.dB,B.y3,B.yh,B.a2,B.vz,B.uc,B.y3,B.wc,B.ak,B.wc,B.I,q),"am",A.aM(B.RG,B.jC,B.an,B.O2,B.U4,6,5,B.xj,"am",B.xx,B.tW,B.OS,B.v0,B.QI,B.xB,B.xj,B.xx,B.tW,B.v0,B.xB,B.tS,B.cw,B.tS,B.I,q),"ar",A.aM(B.vE,B.wT,B.vu,B.vp,B.ww,5,4,B.fD,"ar",B.mR,B.jn,B.ji,B.fD,B.ji,B.eb,B.fD,B.mR,B.jn,B.fD,B.eb,B.eb,B.cw,B.eb,B.kP,"\u0660"),"as",A.aM(B.co,B.Ug,B.an,B.SY,B.Um,6,5,B.uw,"as",B.tK,B.wl,B.Wv,B.wR,B.VN,B.vV,B.uw,B.tK,B.wl,B.wR,B.vV,B.wF,B.Oj,B.wF,B.cY,"\u09e6"),"az",A.aM(B.df,B.UK,B.an,B.VI,B.W9,0,6,B.vo,"az",B.bl,B.xu,B.Sy,B.xK,B.Rb,B.Pj,B.vo,B.bl,B.xu,B.xK,B.Wh,B.xy,B.ak,B.xy,B.I,q),"be",A.aM(B.co,B.UT,B.am,B.Qk,B.QA,0,6,B.W8,"be",B.ym,B.ub,B.Rk,B.Sb,B.UM,B.uC,B.Su,B.ym,B.ub,B.OF,B.uC,B.wr,B.QQ,B.wr,B.I,q),"bg",A.aM(B.co,B.OD,B.am,B.VD,B.SQ,0,3,B.uT,"bg",B.xr,B.jH,B.UR,B.wJ,B.QG,B.jK,B.uT,B.xr,B.jH,B.wJ,B.jK,B.wE,B.SD,B.wE,B.I,q),"bn",A.aM(B.aZ,B.hC,B.an,B.aAt,B.Od,6,5,B.UZ,"bn",B.xt,B.uR,B.yx,B.Vv,B.yx,B.uJ,B.UZ,B.xt,B.uR,B.aIN,B.uJ,B.xs,B.cw,B.xs,B.I,"\u09e6"),"bs",A.aM(B.ik,B.T3,B.xO,B.OZ,B.uv,0,6,B.yF,"bs",B.et,B.tI,B.Wn,B.xF,B.Qy,B.jj,B.yF,B.et,B.ju,B.xF,B.jj,B.jv,B.ak,B.jv,B.I,q),"ca",A.aM(B.ik,B.Pu,B.hv,B.UL,B.SK,0,3,B.OC,"ca",B.wB,B.js,B.Ur,B.NQ,B.U2,B.js,B.UE,B.wB,B.js,B.PD,B.js,B.xe,B.pd,B.xe,B.I,q),"cs",A.aM(B.U5,B.Rv,B.an,B.Qg,B.UI,0,3,B.Vt,"cs",B.bl,B.y0,B.Q1,B.yi,B.aQ,B.tN,B.P1,B.bl,B.y0,B.yi,B.tN,B.x_,B.Oy,B.x_,B.I,q),"cy",A.aM(B.SS,B.w9,B.xO,B.UD,B.Pw,0,3,B.vt,"cy",B.xq,B.xR,B.U7,B.Or,B.PB,B.Sw,B.vt,B.xq,B.xR,B.PZ,B.T9,B.u4,B.ak,B.u4,B.I,q),"da",A.aM(B.df,B.PE,B.an,B.P3,B.fT,0,3,B.ua,"da",B.a2,B.dz,B.fU,B.wa,B.SE,B.vc,B.ua,B.a2,B.dz,B.wa,B.vc,B.eN,B.kV,B.eN,B.I,q),"de",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.jm,"de",B.a2,B.eP,B.kW,B.xH,B.aQ,B.oU,B.jm,B.a2,B.eP,B.jo,B.pe,B.hH,B.ak,B.hH,B.I,q),"de_CH",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.jm,"de_CH",B.a2,B.eP,B.kW,B.xH,B.aQ,B.oU,B.jm,B.a2,B.eP,B.jo,B.pe,B.hH,B.ak,B.hH,B.I,q),"el",A.aM(B.SJ,B.oY,B.TW,B.Vo,B.S7,0,3,B.SF,"el",B.yK,B.wX,B.U9,B.Oa,B.VY,B.uk,B.V6,B.yK,B.wX,B.Sh,B.uk,B.tZ,B.c1,B.tZ,B.I,q),"en",A.aM(B.aZ,B.eS,B.am,B.cq,B.bB,6,5,B.b8,"en",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,q),"en_AU",A.aM(B.co,B.ip,B.am,B.cq,B.bB,0,6,B.b8,"en_AU",B.a2,B.St,B.cO,B.Ee,B.aQ,B.bf,B.b8,B.a2,B.aK,B.Ee,B.bf,B.be,B.c1,B.be,B.I,q),"en_CA",A.aM(B.cN,B.RB,B.am,B.cq,B.bB,6,5,B.b8,"en_CA",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,q),"en_GB",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,3,B.b8,"en_GB",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,q),"en_IE",A.aM(B.cN,B.jC,B.am,B.cq,B.bB,0,3,B.b8,"en_IE",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,q),"en_IN",A.aM(B.co,B.w9,B.am,B.cq,B.bB,6,5,B.b8,"en_IN",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.cY,q),"en_NZ",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,6,B.b8,"en_NZ",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,q),"en_SG",A.aM(B.co,B.ip,B.am,B.cq,B.bB,6,5,B.b8,"en_SG",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,q),"en_US",A.aM(B.aZ,B.eS,B.am,B.cq,B.bB,6,5,B.b8,"en_US",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,q),"en_ZA",A.aM(B.co,B.Q2,B.am,B.cq,B.bB,6,5,B.b8,"en_ZA",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,q),"es",A.aM(B.ik,B.p_,B.am,B.io,B.Eq,0,3,B.dF,"es",B.dA,B.mU,B.Eb,B.eR,B.cv,B.dC,B.dF,B.dA,B.mU,B.eR,B.dC,B.dE,B.pd,B.dE,B.I,q),"es_419",A.aM(B.cN,B.p_,B.am,B.io,B.ea,0,3,B.dF,"es_419",B.dA,B.ch,B.jr,B.eR,B.cv,B.dC,B.dF,B.dA,B.ch,B.eR,B.dC,B.dE,B.c1,B.dE,B.I,q),"es_MX",A.aM(B.ik,B.PM,B.am,B.io,B.ea,6,5,B.dF,"es_MX",B.dA,B.ch,B.jr,B.vq,B.cv,B.dC,B.dF,B.dA,B.ch,B.vq,B.dC,B.dE,B.c1,B.dE,B.I,q),"es_US",A.aM(B.cN,B.Tf,B.am,B.io,B.ea,6,5,B.dF,"es_US",B.dA,B.ch,B.aHW,B.eR,B.cv,B.dC,B.dF,B.dA,B.ch,B.eR,B.dC,B.dE,B.c1,B.dE,B.I,q),"et",A.aM(B.aZ,B.Ti,B.an,B.T_,B.Te,0,3,B.uF,"et",B.vY,B.jN,B.fU,B.yP,B.dB,B.jN,B.uF,B.vY,B.jN,B.yP,B.jN,B.tM,B.ak,B.tM,B.I,q),"eu",A.aM(B.U3,B.NX,B.OP,B.VP,B.Qq,0,3,B.uB,"eu",B.vN,B.yH,B.PH,B.uV,B.Qz,B.va,B.uB,B.vN,B.yH,B.uV,B.va,B.wf,B.w5,B.wf,B.I,q),"fa",A.aM(B.TZ,B.Vd,B.Qe,B.OT,B.S8,5,4,B.Rm,"fa",B.wA,B.tH,B.Uk,B.mC,B.W0,B.jE,B.mC,B.wA,B.tH,B.mC,B.jE,B.jE,B.y7,B.jE,B.Om,"\u06f0"),"fi",A.aM(B.PF,B.VM,B.an,B.Wi,B.T0,0,3,B.Ql,"fi",B.tR,B.y2,B.RA,B.u0,B.Sa,B.tY,B.Pr,B.tR,B.y2,B.u0,B.tY,B.Tg,B.Q3,B.aBC,B.I,q),"fil",A.aM(B.co,B.eS,B.am,B.cq,B.bB,6,5,B.jO,"fil",B.fA,B.ec,B.uZ,B.fA,B.aQ,B.ec,B.jO,B.yn,B.ec,B.fA,B.ec,B.jy,B.c1,B.jy,B.I,q),"fr",A.aM(B.aZ,B.jC,B.hv,B.pc,B.oW,0,3,B.hu,"fr",B.a2,B.ch,B.ph,B.mD,B.cv,B.hD,B.hu,B.a2,B.ch,B.mD,B.hD,B.hw,B.ak,B.hw,B.I,q),"fr_CA",A.aM(B.cN,B.xl,B.hv,B.pc,B.oW,6,5,B.hu,"fr_CA",B.a2,B.ch,B.ph,B.uE,B.cv,B.hD,B.hu,B.a2,B.ch,B.uE,B.hD,B.hw,B.Ol,B.hw,B.I,q),"ga",A.aM(B.Rl,B.jC,B.an,B.Vb,B.RL,0,3,B.v3,"ga",B.yN,B.yE,B.Oi,B.us,B.RJ,B.yQ,B.v3,B.yN,B.yE,B.us,B.yQ,B.xZ,B.ak,B.xZ,B.I,q),"gl",A.aM(B.cN,B.Oz,B.am,B.Re,B.ea,0,3,B.u1,"gl",B.Sr,B.VR,B.jr,B.vw,B.cv,B.wo,B.u1,B.Qh,B.Rr,B.vw,B.wo,B.ye,B.ak,B.ye,B.I,q),"gsw",A.aM(B.OM,B.kR,B.an,B.eQ,B.eQ,0,3,B.xi,"gsw",B.a2,B.eP,B.kW,B.jo,B.aQ,B.ud,B.xi,B.a2,B.eP,B.jo,B.ud,B.xI,B.ak,B.xI,B.I,q),"gu",A.aM(B.aZ,B.hC,B.an,B.RX,B.SB,6,5,B.v_,"gu",B.ve,B.y5,B.Qr,B.xU,B.aQ,B.xw,B.v_,B.ve,B.y5,B.xU,B.xw,B.uA,B.wG,B.uA,B.cY,q),"he",A.aM(B.aZ,B.EQ,B.am,B.Ea,B.Ej,6,5,B.mN,"he",B.bl,B.mA,B.E7,B.mH,B.aQ,B.mS,B.mN,B.bl,B.mA,B.mH,B.mS,B.mM,B.kY,B.mM,B.kP,q),"hi",A.aM(B.co,B.ip,B.am,B.Ve,B.Ov,6,5,B.OE,"hi",B.vS,B.jD,B.UG,B.VU,B.Uw,B.uH,B.OE,B.vS,B.jD,B.VU,B.uH,B.vb,B.cw,B.vb,B.cY,q),"hr",A.aM(B.aZ,B.Pl,B.an,B.On,B.Sv,0,6,B.UY,"hr",B.uf,B.tI,B.fU,B.yd,B.VT,B.jj,B.Ux,B.uf,B.ju,B.yd,B.jj,B.jv,B.ST,B.jv,B.I,q),"hu",A.aM(B.Qt,B.RR,B.an,B.V8,B.Qu,0,3,B.tO,"hu",B.wD,B.tQ,B.Oh,B.vn,B.Oq,B.w_,B.tO,B.wD,B.tQ,B.vn,B.w_,B.yA,B.kY,B.yA,B.I,q),"hy",A.aM(B.OW,B.UB,B.am,B.Rh,B.R3,0,6,B.Pz,"hy",B.vJ,B.uN,B.OG,B.w8,B.Rt,B.wk,B.Uh,B.vJ,B.uN,B.w8,B.wk,B.uQ,B.ak,B.uQ,B.I,q),"id",A.aM(B.aZ,B.ES,B.an,B.EZ,B.El,6,5,B.mT,"id",B.a2,B.mF,B.Ep,B.my,B.dB,B.mY,B.mT,B.a2,B.mF,B.my,B.mY,B.mK,B.kV,B.mK,B.I,q),"is",A.aM(B.Q9,B.UH,B.am,B.RE,B.fT,0,3,B.xP,"is",B.w4,B.x0,B.Wj,B.yU,B.PO,B.xk,B.xP,B.w4,B.x0,B.yU,B.xk,B.vg,B.ak,B.vg,B.I,q),"it",A.aM(B.Ec,B.R2,B.fd,B.E8,B.ea,0,3,B.n_,"it",B.mG,B.mV,B.mZ,B.mz,B.cv,B.mx,B.n_,B.mG,B.mV,B.mz,B.mx,B.mL,B.ak,B.mL,B.I,q),"ja",A.aM(B.NV,B.Uf,B.an,B.vd,B.vd,6,5,B.c5,"ja",B.bl,B.jF,B.Si,B.c5,B.aQ,B.jF,B.c5,B.bl,B.jF,B.c5,B.jF,B.v5,B.SU,B.v5,B.I,q),"ka",A.aM(B.df,B.RO,B.am,B.UX,B.Ue,0,6,B.ut,"ka",B.wM,B.u_,B.OY,B.vQ,B.PV,B.xT,B.ut,B.wM,B.u_,B.vQ,B.xT,B.yG,B.ak,B.yG,B.I,q),"kk",A.aM(B.aZ,B.Ob,B.am,B.Pf,B.Og,0,6,B.QK,"kk",B.y6,B.tG,B.UP,B.tP,B.TR,B.uP,B.O_,B.y6,B.tG,B.tP,B.uP,B.v8,B.ak,B.v8,B.I,q),"km",A.aM(B.df,B.oY,B.am,B.P9,B.Sc,6,5,B.jp,"km",B.yO,B.uL,B.tU,B.jp,B.tU,B.vi,B.jp,B.yO,B.uL,B.jp,B.vi,B.Qd,B.cw,B.Up,B.I,q),"kn",A.aM(B.df,B.V0,B.an,B.VO,B.Qn,6,5,B.wu,"kn",B.ui,B.uq,B.PX,B.xg,B.Qf,B.xv,B.wu,B.ui,B.uq,B.xg,B.xv,B.vy,B.wG,B.vy,B.cY,q),"ko",A.aM(B.P_,B.VL,B.an,B.UA,B.bB,6,5,B.fB,"ko",B.fB,B.jL,B.Ow,B.fB,B.W1,B.jL,B.fB,B.fB,B.jL,B.fB,B.jL,B.vI,B.Sp,B.vI,B.I,q),"ky",A.aM(B.RH,B.U6,B.an,B.Uu,B.QT,0,6,B.v6,"ky",B.jA,B.uj,B.UC,B.PL,B.S5,B.yB,B.V7,B.jA,B.uj,B.QF,B.yB,B.w2,B.ak,B.w2,B.I,q),"lo",A.aM(B.QJ,B.SI,B.am,B.Ud,B.PK,6,5,B.u5,"lo",B.bl,B.uy,B.W4,B.tL,B.RQ,B.v9,B.u5,B.bl,B.uy,B.tL,B.v9,B.u7,B.Uq,B.u7,B.I,q),"lt",A.aM(B.Qp,B.O8,B.an,B.Po,B.uo,0,3,B.Vq,"lt",B.yg,B.u8,B.PQ,B.xN,B.Ua,B.yR,B.Rp,B.yg,B.u8,B.xN,B.yR,B.xm,B.ak,B.xm,B.I,q),"lv",A.aM(B.RN,B.QR,B.an,B.TT,B.V_,0,6,B.u2,"lv",B.a2,B.vW,B.Ps,B.xY,B.W5,B.QS,B.u2,B.a2,B.vW,B.xY,B.PT,B.Uy,B.ak,B.Pg,B.I,q),"mk",A.aM(B.Uv,B.aAN,B.am,B.Pe,B.Wt,0,6,B.wh,"mk",B.jB,B.jH,B.Of,B.tF,B.O3,B.v7,B.wh,B.jB,B.jH,B.tF,B.v7,B.w3,B.ak,B.w3,B.I,q),"ml",A.aM(B.aZ,B.aLz,B.an,B.SZ,B.aM7,6,5,B.yf,"ml",B.wQ,B.QH,B.xQ,B.vL,B.xQ,B.vr,B.yf,B.wQ,B.PI,B.vL,B.vr,B.SN,B.cw,B.Wr,B.cY,q),"mn",A.aM(B.V3,B.RY,B.an,B.SM,B.OH,0,6,B.Q4,"mn",B.un,B.jx,B.Q5,B.uW,B.Pn,B.jx,B.UU,B.un,B.jx,B.uW,B.jx,B.Wo,B.w5,B.Vm,B.I,q),"mr",A.aM(B.df,B.hC,B.am,B.VX,B.PU,6,5,B.yw,"mr",B.w0,B.jD,B.Ub,B.xG,B.O6,B.xh,B.yw,B.w0,B.jD,B.xG,B.xh,B.wb,B.cw,B.wb,B.cY,"\u0966"),"ms",A.aM(B.Ro,B.SA,B.fd,B.yC,B.yC,0,6,B.wt,"ms",B.ux,B.yz,B.Q0,B.uK,B.RT,B.wZ,B.wt,B.ux,B.yz,B.uK,B.wZ,B.vf,B.c1,B.vf,B.I,q),"my",A.aM(B.S0,B.Uj,B.an,B.OK,B.UW,6,5,B.vh,"my",B.wj,B.vR,B.RI,B.ul,B.aQ,B.jI,B.vh,B.wj,B.vR,B.ul,B.jI,B.jI,B.Op,B.jI,B.I,"\u1040"),"nb",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"nb",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,q),"ne",A.aM(B.Wy,B.Ok,B.fd,B.wL,B.wL,6,5,B.jM,"ne",B.Sj,B.yD,B.wy,B.jM,B.wy,B.tJ,B.jM,B.Ox,B.yD,B.jM,B.tJ,B.tX,B.ak,B.tX,B.I,"\u0966"),"nl",A.aM(B.cN,B.Rx,B.am,B.V1,B.P6,0,3,B.yq,"nl",B.a2,B.wC,B.Qs,B.w7,B.dB,B.uO,B.yq,B.a2,B.wC,B.w7,B.uO,B.wp,B.ak,B.wp,B.I,q),"no",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"no",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,q),"or",A.aM(B.aFp,B.eS,B.am,B.Ta,B.bB,6,5,B.jG,"or",B.v2,B.ug,B.QM,B.jG,B.aHI,B.wS,B.jG,B.v2,B.ug,B.jG,B.wS,B.y8,B.cw,B.y8,B.cY,q),"pa",A.aM(B.aLX,B.ip,B.fd,B.OR,B.SO,6,5,B.wm,"pa",B.xD,B.vA,B.R6,B.wn,B.VW,B.QX,B.wm,B.xD,B.vA,B.wn,B.QX,B.O4,B.cw,B.O4,B.cY,q),"pl",A.aM(B.df,B.T4,B.fd,B.TQ,B.Uc,0,3,B.P2,"pl",B.Uz,B.W_,B.Ut,B.vU,B.Sg,B.xX,B.Sn,B.Py,B.Rs,B.vU,B.xX,B.uD,B.ak,B.uD,B.I,q),"ps",A.aM(B.Vg,B.Rj,B.an,B.Sz,B.Sf,5,4,B.u9,"ps",B.P0,B.aK,B.wK,B.u9,B.wK,B.jh,B.RS,B.bl,B.aK,B.OU,B.jh,B.jh,B.y7,B.jh,B.Oc,"\u06f0"),"pt",A.aM(B.aZ,B.E6,B.an,B.pi,B.ea,6,5,B.hz,"pt",B.a2,B.hA,B.mZ,B.hG,B.cv,B.mW,B.hz,B.a2,B.hA,B.hG,B.mW,B.hI,B.ak,B.hI,B.I,q),"pt_PT",A.aM(B.cN,B.Wc,B.am,B.pi,B.ea,6,2,B.hz,"pt_PT",B.a2,B.hA,B.jr,B.hG,B.cv,B.wz,B.hz,B.a2,B.hA,B.hG,B.wz,B.hI,B.ak,B.hI,B.I,q),"ro",A.aM(B.cN,B.S4,B.am,B.QB,B.Pb,0,6,B.xJ,"ro",B.vD,B.ch,B.UN,B.ur,B.Vy,B.vP,B.xJ,B.vD,B.ch,B.ur,B.vP,B.wH,B.ak,B.wH,B.I,q),"ru",A.aM(B.aZ,B.S_,B.am,B.W7,B.NS,0,3,B.Wk,"ru",B.jA,B.wP,B.vv,B.VV,B.yt,B.ws,B.v6,B.jA,B.wP,B.Wf,B.ws,B.y4,B.ak,B.y4,B.I,q),"si",A.aM(B.VH,B.Vw,B.an,B.NT,B.Vc,0,6,B.Wg,"si",B.R8,B.yo,B.US,B.aNE,B.S6,B.uS,B.Wg,B.R8,B.yo,B.aLj,B.uS,B.we,B.kV,B.we,B.I,q),"sk",A.aM(B.aZ,B.SH,B.hv,B.PJ,B.Pq,0,3,B.Vj,"sk",B.et,B.uu,B.VS,B.yI,B.aQ,B.y9,B.Ph,B.et,B.uu,B.yI,B.y9,B.wY,B.kY,B.wY,B.I,q),"sl",A.aM(B.S9,B.aI1,B.fd,B.Uo,B.uo,0,6,B.yS,"sl",B.et,B.y1,B.PP,B.v1,B.R_,B.xV,B.yS,B.et,B.y1,B.v1,B.xV,B.wx,B.ak,B.wx,B.I,q),"sq",A.aM(B.Qi,B.Un,B.am,B.Rn,B.R1,0,6,B.yv,"sq",B.xA,B.tT,B.R4,B.yp,B.Ss,B.xf,B.yv,B.xA,B.tT,B.yp,B.xf,B.uU,B.U_,B.uU,B.I,q),"sr",A.aM(B.aZ,B.vC,B.an,B.Ws,B.TV,0,6,B.xn,"sr",B.jB,B.yc,B.PG,B.ya,B.OQ,B.yu,B.xn,B.jB,B.yc,B.ya,B.yu,B.xp,B.ak,B.xp,B.I,q),"sr_Latn",A.aM(B.aZ,B.vC,B.an,B.QW,B.uv,0,6,B.uM,"sr_Latn",B.et,B.ju,B.Us,B.up,B.S3,B.ue,B.uM,B.et,B.ju,B.up,B.ue,B.wg,B.ak,B.wg,B.I,q),"sv",A.aM(B.TX,B.xl,B.an,B.Vl,B.fT,0,3,B.wN,"sv",B.a2,B.dz,B.PR,B.xW,B.dB,B.vm,B.wN,B.a2,B.dz,B.xW,B.vm,B.yJ,B.ak,B.yJ,B.I,q),"sw",A.aM(B.co,B.jz,B.an,B.VG,B.Qx,0,6,B.vs,"sw",B.a2,B.aK,B.vG,B.vB,B.vG,B.jk,B.vs,B.a2,B.aK,B.vB,B.jk,B.jk,B.ak,B.jk,B.I,q),"ta",A.aM(B.aZ,B.hC,B.am,B.NZ,B.P7,6,5,B.vj,"ta",B.wd,B.uh,B.Wq,B.uI,B.Oe,B.xM,B.vj,B.wd,B.uh,B.uI,B.xM,B.vF,B.cw,B.vF,B.cY,q),"te",A.aM(B.aLR,B.NW,B.an,B.Pc,B.NY,6,5,B.xz,"te",B.w6,B.yb,B.QL,B.yl,B.R9,B.vK,B.xz,B.w6,B.yb,B.yl,B.vK,B.vZ,B.cw,B.vZ,B.cY,q),"th",A.aM(B.df,B.Qo,B.an,B.Q8,B.VJ,6,5,B.uY,"th",B.jJ,B.vM,B.uz,B.jJ,B.uz,B.RC,B.uY,B.jJ,B.vM,B.jJ,B.RC,B.uG,B.TP,B.uG,B.I,q),"tl",A.aM(B.co,B.eS,B.am,B.cq,B.bB,6,5,B.jO,"tl",B.fA,B.ec,B.uZ,B.fA,B.aQ,B.ec,B.jO,B.yn,B.ec,B.fA,B.ec,B.jy,B.c1,B.jy,B.I,q),"tr",A.aM(B.Qm,B.Ru,B.an,B.O9,B.Sd,0,6,B.yk,"tr",B.wI,B.vT,B.Ot,B.uX,B.PA,B.u6,B.yk,B.wI,B.vT,B.uX,B.u6,B.wO,B.ak,B.wO,B.I,q),"uk",A.aM(B.SR,B.VZ,B.am,B.UV,B.Pt,0,6,B.PS,"uk",B.Sx,B.xS,B.vv,B.vl,B.yt,B.jK,B.Os,B.R0,B.xS,B.vl,B.jK,B.xC,B.ak,B.xC,B.I,q),"ur",A.aM(B.df,B.P5,B.an,B.vX,B.vX,6,5,B.jl,"ur",B.a2,B.aK,B.wv,B.jl,B.wv,B.jw,B.jl,B.a2,B.aK,B.jl,B.jw,B.jw,B.cw,B.jw,B.I,q),"uz",A.aM(B.RZ,B.Sk,B.am,B.Vr,B.QD,0,6,B.Ui,"uz",B.vH,B.wU,B.Q7,B.Wb,B.We,B.vx,B.Vz,B.vH,B.wU,B.Sl,B.vx,B.yy,B.Td,B.yy,B.I,q),"vi",A.aM(B.RU,B.hC,B.NR,B.U8,B.RW,0,6,B.Rf,"vi",B.bl,B.vO,B.Wm,B.QV,B.aQ,B.Pa,B.yM,B.bl,B.vO,B.yM,B.Pa,B.um,B.ak,B.um,B.I,q),"zh",A.aM(B.kX,B.E3,B.an,B.hE,B.hE,0,6,B.mX,"zh",B.bl,B.d8,B.Et,B.c5,B.E5,B.mI,B.mX,B.bl,B.d8,B.c5,B.mI,B.eO,B.Eh,B.eO,B.I,q),"zh_HK",A.aM(B.kX,B.Rc,B.an,B.hE,B.hE,6,5,B.c5,"zh_HK",B.bl,B.d8,B.mE,B.c5,B.aQ,B.jt,B.c5,B.bl,B.d8,B.c5,B.jt,B.eO,B.Wl,B.eO,B.I,q),"zh_TW",A.aM(B.kX,B.Vf,B.an,B.w1,B.w1,6,5,B.c5,"zh_TW",B.bl,B.d8,B.mE,B.c5,B.mE,B.jt,B.c5,B.bl,B.d8,B.c5,B.jt,B.eO,B.So,B.eO,B.I,q),"zu",A.aM(B.df,B.eS,B.an,B.bB,B.bB,6,5,B.u3,"zu",B.Rg,B.yr,B.Qj,B.tV,B.aQ,B.xE,B.u3,B.a2,B.yr,B.tV,B.xE,B.wi,B.ak,B.wi,B.I,q)],t.N,t.fs)})
+return A.aw(["af",A.aM(B.R7,B.T5,B.an,B.ON,B.RD,6,5,B.yh,"af",B.a2,B.vz,B.Rz,B.uc,B.dB,B.y3,B.yh,B.a2,B.vz,B.uc,B.y3,B.wc,B.ak,B.wc,B.I,q),"am",A.aM(B.RG,B.jC,B.an,B.O2,B.U4,6,5,B.xj,"am",B.xx,B.tW,B.OS,B.v0,B.QI,B.xB,B.xj,B.xx,B.tW,B.v0,B.xB,B.tS,B.cw,B.tS,B.I,q),"ar",A.aM(B.vE,B.wT,B.vu,B.vp,B.ww,5,4,B.fD,"ar",B.mR,B.jn,B.ji,B.fD,B.ji,B.eb,B.fD,B.mR,B.jn,B.fD,B.eb,B.eb,B.cw,B.eb,B.kP,"\u0660"),"as",A.aM(B.co,B.Ug,B.an,B.SY,B.Um,6,5,B.uw,"as",B.tK,B.wl,B.Wv,B.wR,B.VN,B.vV,B.uw,B.tK,B.wl,B.wR,B.vV,B.wF,B.Oj,B.wF,B.cY,"\u09e6"),"az",A.aM(B.df,B.UK,B.an,B.VI,B.W9,0,6,B.vo,"az",B.bl,B.xu,B.Sy,B.xK,B.Rb,B.Pj,B.vo,B.bl,B.xu,B.xK,B.Wh,B.xy,B.ak,B.xy,B.I,q),"be",A.aM(B.co,B.UT,B.am,B.Qk,B.QA,0,6,B.W8,"be",B.ym,B.ub,B.Rk,B.Sb,B.UM,B.uC,B.Su,B.ym,B.ub,B.OF,B.uC,B.wr,B.QQ,B.wr,B.I,q),"bg",A.aM(B.co,B.OD,B.am,B.VD,B.SQ,0,3,B.uT,"bg",B.xr,B.jH,B.UR,B.wJ,B.QG,B.jK,B.uT,B.xr,B.jH,B.wJ,B.jK,B.wE,B.SD,B.wE,B.I,q),"bn",A.aM(B.aZ,B.hC,B.an,B.aAt,B.Od,6,5,B.UZ,"bn",B.xt,B.uR,B.yx,B.Vv,B.yx,B.uJ,B.UZ,B.xt,B.uR,B.aIN,B.uJ,B.xs,B.cw,B.xs,B.I,"\u09e6"),"bs",A.aM(B.ik,B.T3,B.xO,B.OZ,B.uv,0,6,B.yF,"bs",B.et,B.tI,B.Wn,B.xF,B.Qy,B.jj,B.yF,B.et,B.ju,B.xF,B.jj,B.jv,B.ak,B.jv,B.I,q),"ca",A.aM(B.ik,B.Pu,B.hv,B.UL,B.SK,0,3,B.OC,"ca",B.wB,B.js,B.Ur,B.NQ,B.U2,B.js,B.UE,B.wB,B.js,B.PD,B.js,B.xe,B.pd,B.xe,B.I,q),"cs",A.aM(B.U5,B.Rv,B.an,B.Qg,B.UI,0,3,B.Vt,"cs",B.bl,B.y0,B.Q1,B.yi,B.aQ,B.tN,B.P1,B.bl,B.y0,B.yi,B.tN,B.x_,B.Oy,B.x_,B.I,q),"cy",A.aM(B.SS,B.w9,B.xO,B.UD,B.Pw,0,3,B.vt,"cy",B.xq,B.xR,B.U7,B.Or,B.PB,B.Sw,B.vt,B.xq,B.xR,B.PZ,B.T9,B.u4,B.ak,B.u4,B.I,q),"da",A.aM(B.df,B.PE,B.an,B.P3,B.fT,0,3,B.ua,"da",B.a2,B.dz,B.fU,B.wa,B.SE,B.vc,B.ua,B.a2,B.dz,B.wa,B.vc,B.eN,B.kV,B.eN,B.I,q),"de",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.jm,"de",B.a2,B.eP,B.kW,B.xH,B.aQ,B.oU,B.jm,B.a2,B.eP,B.jo,B.pe,B.hH,B.ak,B.hH,B.I,q),"de_CH",A.aM(B.aZ,B.kR,B.am,B.eQ,B.eQ,0,3,B.jm,"de_CH",B.a2,B.eP,B.kW,B.xH,B.aQ,B.oU,B.jm,B.a2,B.eP,B.jo,B.pe,B.hH,B.ak,B.hH,B.I,q),"el",A.aM(B.SJ,B.oY,B.TW,B.Vo,B.S7,0,3,B.SF,"el",B.yK,B.wX,B.U9,B.Oa,B.VY,B.uk,B.V6,B.yK,B.wX,B.Sh,B.uk,B.tZ,B.c1,B.tZ,B.I,q),"en",A.aM(B.aZ,B.eS,B.am,B.cq,B.bB,6,5,B.b8,"en",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,q),"en_AU",A.aM(B.co,B.ip,B.am,B.cq,B.bB,0,6,B.b8,"en_AU",B.a2,B.St,B.cO,B.Ee,B.aQ,B.bf,B.b8,B.a2,B.aK,B.Ee,B.bf,B.be,B.c1,B.be,B.I,q),"en_CA",A.aM(B.cN,B.RB,B.am,B.cq,B.bB,6,5,B.b8,"en_CA",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,q),"en_GB",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,3,B.b8,"en_GB",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,q),"en_IE",A.aM(B.cN,B.jC,B.am,B.cq,B.bB,0,3,B.b8,"en_IE",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,q),"en_IN",A.aM(B.co,B.w9,B.am,B.cq,B.bB,6,5,B.b8,"en_IN",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.cY,q),"en_NZ",A.aM(B.co,B.jz,B.am,B.cq,B.bB,0,6,B.b8,"en_NZ",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,q),"en_SG",A.aM(B.co,B.ip,B.am,B.cq,B.bB,6,5,B.b8,"en_SG",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.c1,B.be,B.I,q),"en_US",A.aM(B.aZ,B.eS,B.am,B.cq,B.bB,6,5,B.b8,"en_US",B.a2,B.aK,B.cO,B.dT,B.aQ,B.bf,B.b8,B.a2,B.aK,B.dT,B.bf,B.be,B.c1,B.be,B.I,q),"en_ZA",A.aM(B.co,B.Q2,B.am,B.cq,B.bB,6,5,B.b8,"en_ZA",B.a2,B.aK,B.cO,B.cp,B.aQ,B.bf,B.b8,B.a2,B.aK,B.cp,B.bf,B.be,B.ak,B.be,B.I,q),"es",A.aM(B.ik,B.p_,B.am,B.io,B.Eq,0,3,B.dF,"es",B.dA,B.mU,B.Eb,B.eR,B.cv,B.dC,B.dF,B.dA,B.mU,B.eR,B.dC,B.dE,B.pd,B.dE,B.I,q),"es_419",A.aM(B.cN,B.p_,B.am,B.io,B.ea,0,3,B.dF,"es_419",B.dA,B.ch,B.jr,B.eR,B.cv,B.dC,B.dF,B.dA,B.ch,B.eR,B.dC,B.dE,B.c1,B.dE,B.I,q),"es_MX",A.aM(B.ik,B.PM,B.am,B.io,B.ea,6,5,B.dF,"es_MX",B.dA,B.ch,B.jr,B.vq,B.cv,B.dC,B.dF,B.dA,B.ch,B.vq,B.dC,B.dE,B.c1,B.dE,B.I,q),"es_US",A.aM(B.cN,B.Tf,B.am,B.io,B.ea,6,5,B.dF,"es_US",B.dA,B.ch,B.aHX,B.eR,B.cv,B.dC,B.dF,B.dA,B.ch,B.eR,B.dC,B.dE,B.c1,B.dE,B.I,q),"et",A.aM(B.aZ,B.Ti,B.an,B.T_,B.Te,0,3,B.uF,"et",B.vY,B.jN,B.fU,B.yP,B.dB,B.jN,B.uF,B.vY,B.jN,B.yP,B.jN,B.tM,B.ak,B.tM,B.I,q),"eu",A.aM(B.U3,B.NX,B.OP,B.VP,B.Qq,0,3,B.uB,"eu",B.vN,B.yH,B.PH,B.uV,B.Qz,B.va,B.uB,B.vN,B.yH,B.uV,B.va,B.wf,B.w5,B.wf,B.I,q),"fa",A.aM(B.TZ,B.Vd,B.Qe,B.OT,B.S8,5,4,B.Rm,"fa",B.wA,B.tH,B.Uk,B.mC,B.W0,B.jE,B.mC,B.wA,B.tH,B.mC,B.jE,B.jE,B.y7,B.jE,B.Om,"\u06f0"),"fi",A.aM(B.PF,B.VM,B.an,B.Wi,B.T0,0,3,B.Ql,"fi",B.tR,B.y2,B.RA,B.u0,B.Sa,B.tY,B.Pr,B.tR,B.y2,B.u0,B.tY,B.Tg,B.Q3,B.aBC,B.I,q),"fil",A.aM(B.co,B.eS,B.am,B.cq,B.bB,6,5,B.jO,"fil",B.fA,B.ec,B.uZ,B.fA,B.aQ,B.ec,B.jO,B.yn,B.ec,B.fA,B.ec,B.jy,B.c1,B.jy,B.I,q),"fr",A.aM(B.aZ,B.jC,B.hv,B.pc,B.oW,0,3,B.hu,"fr",B.a2,B.ch,B.ph,B.mD,B.cv,B.hD,B.hu,B.a2,B.ch,B.mD,B.hD,B.hw,B.ak,B.hw,B.I,q),"fr_CA",A.aM(B.cN,B.xl,B.hv,B.pc,B.oW,6,5,B.hu,"fr_CA",B.a2,B.ch,B.ph,B.uE,B.cv,B.hD,B.hu,B.a2,B.ch,B.uE,B.hD,B.hw,B.Ol,B.hw,B.I,q),"ga",A.aM(B.Rl,B.jC,B.an,B.Vb,B.RL,0,3,B.v3,"ga",B.yN,B.yE,B.Oi,B.us,B.RJ,B.yQ,B.v3,B.yN,B.yE,B.us,B.yQ,B.xZ,B.ak,B.xZ,B.I,q),"gl",A.aM(B.cN,B.Oz,B.am,B.Re,B.ea,0,3,B.u1,"gl",B.Sr,B.VR,B.jr,B.vw,B.cv,B.wo,B.u1,B.Qh,B.Rr,B.vw,B.wo,B.ye,B.ak,B.ye,B.I,q),"gsw",A.aM(B.OM,B.kR,B.an,B.eQ,B.eQ,0,3,B.xi,"gsw",B.a2,B.eP,B.kW,B.jo,B.aQ,B.ud,B.xi,B.a2,B.eP,B.jo,B.ud,B.xI,B.ak,B.xI,B.I,q),"gu",A.aM(B.aZ,B.hC,B.an,B.RX,B.SB,6,5,B.v_,"gu",B.ve,B.y5,B.Qr,B.xU,B.aQ,B.xw,B.v_,B.ve,B.y5,B.xU,B.xw,B.uA,B.wG,B.uA,B.cY,q),"he",A.aM(B.aZ,B.EQ,B.am,B.Ea,B.Ej,6,5,B.mN,"he",B.bl,B.mA,B.E7,B.mH,B.aQ,B.mS,B.mN,B.bl,B.mA,B.mH,B.mS,B.mM,B.kY,B.mM,B.kP,q),"hi",A.aM(B.co,B.ip,B.am,B.Ve,B.Ov,6,5,B.OE,"hi",B.vS,B.jD,B.UG,B.VU,B.Uw,B.uH,B.OE,B.vS,B.jD,B.VU,B.uH,B.vb,B.cw,B.vb,B.cY,q),"hr",A.aM(B.aZ,B.Pl,B.an,B.On,B.Sv,0,6,B.UY,"hr",B.uf,B.tI,B.fU,B.yd,B.VT,B.jj,B.Ux,B.uf,B.ju,B.yd,B.jj,B.jv,B.ST,B.jv,B.I,q),"hu",A.aM(B.Qt,B.RR,B.an,B.V8,B.Qu,0,3,B.tO,"hu",B.wD,B.tQ,B.Oh,B.vn,B.Oq,B.w_,B.tO,B.wD,B.tQ,B.vn,B.w_,B.yA,B.kY,B.yA,B.I,q),"hy",A.aM(B.OW,B.UB,B.am,B.Rh,B.R3,0,6,B.Pz,"hy",B.vJ,B.uN,B.OG,B.w8,B.Rt,B.wk,B.Uh,B.vJ,B.uN,B.w8,B.wk,B.uQ,B.ak,B.uQ,B.I,q),"id",A.aM(B.aZ,B.ES,B.an,B.EZ,B.El,6,5,B.mT,"id",B.a2,B.mF,B.Ep,B.my,B.dB,B.mY,B.mT,B.a2,B.mF,B.my,B.mY,B.mK,B.kV,B.mK,B.I,q),"is",A.aM(B.Q9,B.UH,B.am,B.RE,B.fT,0,3,B.xP,"is",B.w4,B.x0,B.Wj,B.yU,B.PO,B.xk,B.xP,B.w4,B.x0,B.yU,B.xk,B.vg,B.ak,B.vg,B.I,q),"it",A.aM(B.Ec,B.R2,B.fd,B.E8,B.ea,0,3,B.n_,"it",B.mG,B.mV,B.mZ,B.mz,B.cv,B.mx,B.n_,B.mG,B.mV,B.mz,B.mx,B.mL,B.ak,B.mL,B.I,q),"ja",A.aM(B.NV,B.Uf,B.an,B.vd,B.vd,6,5,B.c5,"ja",B.bl,B.jF,B.Si,B.c5,B.aQ,B.jF,B.c5,B.bl,B.jF,B.c5,B.jF,B.v5,B.SU,B.v5,B.I,q),"ka",A.aM(B.df,B.RO,B.am,B.UX,B.Ue,0,6,B.ut,"ka",B.wM,B.u_,B.OY,B.vQ,B.PV,B.xT,B.ut,B.wM,B.u_,B.vQ,B.xT,B.yG,B.ak,B.yG,B.I,q),"kk",A.aM(B.aZ,B.Ob,B.am,B.Pf,B.Og,0,6,B.QK,"kk",B.y6,B.tG,B.UP,B.tP,B.TR,B.uP,B.O_,B.y6,B.tG,B.tP,B.uP,B.v8,B.ak,B.v8,B.I,q),"km",A.aM(B.df,B.oY,B.am,B.P9,B.Sc,6,5,B.jp,"km",B.yO,B.uL,B.tU,B.jp,B.tU,B.vi,B.jp,B.yO,B.uL,B.jp,B.vi,B.Qd,B.cw,B.Up,B.I,q),"kn",A.aM(B.df,B.V0,B.an,B.VO,B.Qn,6,5,B.wu,"kn",B.ui,B.uq,B.PX,B.xg,B.Qf,B.xv,B.wu,B.ui,B.uq,B.xg,B.xv,B.vy,B.wG,B.vy,B.cY,q),"ko",A.aM(B.P_,B.VL,B.an,B.UA,B.bB,6,5,B.fB,"ko",B.fB,B.jL,B.Ow,B.fB,B.W1,B.jL,B.fB,B.fB,B.jL,B.fB,B.jL,B.vI,B.Sp,B.vI,B.I,q),"ky",A.aM(B.RH,B.U6,B.an,B.Uu,B.QT,0,6,B.v6,"ky",B.jA,B.uj,B.UC,B.PL,B.S5,B.yB,B.V7,B.jA,B.uj,B.QF,B.yB,B.w2,B.ak,B.w2,B.I,q),"lo",A.aM(B.QJ,B.SI,B.am,B.Ud,B.PK,6,5,B.u5,"lo",B.bl,B.uy,B.W4,B.tL,B.RQ,B.v9,B.u5,B.bl,B.uy,B.tL,B.v9,B.u7,B.Uq,B.u7,B.I,q),"lt",A.aM(B.Qp,B.O8,B.an,B.Po,B.uo,0,3,B.Vq,"lt",B.yg,B.u8,B.PQ,B.xN,B.Ua,B.yR,B.Rp,B.yg,B.u8,B.xN,B.yR,B.xm,B.ak,B.xm,B.I,q),"lv",A.aM(B.RN,B.QR,B.an,B.TT,B.V_,0,6,B.u2,"lv",B.a2,B.vW,B.Ps,B.xY,B.W5,B.QS,B.u2,B.a2,B.vW,B.xY,B.PT,B.Uy,B.ak,B.Pg,B.I,q),"mk",A.aM(B.Uv,B.aAN,B.am,B.Pe,B.Wt,0,6,B.wh,"mk",B.jB,B.jH,B.Of,B.tF,B.O3,B.v7,B.wh,B.jB,B.jH,B.tF,B.v7,B.w3,B.ak,B.w3,B.I,q),"ml",A.aM(B.aZ,B.aLy,B.an,B.SZ,B.aM6,6,5,B.yf,"ml",B.wQ,B.QH,B.xQ,B.vL,B.xQ,B.vr,B.yf,B.wQ,B.PI,B.vL,B.vr,B.SN,B.cw,B.Wr,B.cY,q),"mn",A.aM(B.V3,B.RY,B.an,B.SM,B.OH,0,6,B.Q4,"mn",B.un,B.jx,B.Q5,B.uW,B.Pn,B.jx,B.UU,B.un,B.jx,B.uW,B.jx,B.Wo,B.w5,B.Vm,B.I,q),"mr",A.aM(B.df,B.hC,B.am,B.VX,B.PU,6,5,B.yw,"mr",B.w0,B.jD,B.Ub,B.xG,B.O6,B.xh,B.yw,B.w0,B.jD,B.xG,B.xh,B.wb,B.cw,B.wb,B.cY,"\u0966"),"ms",A.aM(B.Ro,B.SA,B.fd,B.yC,B.yC,0,6,B.wt,"ms",B.ux,B.yz,B.Q0,B.uK,B.RT,B.wZ,B.wt,B.ux,B.yz,B.uK,B.wZ,B.vf,B.c1,B.vf,B.I,q),"my",A.aM(B.S0,B.Uj,B.an,B.OK,B.UW,6,5,B.vh,"my",B.wj,B.vR,B.RI,B.ul,B.aQ,B.jI,B.vh,B.wj,B.vR,B.ul,B.jI,B.jI,B.Op,B.jI,B.I,"\u1040"),"nb",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"nb",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,q),"ne",A.aM(B.Wy,B.Ok,B.fd,B.wL,B.wL,6,5,B.jM,"ne",B.Sj,B.yD,B.wy,B.jM,B.wy,B.tJ,B.jM,B.Ox,B.yD,B.jM,B.tJ,B.tX,B.ak,B.tX,B.I,"\u0966"),"nl",A.aM(B.cN,B.Rx,B.am,B.V1,B.P6,0,3,B.yq,"nl",B.a2,B.wC,B.Qs,B.w7,B.dB,B.uO,B.yq,B.a2,B.wC,B.w7,B.uO,B.wp,B.ak,B.wp,B.I,q),"no",A.aM(B.cN,B.oT,B.am,B.oZ,B.fT,0,3,B.hy,"no",B.a2,B.dz,B.fU,B.pb,B.dB,B.hx,B.hy,B.a2,B.dz,B.oV,B.hx,B.eN,B.ak,B.eN,B.I,q),"or",A.aM(B.aFp,B.eS,B.am,B.Ta,B.bB,6,5,B.jG,"or",B.v2,B.ug,B.QM,B.jG,B.aHJ,B.wS,B.jG,B.v2,B.ug,B.jG,B.wS,B.y8,B.cw,B.y8,B.cY,q),"pa",A.aM(B.aLW,B.ip,B.fd,B.OR,B.SO,6,5,B.wm,"pa",B.xD,B.vA,B.R6,B.wn,B.VW,B.QX,B.wm,B.xD,B.vA,B.wn,B.QX,B.O4,B.cw,B.O4,B.cY,q),"pl",A.aM(B.df,B.T4,B.fd,B.TQ,B.Uc,0,3,B.P2,"pl",B.Uz,B.W_,B.Ut,B.vU,B.Sg,B.xX,B.Sn,B.Py,B.Rs,B.vU,B.xX,B.uD,B.ak,B.uD,B.I,q),"ps",A.aM(B.Vg,B.Rj,B.an,B.Sz,B.Sf,5,4,B.u9,"ps",B.P0,B.aK,B.wK,B.u9,B.wK,B.jh,B.RS,B.bl,B.aK,B.OU,B.jh,B.jh,B.y7,B.jh,B.Oc,"\u06f0"),"pt",A.aM(B.aZ,B.E6,B.an,B.pi,B.ea,6,5,B.hz,"pt",B.a2,B.hA,B.mZ,B.hG,B.cv,B.mW,B.hz,B.a2,B.hA,B.hG,B.mW,B.hI,B.ak,B.hI,B.I,q),"pt_PT",A.aM(B.cN,B.Wc,B.am,B.pi,B.ea,6,2,B.hz,"pt_PT",B.a2,B.hA,B.jr,B.hG,B.cv,B.wz,B.hz,B.a2,B.hA,B.hG,B.wz,B.hI,B.ak,B.hI,B.I,q),"ro",A.aM(B.cN,B.S4,B.am,B.QB,B.Pb,0,6,B.xJ,"ro",B.vD,B.ch,B.UN,B.ur,B.Vy,B.vP,B.xJ,B.vD,B.ch,B.ur,B.vP,B.wH,B.ak,B.wH,B.I,q),"ru",A.aM(B.aZ,B.S_,B.am,B.W7,B.NS,0,3,B.Wk,"ru",B.jA,B.wP,B.vv,B.VV,B.yt,B.ws,B.v6,B.jA,B.wP,B.Wf,B.ws,B.y4,B.ak,B.y4,B.I,q),"si",A.aM(B.VH,B.Vw,B.an,B.NT,B.Vc,0,6,B.Wg,"si",B.R8,B.yo,B.US,B.aNE,B.S6,B.uS,B.Wg,B.R8,B.yo,B.aLi,B.uS,B.we,B.kV,B.we,B.I,q),"sk",A.aM(B.aZ,B.SH,B.hv,B.PJ,B.Pq,0,3,B.Vj,"sk",B.et,B.uu,B.VS,B.yI,B.aQ,B.y9,B.Ph,B.et,B.uu,B.yI,B.y9,B.wY,B.kY,B.wY,B.I,q),"sl",A.aM(B.S9,B.aI2,B.fd,B.Uo,B.uo,0,6,B.yS,"sl",B.et,B.y1,B.PP,B.v1,B.R_,B.xV,B.yS,B.et,B.y1,B.v1,B.xV,B.wx,B.ak,B.wx,B.I,q),"sq",A.aM(B.Qi,B.Un,B.am,B.Rn,B.R1,0,6,B.yv,"sq",B.xA,B.tT,B.R4,B.yp,B.Ss,B.xf,B.yv,B.xA,B.tT,B.yp,B.xf,B.uU,B.U_,B.uU,B.I,q),"sr",A.aM(B.aZ,B.vC,B.an,B.Ws,B.TV,0,6,B.xn,"sr",B.jB,B.yc,B.PG,B.ya,B.OQ,B.yu,B.xn,B.jB,B.yc,B.ya,B.yu,B.xp,B.ak,B.xp,B.I,q),"sr_Latn",A.aM(B.aZ,B.vC,B.an,B.QW,B.uv,0,6,B.uM,"sr_Latn",B.et,B.ju,B.Us,B.up,B.S3,B.ue,B.uM,B.et,B.ju,B.up,B.ue,B.wg,B.ak,B.wg,B.I,q),"sv",A.aM(B.TX,B.xl,B.an,B.Vl,B.fT,0,3,B.wN,"sv",B.a2,B.dz,B.PR,B.xW,B.dB,B.vm,B.wN,B.a2,B.dz,B.xW,B.vm,B.yJ,B.ak,B.yJ,B.I,q),"sw",A.aM(B.co,B.jz,B.an,B.VG,B.Qx,0,6,B.vs,"sw",B.a2,B.aK,B.vG,B.vB,B.vG,B.jk,B.vs,B.a2,B.aK,B.vB,B.jk,B.jk,B.ak,B.jk,B.I,q),"ta",A.aM(B.aZ,B.hC,B.am,B.NZ,B.P7,6,5,B.vj,"ta",B.wd,B.uh,B.Wq,B.uI,B.Oe,B.xM,B.vj,B.wd,B.uh,B.uI,B.xM,B.vF,B.cw,B.vF,B.cY,q),"te",A.aM(B.aLQ,B.NW,B.an,B.Pc,B.NY,6,5,B.xz,"te",B.w6,B.yb,B.QL,B.yl,B.R9,B.vK,B.xz,B.w6,B.yb,B.yl,B.vK,B.vZ,B.cw,B.vZ,B.cY,q),"th",A.aM(B.df,B.Qo,B.an,B.Q8,B.VJ,6,5,B.uY,"th",B.jJ,B.vM,B.uz,B.jJ,B.uz,B.RC,B.uY,B.jJ,B.vM,B.jJ,B.RC,B.uG,B.TP,B.uG,B.I,q),"tl",A.aM(B.co,B.eS,B.am,B.cq,B.bB,6,5,B.jO,"tl",B.fA,B.ec,B.uZ,B.fA,B.aQ,B.ec,B.jO,B.yn,B.ec,B.fA,B.ec,B.jy,B.c1,B.jy,B.I,q),"tr",A.aM(B.Qm,B.Ru,B.an,B.O9,B.Sd,0,6,B.yk,"tr",B.wI,B.vT,B.Ot,B.uX,B.PA,B.u6,B.yk,B.wI,B.vT,B.uX,B.u6,B.wO,B.ak,B.wO,B.I,q),"uk",A.aM(B.SR,B.VZ,B.am,B.UV,B.Pt,0,6,B.PS,"uk",B.Sx,B.xS,B.vv,B.vl,B.yt,B.jK,B.Os,B.R0,B.xS,B.vl,B.jK,B.xC,B.ak,B.xC,B.I,q),"ur",A.aM(B.df,B.P5,B.an,B.vX,B.vX,6,5,B.jl,"ur",B.a2,B.aK,B.wv,B.jl,B.wv,B.jw,B.jl,B.a2,B.aK,B.jl,B.jw,B.jw,B.cw,B.jw,B.I,q),"uz",A.aM(B.RZ,B.Sk,B.am,B.Vr,B.QD,0,6,B.Ui,"uz",B.vH,B.wU,B.Q7,B.Wb,B.We,B.vx,B.Vz,B.vH,B.wU,B.Sl,B.vx,B.yy,B.Td,B.yy,B.I,q),"vi",A.aM(B.RU,B.hC,B.NR,B.U8,B.RW,0,6,B.Rf,"vi",B.bl,B.vO,B.Wm,B.QV,B.aQ,B.Pa,B.yM,B.bl,B.vO,B.yM,B.Pa,B.um,B.ak,B.um,B.I,q),"zh",A.aM(B.kX,B.E3,B.an,B.hE,B.hE,0,6,B.mX,"zh",B.bl,B.d8,B.Et,B.c5,B.E5,B.mI,B.mX,B.bl,B.d8,B.c5,B.mI,B.eO,B.Eh,B.eO,B.I,q),"zh_HK",A.aM(B.kX,B.Rc,B.an,B.hE,B.hE,6,5,B.c5,"zh_HK",B.bl,B.d8,B.mE,B.c5,B.aQ,B.jt,B.c5,B.bl,B.d8,B.c5,B.jt,B.eO,B.Wl,B.eO,B.I,q),"zh_TW",A.aM(B.kX,B.Vf,B.an,B.w1,B.w1,6,5,B.c5,"zh_TW",B.bl,B.d8,B.mE,B.c5,B.mE,B.jt,B.c5,B.bl,B.d8,B.c5,B.jt,B.eO,B.So,B.eO,B.I,q),"zu",A.aM(B.df,B.eS,B.an,B.bB,B.bB,6,5,B.u3,"zu",B.Rg,B.yr,B.Qj,B.tV,B.aQ,B.xE,B.u3,B.a2,B.yr,B.tV,B.xE,B.wi,B.ak,B.wi,B.I,q)],t.N,t.fs)})
 s($,"dWR","dcF",()=>A.d6X(B.T7,t.N))
 s($,"dWU","dcI",()=>A.d6X(B.T7,t.N))
 s($,"dXk","dtv",()=>new A.b68(A.v(t.N,A.b1("aB<hV?>?(hV?)"))))
@@ -271051,9 +271051,9 @@ s($,"dQI","dpM",()=>{var q="yc_drink",p=null,o="drink",n="food",m="yc_misc"
 return A.a([A.wg(q,"\u9152\u6c34",p,o,p,!1,!0,p),A.wg("yc_food","\u9910\u98df",p,n,p,!1,!0,p),A.wg(m,"\u96dc\u9805",p,"other",p,!0,!0,p),A.wg("liquor_monthly","\u6708\u7d50\u9152\u5546",p,o,q,!1,!1,p),A.wg("liquor_cash","\u73fe\u7d50\u9152\u5546",p,o,q,!1,!1,p),A.wg("fruit","\u9152\u6c34\u526f\u6750\u6599-\u6c34\u679c",p,o,q,!1,!1,p),A.wg("ice","\u9152\u6c34\u526f\u6750\u6599-\u51b0\u584a",p,o,q,!1,!1,p),A.wg("bar_misc","\u9152\u6c34\u526f\u6750\u6599-\u96dc\u9805",p,o,m,!0,!1,p),A.wg(n,"\u9910\u98df\u9032\u8ca8",p,n,"yc_food",!1,!1,p),A.wg("petty_misc","\u96f6\u7528\u91d1-\u5176\u4ed6\u96dc\u652f",p,"other",m,!0,!1,p)],t.UT)})
 s($,"dQJ","dbU",()=>A.dvN())
 s($,"dQK","dbV",()=>A.lO("#,##0",null))
-s($,"dWM","dto",()=>A.a([A.dfw(0.01,A.P(2026,1,1,0,0,0,0),B.aFU,0.0517,29500,B.aLU,0.115,!0),A.dfw(0.01,A.P(2027,1,1,0,0,0,0),B.aGk,0.0517,30900,B.aGV,0.12,!1)],A.b1("M<agH>")))
+s($,"dWM","dto",()=>A.a([A.dfw(0.01,A.P(2026,1,1,0,0,0,0),B.aFV,0.0517,29500,B.aLT,0.115,!0),A.dfw(0.01,A.P(2027,1,1,0,0,0,0),B.aGl,0.0517,30900,B.aGW,0.12,!1)],A.b1("M<agH>")))
 s($,"dVI","dsP",()=>{var q,p,o=A.a([],t.t)
-for(q=0;q<56;++q){p=B.aM5[q]
+for(q=0;q<56;++q){p=B.aM4[q]
 if(p<=15e4)o.push(p)}return o})
 r($,"d9G","d5G",()=>A.cZW(A.ek().gfu().h(0,"invite")))
 r($,"dle","dsC",()=>A.daU(A.ek().gfu().h(0,"pair")))
