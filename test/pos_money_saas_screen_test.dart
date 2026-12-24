@@ -323,9 +323,20 @@ void main() {
     expect(find.text('抹茶拿鐵　\$70'), findsOneWidget);
     var menu = (await tester.runAsync(() => app.repo.posMenu(_store)))!;
     expect(menu.items.where((i) => i.name == '抹茶拿鐵'), isEmpty, reason: '還沒按就沒動');
+    // 視窗開著的時候，那家又漲價了：不改，說清楚
+    final sold = (await tester.runAsync(() => app.repo.posMenu('second')))!;
+    await tester.runAsync(() => app.repo.savePosItem('second', id: _item(sold, '抹茶拿鐵').id, name: '抹茶拿鐵', price: 75));
+    await _key(tester, 'pos-copy-go', 5);
+    expect(find.textContaining('剛剛有人改過其中一家的菜單'), findsOneWidget);
+    menu = (await tester.runAsync(() => app.repo.posMenu(_store)))!;
+    expect(menu.items.where((i) => i.name == '抹茶拿鐵'), isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+    // 重新看過再按：照新的改
+    await _key(tester, 'pos-menu-copy', 4);
+    expect(find.text('抹茶拿鐵　\$75'), findsOneWidget);
     await _key(tester, 'pos-copy-go', 5);
     menu = (await tester.runAsync(() => app.repo.posMenu(_store)))!;
-    expect(_item(menu, '抹茶拿鐵').price, 70);
+    expect(_item(menu, '抹茶拿鐵').price, 75);
     expect(menu.items.where((i) => i.name == '紅茶'), hasLength(1), reason: '這家自己的還在');
     await _end(tester);
   });

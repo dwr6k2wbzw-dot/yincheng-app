@@ -24,7 +24,7 @@ List<Membership> posMenuCopySources(BuildContext context, Membership m) {
   return [for (final x in state.memberships) if (x.storeId != m.storeId && x.isManager && state.isPosMode(x.storeId)) x];
 }
 
-/// 回 true＝改好了
+/// 回 true＝菜單有變，要重讀（改好了，或看完之後別人改過）
 Future<bool> copyPosMenu(BuildContext context, Membership m) async {
   if (storeReadOnly(context)) {
     showReadOnlyNotice(context);
@@ -53,15 +53,16 @@ Future<bool> copyPosMenu(BuildContext context, Membership m) async {
       return false;
     }
     if (await showDialog<bool>(context: context, builder: (_) => PosMenuCopyDialog(store: from.storeName, plan: p)) != true || !context.mounted) return false;
-    final r = await repo.posMenuCopy(from.storeId, m.storeId, apply: true);
+    final r = await repo.posMenuCopy(from.storeId, m.storeId, apply: true, expect: p.sig);
     markPosMenuChanged();
     if (context.mounted) {
-      showMessage(context, '菜單改好了：${[if (r.adds.isNotEmpty) '加了 ${r.adds.length} 樣', if (r.changes.isNotEmpty) '改了 ${r.changes.length} 樣'].join('、')}', top: true);
+      final did = [if (r.adds.isNotEmpty) '加了 ${r.adds.length} 樣', if (r.changes.isNotEmpty) '改了 ${r.changes.length} 樣'].join('、');
+      showMessage(context, r.nothing ? '別人剛剛照過了，兩家的菜單已經一樣' : '菜單改好了：$did', top: true);
     }
     return true;
   } catch (e) {
     if (context.mounted) showMessage(context, friendlyError(e), error: true);
-    return false;
+    return '$e'.contains('POS_STALE');
   }
 }
 

@@ -13608,7 +13608,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   /// 示範版只照名稱對：沒有的加進來、同名的換價錢（選項沿用那家的那幾組）
   @override
-  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false}) async {
+  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false, String? expect}) async {
     _roGuard();
     if (!booksManager(fromStoreId) || !booksManager(toStoreId)) throw Exception('message: 只能照自己另一家店的菜單，而且兩家店都要是老闆或店長,');
     final a = _posMenuOf(fromStoreId), b = _posMenuOf(toStoreId);
@@ -13617,6 +13617,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     PosItem? same(PosItem i) => b.items.where((x) => x.name == i.name).firstOrNull;
     final adds = [for (final i in src) if (same(i) == null) i];
     final changes = [for (final i in src) if (same(i) case final x? when x.price != i.price || !x.active) (from: x, to: i)];
+    final sig = [for (final i in src) '${i.id}|${i.name}|${i.price}|${same(i)?.id}|${same(i)?.price}|${same(i)?.active}'].join(';');
+    if (apply && expect != sig && (adds.isNotEmpty || changes.isNotEmpty)) {
+      throw Exception('message: POS_STALE：剛剛有人改過其中一家的菜單，這次沒有改。請再按一次「照另一家店的菜單」，重新看會改什麼,');
+    }
     if (apply) {
       final cats = [...b.categories];
       String? catOf(PosItem i) {
@@ -13638,6 +13642,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       ]));
     }
     return PosMenuCopy(
+      sig: sig,
       applied: apply,
       same: src.length - adds.length - changes.length,
       extra: b.items.where((x) => !src.any((i) => i.name == x.name)).length,

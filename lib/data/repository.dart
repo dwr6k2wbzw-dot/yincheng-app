@@ -1387,7 +1387,8 @@ abstract class Repository {
   /// 誰打折、誰退款、誰取消（ops 0368；老闆、店長）
   Future<PosDayEvents> posDayEvents(String storeId, DateTime day);
   /// 菜單照另一家店的（ops 0368；同一個老闆的店）：[apply] false＝只看會改什麼
-  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false});
+  /// [expect]＝剛剛看到的 [PosMenuCopy.sig]；真的改（[apply]）一定要帶，中間有人改過菜單就不改
+  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false, String? expect});
   /// 匯出用：收款那天或下單那天在 [from]～[to] 的單
   Future<List<PosOrder>> posOrdersBetween(String storeId, DateTime from, DateTime to);
   /// 當天收款彙總（老闆、店長、正職）

@@ -213,12 +213,15 @@ class PosDayEvents {
 /// 會改什麼（[applied]＝已經改好了）：[adds] 這家沒有、加進來的；[changes] 價錢、大小或選項換成一樣的；
 /// [same] 本來就一樣的；[extra] 這家自己多的（不動）
 class PosMenuCopy {
+  /// 兩家菜單現在的樣子（代號）：按「照這樣改」時帶回去比，看完之後有人改過就不改
+  final String sig;
   final bool applied;
   final int same, extra;
   final List<({String name, int price})> adds;
   final List<({String name, int from, int to})> changes;
-  const PosMenuCopy({this.applied = false, this.same = 0, this.extra = 0, this.adds = const [], this.changes = const []});
+  const PosMenuCopy({this.sig = '', this.applied = false, this.same = 0, this.extra = 0, this.adds = const [], this.changes = const []});
   factory PosMenuCopy.fromJson(Map j) => PosMenuCopy(
+        sig: '${j['sig'] ?? ''}',
         applied: j['applied'] == true,
         same: (j['same'] as num?)?.toInt() ?? 0,
         extra: (j['extra'] as num?)?.toInt() ?? 0,

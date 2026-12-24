@@ -6624,14 +6624,17 @@ class SupabaseRepository implements Repository {
       PosDayEvents.fromJson(await _db.rpc('pos_day_events', params: {'p_store': storeId, 'p_date': _day.format(day)}) as Map));
 
   @override
-  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false}) => _afterUpdate(() async =>
-      PosMenuCopy.fromJson(await _db.rpc('pos_menu_copy', params: {'p_from': fromStoreId, 'p_to': toStoreId, 'p_apply': apply}) as Map));
+  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false, String? expect}) => _afterUpdate(() async =>
+      PosMenuCopy.fromJson(
+          await _db.rpc('pos_menu_copy', params: {'p_from': fromStoreId, 'p_to': toStoreId, 'p_apply': apply, 'p_expect': expect}) as Map));
 
   @override
   Future<List<PosOrder>> posOrdersBetween(String storeId, DateTime from, DateTime to) async {
     final a = _day.format(from), b = _day.format(to);
     final out = <PosOrder>[];
-    for (var i = 0; i < 50000; i += 500) {
+    for (var i = 0;; i += 500) {
+      // 太多就不給：只匯出一半，看起來像完整的帳更糟（Codex P2）
+      if (i >= 50000) throw Exception('message: 這段時間超過 5 萬張單，請把日期選短一點,');
       final rows = await _db
           .from('pos_orders')
           .select('*, pos_order_items(*)')
