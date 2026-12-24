@@ -124,6 +124,19 @@ void main() {
       await repo.deleteGuestDeposit(after);
       expect((await repo.guestDeposits('yc'))!.where((d) => d.id == first.id), isEmpty);
     });
+    test('斷線重按：內容一樣就算存好；改過金額再按不會默默留著舊的（Codex P2）', () async {
+      final repo = DemoRepository();
+      GuestDeposit d(double amount) => GuestDeposit(receivedOn: today, customer: '斷線的客人', amount: amount, method: 'cash');
+      Future<List<double>> amounts() async => [for (final x in (await repo.guestDeposits('yc'))!) if (x.customer == '斷線的客人') x.amount];
+      await repo.saveGuestDeposit('yc', d(3000), requestId: 'req');
+      await repo.saveGuestDeposit('yc', d(3000), requestId: 'req');
+      expect(await amounts(), [3000]);
+      await expectLater(repo.saveGuestDeposit('yc', d(5000), requestId: 'req'),
+          throwsA(isA<StaleWrite>().having((e) => e.message, '講得出存了什麼', contains(r'斷線的客人 $3,000'))));
+      expect(await amounts(), [3000]);
+      expect(d(3000).same(d(3000.001)), isTrue);
+      expect(d(3000).same(GuestDeposit(receivedOn: today, customer: '斷線的客人', amount: 3000, method: 'cash', note: '訂蛋糕')), isFalse);
+    });
     test('新記一筆排進去', () async {
       final repo = DemoRepository();
       await repo.saveGuestDeposit('yc', GuestDeposit(receivedOn: today, eventOn: today, customer: '王小姐', amount: 3000, method: 'cash'));

@@ -1781,11 +1781,12 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 客人先付的訂金（ops 0370，公版） ----------------
   static const _depositStale = StaleWrite('這筆訂金剛剛被改過或刪掉了');
+  static const _depositCols = 'id, received_date, event_date, customer, amount, status, settled_date, method, note, updated_at';
 
   @override
   Future<List<GuestDeposit>?> guestDeposits(String storeId) async {
     if (!AppConfig.selfSignup) return null;
-    const cols = 'id, received_date, event_date, customer, amount, status, settled_date, method, note, updated_at';
+    const cols = _depositCols;
     final since = _day.format(DateTime.now().subtract(const Duration(days: 366)));
     // 一頁 500 筆讀到完：合計是把清單加起來的，少讀一筆就少算（Codex P2）
     Future<List<GuestDeposit>> all(bool held) async {
@@ -1824,7 +1825,11 @@ class SupabaseRepository implements Repository {
       try {
         await _db.from('customer_deposits').insert({...row, 'store_id': storeId, 'client_request_id': requestId});
       } on PostgrestException catch (e) {
-        if (e.code != '23505' || requestId == null) rethrow; // 同一次重按：上次其實存進去了
+        if (e.code != '23505' || requestId == null) rethrow;
+        // 同一次重按：上次其實存進去了
+        final was = await _db.from('customer_deposits').select(_depositCols).eq('store_id', storeId).eq('client_request_id', requestId).limit(1);
+        if (was.isEmpty) rethrow;
+        checkDepositRetry(GuestDeposit.fromRow(was.first), d);
       }
       return;
     }
