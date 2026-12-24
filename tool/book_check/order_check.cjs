@@ -594,6 +594,18 @@ async function page(b, url, routes) {
     await p.close();
   }
   {
+    // 今天的單子滿了、開放先訂：送得出去，只能選之後的；店家沒開放先訂就照舊送不出去
+    for (const pre of [true, false]) {
+      const { p } = await page(b, `http://localhost:${port}/order/?k=storekey`, () => [200, Object.assign({}, MENU, { accepting: false, reason: 'busy', later_only: pre, pickup: { today: [], later: pre ? [[iso(24 * 60), iso(27 * 60)]] : null } })]);
+      await p.waitForSelector('[data-item]');
+      ok((await p.locator('.banner').first().textContent()).includes(pre ? '也可以先訂之後的' : '店家恢復時這裡會自動更新'), '單子滿了' + (pre ? '：說可以先訂' : '、沒開放先訂：照舊'));
+      await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+      await p.locator('#barGo').click();
+      ok(await p.locator('#send').isEnabled() === pre && await p.locator('#pickSel').count() === (pre ? 1 : 0), pre ? '選了時間就送得出去' : '送不出去');
+      await p.close();
+    }
+  }
+  {
     // 桌上的 QR：休息時間不能先訂
     const { p } = await page(b, `http://localhost:${port}/order/?k=storekey&t=tablekey`, () => [200, Object.assign({}, MENU, { table: { name: 'A3' }, accepting: false, reason: 'hours', next_open: iso(600), later_only: true, pickup: { today: [], later: [[iso(600), iso(900)]] } })]);
     await p.waitForSelector('[data-item]');

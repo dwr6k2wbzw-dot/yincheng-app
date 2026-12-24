@@ -384,8 +384,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     return '店家目前沒有開放線上點餐，請到櫃檯點';
   }
 
-  // 休息時間、店家開放先訂（ops 0371）：只收外帶、之後才來拿的；桌上的 QR 不行
-  function preOnly() { return !!menu && !menu.accepting && !!menu.later_only && !menu.table; }
+  // 休息時間、今天的單子滿了，店家開放先訂（ops 0371）：只收外帶、之後才來拿的；桌上的 QR 不行
+  function preOnly() { return !!menu && !menu.accepting && !!menu.later_only && !menu.table && pickDays().length > 0; }
   // 哪幾天可以選幾點來拿：今天剩下的、下一個有營業的日子；每 15 分鐘一格。資料庫還沒有這個就回空的（照舊四個鈕）
   function pickDays() {
     var p = menu && menu.pickup, step = 15 * 60e3, first = Date.now() + step;
@@ -412,7 +412,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       var due = mine[0].p > Date.now() + 3600e3 ? new Date(mine[0].p) : null; // 先訂的寫哪天幾點，不寫「剛剛」
       h += '<div class="banner info"><a href="#" id="mine" style="color:inherit">' + (due ? '看我訂的單（' + dayText(due) + ' ' + hhmm(due) + ' 來拿）' : '看我剛剛點的單（' + mine[0].n + ' 號）') + '›</a></div>';
     }
-    if (preOnly()) h += '<div class="banner info" role="alert">' + esc(closedText()) + '<br><small>可以先訂：點好之後選幾點來拿</small></div>';
+    if (preOnly()) h += '<div class="banner info" role="alert">' + esc(closedText()) + '<br><small>' + (menu.reason === 'busy' ? '也可以先訂之後的：' : '可以先訂：') + '點好之後選幾點來拿</small></div>';
     else if (!menu.accepting) h += '<div class="banner" role="alert">' + esc(closedText()) + '<br><small>' + (menu.reason === 'hours' ? '可以先看菜單，營業時間再來點' : '先點好放著，店家恢復時這裡會自動更新') + '</small></div>';
     // 上次點的：購物車還空著才出現，一下就整份加進來、直接到購物車
     var last = cart.length || unsure ? { lines: [], gone: [] } : rebuild(lastLines());

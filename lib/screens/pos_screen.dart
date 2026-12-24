@@ -1830,10 +1830,7 @@ class _PosScreenState extends State<PosScreen>
       if (!_counter && pending.isNotEmpty)
         InkWell(
           key: const Key('pos-pending-banner'),
-          onTap: () {
-            _setView(false);
-            setState(() => _tab = PosBoardTab.active);
-          },
+          onTap: _jumpToPending,
           child: _strip(
               Icons.notifications_active_outlined,
               '${pending.length} 張掃碼新單等你接單（最久 ${pending.first.minutesSince(DateTime.now())} 分鐘）',
@@ -2224,12 +2221,14 @@ class _PosScreenState extends State<PosScreen>
     // 等網路的單：看單那邊自己有一條（[_waitStrip]），這裡只在點單那邊寫
     final wait = board ? 0 : _waiting.list.length, stuck = board ? 0 : _waiting.stuck(bizToday()).length;
     final showLast = !_offline && f == null && pending.isEmpty && busy == null && wait == 0 && l != null;
+    // 手機的看單：連不上、掃碼新單、單子太多，最上面那一條已經寫了，這裡不用再寫一次
+    final said = board && !widget.full;
     if (f != null) {
       // 剛做的事最先寫：沒網路時按了沒做成，也要看得到為什麼（測試報告 E-15）
       icon = f.icon;
       text = f.text;
       color = f.color;
-    } else if (_offline) {
+    } else if (_offline && !said) {
       icon = Icons.wifi_off;
       text = wait > 0
           ? '連不上，$wait 張先記在這台'
@@ -2248,7 +2247,7 @@ class _PosScreenState extends State<PosScreen>
       text = '$wait 張離線的單正在送';
       color = AppColors.warn;
       tap = _openWaiting;
-    } else if (pending.isNotEmpty) {
+    } else if (pending.isNotEmpty && !said) {
       icon = Icons.notifications_active_outlined;
       text = '${pending.length} 張掃碼新單等你接單';
       color = AppColors.warn;
@@ -2258,7 +2257,7 @@ class _PosScreenState extends State<PosScreen>
               _setView(false);
               setState(() => _tab = PosBoardTab.active);
             };
-    } else if (busy != null) {
+    } else if (busy != null && !said) {
       icon = Icons.qr_code_2;
       text = busy;
       color = AppColors.warn;
@@ -3550,7 +3549,8 @@ class _PosScreenState extends State<PosScreen>
   Widget _boardView() {
     final old = _old;
     final base = _onOld ? old : _board(_tab);
-    final list = _tab == PosBoardTab.today ? searchOrders(base, _q) : base;
+    // 等接單的排最前面（全螢幕本來就這樣）：上面寫有幾張等你接單，往下找才看得到就漏了
+    final list = _tab == PosBoardTab.today ? searchOrders(base, _q) : _railOrders(base);
     final wide = MediaQuery.sizeOf(context).width >= 760;
     final full = widget.full;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -3590,7 +3590,7 @@ class _PosScreenState extends State<PosScreen>
       if (_tab == PosBoardTab.totals)
         Expanded(child: _totalsView(full))
       else if (full && _tab != PosBoardTab.today)
-        Expanded(child: _ticketRail(_railOrders(_tab == PosBoardTab.active ? _station.filter(list, _menu!) : list)))
+        Expanded(child: _ticketRail(_tab == PosBoardTab.active ? _station.filter(list, _menu!) : list))
       else
       Expanded(
         child: RefreshIndicator(
