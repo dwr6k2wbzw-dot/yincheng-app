@@ -32,12 +32,12 @@ SpecialDayPlan planSpecialDays(List<DateTime> days, SpecialDayDraft v,
   if (skipped.length == days.length) skipped.clear();
   final save = [
     for (final d in days)
-      if (!skipped.contains(d)) _one(d, v, slotsOf(d), editing),
+      if (!skipped.contains(d)) _one(d, v, slotsOf(d), editing, now.where((x) => sameDay(x.day, d)).firstOrNull),
   ];
   return (save: save, skipped: skipped);
 }
 
-ReservationSpecialDay _one(DateTime d, SpecialDayDraft v, List<String> slots, ReservationSpecialDay? editing) {
+ReservationSpecialDay _one(DateTime d, SpecialDayDraft v, List<String> slots, ReservationSpecialDay? editing, ReservationSpecialDay? was) {
   // 不知道那天有哪些時段（還沒有訂位設定）：原本關掉的照舊留著，不能默默打開
   final off = v.kind == SpecialDayKind.slots
       ? [for (final t in slots) if (v.off.contains(t)) t]
@@ -54,7 +54,8 @@ ReservationSpecialDay _one(DateTime d, SpecialDayDraft v, List<String> slots, Re
     maxGroups: closed ? null : v.maxGroups,
     maxGuests: closed ? null : v.maxGuests,
     maxLarge: closed ? null : v.maxLarge,
-    closedSlots: closed ? const [] : off,
+    // 整天不開放的時候，原本關掉的時段留著：之後「不公休了」才會回到原本的樣子，不會連中午也打開（Codex P2）
+    closedSlots: closed ? (editing ?? was)?.closedSlots ?? const [] : off,
   );
 }
 

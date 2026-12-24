@@ -79,6 +79,15 @@ void main() {
       final p = plan([_fri], const SpecialDayDraft(SpecialDayKind.closed, note: '公休・旅遊'), now: [was], editing: was);
       expect((p.save.single.updatedAtRaw, p.save.single.closedBeforeHoliday), ('v1', false));
     });
+    test('原本只關中午、後來整天公休：改說明、再設一次整天不開放，關掉的時段都留著（不公休了才回得去）', () {
+      final off = ReservationSpecialDay(day: _fri, closed: true, note: '公休', closedSlots: const ['12:00', '12:30']);
+      const shut = SpecialDayDraft(SpecialDayKind.closed, note: '公休・旅遊');
+      expect(plan([_fri], shut, now: [off], editing: off).save.single.closedSlots.join(' '), '12:00 12:30');
+      final noonOff = ReservationSpecialDay(day: _sat, closedSlots: const ['12:00']);
+      final p = plan([_fri, _sat, _sun], shut, now: [off, noonOff]);
+      expect([for (final d in p.save) (d.closed, d.closedSlots.join(' '))], [(true, '12:00 12:30'), (true, '12:00'), (true, '')]);
+      expect(plan([_fri], const SpecialDayDraft(SpecialDayKind.open), now: [off], editing: off).save.single.closedSlots, isEmpty, reason: '自己選照常開＝全部打開');
+    });
     test('不知道那天有哪些時段：只改說明、名額，原本關掉的照舊（Codex P2）', () {
       final was = ReservationSpecialDay(day: _fri, closedSlots: const ['12:00'], note: '包場');
       final p = planSpecialDays([_fri], const SpecialDayDraft(SpecialDayKind.open, note: '中午包場', maxGroups: 3), slotsOf: (_) => const [], now: [was], editing: was);
