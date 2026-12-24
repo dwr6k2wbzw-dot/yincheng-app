@@ -39,6 +39,7 @@ import 'stock_receive_history.dart';
 import 'reservation_models.dart';
 import 'revenue_import.dart';
 import 'shift_links.dart';
+import '../widgets/format.dart' show ntd;
 import 'shift_planner.dart';
 import 'staff_import.dart';
 import 'staff_leave_todo.dart';
@@ -106,6 +107,12 @@ StaleWrite leaveHoursStale(double? now) => StaleWrite(now == null
 /// 廠商資料打開之後，別支手機改過、刪掉了（結帳日也在這裡，蓋掉會讓貨款算錯月份；Codex P1）
 const vendorStaleText = '你打開之後，這家廠商的資料被改過了。為了不蓋掉，這次沒有存';
 const vendorGoneText = '你打開之後，這家廠商的資料被刪掉了，這次沒有存';
+
+/// 記訂金斷線、改了內容又再按一次：上次其實存進去了。內容一樣就當作存好，不一樣要講清楚，不能默默留著舊的（Codex P2）
+void checkDepositRetry(GuestDeposit saved, GuestDeposit now) {
+  if (saved.same(now)) return;
+  throw StaleWrite('剛剛那一次其實存進去了（${saved.customer} ${ntd(saved.amount)}），跟現在填的不一樣，這次沒有存');
+}
 
 /// 每月固定支出改金額時，那一筆剛被別台改過、刪掉
 const recurringStaleText = '這筆每月固定支出的金額剛剛被改過';

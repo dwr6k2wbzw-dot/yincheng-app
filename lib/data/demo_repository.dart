@@ -4266,6 +4266,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   // ---------------- 客人先付的訂金（同資料庫 0370；示範：人名、金額都是虛構的） ----------------
   final _deposits = <String, List<GuestDeposit>>{};
+  final _depositRequest = <String, String>{}; // 那次送出的代號 → 存成哪一筆
   List<GuestDeposit> _depositList(String storeId) => _deposits.putIfAbsent(storeId, () {
         if (!isSampleStore(storeId) || storeId != 'yc') return [];
         final t = bizToday();
@@ -4299,7 +4300,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         method: d.method,
         note: d.note,
         updatedAtRaw: '${_seq++}');
-    if (d.id.isEmpty) return list.add(x);
+    if (d.id.isEmpty) {
+      final again = requestId == null ? null : list.where((e) => e.id == _depositRequest[requestId]).firstOrNull;
+      if (again != null) return checkDepositRetry(again, d);
+      if (requestId != null) _depositRequest[requestId] = x.id;
+      return list.add(x);
+    }
     final i = list.indexWhere((e) => e.id == d.id);
     if (i < 0 || list[i].updatedAtRaw != d.updatedAtRaw) throw const StaleWrite('這筆訂金剛剛被改過或刪掉了');
     list[i] = x;
