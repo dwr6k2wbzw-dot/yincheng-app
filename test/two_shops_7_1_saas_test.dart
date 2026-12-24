@@ -46,6 +46,7 @@ void main() {
       // 把自己的費率拿掉：以前照 2.31% 存的那天，現在要照共用的算
       final off = RevenueLineSet([for (final l in set.all) l.id == 'line' ? l.copyWith(feeRate: () => null) : l]);
       final back = deliveryFeeMismatches([after], off, sharedRate: 0.02).single;
+      expect(deliveryFeeMismatches([after], off, sharedRate: null), isEmpty, reason: '讀不到那個月共用的費率（店長）：不猜');
       expect((back.$2, back.$3), (328.51, 300 + 1234 * 0.02));
     });
 

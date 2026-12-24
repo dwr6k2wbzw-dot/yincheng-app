@@ -1001,14 +1001,16 @@ class FixedCosts {
 
 /// 外送抽成、各自的手續費跟現在的 % 對不上的日子（BIZ-1218 #01、A-19）：每天的抽成照「新增、或金額改了那天」的 % 存（ops 0237、0370），
 /// 之後才設或改 %，以前的日子不會自己變。回（那天、存的、照現在的 % 算的），差不到 1 元的不算。
-/// [sharedRate]＝全店共用的刷卡費率：那天還沒有自己費率的那幾種，原本是照它算的
-List<(RevenueEntry, double, double)> deliveryFeeMismatches(List<RevenueEntry> entries, RevenueLineSet set, {double sharedRate = 0}) {
+/// [sharedRate]＝那個月全店共用的刷卡費率：那天還沒有自己費率的那幾種，原本是照它算的。
+/// 讀不到（店長看不到損益設定）給 null：要用到它的那幾天先不比，不拿別的費率猜（Codex P2）
+List<(RevenueEntry, double, double)> deliveryFeeMismatches(List<RevenueEntry> entries, RevenueLineSet set, {double? sharedRate = 0}) {
   if (!set.inUse) return const [];
   (double, double) fees(RevenueEntry e) {
     final own = set.cardOwn(e.lines!), more = own.amount - e.cardOwn;
+    if (more != 0 && sharedRate == null) return (0, 0);
     return (
-      (e.deliveryFee ?? 0) + e.cardFee + (more > 0 ? more * sharedRate : 0),
-      set.deliveryFee(e.lines!) + own.fee + (more < 0 ? -more * sharedRate : 0)
+      (e.deliveryFee ?? 0) + e.cardFee + (more > 0 ? more * sharedRate! : 0),
+      set.deliveryFee(e.lines!) + own.fee + (more < 0 ? -more * sharedRate! : 0)
     );
   }
 

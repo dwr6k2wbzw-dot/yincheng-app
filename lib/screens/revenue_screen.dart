@@ -398,7 +398,12 @@ class _RevenueScreenState extends State<RevenueScreen> {
     ).wait;
     final events = all?.where((r) => r.event).fold<double>(0, (a, r) => a + r.revenue);
     final own = lines.hasOwnCardRate || list.any((e) => e.cardOwn != 0);
-    final rate = own ? await repo.cardFeeRate(id).then<double>((v) => v, onError: (_) => 0.0) : 0.0;
+    // 共用的費率照看的那個月（老闆可以設「從哪個月開始」），跟損益同一個；只有老闆讀得到，店長是 null（Codex P2）
+    double? rate = 0;
+    if (own) {
+      final ms = await repo.plMonthSettings(id, [month]);
+      rate = ms?[DateTime(month.year, month.month)]?.cardFeeRate;
+    }
     return _RevenueData(month, list, week, last, ichef, first, lines, events, rate);
   }
 
@@ -695,7 +700,7 @@ class _RevenueData {
   /// 這個月另計的活動收入（只有兩家店的日報表有；列表只列每天的，月合計要加上）；null＝讀不到
   final double? events;
   /// 全店共用的刷卡費率（有收款方式填了自己的費率才讀；ops 0370）
-  final double cardRate;
+  final double? cardRate; // 那個月共用的刷卡費率；讀不到＝null
 }
 
 /// 一天的收款合計 vs 分類合計（列表和日結明細同一套）
