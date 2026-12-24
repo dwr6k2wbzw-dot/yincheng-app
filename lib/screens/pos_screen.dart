@@ -2693,12 +2693,7 @@ class _PosScreenState extends State<PosScreen>
                 ],
                 if (_editing == null && !_unsure) ...[
                   const SizedBox(height: 6),
-                  // 收款鈕排成一排、左右滑，結帳區不往上長（老闆 2026-12-17「明細擋到菜單」）
-                  SizedBox(
-                    height: 44,
-                    // 不用 ListView：按鈕換過之後它會自己修正位置，回到最前面時第一顆被切掉一點
-                    child: SingleChildScrollView(key: const Key('pos-pay-row'), controller: _chipCtl, scrollDirection: Axis.horizontal, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      for (final w in <Widget>[
+                  _payRow([
                     // 先放著的單：沒有在點的時候排第一個，一下就拿得回來
                     if (empty && _parked.isNotEmpty) _parkedChip(),
                     if (s.payFirst || pick.method == 'cash')
@@ -2779,10 +2774,7 @@ class _PosScreenState extends State<PosScreen>
                         label: const Text('先放著'),
                       ),
                     if (!empty && _parked.isNotEmpty) _parkedChip(),
-                      ])
-                        Padding(padding: const EdgeInsets.only(right: 6), child: w),
-                    ])),
-                  ),
+                  ]),
                 ],
                 const SizedBox(height: 8),
                 ReadOnlyGate(
@@ -2795,6 +2787,23 @@ class _PosScreenState extends State<PosScreen>
       ),
     );
   }
+
+  /// 收款的按鈕。手機排成一排、左右滑，結帳區不往上長（老闆 2026-12-17「明細擋到菜單」）；
+  /// 平板、電腦的明細自己一欄，放得下就全部列出來：滑鼠滑不動，後面幾顆會看不到
+  Widget _payRow(List<Widget> chips) => MediaQuery.sizeOf(context).width >= 900
+      ? Wrap(spacing: 6, runSpacing: 6, children: [for (final w in chips) SizedBox(height: 44, child: w)])
+      : SizedBox(
+          height: 44,
+          // 不用 ListView：按鈕換過之後它會自己修正位置，回到最前面時第一顆被切掉一點
+          child: SingleChildScrollView(
+            key: const Key('pos-pay-row'),
+            controller: _chipCtl,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final w in chips) Padding(padding: const EdgeInsets.only(right: 6), child: w)]),
+          ),
+        );
 
   Widget _parkedChip() => SelectChip(
       key: const Key('pos-parked'), large: true, label: Text('放著 ${_parked.length} 張'), selected: false, onSelected: (_) => _openParked());
