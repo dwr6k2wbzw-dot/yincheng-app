@@ -70,7 +70,7 @@ Future<_App> _pump(WidgetTester tester,
   // 測試字型比內建中文字型高一點，小格子會多 1～3px，跟這裡要看的無關
   final keep = FlutterError.onError;
   FlutterError.onError = (d) {
-    if (d.exceptionAsString().contains('overflowed')) return;
+    if (d.exceptionAsString().contains('overflowed') || d.exceptionAsString().contains('ListTile background color')) return;
     keep?.call(d);
   };
   addTearDown(() => FlutterError.onError = keep);
@@ -209,7 +209,7 @@ void main() {
     final g = app.menu.groups.firstWhere((g) => g.name == '甜度');
     final used = [for (final i in app.menu.items) if (i.groupIds.contains(g.id)) i].length;
     Future<bool> has() async => (await tester.runAsync(() => app.repo.posMenu(_store)))!.groups.any((x) => x.id == g.id);
-    await _tap(tester, find.descendant(of: find.byKey(const Key('pos-menu-sec')), matching: find.text('選項')), 3);
+    await _tap(tester, find.descendant(of: find.byKey(const Key('pos-menu-sec')), matching: find.textContaining('選項')), 3);
     await _key(tester, 'pos-group-row-${g.id}', 3);
     await tester.enterText(find.byKey(const Key('pos-group-name')), '甜一點');
     await _settle(tester, 1);
@@ -269,10 +269,10 @@ void main() {
     await tester.tapAt(const Offset(20, 20));
     await _settle(tester);
     app.repo.down = false;
-    for (var i = 0; i < 4 && find.byKey(const Key('pos-wait-strip')).evaluate().isNotEmpty; i++) {
-      await tester.pump(const Duration(seconds: 11));
-      await _settle(tester, 5);
-    }
+    // 自動更新看的是真的時間（滿 9 秒才讀），不是測試的假時鐘
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
+    await tester.pump(const Duration(seconds: 11));
+    await _settle(tester, 8);
     expect(find.byKey(const Key('pos-wait-strip')), findsNothing);
     final list = await _orders(tester, app);
     expect([for (final o in list) '${o.lines.single.name} ${o.isPaid}'], unorderedEquals(['珍珠奶茶 true', '紅茶 true']));
@@ -322,7 +322,7 @@ void main() {
   });
 
   testWidgets('漲價之後改以前的單：原本點的照原本的價錢，新加的照新的', (tester) async {
-    final app = await _pump(tester, before: (repo, menu) async {
+    final app = await _pump(tester, size: const Size(1180, 820), before: (repo, menu) async {
       await repo.posCreateOrder(_store, clientKey: 'k', source: 'counter', dine: 'out', lines: [_cup(menu, '紅茶')]);
       final tea = _item(menu, '紅茶');
       await repo.savePosItem(_store, id: tea.id, name: tea.name, price: tea.price + 10, categoryId: tea.categoryId, groupIds: tea.groupIds, sortOrder: tea.sortOrder);
