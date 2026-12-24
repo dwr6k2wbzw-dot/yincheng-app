@@ -59,9 +59,20 @@ Future<void> _tap(WidgetTester tester, String key) async {
 
 String? _text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data;
 
+/// 第一次放錢：其實記下來了，但回應途中斷線
+class _LostReply extends DemoRepository {
+  final requests = <String>[];
+  @override
+  Future<void> addPettyCash(String storeId, String requestId, DateTime day, double amount, {bool fromDrawer = false, String? note}) async {
+    requests.add(requestId);
+    await super.addPettyCash(storeId, requestId, day, amount, fromDrawer: fromDrawer, note: note);
+    if (requests.length == 1) throw Exception('ClientException: Failed to fetch');
+  }
+}
+
 /// 範例酒吧（一打開就有員工代墊、零用金）
 Future<DemoRepository> _open(WidgetTester tester, Widget Function(Membership m) screen,
-    {Role role = Role.owner, Future<void> Function(DemoRepository repo)? before}) async {
+    {Role role = Role.owner, Future<void> Function(DemoRepository repo)? before, DemoRepository? use}) async {
   SharedPreferences.setMockInitialValues({});
   await initializeDateFormatting('zh_TW');
   final old = FlutterError.onError;
@@ -73,7 +84,7 @@ Future<DemoRepository> _open(WidgetTester tester, Widget Function(Membership m) 
   tester.view.physicalSize = const Size(500, 7000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final repo = DemoRepository();
+  final repo = use ?? DemoRepository();
   await tester.runAsync(() async {
     await repo.signIn(role == Role.owner ? 'owner@demo' : 'manager@demo', 'demo');
     await before?.call(repo);
@@ -157,6 +168,30 @@ void main() {
       await _tap(tester, 'petty-count-save');
       expect(await balance(), start + 950);
       expect(_text(tester, 'petty-balance'), ntd(start + 950));
+      await _close(tester);
+    });
+
+    testWidgets('零用金：存到一半斷線，再按一次不會記兩次；改了內容才算新的一筆（Codex P2）', (tester) async {
+      final repo = _LostReply();
+      await _open(tester, (m) => Scaffold(body: StoreLedgerScreen(membership: m)), use: repo);
+      Future<double> balance() async => (await tester.runAsync(() => repo.pettyCash(_store)))!.balance;
+      final start = await balance();
+      await _tap(tester, 'ledger-petty');
+      await _tap(tester, 'petty-add');
+      expect(find.byKey(const Key('petty-again')), findsNothing);
+      await tester.enterText(find.byKey(const Key('petty-amount')), '1000');
+      await _tap(tester, 'petty-save');
+      await _tap(tester, 'petty-add');
+      expect(find.byKey(const Key('petty-again')), findsOneWidget);
+      await _tap(tester, 'petty-save'); // 內容帶回來了，直接再按一次
+      expect(repo.requests, [repo.requests.first, repo.requests.first]);
+      expect(await balance(), start + 1000);
+      await _tap(tester, 'petty-add');
+      expect(find.byKey(const Key('petty-again')), findsNothing);
+      await tester.enterText(find.byKey(const Key('petty-amount')), '200');
+      await _tap(tester, 'petty-save');
+      expect(repo.requests.toSet().length, 2);
+      expect(await balance(), start + 1200);
       await _close(tester);
     });
 
