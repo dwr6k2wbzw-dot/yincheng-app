@@ -522,6 +522,10 @@ class _LineTile extends StatelessWidget {
                                   color: AppColors.muted,
                                   fontSize: AppType.small))),
                     ]),
+                    // 沒填＝損益不扣，以為外送很賺（測試報告 C-09）；真的沒有抽成就填 0
+                    if (line.active && line.isDelivery && line.feeRate == null)
+                      Text('抽成還沒填，損益不會扣',
+                          style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
                   ]),
             ),
             handle ?? Icon(Icons.chevron_right, color: AppColors.muted),

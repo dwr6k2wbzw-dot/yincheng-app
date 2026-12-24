@@ -248,8 +248,9 @@ const _injuryUpper = [48200, 50600, 53000, 55400, 57800, 60800, 63800, 66800, 69
 const _pensionLow = [1500, 3000, 4500, 6000, 7500, 8700, 9900];
 final _pensionUpper = [for (final g in _healthUpper) if (g <= 150000) g];
 
-/// 職災投保薪資：勞保的等級再往上到 72,800
-List<int> injuryGradesOf(InsuranceTable t) => [...t.laborGrades, ..._injuryUpper];
+/// 職災投保薪資：從第 1 級（這一年的最低工資）起，往上到 72,800。
+/// 部分工時也沒有更低的等級（勞工職業災害保險投保薪資分級表，115.1.1：29,500 元以下都是 29,500；測試報告 D-22）
+List<int> injuryGradesOf(InsuranceTable t) => [...t.laborGrades.where((g) => g >= t.laborFirst), ..._injuryUpper];
 
 /// 勞退月提繳工資：1,500 起，跟勞保低的等級、健保的等級接起來，最高 150,000
 List<int> pensionGradesOf(InsuranceTable t) => [

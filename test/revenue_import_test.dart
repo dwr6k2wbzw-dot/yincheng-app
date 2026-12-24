@@ -8,6 +8,8 @@ import 'package:yincheng_ops/data/revenue_import.dart';
 import 'package:yincheng_ops/services/reservation_xlsx.dart';
 import 'package:yincheng_ops/services/revenue_xlsx.dart';
 
+String cellText(CellValue? v) => '${v ?? ''}';
+
 void main() {
   group('整理數字', () {
     test('金額各種寫法', () {

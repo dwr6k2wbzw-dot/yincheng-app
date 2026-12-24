@@ -24,7 +24,7 @@ import 'payroll_screen.dart' show MyPayslipsScreen;
 import 'cloud_links_screen.dart';
 import 'community_screen.dart';
 import '../services/home_icon.dart';
-import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams;
+import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams, dropInviteParam;
 import 'plan_screen.dart';
 import 'ai_hub_screen.dart';
 import 'ledger_screen.dart';
@@ -239,7 +239,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (link != null && !state.loading && state.error == null) {
       consumeInviteLinkCode();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) enterInviteCode(context, prefill: link);
+        if (mounted) enterInviteCode(context, prefill: link).whenComplete(dropInviteParam);
       });
     }
   }

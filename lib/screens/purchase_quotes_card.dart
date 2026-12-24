@@ -14,6 +14,7 @@ import '../data/repository.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/read_only.dart';
 import '../data/saas_words.dart';
 
 class PurchaseQuotesCard extends StatefulWidget {
@@ -76,6 +77,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   }
 
   Future<void> _edit(ItemQuote q) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context); // 只能看：先講，不讓人填完才說不能存（測試報告 A-25）
     final r = await showModalBottomSheet<_SheetResult>(
       context: context,
       isScrollControlled: true,
@@ -245,10 +247,13 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
           if (_canEdit)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: _add,
-                icon: const Icon(Icons.add, size: 18),
-                label: Text('新增${quoteGroupLabel(_group, _kind)}品項'),
+              child: ReadOnlyGate(
+                label: '新增品項',
+                child: TextButton.icon(
+                  onPressed: _add,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text('新增${quoteGroupLabel(_group, _kind)}品項'),
+                ),
               ),
             ),
           if (_canEdit && hidden.isNotEmpty) ...[

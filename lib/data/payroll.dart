@@ -1179,6 +1179,8 @@ class PayrollEstimate {
   List<PayrollEstimateRow> get exemptScheduled => [for (final r in rows) if (!r.hidden && r.basis == 'exempt') r];
   /// 算進預估、列在「每個人怎麼算」的人
   List<PayrollEstimateRow> get counted => [for (final r in rows) if (!r.hidden && r.basis != 'none' && r.basis != 'exempt') r];
+  /// 沒發布、一個算得到薪水的人都沒有（店長看不到自己的那一列不算「沒有人」）
+  bool get nobody => !published && !hasHidden && counted.isEmpty;
   /// 預估不完整的提醒（沒有薪資資料的人、沒設時間的班）；沒有＝null
   String? get incompleteNote {
     final parts = [

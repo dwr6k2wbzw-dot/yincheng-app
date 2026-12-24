@@ -137,8 +137,10 @@ jobs:
           # 接到我的 AI 的同意頁（老闆 2026-12-10）：放在 App 外面，Mac 把 App 加入 Dock 也不會被搶走（tool/connect）
           python3 tool/connect/build.py "$RUNNER_TEMP/booking/connect" https://yfulcyeoqavqarpfnznw.supabase.co sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y "隱城・小城外" "https://dwr6k2wbzw-dot.github.io/${{ github.event.repository.name }}/"
           python3 tool/csp.py "$RUNNER_TEMP/booking/connect/index.html"  # 只准執行頁面自己的程式（資安檢查 2026-12-22）
-          sed "s#https://dwr6k2wbzw-dot.github.io/yincheng-app/book/#$site/#" tool/seo/sitemap.xml > "$RUNNER_TEMP/booking/sitemap.xml"
+          # 掌燈官網只放在主站的網站地圖（測試報告 F-17）；訂位網域那一份只有訂位頁
+          sed "s#https://dwr6k2wbzw-dot.github.io/yincheng-app/book/#$site/#; /zhanggui\.html/d" tool/seo/sitemap.xml > "$RUNNER_TEMP/booking/sitemap.xml"
           grep -q "$site/xcw/" "$RUNNER_TEMP/booking/sitemap.xml"
+          if grep -q github.io "$RUNNER_TEMP/booking/sitemap.xml"; then echo "::error::訂位網域的網站地圖有主站的網址"; exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
           name: booking

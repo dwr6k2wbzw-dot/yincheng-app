@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import '../services/clock.dart' show taipeiNow;
 import 'biz_cutoff.dart';
+import 'reservation_models.dart' show ReservationSettings, ReservationSpecialDay;
 
 /// 範本的欄位（順序就是範本的順序）
 const importColumns = ['日期', '時間', '人數', '姓名', '電話', 'Email', '備註', '語言'];
@@ -16,7 +17,10 @@ const importColumns = ['日期', '時間', '人數', '姓名', '電話', 'Email'
 const _headerAliases = <String, List<String>>{
   'date': ['日期', '訂位日期', '用餐日期', 'date'],
   'time': ['時間', '訂位時間', '用餐時間', '時段', 'time'],
-  'party': ['人數', '位數', '大人', '人', 'party', 'guests', 'pax', 'size'],
+  'party': ['人數', '總人數', '用餐人數', '訂位人數', '位數', '人', 'party', 'guests', 'pax', 'size'],
+  // 大人、小孩分兩欄的：加起來才是要幾個位子（測試報告 B-18：原本小孩那欄整個不見，2 大 2 小變 2 位）
+  'adult': ['大人', '大人數', '成人', '成人數', 'adult', 'adults'],
+  'child': ['小孩', '小孩數', '兒童', '兒童數', '孩童', '小朋友', 'kid', 'kids', 'child', 'children'],
   'name': ['姓名', '名字', '訂位人', '客人', '聯絡人', 'name', 'guest'],
   'phone': ['電話', '手機', '聯絡電話', 'phone', 'mobile', 'tel'],
   'email': ['email', 'e-mail', '信箱', '電子郵件'],
@@ -55,6 +59,8 @@ bool isImportSample(String name, String email) =>
 class ImportRow {
   final int line;
   final String date, time, party, name, phone, email, note, lang;
+  /// 有小孩的，預覽寫給老闆看：「大人 2＋小孩 2」「含小孩 1」；沒有＝空的
+  final String kids;
   const ImportRow({
     required this.line,
     this.date = '',
@@ -65,10 +71,11 @@ class ImportRow {
     this.email = '',
     this.note = '',
     this.lang = '',
+    this.kids = '',
   });
 
   ImportRow withDate(String date) => ImportRow(
-      line: line, date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, lang: lang);
+      line: line, date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, lang: lang, kids: kids);
 
   Map<String, dynamic> toJson() => {
         'date': date,
@@ -92,7 +99,23 @@ class ImportTable {
   final List<ImportIssue> errors;
   /// 檔案有「實際到店日期」那一欄（自己 App 匯出的）：「日期」就是營業日
   final bool bizDates;
-  const ImportTable(this.rows, [this.problem, this.skipped = const [], this.errors = const [], this.bizDates = false]);
+  /// 檔案裡有、這裡用不到的欄位（桌號、來源…）：預覽寫出來，不默默丟掉
+  final List<String> unused;
+  const ImportTable(this.rows, [this.problem, this.skipped = const [], this.errors = const [], this.bizDates = false, this.unused = const []]);
+}
+
+/// 預覽裡要老闆看一下的地方（照樣匯入）：時間不在訂位時段（多半是早上、晚上寫錯）、那天公休
+String? importTimeNote(ImportRow r, ReservationSettings s, Map<String, ReservationSpecialDay> special) {
+  final day = DateTime.tryParse(r.date), at = _minute(r.time);
+  if (day == null || at == null) return null;
+  if (s.limitsFor(day, special[r.date]).closed) return '那天不開放訂位';
+  final slots = s.slotsFor(day);
+  if (slots.isEmpty || slots.contains(r.time)) return null;
+  // 半夜的排在晚上後面；11:30 開始的店寫 12:10 沒關係，07:30、下午空班的才提醒
+  int key(int m) => beforeBizCutoff(m) ? m + 1440 : m;
+  final t = key(at), all = [for (final x in slots) key(_minute(x) ?? 0)]..sort();
+  final near = all.map((x) => (x - t).abs()).reduce((a, b) => a < b ? a : b);
+  return t < all.first || t > all.last || near > 60 ? '不在訂位時段（${slots.first}～${slots.last}）' : null;
 }
 
 /// 換日時間前（凌晨）的訂位，檔案的「日期」寫的是哪一種（2026-12-23 測試報告 B-16：原本一律當成營業日，半夜的客人全部晚一天）
@@ -174,8 +197,8 @@ ImportTable readImportTable(List<List<String>> cells, {DateTime? today}) {
         [], '找不到「日期」和「姓名」這兩欄。請用範本，或把第一列改成：日期、時間、人數、姓名、電話、Email、備註');
   }
   final missing = [
-    for (final k in ['time', 'party'])
-      if (!col.containsKey(k)) k == 'time' ? '時間' : '人數'
+    if (!col.containsKey('time')) '時間',
+    if (!col.containsKey('party') && !col.containsKey('adult')) '人數',
   ];
   if (missing.isNotEmpty) {
     return ImportTable(const [], '找不到「${missing.join('」「')}」這一欄');
@@ -205,23 +228,31 @@ ImportTable readImportTable(List<List<String>> cells, {DateTime? today}) {
       continue;
     }
     final (phone, extra) = splitPhone(at(r, 'phone'));
+    final p = col.containsKey('party')
+        ? partyOf(at(r, 'party'), at(r, 'child'))
+        : partyOf(at(r, 'adult'), at(r, 'child'), adults: true);
     rows.add(ImportRow(
       line: i + 1,
       date: normBookingDate(at(r, 'date'), day),
       time: normTime(at(r, 'time')),
-      party: normParty(at(r, 'party')),
+      party: p.party,
       name: at(r, 'name'),
       phone: phone,
       email: at(r, 'email'),
-      // 分機、第二支電話放進備註，不會不見
-      note: [at(r, 'note'), if (extra.isNotEmpty) extra].where((x) => x.isNotEmpty).join('・'),
+      // 小孩幾位、分機、第二支電話放進備註，不會不見
+      note: [at(r, 'note'), p.note, extra].where((x) => x.isNotEmpty).join('・'),
       lang: normLang(at(r, 'lang')),
+      kids: p.kids,
     ));
   }
   if (rows.isEmpty && skipped.isEmpty && errors.isEmpty) {
     return const ImportTable([], '表頭下面沒有任何訂位');
   }
-  return ImportTable(rows, null, skipped, errors, col.containsKey('arrival'));
+  final used = col.values.toSet();
+  return ImportTable(rows, null, skipped, errors, col.containsKey('arrival'), [
+    for (final (i, h) in cells[head].indexed)
+      if (h.trim().isNotEmpty && !used.contains(i)) h.trim(),
+  ]);
 }
 
 /// CSV 一律用 UTF-8 讀；解不開（多半是 Excel 存的 Big5）就請人另存，不要讀成亂碼
@@ -263,12 +294,18 @@ String normBookingDate(String s, DateTime today) {
       .replaceAllMapped(RegExp('[０-９]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xFEE0))
       .replaceAll('（', '(').replaceAll('）', ')').replaceAll('－', '-').replaceAll('＃', '#').replaceAll('＋', '+').trim();
   final ext = RegExp(r'^(.*?\d)\s*(?:#|分機|轉|ext\.?)\s*[:：]?\s*(\d{1,6})$', caseSensitive: false).firstMatch(v);
-  if (ext != null) return (ext[1]!.trim(), '分機 ${ext[2]}');
+  if (ext != null) return (mobileZero(ext[1]!.trim()), '分機 ${ext[2]}');
   final two = v.split(RegExp(r'\s*[/／、,，;；\n]\s*|\s+或\s*')).where((x) => x.isNotEmpty).toList();
   if (two.length > 1 && two.every((x) => x.replaceAll(RegExp(r'\D'), '').length >= 8)) {
-    return (two.first, '另一支電話 ${two.skip(1).join('、')}');
+    return (mobileZero(two.first), '另一支電話 ${two.skip(1).map(mobileZero).join('、')}');
   }
-  return (v, '');
+  return (mobileZero(v), '');
+}
+
+/// 手機少了最前面的 0（Excel 把 0912… 當成數字存）：9 開頭剛好 9 碼的補回去，不然打不通、也對不到熟客（B-18）
+String mobileZero(String s) {
+  final d = s.replaceAll(RegExp(r'[\s\-().]'), '');
+  return RegExp(r'^9\d{8}$').hasMatch(d) ? '0$d' : s;
 }
 
 /// 2026/12/24、2026-12-24、2026.12.24、2026年12月24日、2026-12-24 19:30、2026/12/24 (四)、民國 115/12/24 → 2026-12-24；
@@ -331,6 +368,25 @@ String normParty(String s) {
   final m = RegExp(r'^(\d+)(?:\.0+)?\s*(位|人|pax)?$', caseSensitive: false)
       .firstMatch(s.trim());
   return m == null ? s.trim() : m[1]!;
+}
+
+/// 幾位（要幾個位子）、預覽和備註寫小孩幾位。[adults]：第一格是「大人」那一欄（要加小孩才是全部），
+/// 不是的話是全部幾位（已經含小孩）。寫在同一格的「2大2小」「大人2 小孩1」也看得懂
+({String party, String kids, String note}) partyOf(String cell, String child, {bool adults = false}) {
+  final v = cell.trim().replaceAllMapped(RegExp('[０-９]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xFEE0));
+  const big = '(?:大人|成人|大)', small = '(?:小孩|兒童|孩童|小朋友|小)', unit = r'\s*(?:位|個|人)?\s*', gap = r'\s*[+＋、,，/&和]?\s*';
+  final mixed = RegExp('^(\\d+)$unit$big$gap(\\d+)$unit$small\$').firstMatch(v) ??
+      RegExp('^$big\\s*(\\d+)$unit$gap$small\\s*(\\d+)$unit\$').firstMatch(v);
+  if (mixed != null) {
+    final a = int.parse(mixed[1]!), b = int.parse(mixed[2]!);
+    return b == 0 ? (party: '$a', kids: '', note: '') : (party: '${a + b}', kids: '大人 $a＋小孩 $b', note: '小孩 $b');
+  }
+  final p = normParty(v), c = normParty(child);
+  if (const {'', '0', '-', '—', '無', '沒有', '否', 'no'}.contains(c.toLowerCase())) return (party: p, kids: '', note: '');
+  final n = int.tryParse(c), a = int.tryParse(p);
+  if (n == null) return (party: p, kids: '小孩那一欄看不懂（$c），沒有加', note: '小孩：$c'); // 「2 位 5 歲」：留在備註，不亂加
+  if (!adults || a == null) return (party: p, kids: '含小孩 $n', note: '小孩 $n');
+  return (party: '${a + n}', kids: '大人 $a＋小孩 $n', note: '小孩 $n');
 }
 
 /// 中文／英文／日文、zh／en／ja → zh／en／ja；空白＝中文；其他照原樣（資料庫會說不認得）

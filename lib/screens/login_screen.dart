@@ -13,7 +13,7 @@ import '../app_state.dart';
 import '../theme.dart';
 import 'attendance_screen.dart' show pendingPunch;
 import 'kiosk_pair_screen.dart' show KioskPairScreen;
-import '../services/url_clean.dart' show dropPairParam;
+import '../services/url_clean.dart' show dropInviteParam, dropPairParam;
 import '../services/auth_captcha.dart';
 import '../data/signup_mail.dart';
 import '../widgets/resend_signup_mail.dart';
@@ -184,6 +184,7 @@ class _LoginScreenState extends State<LoginScreen> {
           captchaToken: await authCaptchaToken(),
           inviteCode: _own ? null : code,
           terms: [for (final d in _signupDocs) if (d.version.isNotEmpty) d.tag]);
+      dropInviteParam(); // 帳號建好了，邀請碼記在帳號上：重新整理不用再問一次（測試報告 A-01）
       if (!signedIn && mounted) {
         await showDialog<void>(
           context: context,

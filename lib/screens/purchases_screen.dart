@@ -18,6 +18,7 @@ import '../data/purchase_items_math.dart';
 import '../data/purchase_slip.dart';
 import '../data/purchase_review.dart';
 import '../data/repository.dart';
+import '../data/stock_math.dart' show fmtReceiveQty;
 import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../services/slip_scan.dart';
@@ -2877,6 +2878,15 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   if (_items.isEmpty)
                     Text('只填總額會記帳，不會入庫。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ],
+                // 已經有品項的單：看得到買了什麼（F-06）。品項可能已經入庫，不在這裡改
+                if (AppConfig.selfSignup && widget.editing != null && _hadItems) ...[
+                  const SizedBox(height: 14),
+                  Text('這張單的品項', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: AppFont.label)),
+                  const SizedBox(height: 4),
+                  PurchaseItemsView(key: const Key('purchase-items'), items: _items, isReturn: _isReturn),
+                  Text('品項不能在這裡改。數量打錯，請刪掉這筆重新登記，入庫的數量會跟著扣回來。',
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
                 ],
                 const SizedBox(height: 8),
                 SwitchListTile(

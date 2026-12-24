@@ -25,9 +25,12 @@ void main() {
     expect([c.laborGrade, c.healthGrade, c.pensionGrade, c.injury, c.pension], [45800, 60800, 60800, 116, 3648]);
   });
 
-  test('部分工時 12,540：勞保照 12,540，健保最低 29,500', () {
+  test('部分工時 12,540：勞保照 12,540，健保、職災最低 29,500（D-22：原本職災只算 24 元）', () {
     final c = calcEmployerInsurance(may, 12540)!;
-    expect([c.laborGrade, c.healthGrade, c.labor, c.health], [12540, 29500, 1009, 1428]);
+    expect([c.laborGrade, c.healthGrade, c.labor, c.health, c.injury], [12540, 29500, 1009, 1428, 56]);
+    // 2027：第 1 級 30,900；勞保表裡留給職訓受訓者的 29,500 不能拿來算職災
+    expect(calcEmployerInsurance(DateTime(2027, 2), 12540)!.injury, 59);
+    expect(injuryGradesOf(insuranceTableOn(DateTime(2027, 2))!).first, 30900);
   });
 
   test('2027 年正職填了比第 1 級低的照 30,900 算、標成還沒核對；2026 年以前、沒填都不算', () {
