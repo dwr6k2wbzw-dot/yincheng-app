@@ -406,7 +406,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
           padding: EdgeInsets.zero,
           child: Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
+            child: Material(type: MaterialType.transparency, child: ExpansionTile(
               key: const Key('report-unticked'),
               title: Text('${d.unticked.length} 筆進貨沒勾「有進項發票」'),
               subtitle: Text('共 ${ntd(d.unticked.fold(0.0, (a, x) => a + x.amount))}。有拿到發票的，到「進貨與庫存」點那一筆打勾。', style: _muted),
@@ -422,7 +422,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
                     ]),
                   ),
               ],
-            ),
+            )),
           ),
         ),
       ],
