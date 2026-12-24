@@ -1,6 +1,7 @@
 // 第 7 批之 2「公版點單剩下的 10 件」的規則（ops 0371；測試報告 2026-12-23）：
 // 改單照原本的價錢（E-05）、套餐各做各的（E-32）、斷網先記著（E-16）、哪一天來拿（E-21）、套餐飲料每次都問（E-18）、換範本（E-01）。
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,18 +52,37 @@ void main() {
   group('選錯範本整份換掉（E-01）', () {
     test('帶給資料庫比的樣子（ops app.pos_menu_seen 同一份，改一邊要改另一邊）', () {
       const m = PosMenu(categories: [
-        PosCategory(id: 'c', name: '飲料')
+        PosCategory(id: 'c', name: '飲料', revenueLineId: 'r', sortOrder: 2)
       ], items: [
-        PosItem(id: 'i', categoryId: 'c', name: '紅茶', price: 30, groupIds: ['g2', 'g1'])
+        PosItem(id: 'i', categoryId: 'c', name: '紅茶', price: 30, imagePath: 's/item-1.jpg', sortOrder: 3, groupIds: ['g2', 'g1']),
+        PosItem(id: 'j', name: '沒分類', price: 10),
       ], groups: [
         PosOptionGroup(id: 'g1', name: '冰量', min: 1, options: [PosOption(id: 'o', groupId: 'g1', name: '去冰', priceDelta: 5)])
       ]);
       expect(posMenuSeen(m), {
-        'items': {'i': ['紅茶', 30, true, false, '', ['g1', 'g2']]},
-        'groups': {'g1': ['冰量', 1, 1, 'normal', true]},
-        'options': {'o': ['去冰', 5, true]},
-        'categories': {'c': '飲料'},
+        'items': {
+          'i': ['紅茶', 30, true, false, '', 'c', 's/item-1.jpg', 3, 0, ['g1', 'g2']],
+          'j': ['沒分類', 10, true, false, '', '', '', 0, 0, <String>[]],
+        },
+        'groups': {'g1': ['冰量', 1, 1, 'normal', true, 0]},
+        'options': {'o': ['去冰', 5, true, '', 0]},
+        'categories': {'c': ['飲料', true, 'r', 2]},
       });
+    });
+
+    test('別台剛換了分類、剛放了照片：也不換（Codex P2）', () async {
+      final repo = DemoRepository();
+      const store = 'demo-new';
+      await repo.signIn('new@demo', 'demo');
+      await repo.signupCreateStore('轉角早餐', '阿闆', kind: 'other');
+      await repo.posMenuTemplate(store, 'juice');
+      var seen = await repo.posMenu(store);
+      final it = seen.items.first, other = seen.categories.firstWhere((c) => c.id != it.categoryId);
+      await repo.savePosItem(store, id: it.id, name: it.name, price: it.price, categoryId: other.id, groupIds: it.groupIds, sortOrder: it.sortOrder);
+      await expectLater(repo.posMenuTemplate(store, 'western', replacing: seen), throwsA(isA<StaleWrite>()));
+      seen = await repo.posMenu(store);
+      await repo.setPosItemImage(store, it.id, bytes: Uint8List.fromList([1, 2, 3]));
+      await expectLater(repo.posMenuTemplate(store, 'western', replacing: seen), throwsA(isA<StaleWrite>()));
     });
 
     test('確認的時候別台剛改過菜單：不換，照最新看到的才換（Codex P1）', () async {
