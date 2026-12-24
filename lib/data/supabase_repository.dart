@@ -567,10 +567,11 @@ class SupabaseRepository implements Repository {
   static bool _revCard = AppConfig.selfSignup;
   static String get _revCols => _revCard ? '$_revBase, card_own, card_fee' : _revBase;
   Future<T> _revRead<T>(Future<T> Function() read) async {
+    final had = _revCard; // 這一次有沒有帶新欄位：同時送出好幾個時，別的先退回來把 [_revCard] 關掉了，這個照樣要重讀（Codex P1）
     try {
       return await read();
     } on PostgrestException catch (e) {
-      if (!_revCard || e.code != '42703') rethrow;
+      if (!had || e.code != '42703') rethrow;
       _revCard = false;
       return read();
     }
@@ -4195,7 +4196,8 @@ class SupabaseRepository implements Repository {
         rows = await _db.from('daily_revenue').select(select).eq('store_id', storeId).eq('kind', 'daily')
             .order('biz_date', ascending: true).range(from, from + page - 1);
       } on PostgrestException catch (e) {
-        if (from == 0 && e.code == '42703' && _revCard) {
+        // 看這一次有沒有帶（別的請求可能剛把 [_revCard] 關掉）
+        if (from == 0 && e.code == '42703' && select.contains('card_own')) {
           _revCard = false;
           select = '$_revCols, file_import_id';
           from -= page;
