@@ -1180,16 +1180,23 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (mounted) setState(() {});
   }
 
-  /// 找零金、那天交班收走多少（只有點單的店）。讀不到就當沒有：照舊自己扣找零金，畫面上會寫
+  /// 找零金、那天交班收走多少（只有點單的店）。讀不到就照舊自己扣找零金，畫面上會寫
   Future<void> _loadSetup(DateTime d) async {
     if (!AppConfig.selfSignup || !_useLines || !posStoreOf(context)) return;
     final gen = _dayGen;
     PosDrawerSetup? s;
+    var failed = false;
     try {
       s = await AppScope.of(context).repo.posDrawerSetup(widget.membership.storeId, d);
-    } catch (_) {}
-    if (!_stale(gen)) _setup = s;
+    } catch (_) {
+      failed = true;
+    }
+    if (_stale(gen)) return;
+    _setup = s;
+    _setupFailed = failed;
   }
+
+  bool _setupFailed = false;
 
   /// 那一格打的數字換成要存的實點現金（扣掉找零金、加回交班收走的）
   double? get _counted {
@@ -1769,6 +1776,11 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           const SizedBox(height: 4),
           Text('讀不到這天的現金進貨。有從收銀機拿錢付貨款的話，應有現金還要再扣掉。',
               key: const Key('drawer-failed'), style: muted.copyWith(color: AppColors.warn)),
+        ],
+        if (_setupFailed) ...[
+          const SizedBox(height: 4),
+          Text('讀不到找零金和交班收走多少，這次要自己算：抽屜裡的錢 − 找零金 ＋ 收走的。',
+              key: const Key('drawer-setup-failed'), style: muted.copyWith(color: AppColors.warn)),
         ],
         const SizedBox(height: 4),
         // 點單的店：直接數抽屜全部的錢，找零金、交班收走的 App 算（ops 0368）。
