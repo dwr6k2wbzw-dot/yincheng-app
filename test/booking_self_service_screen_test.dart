@@ -30,6 +30,37 @@ class _Repo extends DemoRepository {
   }
 }
 
+/// 按儲存的那一下，別台剛好先幫週三另外保留了 19:00
+class _Race extends DemoRepository {
+  _Race(this.booked);
+  final List<Reservation> booked;
+  final cancelled = <String>[];
+  bool _raced = false;
+
+  @override
+  Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async =>
+      [for (final r in booked) if (!r.date.isBefore(from) && !r.date.isAfter(to)) r];
+  @override
+  Future<List<ReservationSpecialDay>> specialDays(String storeId, DateTime from, DateTime to) async => const [];
+
+  @override
+  Future<void> saveReservationSettings(String storeId, Map<String, dynamic> values, {String? expectUpdatedAt}) async {
+    if (!_raced && expectUpdatedAt != null) {
+      _raced = true;
+      await super.saveReservationSettings(storeId, {
+        'weekday_slot_times': {'3': ['19:00', '20:00']},
+      });
+    }
+    await super.saveReservationSettings(storeId, values, expectUpdatedAt: expectUpdatedAt);
+  }
+
+  @override
+  Future<List<StaffCancelRow>> cancelReservations(String storeId, List<Reservation> list, {bool notify = false, bool sorry = false, String? note}) async {
+    cancelled.addAll([for (final r in list) r.id]);
+    return [for (final r in list) StaffCancelRow(r.id, 'cancelled', 'queued')];
+  }
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -211,6 +242,56 @@ void main() {
     await _settle(tester);
     expect(find.text('開設定'), findsOneWidget, reason: '存好就回來');
     expect((await tester.runAsync(() => repo.reservationSettings('yc')))!.webNoticeMinutes, 120);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('拿掉 19:00、選了取消；存的時候別台剛幫週三留了 19:00：名單變了再問一次，只取消真的會落空的（Codex P1）', (tester) async {
+    DateTime next(int weekday) {
+      var d = _day(1);
+      while (d.weekday != weekday) {
+        d = DateTime(d.year, d.month, d.day + 1);
+      }
+      return d;
+    }
+
+    Reservation r(String id, DateTime d) => Reservation(
+        id: id, date: d, time: '19:00', party: 2, name: id, phone: '', email: 'a@example.com', status: 'confirmed', source: 'web', createdAt: DateTime(2026, 12, 1));
+    final repo = _Race([r('週三的', next(3)), r('週四的', next(4))]);
+    await tester.runAsync(() => repo.saveReservationSettings('yc', {'slot_times': ['19:00', '20:00'], 'weekday_slot_times': <String, dynamic>{}, 'closed_weekdays': <int>[]}));
+    final s = (await tester.runAsync(() => repo.reservationSettings('yc')))!;
+    await _pump(
+        tester,
+        repo,
+        Builder(
+            builder: (c) => TextButton(
+                onPressed: () => Navigator.of(c).push(
+                    MaterialPageRoute<bool>(builder: (_) => ReservationSettingsScreen(membership: _m(Role.owner), settings: s))),
+                child: const Text('開設定'))));
+    await tester.tap(find.text('開設定'));
+    await _settle(tester);
+    await tester.tap(find.byTooltip('刪除 19:00'));
+    await tester.pump();
+    await tester.scrollUntilVisible(find.widgetWithText(FilledButton, '儲存'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+    await _settle(tester);
+    expect(find.text('有 2 組客人已經訂了'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('booked-cancel')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('booked-cancel-go')));
+    await _settle(tester);
+    // 週三 19:00 又可以接了：不能照剛剛選的兩組都取消
+    expect(repo.cancelled, isEmpty);
+    expect(find.text('有 1 組客人已經訂了'), findsOneWidget);
+    expect(find.textContaining('剛剛別台也改了設定'), findsOneWidget);
+    expect(find.byKey(const Key('booked-週三的')), findsNothing);
+    await tester.tap(find.byKey(const Key('booked-cancel')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('booked-cancel-go')));
+    await _settle(tester);
+    expect(repo.cancelled, ['週四的']);
+    final now = (await tester.runAsync(() => repo.reservationSettings('yc')))!;
+    expect('${now.slots} ${now.weekdaySlotTimes[3]}', '[20:00] [19:00, 20:00]', reason: '兩邊改的都在');
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpWidget(const SizedBox());
   });
 
