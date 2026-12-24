@@ -10236,8 +10236,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<Map<String, double?>?> leaveDayHours(String storeId) async => Map.of(_leaveDayHours);
 
   @override
-  Future<void> setLeaveDayHours(String storeId, String personId, double? hours) async {
+  Future<void> setLeaveDayHours(String storeId, String personId, double? hours, {required double? was}) async {
     _roGuard();
+    final now = _leaveDayHours[personId];
+    if (now != was && now != hours) throw leaveHoursStale(now);
     _leaveDayHours[personId] = hours;
   }
 

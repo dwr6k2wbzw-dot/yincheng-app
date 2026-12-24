@@ -252,7 +252,11 @@ void main() {
       expect(all.incompleteNote, contains('還沒填特休一天給幾小時'));
       expect(payrollPublishWarnings(month, DateTime(month.year, month.month + 1, 5), const [], all).join(), contains('還沒填特休一天給幾小時'));
 
-      await repo.setLeaveDayHours('yc', id, 5);
+      await repo.setLeaveDayHours('yc', id, 5, was: null);
+      // 別支手機打開時還沒填：不能蓋掉剛剛填好的（Codex P1）；剛好填一樣的就不用說
+      await expectLater(repo.setLeaveDayHours('yc', id, 8, was: null),
+          throwsA(isA<StaleWrite>().having((s) => s.message, '說改成幾小時', contains('一天 5 小時'))));
+      await repo.setLeaveDayHours('yc', id, 5, was: null);
       e = await est(repo, id);
       expect((e.leaveHours, e.leaveUnpaid), (5.0, false));
       expect(e.estimate! - hourly.estimate!, 5 * hourly.rate!);
