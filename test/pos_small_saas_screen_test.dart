@@ -291,6 +291,35 @@ void main() {
     await _end(tester);
   });
 
+  testWidgets('先記著的內用單，桌號後來改了：不會默默掛到別桌，要重新選（Codex P2）', (tester) async {
+    late String a1;
+    final app = await _pump(tester, before: (repo, _) async {
+      await repo.savePosTable(_store, name: 'A1', sortOrder: 0);
+      await repo.savePosTable(_store, name: 'B1', sortOrder: 1);
+      a1 = (await repo.posTables(_store)).firstWhere((t) => t.name == 'A1').id;
+    });
+    app.repo.down = true;
+    await _addCup(tester, app.menu, '紅茶');
+    await _key(tester, 'pos-dine');
+    await _key(tester, 'pos-table-A1');
+    await _key(tester, 'pos-checkout', 6);
+    await _key(tester, 'pos-wait-keep', 3);
+    await tester.runAsync(() => app.repo.savePosTable(_store, id: a1, name: 'A2')); // 別台把 A1 改成 A2
+    app.repo.down = false;
+    await _board(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
+    await tester.pump(const Duration(seconds: 11));
+    await _settle(tester, 8);
+    expect(await _orders(tester, app), isEmpty);
+    await _key(tester, 'pos-wait-strip', 3);
+    expect(find.textContaining('點的時候是「A1」，現在改叫「A2」'), findsOneWidget);
+    await _key(tester, 'pos-wait-back-1', 4);
+    await _key(tester, 'pos-table-A2');
+    await _key(tester, 'pos-checkout', 4);
+    expect((await _orders(tester, app)).single.tableName, 'A2');
+    await _end(tester);
+  });
+
   testWidgets('先記著的客人說不要了：沒送過的直接拿掉；送過的先標起來，網路好了確認過才拿掉，晚到的也不會成立（Codex P1）', (tester) async {
     final app = await _pump(tester);
     app.repo.down = true;
