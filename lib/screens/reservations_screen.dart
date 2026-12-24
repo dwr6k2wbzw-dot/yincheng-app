@@ -380,7 +380,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   /// 店長也能按，按了通知老闆（老闆 2026-12-24 選；ops 0365）
   Future<void> _setTodayOff(bool off) async {
     // 「復原」還在的時候換到別頁也要按得到：不靠這一頁的 context
-    final repo = _repo, store = _store, bar = ScaffoldMessenger.of(context);
+    final repo = _repo, store = _store, bar = ScaffoldMessenger.of(context), owner = widget.membership.role == Role.owner;
     Future<void> set(bool v) async {
       try {
         final told = await repo.setTodayWebOff(store, v);
@@ -390,7 +390,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             ..showSnackBar(SnackBar(
               persist: false,
               duration: const Duration(seconds: 6),
-              content: Text('${v ? '今天先不收網路訂位，明天自動恢復' : '今天恢復收網路訂位'}${told > 0 ? '。已經通知老闆' : ''}'),
+              // 店長按的：老闆沒開手機通知、也沒接 LINE（told＝0），就只有小鈴鐺
+              content: Text([v ? '今天先不收網路訂位，明天自動恢復' : '今天恢復收網路訂位', if (!owner) told > 0 ? '已經通知老闆' : '老闆的小鈴鐺看得到'].join('。')),
               action: SnackBarAction(label: '復原', onPressed: () => set(!v)),
             ));
         }

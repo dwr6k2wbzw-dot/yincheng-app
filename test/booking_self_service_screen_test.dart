@@ -173,6 +173,12 @@ void main() {
     await _settle(tester);
     expect(find.text('今天先不收網路訂位，明天自動恢復。已經通知老闆'), findsOneWidget);
     expect(find.byKey(const Key('res-today-off-undo')), findsOneWidget, reason: '店長也能恢復');
+    // 老闆沒開手機通知、也沒接 LINE：只說小鈴鐺看得到
+    repo.told = 0;
+    await tester.tap(find.byKey(const Key('res-today-off-undo')));
+    await _settle(tester);
+    expect(find.text('今天恢復收網路訂位。老闆的小鈴鐺看得到'), findsOneWidget);
+    await tester.runAsync(() => repo.setTodayWebOff('yc', true));
     await tester.pumpWidget(const SizedBox());
 
     await _pump(tester, repo, ReservationsScreen(membership: _m(Role.staff)), email: 'staff@x');

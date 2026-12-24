@@ -95,7 +95,10 @@ class _SpecialDayDialogState extends State<_SpecialDayDialog> {
     return AlertDialog(
       key: const Key('sp-dialog'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      title: Text('${dayRunsText(widget.days)}${widget.days.length > 1 ? '・${widget.days.length} 天' : ''}'),
+      // 好幾天的標題長：字小一點，手機上不要斷成兩行
+      title: widget.days.length > 1
+          ? Text('${dayRunsText(widget.days)}・${widget.days.length} 天', style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600))
+          : Text(dayRunsText(widget.days)),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
