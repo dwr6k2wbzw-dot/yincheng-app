@@ -47,6 +47,20 @@ class GuestDeposit {
         updatedAtRaw: r['updated_at'] as String?,
       );
 
+  /// 兩份寫的一不一樣（編號、修改時間不算）：斷線重按時，看上次存進去的是不是現在填的這一份
+  bool same(GuestDeposit o) {
+    String? day(DateTime? d) => d == null ? null : '${d.year}-${d.month}-${d.day}';
+    String text(String? s) => (s ?? '').trim();
+    return day(receivedOn) == day(o.receivedOn) &&
+        day(eventOn) == day(o.eventOn) &&
+        day(settledOn) == day(o.settledOn) &&
+        text(customer) == text(o.customer) &&
+        text(note) == text(o.note) &&
+        status == o.status &&
+        method == o.method &&
+        (amount - o.amount).abs() < 0.005;
+  }
+
   bool get held => status == 'held';
   String get statusText => depositStatusText[status] ?? status;
 

@@ -8,6 +8,7 @@ import '../data/shift_off_rules.dart' show dayText;
 import '../data/staff_leave_todo.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/unsaved_guard.dart';
 
 /// 離職要處理的三件事（D-16）：做完打勾，一個人記在同一份清單，老闆、店長都看得到。
 /// 回傳最後的樣子（沒動過＝原本那一份）
@@ -121,16 +122,21 @@ Future<void> offerStaffLeaveTodo(BuildContext context, String storeId, String pe
 /// 時薪的人第一次劃特休：問一天給幾小時（D-23）。原本劃了也不會算錢，沒有人知道。
 /// 回傳存好的時數；沒存＝null
 Future<double?> askLeaveDayHours(BuildContext context,
-    {required String storeId, required String personId, required String name, double? now}) {
+    {required String storeId, required String personId, required String name, double? now}) async {
   final repo = AppScope.of(context).repo;
-  var hours = now ?? 8;
+  final start = now ?? 8.0;
+  var hours = start;
   var seen = now; // 打開時（或剛剛被別支手機改過之後）是幾小時
   var busy = false;
   String? note;
-  return showDialog<double>(
+  final saved = await showDialog<double>(
     context: context,
     builder: (c) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
+      // 存好之前不能關、改了沒存先問（Codex P1）
+      builder: (c, set) => UnsavedGuard(
+       dirty: () => hours != (note == null ? start : seen ?? start),
+       busy: busy,
+       child: AlertDialog(
         title: Text('$name 休一天特休，給幾小時的薪水？'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -144,7 +150,7 @@ Future<double?> askLeaveDayHours(BuildContext context,
         actions: [
           TextButton(
               key: const Key('leave-hours-later'),
-              onPressed: busy ? null : () => Navigator.pop(c, note == null ? null : seen),
+              onPressed: busy ? null : () => Navigator.pop(c),
               child: Text(seen == null ? '之後再填' : '取消')),
           FilledButton(
               key: const Key('leave-hours-save'),
@@ -173,11 +179,14 @@ Future<double?> askLeaveDayHours(BuildContext context,
                         showMessage(c, friendlyError(e), error: true);
                       }
                     },
-              child: const Text('儲存')),
+              child: Text(busy ? '儲存中…' : '儲存')),
         ],
+       ),
       ),
     ),
   );
+  // 沒存就關掉，但別支手機剛填好或改過：回那個數字，外面跟著換成新的
+  return saved ?? (note == null ? null : seen);
 }
 
 /// 一天幾小時：按減、加，一次半小時（0.5～12）；onChanged 是 null＝正在存，先不能按

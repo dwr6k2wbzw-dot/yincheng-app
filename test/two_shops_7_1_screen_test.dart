@@ -383,6 +383,9 @@ void main() {
       for (final k in ['hours-less', 'hours-more']) {
         expect(tester.widget<IconButton>(find.byKey(Key(k))).onPressed, isNull, reason: k);
       }
+      await tester.tapAt(const Offset(5, 5)); // 點外面
+      await _settle(tester);
+      expect(find.byKey(const Key('leave-hours-save')), findsOneWidget, reason: '還沒存好，不能關');
       repo.gate.complete();
       await _settle(tester);
       expect(find.byKey(const Key('leave-hours-save')), findsNothing);
