@@ -130,7 +130,7 @@ void main() {
       final marks = [
         for (final (i, x) in due.indexed) mark('once${'$i'.padLeft(3, '0')}', x),
         for (var k = 0; k < 6; k++) ...[for (final x in due) mark('daily$k', x)],
-      ]..sort((a, b) => '${b['reminder_id']}${b['occurrence']}'.compareTo('${a['reminder_id']}${a['occurrence']}'));
+      ]..sort((a, b) => '${a['reminder_id']}${a['occurrence']}'.compareTo('${b['reminder_id']}${b['occurrence']}'));
       var longest = 0;
       final client = MockClient((req) async {
         final q = req.url.queryParameters;
@@ -144,7 +144,7 @@ void main() {
           ];
         } else {
           expect(req.url.path, '/reminder_done');
-          expect(q['order'], startsWith('reminder_id.desc'), reason: '要有固定順序，頁跟頁之間才不會漏');
+          expect(q['order'], startsWith('reminder_id.asc'), reason: '要有固定順序，頁跟頁之間才不會漏');
           final days = q['occurrence']!;
           final from = int.parse(q['offset'] ?? '0');
           rows = [for (final m in marks) if (days.contains('${m['occurrence']}')) m].skip(from).take(1000).toList(); // 伺服器一次最多給 1,000
