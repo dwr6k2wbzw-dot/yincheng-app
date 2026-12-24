@@ -85,6 +85,13 @@ class _SlowHours extends DemoRepository {
   }
 }
 
+/// 離職清單打勾存得很慢：先停在那裡，放行之後才知道成不成功
+class _SlowCheck extends DemoRepository {
+  final gate = Completer<void>();
+  @override
+  Future<void> setStaffLeaveCheck(String personId, String item, bool done) => gate.future;
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -292,6 +299,31 @@ void main() {
       expect((t.insurance != null, t.pay), (true, null));
       expect(find.byKey(const Key('staff-leave-todo-p3')), findsOneWidget);
       expect(find.textContaining('離職還沒處理：'), findsOneWidget);
+      await _done(tester);
+    });
+
+    testWidgets('打勾還在存的時候關不掉；沒存成功就把勾拿掉、講清楚（Codex P2）', (tester) async {
+      final repo = _SlowCheck();
+      StaffLeaveTodo? back;
+      await _pump(tester, repo, Builder(
+          builder: (c) => TextButton(
+              onPressed: () async => back = await showStaffLeaveTodo(
+                  c, StaffLeaveTodo(personId: 'p', name: '王小明', leaveDate: DateTime(2026, 12, 24), specialLeft: 0, payMonth: DateTime(2026, 12), payStatus: 'draft')),
+              child: const Text('打開'))));
+      await _tap(tester, find.text('打開'));
+      final box = find.byKey(const Key('leave-todo-insurance'));
+      await _tap(tester, box);
+      VoidCallback? close() => tester.widget<FilledButton>(find.byKey(const Key('leave-todo-close'))).onPressed;
+      expect(close(), isNull);
+      expect(find.text('儲存中…'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5)); // 點外面
+      await _settle(tester);
+      expect(box, findsOneWidget, reason: '還沒存好，不能關');
+      repo.gate.completeError(Exception('ClientException: Failed to fetch'));
+      await _settle(tester);
+      expect(tester.widget<CheckboxListTile>(box).value, isFalse, reason: '沒存成功');
+      await _tap(tester, find.byKey(const Key('leave-todo-close')));
+      expect(back!.insurance, isNull, reason: '員工頁不會當成做完了');
       await _done(tester);
     });
 
