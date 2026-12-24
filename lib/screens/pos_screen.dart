@@ -975,7 +975,7 @@ class _PosScreenState extends State<PosScreen>
     final stuck = _waiting.stuck(bizToday()).length, n = _waiting.list.length;
     final color = stuck > 0 ? AppColors.bad : AppColors.warn;
     return Padding(
-      padding: big ? const EdgeInsets.fromLTRB(12, 10, 12, 0) : const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: big ? const EdgeInsets.fromLTRB(12, 10, 12, 0) : const EdgeInsets.fromLTRB(8, 6, 8, 8),
       child: Material(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -1443,7 +1443,8 @@ class _PosScreenState extends State<PosScreen>
       // 只查原代號。訂單清單是分頁、增量更新的，沒看到不能拿來證明送出失敗。
       PosOrder? made;
       try {
-        made = await repo.posOrderByClientKey(store, key).timeout(const Duration(seconds: 5));
+        // 沒網路的時候查也是白等：等短一點，客人還在前面（E-16）
+        made = await repo.posOrderByClientKey(store, key).timeout(Duration(seconds: posNoNetwork(e) ? 2 : 5));
       } catch (_) {}
       if (!mounted) return;
       if (made != null) {
