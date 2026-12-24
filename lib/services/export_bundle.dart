@@ -38,7 +38,7 @@ String exportZipReadme({
   if (elsewhere.isNotEmpty) {
     b
       ..writeln()
-      ..writeln('每個月一份、要在各自那一頁匯出的：');
+      ..writeln('要在各自那一頁匯出的：');
     for (final s in elsewhere) {
       b.writeln('・$s');
     }

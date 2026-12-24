@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
+import '../widgets/format.dart' show noBreak;
 import 'store_hours.dart' show dayRunsText;
 
 class MonthLock {
@@ -52,7 +53,7 @@ List<String> monthLockTodo(
     if (payrollVisible && payrollStatus != 'published')
       payrollStatus == null ? '$m 月薪資還沒建立，鎖了就不能再建立。' : '$m 月薪資還沒發布給員工，鎖了就不能再改、也不能發布。',
     if (vendorsOpen > 0) '還有 $vendorsOpen 家月結廠商沒核對，鎖了就不能再打勾。',
-    if (noRevenue.isNotEmpty) noRevenue.length > 10 ? '有 ${noRevenue.length} 天沒有記營收。' : '${dayRunsText(noRevenue)}沒有記營收。',
+    if (noRevenue.isNotEmpty) noRevenue.length > 10 ? '有 ${noRevenue.length} 天沒有記營收。' : '${dayRunsText(noRevenue).split('、').map(noBreak).join('、')}沒有記營收。',
     if (gapDays > 0) '有 $gapDays 天的差額還待核對。',
   ];
 }

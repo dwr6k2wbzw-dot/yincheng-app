@@ -154,8 +154,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('petty-counted')), '${(start + 950).round()}');
       await _settle(tester, 2);
       expect(_text(tester, 'petty-diff'), contains(r'$50'));
-      await tester.tap(find.widgetWithText(FilledButton, '儲存'));
-      await _settle(tester);
+      await _tap(tester, 'petty-count-save');
       expect(await balance(), start + 950);
       expect(_text(tester, 'petty-balance'), ntd(start + 950));
       await _close(tester);

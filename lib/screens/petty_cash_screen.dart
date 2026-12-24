@@ -323,6 +323,7 @@ class _PettyCountDialogState extends State<_PettyCountDialog> {
                       : '${diff > 0 ? '多' : '少'} ${ntd(diff.abs())}。存了之後照數到的算，差的只記在這裡，不算進損益。',
               key: const Key('petty-diff'),
               style: TextStyle(color: diff == null || diff == 0 ? AppColors.muted : AppColors.warn, fontSize: AppType.small, height: 1.5)),
+          const SizedBox(height: 10),
           TextField(
               key: const Key('petty-count-note'),
               controller: _note,

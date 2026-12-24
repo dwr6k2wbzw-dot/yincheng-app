@@ -16,6 +16,7 @@ import '../data/mid_month.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/month_books.dart';
+import '../data/month_lock.dart';
 import '../data/pl_statement.dart';
 import '../data/store_features.dart';
 import '../data/repository.dart';
@@ -448,7 +449,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   bool get _isOwner => widget.showProfit ?? widget.membership.role == Role.owner;
 
+  /// 這個月鎖起來了：先講，不讓人填完才被擋下來（第 6 批 C-15）。資料庫本來就會擋，讀不到就照舊打開
+  Future<bool> _locked(DateTime month) async {
+    final repo = AppScope.of(context).repo, sid = widget.membership.storeId;
+    final locks = await repo.monthLocks(sid).then<Map<DateTime, MonthLock>?>((v) => v, onError: (_) => repo.peekMonthLocks(sid));
+    if (locks == null || !locks.containsKey(DateTime(month.year, month.month))) return false;
+    if (mounted) showMessage(context, monthLockedText(month), error: true);
+    return true;
+  }
+
   Future<void> _editFixed(DateTime month, String category, String label, double? current) async {
+    if (await _locked(month) || !mounted) return;
     final ctrl = TextEditingController(text: current == null ? '' : current.round().toString());
     // 沒填就按儲存：留在視窗裡說原因（試用報告 2026-12-04：按了像沒反應）
     String? err;
@@ -2222,6 +2233,7 @@ String _ratePct(double rate) {
       };
 
   Future<void> _editItem(_DashboardData d, ExpenseItem? item) async {
+    if (await _locked(d.month) || !mounted) return;
     // 匯款日（ops 0263）：先確認要不要放、待匯款設定幾號
     final (dayShown, paySt) = await _payableDaySetup(AppScope.of(context).repo);
     if (!mounted) return;
@@ -2460,6 +2472,7 @@ String _ratePct(double rate) {
 
   // 修改／刪除每月固定支出
   Future<void> _editRecurring(_DashboardData d, RecurringExpenseItem item) async {
+    if (await _locked(d.month) || !mounted) return;
     // 匯款日（ops 0263）：先確認要不要放、待匯款設定幾號
     final (dayShown, paySt) = await _payableDaySetup(AppScope.of(context).repo);
     if (!mounted) return;
@@ -2772,6 +2785,7 @@ String _ratePct(double rate) {
   }
 
   Future<void> _editPayrollBase(_DashboardData d) async {
+    if (await _locked(d.month) || !mounted) return;
     final est = d.payrollEst, manual = d.fixed.payroll;
     final ctrl = TextEditingController(text: manual == null ? '' : manual.round().toString());
     // 回傳：數字＝手動填；-1＝改用自動；null＝取消
