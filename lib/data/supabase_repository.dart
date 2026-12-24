@@ -1770,12 +1770,21 @@ class SupabaseRepository implements Repository {
     if (!AppConfig.selfSignup) return null;
     const cols = 'id, received_date, event_date, customer, amount, status, settled_date, method, note, updated_at';
     final since = _day.format(DateTime.now().subtract(const Duration(days: 366)));
+    // 一頁 500 筆讀到完：合計是把清單加起來的，少讀一筆就少算（Codex P2）
+    Future<List<GuestDeposit>> all(bool held) async {
+      final out = <GuestDeposit>[];
+      while (true) {
+        final q = _db.from('customer_deposits').select(cols).eq('store_id', storeId);
+        final page = await (held ? q.eq('status', 'held') : q.neq('status', 'held').gte('settled_date', since))
+            .order('id', ascending: true)
+            .range(out.length, out.length + 499);
+        out.addAll(page.map(GuestDeposit.fromRow));
+        if (page.length < 500) return out;
+      }
+    }
+
     try {
-      final r = await Future.wait([
-        _db.from('customer_deposits').select(cols).eq('store_id', storeId).eq('status', 'held').limit(1000),
-        _db.from('customer_deposits').select(cols).eq('store_id', storeId).neq('status', 'held').gte('settled_date', since).limit(1000),
-      ]);
-      return sortDeposits([for (final rows in r) ...rows.map(GuestDeposit.fromRow)]);
+      return sortDeposits([for (final part in await Future.wait([all(true), all(false)])) ...part]);
     } on PostgrestException catch (e) {
       if (e.code == '42703') return null; // 資料庫還沒更新
       rethrow;
@@ -3057,7 +3066,7 @@ class SupabaseRepository implements Repository {
               .select('purchase_id')
               .eq('store_id', storeId)
               .eq('bill_month', _day.format(m))
-              .order('purchase_id')
+              .order('purchase_id', ascending: true)
               .range(out.length, out.length + 499);
           out.addAll([for (final x in page) x['purchase_id'] as String]);
           if (page.length < 500) return out;
@@ -5556,8 +5565,23 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> setLeaveDayHours(String storeId, String personId, double? hours) =>
-      _db.from('shift_people_hr').upsert({'id': personId, 'store_id': storeId, 'leave_day_hours': hours});
+  Future<void> setLeaveDayHours(String storeId, String personId, double? hours, {required double? was}) async {
+    // 只改打開時看到的那個數字：別支手機剛改過就不蓋掉（Codex P1）
+    final q = _db.from('shift_people_hr').update({'leave_day_hours': hours}).eq('id', personId);
+    if ((await (was == null ? q.isFilter('leave_day_hours', null) : q.eq('leave_day_hours', was)).select('id')).isNotEmpty) return;
+    final rows = await _db.from('shift_people_hr').select('leave_day_hours').eq('id', personId).limit(1);
+    if (rows.isNotEmpty) {
+      final now = (rows.first['leave_day_hours'] as num?)?.toDouble();
+      if (now == hours) return; // 別支手機剛好改成一樣的
+      throw leaveHoursStale(now);
+    }
+    try {
+      await _db.from('shift_people_hr').insert({'id': personId, 'store_id': storeId, 'leave_day_hours': hours});
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') throw leaveHoursStale(null); // 別支手機剛剛先加了
+      rethrow;
+    }
+  }
 
   // ---------------- 薪資（ops 0110） ----------------
   String _month(DateTime m) => _day.format(DateTime(m.year, m.month, 1));

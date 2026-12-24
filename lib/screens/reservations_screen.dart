@@ -1280,19 +1280,27 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       }
       if (!mounted) return;
       final moved = !listEquals(ids, r.tableIds);
-      final done = await _run(() => _repo.decidePartyRequest(r.id, yes, r.requestedParty!),
-          yes ? '已同意，改為 ${r.requestedParty} 位' : '已回覆不同意');
-      // 人數改好了才換桌：換桌沒存成功，人數照樣是改好的
-      if (done && moved && mounted) {
-        await _run(() async {
-          // 剛剛那一下已經改過這筆：重讀一次，桌子、時間還是打開時的才換；別支手機剛排過的不蓋掉（Codex P1）
+      if (!moved) {
+        await _run(() => _repo.decidePartyRequest(r.id, yes, r.requestedParty!),
+            yes ? '已同意，改為 ${r.requestedParty} 位' : '已回覆不同意');
+        return;
+      }
+      await _run(() async {
+        await _repo.decidePartyRequest(r.id, yes, r.requestedParty!);
+        // 人數改好了才換桌：換桌沒存成功，人數照樣是改好的（要講清楚）。
+        // 剛剛那一下已經改過這筆：重讀一次，桌子、時間還是打開時的才換；別支手機剛排過的不蓋掉（Codex P1）
+        try {
           final now = (await _repo.reservations(_store, r.date, r.date)).where((x) => x.id == r.id).firstOrNull;
           if (now == null || now.time != r.time || !setEquals({...now.tableIds}, {...r.tableIds})) {
-            throw const StaleWrite('人數改好了，但桌子剛剛有人排過');
+            throw const StaleWrite('桌子剛剛有人排過');
           }
           await _repo.updateReservation(r.id, {'table_ids': ids}, expectUpdatedAt: now.updatedAtRaw);
-        }, '已同意改為 ${r.requestedParty} 位，換到桌 ${_tableNames(r.copyWith(tableIds: ids))}');
-      }
+        } on StaleWrite {
+          throw const StaleWrite('人數改好了，但桌子剛剛有人排過');
+        } catch (_) {
+          throw Exception('message: 人數改好了，但換桌沒有存成功。請再排一次桌,');
+        }
+      }, '已同意改為 ${r.requestedParty} 位，換到桌 ${_tableNames(r.copyWith(tableIds: ids))}');
       return;
     }
     if ((v == 'guest' || v == 'edit') && _hidePhone(r)) return;

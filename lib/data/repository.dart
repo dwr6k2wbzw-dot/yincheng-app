@@ -98,6 +98,11 @@ class StaleWrite implements Exception {
   String toString() => message;
 }
 
+/// 時薪的人特休一天給幾小時：打開之後別支手機改過了（ops 0369）
+StaleWrite leaveHoursStale(double? now) => StaleWrite(now == null
+    ? '剛剛有人改過這個時數，這次沒有存'
+    : '剛剛有人改成一天 ${now == now.roundToDouble() ? now.toInt() : now} 小時，這次沒有存');
+
 /// 每月固定支出改金額時，那一筆剛被別台改過、刪掉
 const recurringStaleText = '這筆每月固定支出的金額剛剛被改過';
 const recurringGoneText = '這筆每月固定支出剛剛被刪掉了';
@@ -1095,7 +1100,9 @@ abstract class Repository {
 
   /// 時薪的人特休一天給幾小時（ops 0369）：{人: 幾小時（還沒填＝null）}；資料庫還沒更新＝null
   Future<Map<String, double?>?> leaveDayHours(String storeId);
-  Future<void> setLeaveDayHours(String storeId, String personId, double? hours);
+
+  /// [was]＝打開時看到的時數：別支手機剛改過就不存，丟 [StaleWrite]
+  Future<void> setLeaveDayHours(String storeId, String personId, double? hours, {required double? was});
 
   // ---------------- 薪資（ops 0110）：老闆、店長算；員工看自己已發布的薪資單 ----------------
   Future<PayrollSettings> payrollSettings(String storeId);

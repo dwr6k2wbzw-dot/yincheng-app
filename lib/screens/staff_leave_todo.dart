@@ -116,7 +116,9 @@ Future<double?> askLeaveDayHours(BuildContext context,
     {required String storeId, required String personId, required String name, double? now}) {
   final repo = AppScope.of(context).repo;
   var hours = now ?? 8;
+  var seen = now; // 打開時（或剛剛被別支手機改過之後）是幾小時
   var busy = false;
+  String? note;
   return showDialog<double>(
     context: context,
     builder: (c) => StatefulBuilder(
@@ -128,13 +130,14 @@ Future<double?> askLeaveDayHours(BuildContext context,
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
             const SizedBox(height: 12),
             HoursPicker(value: hours, onChanged: (v) => set(() => hours = v)),
+            if (note != null) FieldNote('$note。要改的話再按一次儲存'),
           ]),
         ),
         actions: [
           TextButton(
               key: const Key('leave-hours-later'),
-              onPressed: busy ? null : () => Navigator.pop(c),
-              child: Text(now == null ? '之後再填' : '取消')),
+              onPressed: busy ? null : () => Navigator.pop(c, note == null ? null : seen),
+              child: Text(seen == null ? '之後再填' : '取消')),
           FilledButton(
               key: const Key('leave-hours-save'),
               onPressed: busy
@@ -142,9 +145,19 @@ Future<double?> askLeaveDayHours(BuildContext context,
                   : () async {
                       set(() => busy = true);
                       try {
-                        await repo.setLeaveDayHours(storeId, personId, hours);
+                        await repo.setLeaveDayHours(storeId, personId, hours, was: seen);
                         markOverviewDataChanged(); // 薪資預估跟著變
                         if (c.mounted) Navigator.pop(c, hours);
+                      } on StaleWrite catch (s) {
+                        // 別支手機剛填好或改過：換成現在的給他看，要不要改自己決定
+                        final all = await repo.leaveDayHours(storeId).catchError((_) => null);
+                        if (!c.mounted) return;
+                        set(() {
+                          busy = false;
+                          note = s.message;
+                          seen = all?[personId] ?? seen;
+                          hours = seen ?? hours;
+                        });
                       } catch (e) {
                         if (!c.mounted) return;
                         set(() => busy = false);
