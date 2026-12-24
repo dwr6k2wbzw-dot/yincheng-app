@@ -259,7 +259,7 @@ void main() {
 
   testWidgets('交班點錢、打烊點現金：填抽屜裡全部的錢，找零金自動扣，差多少馬上看到', (tester) async {
     final app = await _pump(tester, before: (repo, menu) async {
-      await repo.setPosSettings(_store, {'cash_float': 3000});
+      await repo.setPosCounter(_store, {'cash_float': 3000});
       await repo.posCheckout(_store, clientKey: 'k', dine: 'out', pay: 'cash', received: 100, lines: [_cup(menu, '珍珠奶茶')]);
     });
     await _key(tester, 'pos-day', 4);
@@ -283,7 +283,7 @@ void main() {
 
   testWidgets('兼職也能交班點錢，不會看到差多少', (tester) async {
     await _pump(tester, role: Role.parttime, before: (repo, menu) async {
-      await repo.setPosSettings(_store, {'cash_float': 3000});
+      await repo.setPosCounter(_store, {'cash_float': 3000});
       await repo.posCheckout(_store, clientKey: 'k', dine: 'out', pay: 'cash', lines: [_cup(menu, '珍珠奶茶')]);
     });
     expect(find.byKey(const Key('pos-day')), findsNothing);
@@ -300,15 +300,15 @@ void main() {
         home: (m) => PosSalesScreen(membership: m),
         before: (repo, menu) => repo.posCheckout(_store, clientKey: 'k', dine: 'out', pay: 'cash', lines: [_cup(menu, '珍珠奶茶')]));
     VoidCallback? next() => tester.widget<IconButton>(find.byKey(const Key('pos-sales-next'))).onPressed;
-    expect(find.byKey(const Key('pos-sales-item-1')), findsOneWidget);
+    expect(find.byKey(const Key('pos-sales-item-0')), findsOneWidget);
     expect(next(), isNull, reason: '今天就是最後一天');
     await _key(tester, 'pos-sales-prev', 3);
     expect(find.byKey(const Key('pos-sales-empty')), findsOneWidget);
     await _key(tester, 'pos-sales-next', 3);
     expect(find.textContaining('今天'), findsOneWidget);
-    expect(find.byKey(const Key('pos-sales-item-1')), findsOneWidget);
+    expect(find.byKey(const Key('pos-sales-item-0')), findsOneWidget);
     await _tap(tester, find.text('一個月'), 3);
-    expect(find.byKey(const Key('pos-sales-item-1')), findsOneWidget);
+    expect(find.byKey(const Key('pos-sales-item-0')), findsOneWidget);
     await _end(tester);
   });
 
