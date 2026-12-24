@@ -12420,7 +12420,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             enabled: true,
             publicKey: _storeKinds[storeId] == 'drink' ? 'demodrink00000000000000000000000' : 'demo0000000000000000000000000000',
             followHours: true,
-            autoDone: false, cashFloat: 0);
+            autoDone: false, cashFloat: 0, preorder: false);
         if (_posEmptyStart.contains(storeId)) return PosMenu(settings: settings);
         // 飲料店的範例＝手搖飲範本（大小杯、甜度冰塊；ops 0343），收款多一個外送平台
         if (_storeKinds[storeId] == 'drink') {
@@ -12468,7 +12468,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         PosItem(id: 'pi-soy', categoryId: 'pc-drink', name: '豆漿', price: 20, sortOrder: 2, groupIds: ['pg-size-soy', 'pg-ice']),
       ],
       groups: [add, milkSize, soySize, ice],
-      settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000', followHours: true, autoDone: false, cashFloat: 0),
+      settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000', followHours: true, autoDone: false, cashFloat: 0, preorder: false),
     );
   }
 
@@ -12480,11 +12480,17 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<int> posMenuTemplate(String storeId, String template) async {
+  Future<int> posMenuTemplate(String storeId, String template, {bool replace = false}) async {
     _roGuard();
     if (!posTemplateJson.containsKey(template)) throw Exception('message: POS_MENU：沒有這個範本,');
-    final m = _posMenuOf(storeId);
-    if (m.items.isNotEmpty) throw Exception('message: POS_MENU：菜單已經有餐點了，範本只能用在空的菜單,');
+    var m = _posMenuOf(storeId);
+    if (m.items.isNotEmpty) {
+      if (!replace) throw Exception('message: POS_MENU：菜單已經有餐點了，範本只能用在空的菜單,');
+      // 選錯範本整份換掉（同資料庫 0371）：點過單的不行
+      if (_posOrdersOf(storeId).isNotEmpty) throw Exception('message: POS_MENU：已經點過單了，菜單不能整份換掉。請到「菜單」一樣一樣改,');
+      m = PosMenu(settings: m.settings);
+    }
+    m = m.copyWith(settings: m.settings.copyWith(setupStep: 1));
     final next = _posFromTemplate(template, m);
     _setMenu(storeId, next);
     return next.items.length;
@@ -12604,6 +12610,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         next = _posSizesApply(next, r['id'] as String, [for (final x in z.cast<List>()) ('${x[0]}', x[1] as int)]);
       }
     }
+    if (next.settings.setupStep == 1) next = next.copyWith(settings: next.settings.copyWith(setupStep: 2)); // 價錢對好了（ops 0371）
     _setMenu(storeId, next);
   }
 
@@ -12640,6 +12647,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       defaultDine: v['default_dine'] as String?,
       autoDone: v['auto_done'] as bool?,
       cashFloat: v['cash_float'] as int?,
+      setupStep: 0,
     )));
   }
 
@@ -12979,6 +12987,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       maxOpenOrders: v['max_open_orders'] as int?,
       maxItems: v['max_items'] as int?,
       followHours: v['follow_hours'] as bool?,
+      preorder: v['preorder'] as bool?,
     )));
   }
 
@@ -13352,24 +13361,31 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines,
-      {String? note, String? expectUpdatedAt, bool setDiscount = false, PosDiscount? discount}) async {
+      {String? note, String? expectUpdatedAt, bool setDiscount = false, PosDiscount? discount, int? expectedTotal}) async {
     _roGuard();
     final (store, i) = _posFind(orderId);
     final o = _posOrdersBy[store]![i];
     if (!o.isOpen) throw Exception('message: POS_STATE：這張單已經${o.status == 'cancelled' ? '取消了' : '結束了'},');
     if (o.payStatus != 'unpaid') throw Exception('message: POS_STATE：已經收款的單不能改；要加點請另開一張追加單,');
     if (o.makeStatus == 'served') throw Exception('message: POS_STATE：已經出餐了；要加點請另開一張追加單,');
-    final priced = _posPrice(store, lines);
+    // 原本點的照原本的價錢、新加的照現在的（同資料庫 app.pos_keep_prices，ops 0371）
+    final draft = posKeepPrices(o, lines, _posMenuOf(store)).lines;
+    final priced = _posPrice(store, draft);
     String sig(PosOrderLine l) => '${l.itemId ?? '${l.name}${l.unitPrice}'}|${l.options.map((x) => x['name']).join(',')}|${l.note ?? ''}|${l.qty}';
-    final done = {for (final l in o.lines) if (l.done) sig(l)};
+    final had = {for (final l in o.lines) sig(l): l};
     final kept = [
-      for (final l in priced)
-        PosOrderLine(id: l.id, itemId: l.itemId, name: l.name, unitPrice: l.unitPrice, qty: l.qty, options: l.options,
-            lineTotal: l.lineTotal, note: l.note, categoryId: l.categoryId, custom: l.custom, done: done.contains(sig(l)))
+      for (final (j, l) in priced.indexed)
+        PosOrderLine(id: l.id, itemId: l.itemId, name: l.name, unitPrice: draft[j].unitPrice, qty: l.qty, options: l.options,
+            lineTotal: draft[j].total, note: l.note, categoryId: l.categoryId, custom: l.custom,
+            done: had[sig(l)]?.done ?? false, partDone: had[sig(l)]?.partDone ?? const {})
     ];
-    _posOrdersBy[store]![i] = _posDiscounted(
+    final next = _posDiscounted(
         _posCopy(o, lines: kept, note: note, editedAt: DateTime.now(), make: o.makeStatus == 'done' ? 'doing' : null),
         setDiscount ? discount : o.discountRule);
+    if (expectedTotal != null && expectedTotal != next.total) {
+      throw Exception('message: POS_PRICE：價錢剛剛改過了，現在合計 ${next.total} 元，請確認後再送出,');
+    }
+    _posOrdersBy[store]![i] = next;
     return null;
   }
 
@@ -13379,11 +13395,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final sum = amounts.fold<int>(0, (a, b) => a + b);
     final off = rule?.amountOf(sum) ?? 0;
     final shares = splitDiscount(amounts, off);
-    return _posCopy(o, total: sum - off, discount: off, rule: () => rule, lines: [
-      for (final (i, l) in o.lines.indexed)
-        PosOrderLine(id: l.id, itemId: l.itemId, name: l.name, unitPrice: l.unitPrice, qty: l.qty, options: l.options, lineTotal: l.lineTotal,
-            note: l.note, done: l.done, categoryId: l.categoryId, custom: l.custom, discount: shares[i])
-    ]);
+    return _posCopy(o, total: sum - off, discount: off, rule: () => rule, lines: [for (final (i, l) in o.lines.indexed) l.withDiscount(shares[i])]);
   }
 
   @override
@@ -13399,14 +13411,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<void> posItemDone(String lineId, bool done) async {
+  Future<void> posItemDone(String lineId, bool done, {String? part}) async {
     _roGuard();
     for (final list in _posOrdersBy.values) {
       for (final (i, o) in list.indexed) {
         if (!o.lines.any((l) => l.id == lineId)) continue;
         if (o.status == 'pending') throw Exception('message: POS_STATE：這張單還沒接單,');
         if (o.status == 'cancelled') throw Exception('message: POS_STATE：這張單已經取消了,');
-        list[i] = _posCopy(o, lines: [for (final l in o.lines) l.id == lineId ? l.withDone(done) : l], keepTotal: true);
+        list[i] = _posCopy(o, lines: [for (final l in o.lines) l.id == lineId ? l.withPart(part, done) : l], keepTotal: true);
         return;
       }
     }
@@ -13593,6 +13605,19 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           cancelledAt: DateTime.now());
     });
     return already;
+  }
+
+  @override
+  Future<List<String>> posRejectOrders(String storeId, List<String> orderIds, String reason) async {
+    _roGuard();
+    if (reason.trim().isEmpty) throw Exception('message: POS_STATE：請寫不接的原因（60 字內）,');
+    final out = <String>[];
+    for (final o in [...?_posOrdersBy[storeId]]) {
+      if (!orderIds.contains(o.id) || o.status != 'pending' || o.payStatus != 'unpaid') continue;
+      _posPut(o.id, (x) => _posCopy(x, status: 'cancelled', cancelReason: reason.trim(), cancelledAt: DateTime.now()));
+      out.add(o.id);
+    }
+    return out;
   }
 
   // ---- 只退幾樣、改單資訊、交班點錢、誰按的、照另一家店的菜單（同資料庫 0368）----

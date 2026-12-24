@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data/pos.dart';
 import '../data/pos_park.dart';
+import '../services/clock.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'number_field.dart';
@@ -220,6 +221,72 @@ Future<PosParkedPick?> showPosParkedSheet(BuildContext context, List<PosParked> 
         ]),
       ),
     );
+
+/// 客人的點餐頁會寫出來的原因（ops 0364 pos_order_view 同一份）；其他的只寫「店家取消了」
+const posToldReasons = ['賣完了', '要打烊了', '重複點單'];
+
+/// 等接單的不接（測試報告 E-19）：按一下原因就好，不用再確認；回原因，null＝沒有要不接
+Future<String?> askPosReject(BuildContext context, List<PosOrder> list) => showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(c).bottom),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          SheetTitle(list.length == 1 ? '第 ${list.first.number} 號不接' : '等接單的 ${list.length} 張都不接'),
+          if (list.length == 1)
+            Text('${list.first.whoText}・${[for (final l in list.first.lines) l.qty > 1 ? '${l.name} ×${l.qty}' : l.name].join('、')}・${ntd(list.first.total)}',
+                style: TextStyle(color: AppColors.muted))
+          else
+            Text('第 ${[for (final o in list.take(12)) o.number].join('、')}${list.length > 12 ? '…' : ''} 號。只會動還在等接單的。',
+                style: TextStyle(color: AppColors.muted)),
+          const SizedBox(height: 10),
+          const Text('為什麼不接？按一下就好', style: TextStyle(fontWeight: AppFont.heading)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final r in const [...posToldReasons, '亂點的'])
+              SelectChip(key: Key('pos-reject-$r'), large: true, label: Text(r), selected: false, onSelected: (_) => Navigator.pop(c, r)),
+            SelectChip(
+                key: const Key('pos-reject-other'),
+                large: true,
+                label: const Text('其他原因'),
+                selected: false,
+                onSelected: (_) async {
+                  final t = await askPosText(c, title: '為什麼不接？', required: true, ok: '不接');
+                  if (t != null && c.mounted) Navigator.pop(c, t);
+                }),
+          ]),
+          const SizedBox(height: 10),
+          Text('賣完了、要打烊了、重複點單會寫在客人的點餐頁上，其他的只寫「店家取消了」。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
+        ]),
+      ),
+    );
+
+/// 選好幾點之後，哪一天來拿（測試報告 E-21：原本只有今天、過了的自動當明天，後天的單記不進來）。
+/// 7 天內的都列出來，按一下就換；那天那個時間已經過了的不能按
+class PosPickupDays extends StatelessWidget {
+  const PosPickupDays({super.key, required this.value, required this.onChanged, this.now});
+  final DateTime value;
+  final ValueChanged<DateTime> onChanged;
+  final DateTime? now;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = now ?? DateTime.now(), t = toTaipei(value);
+    final at = calendarDaysBetween(toTaipei(n), t);
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (var i = 0; i < posPickupDays; i++)
+        if (posPickupOn(n, i, t.hour, t.minute) case final d)
+          SelectChip(
+            key: Key('pos-pickup-day-$i'),
+            label: Text(posPickupDayText(n, i)),
+            selected: i == at,
+            onSelected: posPickupPast(n, d) ? null : (_) => onChanged(d),
+          ),
+    ]);
+  }
+}
 
 /// 折扣那一排：常用的幾種一下就選好，其他的自己打。再按一次選著的＝不打折
 class PosDiscountRow extends StatelessWidget {

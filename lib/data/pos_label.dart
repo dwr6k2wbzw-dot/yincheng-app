@@ -20,7 +20,7 @@ String posCupLabelHtml(PosOrder o, String storeName) {
   final who = e(o.guestName ?? '');
   final cells = StringBuffer();
   for (final c in posCupLabels(o)) {
-    cells.write('<section class="l"><div class="top"><b class="no">${c.number}</b><span class="who">$who</span><span>${c.index}/${c.count}</span></div>'
+    cells.write('<section class="l"><div class="top"><b class="no">${o.noText}</b><span class="who">$who</span><span>${c.index}/${c.count}</span></div>'
         '<div class="name">${e(c.name)}${c.size.isEmpty ? '' : ' <i>${e(c.size)}</i>'}</div>'
         '${c.options.isEmpty ? '' : '<div class="opt">${c.options.map((x) => '<i>${e(x)}</i>').join('・')}</div>'}'
         '${(c.note ?? '').isEmpty ? '' : '<div class="note">${e(c.note!)}</div>'}'

@@ -1314,8 +1314,9 @@ abstract class Repository {
   /// auto_done（收好錢就算完成，ops 0363）；老闆、店長
   Future<void> setPosCounter(String storeId, Map<String, dynamic> settings);
 
-  /// 開店範本菜單（western／chinese／noodle／bento／tea／juice；空菜單才能套），回放了幾樣
-  Future<int> posMenuTemplate(String storeId, String template);
+  /// 開店範本菜單（western／chinese／noodle／bento／tea／juice；空菜單才能套），回放了幾樣。
+  /// [replace]＝選錯範本，現在的菜單整份換掉（還沒點過單才行；ops 0371）
+  Future<int> posMenuTemplate(String storeId, String template, {bool replace = false});
 
   /// 一頁改價：[{id, name?, price?, active?, featured?, sizes?: [[名稱, 價錢]…], was?: 打開時看到的（[posQuickWas]）}]。
   /// 有一樣別台先改過就整次都不存，丟 [StaleWrite]（POS_MENU_STALE）
@@ -1367,14 +1368,15 @@ abstract class Repository {
   /// [expectUpdatedAt]：打開這張單時的版本，別台改過就丟 [StaleWrite]（ops 0308，GPT CR-POS-06）
   /// 回存好之後這張單的版本（下一次改、付款失敗重試時帶；Codex P2）
   /// [setDiscount]＝這次也改折扣（[discount] null＝拿掉）；沒給照原本的折扣重算（ops 0344）
+  /// [expectedTotal]＝畫面上的合計（ops 0371；[posKeepPrices] 算的）：價錢又被改過就丟 POS_PRICE、不存
   Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines,
-      {String? note, String? expectUpdatedAt, bool setDiscount = false, PosDiscount? discount});
+      {String? note, String? expectUpdatedAt, bool setDiscount = false, PosDiscount? discount, int? expectedTotal});
 
   /// 還沒收錢的單打折／拿掉折扣（ops 0344）；回改好的那張單的應收、折掉多少、新的版本
   Future<({int total, int discount, String? version})> posDiscountOrder(String orderId, PosDiscount? discount, {String? expectUpdatedAt});
 
-  /// 看單上的一樣做好了／其實還沒（ops 0274）
-  Future<void> posItemDone(String lineId, bool done);
+  /// 看單上的一樣做好了／其實還沒（ops 0274）。[part]＝套餐裡的哪一份（main 主餐、選項的代號；ops 0371）；null＝整行
+  Future<void> posItemDone(String lineId, bool done, {String? part});
 
   /// 熟客的老樣子（ops 0344；成員都可以存、改、刪）
   Future<List<PosPreset>> posPresets(String storeId);
@@ -1404,6 +1406,8 @@ abstract class Repository {
   /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
   /// 回 true＝已經有人取消、退款過了，這次沒做事
   Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid});
+  /// 等接單的不接（ops 0371；可以一次好幾張）：別台剛接了、客人自己取消了的不動。回真的不接的那幾張
+  Future<List<String>> posRejectOrders(String storeId, List<String> orderIds, String reason);
   /// 退款（ops 0368；老闆、店長）：[items] 選幾樣幾份，null＝剩下的全部退（整張）。[from] null＝照原本付的方式退、cash＝拿現金退。
   /// [seenRefunded]＝畫面上看到已經退了多少：別台剛退過就不退；同一個 [requestId] 重送不會退兩次
   Future<PosRefundResult> posRefundOrder(String orderId,

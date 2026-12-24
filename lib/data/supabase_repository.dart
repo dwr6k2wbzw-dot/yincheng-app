@@ -6443,8 +6443,8 @@ class SupabaseRepository implements Repository {
       _db.rpc('pos_counter_set', params: {'p_store': storeId, 'p_settings': settings});
 
   @override
-  Future<int> posMenuTemplate(String storeId, String template) async {
-    final r = await _db.rpc('pos_menu_template', params: {'p_store': storeId, 'p_template': template});
+  Future<int> posMenuTemplate(String storeId, String template, {bool replace = false}) async {
+    final r = await _db.rpc('pos_menu_template', params: {'p_store': storeId, 'p_template': template, if (replace) 'p_replace': true});
     return ((r as Map)['items'] as num?)?.toInt() ?? 0;
   }
 
@@ -6604,7 +6604,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines,
-      {String? note, String? expectUpdatedAt, bool setDiscount = false, PosDiscount? discount}) async {
+      {String? note, String? expectUpdatedAt, bool setDiscount = false, PosDiscount? discount, int? expectedTotal}) async {
     try {
       final r = await _db.rpc('pos_order_edit', params: {
         'p_order': orderId,
@@ -6612,6 +6612,7 @@ class SupabaseRepository implements Repository {
         'p_note': note,
         if (expectUpdatedAt != null) 'p_expect_updated_at': expectUpdatedAt,
         if (setDiscount) 'p_discount': discount?.toJson() ?? const <String, dynamic>{}, // {}＝拿掉折扣
+        if (expectedTotal != null) 'p_expected_total': expectedTotal, // ops 0371
       });
       // 同一個交易回的版本（ops 0308）：另外再讀可能讀到別台剛改的（Codex P2）
       return r is Map ? r['updated_at'] as String? : null;
@@ -6639,8 +6640,8 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> posItemDone(String lineId, bool done) =>
-      _db.rpc('pos_order_item_done', params: {'p_item': lineId, 'p_done': done});
+  Future<void> posItemDone(String lineId, bool done, {String? part}) =>
+      _db.rpc('pos_order_item_done', params: {'p_item': lineId, 'p_done': done, if (part != null) 'p_part': part});
 
   @override
   Future<List<PosPreset>> posPresets(String storeId) async {
@@ -6865,6 +6866,12 @@ class SupabaseRepository implements Repository {
       if (expectPaid != null) 'p_expect_paid': expectPaid,
     });
     return r is Map && r['already'] == true;
+  }
+
+  @override
+  Future<List<String>> posRejectOrders(String storeId, List<String> orderIds, String reason) async {
+    final r = await _db.rpc('pos_orders_reject', params: {'p_store': storeId, 'p_orders': orderIds, 'p_reason': reason});
+    return [for (final x in r as List) (x as Map)['id'] as String];
   }
 
   @override

@@ -508,6 +508,102 @@ async function page(b, url, routes) {
     await p.close();
   }
 
+
+  console.log('第 7 批之 2：幾點來拿照營業時間、可以先訂明天的（ops 0371，測試報告 E-19、E-21）');
+  {
+    // 示範版：今天、明天都選得到；選明天 7:15 送出，看單寫「預」和哪一天
+    const { p } = await page(b, `http://localhost:${port}/demo/?k=demo`);
+    await p.waitForSelector('[data-item]');
+    await p.locator('[data-item="i7"]').click();
+    await p.locator('#barGo').click();
+    ok(await p.locator('[data-k="-1"]').count() === 1, '外帶多一顆「自己選時間」');
+    await p.locator('[data-k="-1"]').click();
+    ok((await p.locator('[data-day]').allTextContents()).join() === '今天,明天', '可以選今天、明天');
+    await p.locator('#send').click();
+    ok((await p.locator('#cerr').textContent()) === '請選幾點來拿', '沒選時間不送出');
+    await p.locator('[data-day="1"]').click();
+    ok((await p.locator('#pickSel option').allTextContents()).slice(0, 3).join() === '請選時間,06:00,06:15', '明天從開門的 6:00 開始，每 15 分鐘一格');
+    await p.selectOption('#pickSel', { label: '07:15' });
+    ok((await p.locator('#send').textContent()) === '送出・明天 07:15 來拿', '送出鈕寫明天幾點來拿');
+    ok((await p.locator('#sheetIn').textContent()).includes('來拿的時候再付款'), '先訂的寫來拿再付');
+    await p.locator('#send').click();
+    await p.waitForSelector('.num');
+    ok((await p.locator('.num').textContent()).startsWith('預'), '取餐號前面寫「預」');
+    ok((await p.locator('.where').textContent()).includes('明天 07:15 來拿'), '最上面寫明天幾點來拿');
+    ok((await p.locator('.card').first().textContent()).includes('來拿的時候再付款 $15'), '不叫他現在到櫃檯付款');
+    await p.locator('#again').click();
+    await p.waitForSelector('#mine');
+    ok((await p.locator('#mine').textContent()).includes('看我訂的單（明天 07:15 來拿）'), '回菜單寫訂了什麼時候');
+    await p.close();
+  }
+  {
+    // 示範版休息中：只能先訂
+    const { p } = await page(b, `http://localhost:${port}/demo/?k=demo&closed=1`);
+    await p.waitForSelector('[data-item]');
+    ok((await p.locator('.banner').first().textContent()).includes('可以先訂'), '休息中寫可以先訂');
+    await p.locator('[data-item="i7"]').click();
+    await p.locator('#barGo').click();
+    ok(await p.locator('[data-d]').count() === 0 && await p.locator('[data-k]').count() === 0, '不問內用外帶、沒有「越快越好」');
+    ok((await p.locator('#pickSel option').first().textContent()) === '請選明天幾點來拿', '寫清楚是明天');
+    ok(await p.locator('#send').isEnabled(), '休息中也送得出去');
+    await p.selectOption('#pickSel', { label: '08:00' });
+    await p.locator('#send').click();
+    await p.waitForSelector('.num');
+    ok((await p.locator('.num').textContent()).startsWith('預'), '休息中先訂：送出了');
+    await p.close();
+  }
+  const iso = (min) => new Date(Date.now() + min * 60e3).toISOString();
+  {
+    // 20 分鐘後打烊：30 分鐘後、1 小時後不列；每張單帶同一個手機代號
+    const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn, body) => {
+      if (fn === 'pos_menu_public') return [200, Object.assign({}, MENU, { pickup: { today: [[iso(0), iso(24)]], later: null }, later_only: false })];
+      if (fn === 'pos_order_place') return [200, { number: 5, view_key: 'd'.repeat(32), total: 30, status: 'pending' }];
+      return [200, { store: '測試早餐', number: 5, dine: 'out', table: null, status: 'open', make_status: 'todo', pay_status: 'unpaid', total: 30, items: [], created_at: iso(0), pickup_at: iso(18 * 60), pre: true, ahead: null }];
+    });
+    for (let i = 0; i < 2; i++) {
+      await p.waitForSelector('[data-item]');
+      await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+      await p.locator('#barGo').click();
+      if (!i) {
+        const ks = await p.locator('[data-k]').evaluateAll((l) => l.map((x) => x.dataset.k).join());
+        ok(ks === '0,15' || ks === '0,15,-1', '快打烊了：30 分鐘後、1 小時後不列（' + ks + '）');
+        ok(await p.locator('[data-day]').count() === 0, '店家沒開放先訂：不能選明天');
+      }
+      await p.locator('#send').click();
+      await p.waitForSelector('.num');
+      if (!i) {
+        ok((await p.locator('.state').textContent()) === '店家接單了', '先訂的、離來拿還久：不寫「製作中」');
+        ok(!(await p.locator('#app').textContent()).includes('前面還有'), '不寫前面幾張');
+      }
+      await p.locator('#again').click();
+    }
+    const ds = calls.filter((c) => c.fn === 'pos_order_place').map((c) => c.body.p_device);
+    ok(ds.length === 2 && ds[0] === ds[1] && /^[0-9a-f-]{36}$/.test(ds[0]), '兩張單帶同一個手機代號');
+    await p.close();
+  }
+  {
+    // 資料庫還沒更新：照舊四個鈕、不帶新參數
+    const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => fn === 'pos_menu_public' ? [200, MENU] : [200, { number: 5, view_key: 'd'.repeat(32), total: 30, status: 'pending', items: [] }]);
+    await p.waitForSelector('[data-item]');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    await p.locator('#barGo').click();
+    ok(await p.locator('[data-k]').count() === 4 && await p.locator('[data-k="-1"]').count() === 0, '資料庫還沒更新：照舊四個鈕');
+    await p.locator('#send').click();
+    await p.waitForSelector('.num');
+    ok(!('p_device' in calls.find((c) => c.fn === 'pos_order_place').body), '不帶新參數（不然資料庫不認得）');
+    await p.close();
+  }
+  {
+    // 桌上的 QR：休息時間不能先訂
+    const { p } = await page(b, `http://localhost:${port}/order/?k=storekey&t=tablekey`, () => [200, Object.assign({}, MENU, { table: { name: 'A3' }, accepting: false, reason: 'hours', next_open: iso(600), later_only: true, pickup: { today: [], later: [[iso(600), iso(900)]] } })]);
+    await p.waitForSelector('[data-item]');
+    ok((await p.locator('.banner').first().textContent()).includes('營業時間再來點'), '桌上的 QR 休息時間：請營業時間再來');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    await p.locator('#barGo').click();
+    ok(await p.locator('#send').isDisabled(), '桌上的 QR 休息時間送不出去');
+    await p.close();
+  }
+
   await b.close();
   console.log(fail ? `失敗 ${fail} 項` : '全部通過');
   process.exit(fail ? 1 : 0);

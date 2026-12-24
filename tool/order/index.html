@@ -20,6 +20,9 @@
   自備杯這種減錢的寫「−5」；餐點說明；「再點一次上次的」（記在這支手機 zg_last:<店家>，照現在的菜單、價錢重新組）；
   進來寫現在前面有幾張單、自己的單排第幾；店家打的折；休息時間不收單、寫幾點開始營業。
   示範版 ?k=demodrink… 是飲料店的菜單，其他是早餐店的。
+  第 7 批之 2（ops 0371，測試報告 E-19、E-21）：幾點來拿照營業時間列（打烊之後的不列），「自己選時間」每 15 分鐘一格；
+  店家開放先訂的可以選下一個營業日，休息時間也能先訂；別天來拿的號碼前面寫「預」。送出時帶這支手機的代號（zg_device），擋一個人亂點一堆。
+  示範版網址加 &closed=1 看休息時間先訂的樣子。
 -->
 <style>
 :root { color-scheme: dark; --bg:#0A0A09; --card:#141311; --card2:#1B1916; --ink:#F2EEE6; --muted:#A39D90; --line:#2B2822; --gold:#D3B16E; --gold-soft:rgba(211,177,110,.14); --bad:#E58A7A; --warn:#E3B36A; --ok:#8CCBA6; }
@@ -91,7 +94,10 @@ input[type=text], input[type=tel], textarea { width:100%; background:var(--card2
 .seg { display:flex; gap:8px; margin-top:6px; }
 .seg .chip { flex:1; }
 .seg.two { display:grid; grid-template-columns:1fr 1fr; }
+.seg.two > :last-child:nth-child(odd):not(:only-child) { grid-column:1 / -1; }
 .total { display:flex; justify-content:space-between; font-size:20px; font-weight:700; margin:16px 0 12px; }
+select { width:100%; background:var(--card2); border:1px solid var(--line); color:var(--ink); border-radius:10px; padding:12px; font:inherit; font-size:16px; min-height:48px; margin-top:8px; }
+.num small { font-size:28px; color:var(--warn); font-weight:600; margin-right:4px; vertical-align:14px; }
 .num { font-size:64px; font-weight:300; line-height:1; margin:10px 0; font-variant-numeric:tabular-nums; }
 .state { font-size:20px; font-weight:600; }
 .steps { display:flex; gap:6px; list-style:none; margin:18px 0 6px; padding:0; }
@@ -207,11 +213,21 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       ]
     };
   }
+  // 示範版的營業時間：今天到晚上 9 點（過了就當半夜 12 點），明天早上 6 點到下午 2 點可以先訂；&closed=1＝現在休息
+  function demoHours(m) {
+    var day = Math.floor((Date.now() + 8 * 3600e3) / 86400e3) * 86400e3 - 8 * 3600e3;
+    function at(d, h) { return new Date(day + d * 86400e3 + h * 3600e3).toISOString(); }
+    var shut = qs.get('closed') === '1', end = Date.now() > day + 20 * 3600e3 ? 24 : 21;
+    m.pickup = { today: shut ? [] : [[new Date().toISOString(), at(0, end)]], later: [[at(1, 6), at(1, 14)]] };
+    m.later_only = shut;
+    if (shut) { m.accepting = false; m.reason = 'hours'; m.next_open = at(1, 6); m.waiting = 0; }
+    return m;
+  }
   function demoRpc(fn, a) {
     return new Promise(function (ok, bad) {
       setTimeout(function () {
         try {
-          if (fn === 'pos_menu_public') { var m = JSON.parse(JSON.stringify(DEMO_MENU)); if (a.p_table_key) m.table = { name: 'A1' }; return ok(m); }
+          if (fn === 'pos_menu_public') { var m = demoHours(JSON.parse(JSON.stringify(DEMO_MENU))); if (a.p_table_key) m.table = { name: 'A1' }; return ok(m); }
           var all = JSON.parse(localStorage.getItem('zg_demo_orders') || '{}');
           if (fn === 'pos_order_place') {
             var total = 0, lines = [];
@@ -224,7 +240,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
             });
             // 取餐號：示範版 App 開著就照它的下一號；沒開就接在範例單（到 3 號）後面。App 接到這張單會照它自己的號碼蓋過來（demoState）
             var n = demoNext(all), vk = uuid().replace(/-/g, '');
-            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null, k: K };
+            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null, pre: !!a.p_pickup_at && dayText(new Date(a.p_pickup_at)) !== '今天', k: K };
             localStorage.setItem('zg_demo_orders', JSON.stringify(all));
             demoPublish(all);
             return ok({ number: n, view_key: vk, total: total, status: 'pending' });
@@ -280,10 +296,20 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
 
   // ---------------- 我點過的單（這支手機） ----------------
   function myOrders() { try { return JSON.parse(localStorage.getItem('zg_orders:' + K) || '[]'); } catch (e) { return []; } }
-  function remember(o) {
-    var list = myOrders().filter(function (x) { return Date.now() - x.at < 12 * 3600e3; });
-    list.unshift({ v: o.view_key, n: o.number, at: Date.now() });
+  // 先訂明天的：留到拿餐之後（其他的留 12 小時）
+  function remember(o, pickup) {
+    var list = myOrders().filter(function (x) { return Date.now() < Math.max(x.at + 12 * 3600e3, (x.p || 0) + 6 * 3600e3); });
+    list.unshift({ v: o.view_key, n: o.number, at: Date.now(), p: pickup ? new Date(pickup).getTime() : 0 });
     try { localStorage.setItem('zg_orders:' + K, JSON.stringify(list.slice(0, 10))); } catch (e) {}
+  }
+
+  // 這支手機的代號（只用來擋一個人亂點一堆，不是誰）；存不了（無痕模式）就不帶
+  function device() {
+    try {
+      var d = localStorage.getItem('zg_device');
+      if (!d) { d = uuid(); localStorage.setItem('zg_device', d); }
+      return d;
+    } catch (e) { return undefined; }
   }
 
   // ---------------- 上次點的（這支手機；老闆 2026-12-22：熟客天天點一樣的） ----------------
@@ -358,11 +384,36 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     return '店家目前沒有開放線上點餐，請到櫃檯點';
   }
 
+  // 休息時間、店家開放先訂（ops 0371）：只收外帶、之後才來拿的；桌上的 QR 不行
+  function preOnly() { return !!menu && !menu.accepting && !!menu.later_only && !menu.table; }
+  // 哪幾天可以選幾點來拿：今天剩下的、下一個有營業的日子；每 15 分鐘一格。資料庫還沒有這個就回空的（照舊四個鈕）
+  function pickDays() {
+    var p = menu && menu.pickup, step = 15 * 60e3, first = Date.now() + step;
+    if (!p) return [];
+    return [p.today, p.later].map(function (parts, i) {
+      var list = [];
+      (parts || []).forEach(function (w) {
+        for (var t = Math.ceil(Math.max(new Date(w[0]).getTime(), first) / step) * step, end = new Date(w[1]).getTime(); t < end && list.length < 200; t += step) list.push(t);
+      });
+      // 開到半夜的店：今天這一輪過了 12 點還是寫「今天」
+      return { list: list, name: i || !list.length ? dayText(new Date(list[0] || 0)) : '今天' };
+    }).filter(function (d) { return d.list.length; });
+  }
+  // 打烊之後的時間不列（測試報告 E-21：打烊前 10 分鐘還能選 1 小時後）
+  function openAt(t) {
+    var p = menu && menu.pickup;
+    return !p || (p.today || []).some(function (w) { return t >= new Date(w[0]) && t < new Date(w[1]); });
+  }
+
   function render() {
     var h = '<header><h1>' + esc(menu.store) + '</h1><div class="where">' + (menu.table ? esc(menu.table.name) + ' 桌・內用點餐' : '線上點餐・到店取餐') + (menu.accepting && menu.waiting > 0 ? '　前面有 ' + menu.waiting + ' 張單' : '') + '</div></header>';
     var mine = myOrders();
-    if (mine.length) h += '<div class="banner info"><a href="#" id="mine" style="color:inherit">看我剛剛點的單（' + mine[0].n + ' 號）›</a></div>';
-    if (!menu.accepting) h += '<div class="banner" role="alert">' + esc(closedText()) + '<br><small>' + (menu.reason === 'hours' ? '可以先看菜單，營業時間再來點' : '先點好放著，店家恢復時這裡會自動更新') + '</small></div>';
+    if (mine.length) {
+      var due = mine[0].p > Date.now() + 3600e3 ? new Date(mine[0].p) : null; // 先訂的寫哪天幾點，不寫「剛剛」
+      h += '<div class="banner info"><a href="#" id="mine" style="color:inherit">' + (due ? '看我訂的單（' + dayText(due) + ' ' + hhmm(due) + ' 來拿）' : '看我剛剛點的單（' + mine[0].n + ' 號）') + '›</a></div>';
+    }
+    if (preOnly()) h += '<div class="banner info" role="alert">' + esc(closedText()) + '<br><small>可以先訂：點好之後選幾點來拿</small></div>';
+    else if (!menu.accepting) h += '<div class="banner" role="alert">' + esc(closedText()) + '<br><small>' + (menu.reason === 'hours' ? '可以先看菜單，營業時間再來點' : '先點好放著，店家恢復時這裡會自動更新') + '</small></div>';
     // 上次點的：購物車還空著才出現，一下就整份加進來、直接到購物車
     var last = cart.length || unsure ? { lines: [], gone: [] } : rebuild(lastLines());
     if (last.lines.length) {
@@ -511,23 +562,45 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         h += '<div class="line"><div class="t">' + esc(l.name) + (l.names.length || l.note ? '<small>' + esc(l.names.concat(l.note ? [l.note] : []).join('・')) + '</small>' : '') +
           '</div><button data-m="' + i + '" aria-label="少一份">−</button><b>' + l.qty + '</b><button data-p="' + i + '" aria-label="多一份">+</button><span style="width:64px;text-align:right">' + money(l.unit * l.qty) + '</span></div>';
       });
+      var pre = preOnly(), days = [];
       if (!menu.table) {
-        h += '<label class="f">內用還是外帶</label><div class="seg"><button class="chip' + (dine === 'in' ? ' on' : '') + '" data-d="in">內用</button><button class="chip' + (dine === 'out' ? ' on' : '') + '" data-d="out">外帶</button></div>';
+        if (pre) dine = 'out'; // 休息時間只收外帶先訂
+        else h += '<label class="f">內用還是外帶</label><div class="seg"><button class="chip' + (dine === 'in' ? ' on' : '') + '" data-d="in">內用</button><button class="chip' + (dine === 'out' ? ' on' : '') + '" data-d="out">外帶</button></div>';
         // 外帶可以選幾點來拿（GPT 第四輪 P2-17）
         if (dine === 'out') {
-          h += '<label class="f">幾點來拿</label><div class="seg two">' + [0, 15, 30, 60].map(function (m) {
+          days = pickDays();
+          // 選到一半過了、店家改了營業時間：重選
+          if (pickMin === -1 && !sending && !unsure) {
+            if (!days[pickDay]) pickDay = 0;
+            if (!days.length) { pickMin = 0; pickSel = 0; }
+            else if (days[pickDay].list.indexOf(pickSel) < 0) pickSel = 0;
+          }
+          if (pre) pickMin = -1;
+          else if (pickMin > 0 && !openAt(pickAt(pickMin)) && !sending && !unsure) pickMin = 0;
+          h += '<label class="f">幾點來拿</label>';
+          if (!pre) h += '<div class="seg two">' + [0, 15, 30, 60].filter(function (m) { return !m || pickMin === m || openAt(pickAt(m)); }).map(function (m) {
             return '<button class="chip' + (pickMin === m ? ' on' : '') + '" data-k="' + m + '">' + (m ? (m === 60 ? '1 小時後' : m + ' 分鐘後') + '・' + hhmm(pickAt(m)) : '越快越好') + '</button>';
-          }).join('') + '</div>';
+          }).join('') + (days.length ? '<button class="chip' + (pickMin === -1 ? ' on' : '') + '" data-k="-1">自己選時間</button>' : '') + '</div>';
+          if (pickMin === -1 && days.length) {
+            if (days.length > 1) h += '<div class="seg">' + days.map(function (d, i) {
+              return '<button class="chip' + (pickDay === i ? ' on' : '') + '" data-day="' + i + '">' + d.name + '</button>';
+            }).join('') + '</div>';
+            // 只有一天可以選：不放鈕，寫在選單裡（「請選明天幾點」）
+            h += '<select id="pickSel" aria-label="幾點來拿"><option value="0">' + (days.length > 1 || days[0].name === '今天' ? '請選時間' : '請選' + days[0].name + '幾點來拿') + '</option>' + days[pickDay].list.map(function (t) {
+              return '<option value="' + t + '"' + (t === pickSel ? ' selected' : '') + '>' + hhmm(new Date(t)) + '</option>';
+            }).join('') + '</select>';
+          }
         }
       }
       h += '<label class="f" for="gname">稱呼（選填，取餐會叫號碼）</label><input type="text" id="gname" maxlength="20" placeholder="例如：王先生">';
       h += '<label class="f" for="gtail">電話末四碼（選填）</label><input type="tel" id="gtail" inputmode="numeric" maxlength="4" placeholder="1234">';
       h += '<label class="f" for="onote">備註（選填）</label><input type="text" id="onote" maxlength="100">';
-      h += '<p class="muted" style="font-size:14px;margin:14px 0 0">送出後請到櫃檯付款；店家確認後開始做。</p>';
-      if (!menu.accepting) h += '<div class="banner">' + esc(closedText()) + '</div>';
+      var can = menu.accepting || pre;
+      h += '<p class="muted" style="font-size:14px;margin:14px 0 0">' + (pre || (pickMin === -1 && pickSel > Date.now() + 2 * 3600e3) ? '這是先訂，來拿的時候再付款；店家確認後會照你選的時間做。' : '送出後請到櫃檯付款；店家確認後開始做。') + '</p>';
+      if (!can) h += '<div class="banner">' + esc(closedText()) + '</div>';
       if (unsure && !sending) h += '<button class="btn ghost wide" id="giveup" style="margin-top:12px">放棄這張，重新點</button>';
       h += '<div class="foot"><div class="err" id="cerr" role="alert">' + esc(err) + '</div><div class="sum"><small>合計 ' + count() + ' 份</small>' + money(total()) + '</div>' +
-        '<button class="btn" id="send"' + (menu.accepting && cart.length && !sending ? '' : ' disabled') + '>' + (sending ? '送出中…' : unsure ? '再送一次（不會重複下單）' : '送出點單') + '</button></div>';
+        '<button class="btn" id="send"' + (can && cart.length && !sending ? '' : ' disabled') + '>' + (sending ? '送出中…' : unsure ? '再送一次（不會重複下單）' : pickMin === -1 && pickSel ? '送出・' + (dayText(new Date(pickSel)) === '今天' ? '' : dayText(new Date(pickSel)) + ' ') + hhmm(new Date(pickSel)) + ' 來拿' : '送出點單') + '</button></div>';
       openSheet(h);
       [['gname', 'n'], ['gtail', 't'], ['onote', 'o']].forEach(function (f) {
         var el = document.getElementById(f[0]);
@@ -538,23 +611,29 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       sin.querySelectorAll('[data-m]').forEach(function (b) { b.disabled = sending || unsure; b.onclick = function () { if (sending || unsure) return; var l = cart[+b.dataset.m]; l.qty--; if (l.qty <= 0) cart.splice(+b.dataset.m, 1); if (!cart.length) { closeSheet(); render(); return; } draw(); render(); }; });
       sin.querySelectorAll('[data-p]').forEach(function (b) { b.disabled = sending || unsure; b.onclick = function () { if (sending || unsure) return; var l = cart[+b.dataset.p]; if (l.qty < 99) l.qty++; draw(); render(); }; });
       sin.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { dine = b.dataset.d; if (dine !== 'out') pickMin = 0; draw(); }; });
-      sin.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { if (sending || unsure) return; pickMin = +b.dataset.k; draw(); }; });
+      sin.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { if (sending || unsure) return; pickMin = +b.dataset.k; err = ''; draw(); }; });
+      sin.querySelectorAll('[data-day]').forEach(function (b) { b.onclick = function () { if (sending || unsure) return; pickDay = +b.dataset.day; pickSel = 0; draw(); }; });
+      var ps = document.getElementById('pickSel');
+      if (ps) { ps.disabled = sending || unsure; ps.onchange = function () { pickSel = +ps.value; err = ''; draw(); }; }
       document.getElementById('send').onclick = function () {
         var n = document.getElementById('gname').value.trim(), t = document.getElementById('gtail').value.trim();
         if (t && !/^\d{4}$/.test(t)) { err = '電話末碼請填 4 個數字'; return draw(); }
         if (count() > (menu.max_items || 30)) { err = '一張單最多 ' + (menu.max_items || 30) + ' 份，多的請分開點或到櫃檯點'; return draw(); }
+        if (!menu.table && dine === 'out' && pickMin === -1 && !pickSel) { err = '請選幾點來拿'; return draw(); }
         if (sending) return;
         sending = true; draw();
+        var due = !menu.table && dine === 'out' && pickMin ? (sentPick || (sentPick = (pickMin === -1 ? new Date(pickSel) : pickAt(pickMin)).toISOString())) : undefined;
         rpc('pos_order_place', {
           p_store_key: K, p_table_key: T, p_client_key: sendKey, p_dine: menu.table ? 'in' : dine,
           p_items: cart.map(function (l) { return { item: l.id, qty: l.qty, options: l.opts, note: l.note || undefined }; }),
           p_note: document.getElementById('onote').value.trim() || null,
           p_guest: { name: n || undefined, tail: t || undefined },
-          p_pickup_at: !menu.table && dine === 'out' && pickMin ? (sentPick || (sentPick = pickAt(pickMin).toISOString())) : undefined,
+          p_pickup_at: due,
+          p_device: menu.pickup ? device() : undefined, // 資料庫有 0371 才帶
           // 客人看到的合計（ops 0302）：店家剛改了價錢就不下單，照新的價錢重算給客人看（GPT CR-POS-01）
           p_expected_total: total()
         }).then(function (r) {
-          sending = false; unsure = false; remember(r); saveLast(); newOrder(); closeSheet(); goStatus(r.view_key);
+          sending = false; unsure = false; remember(r, due); saveLast(); newOrder(); closeSheet(); goStatus(r.view_key);
         }, function (e) {
           sending = false;
           // 網路斷了、伺服器沒回：單可能已經成立。鎖住購物車，只能用同一個代號再送一次確認
@@ -591,9 +670,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   }
   // 稱呼、末四碼、整張備註：記在這裡，關掉購物車再加餐點不會不見；單送出、放棄就清掉，不會帶到下一張（GPT CR-POS-24）
   var guest = { n: '', t: '', o: '' };
-  function newOrder() { cart = []; sendKey = uuid(); pickMin = 0; sentPick = null; guest = { n: '', t: '', o: '' }; }
+  function newOrder() { cart = []; sendKey = uuid(); pickMin = 0; pickDay = 0; pickSel = 0; sentPick = null; guest = { n: '', t: '', o: '' }; }
   var unsure = false; // 上一次送出沒收到回應：單可能已經成立
-  var pickMin = 0, sentPick = null; // 外帶幾分鐘後來拿（0＝越快越好）；再送一次用同一個時間
+  var pickMin = 0, sentPick = null; // 外帶幾分鐘後來拿（0＝越快越好、-1＝自己選時間）；再送一次用同一個時間
+  var pickDay = 0, pickSel = 0; // 自己選時間：第幾天（今天、下一個營業日）、哪一格
   function pickAt(m) { var t = new Date(Date.now() + m * 60000); var up = (5 - t.getMinutes() % 5) % 5; t.setMinutes(t.getMinutes() + up, 0, 0); return t; }
   // 一律寫台北時間（手機時區不是台北也一樣；GPT CR-POS-26）
   // 哪一天（台北）：今天、明天，其他寫 12/24
@@ -622,9 +702,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     rpc('pos_order_view', { p_view_key: v }).then(function (o) {
       if (V !== v) return; // 已經回菜單、看別張了：晚回來的不要蓋畫面（Codex P2）
       var st, sub = '', final = false, step = -1; // step：0 已送出、1 製作中、2 可以取餐（取消的單不畫）
+      var far = !!o.pickup_at && new Date(o.pickup_at) - Date.now() > 3600e3; // 離來拿還久
       if (o.status === 'cancelled' && o.cancel_reason === GUEST_CANCEL) { st = '你取消了這張單'; final = true; }
       else if (o.status === 'cancelled') { st = '店家取消了這張單'; sub = (WHY[o.cancel_reason] || '') + (o.pay_status === 'refunded' ? '已經退款，有問題請找店員。' : '有問題請找店員。'); final = true; }
-      else if (o.status === 'pending') { st = '等店家確認'; sub = '店家按下接單後才會開始做，請稍候。'; step = 0; }
+      else if (o.status === 'pending') { st = '等店家確認'; sub = far ? '店家按下接單就訂好了，這一頁會自己變。' : '店家按下接單後才會開始做，請稍候。'; step = 0; }
       else if (o.make_status === 'done' || o.make_status === 'served' || o.status === 'closed') {
         // 店家只有一顆「完成」（＝餐點好了，叫號螢幕同時叫號），不是客人已經拿走：先叫他來拿，
         // 半小時後才謝謝光臨、不再更新（GPT CR-POS-18：原本一按完成就寫「已取餐」、停止更新）
@@ -638,22 +719,24 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         else if (ago > 30 * 60e3) { st = '餐點已完成，謝謝光臨'; final = o.pay_status !== 'unpaid'; }
         else { st = o.table ? '做好了，馬上送到你的桌子' : '做好了，請到櫃檯取餐'; sub = '已經拿到餐點的話，這一頁可以關掉了。'; }
       }
+      // 先訂的、離來拿還久：不寫「製作中」（ops 0371）
+      else if (o.make_status !== 'doing' && far) { st = '店家接單了'; sub = '時間快到會開始做，' + dayText(new Date(o.pickup_at)) + ' ' + hhmm(new Date(o.pickup_at)) + ' 來拿就好。'; step = 0; }
       else { st = '製作中'; step = 1; }
       // 前面還有幾張（ops 0343）：還沒做好的才寫
-      if ((step === 0 || step === 1) && typeof o.ahead === 'number') {
+      if ((step === 0 || step === 1) && !far && typeof o.ahead === 'number') {
         sub += (o.ahead > 0 ? '前面還有 ' + o.ahead + ' 張單。' : (step === 1 ? '前面沒有別的單，快好了。' : ''));
       }
       var steps = step < 0 ? '' : '<ol class="steps">' + ['已送出', '製作中', o.table ? '做好了' : '可以取餐'].map(function (t, i) {
         return '<li class="' + (i < step ? 'done' : (i === step ? 'now' : '')) + '"' + (i === step ? ' aria-current="step"' : '') + '>' + t + '</li>';
       }).join('') + '</ol>';
-      // 下單超過 3 小時就不再自動更新（頁面一直開著也不會一直問）
-      if (o.created_at && Date.now() - new Date(o.created_at).getTime() > 3 * 3600e3) final = true;
+      // 下單超過 3 小時就不再自動更新（頁面一直開著也不會一直問）；先訂的從來拿的時間算
+      if (o.created_at && Date.now() - Math.max(new Date(o.created_at).getTime(), o.pickup_at ? new Date(o.pickup_at).getTime() : 0) > 3 * 3600e3) final = true;
       // 店家取消了、還沒付錢：不用付（GPT CR-POS-21：原本同時寫「店家取消了」和「請到櫃檯付款」）
       var noPay = o.status === 'cancelled' && o.pay_status === 'unpaid';
-      var pay = o.pay_status === 'paid' ? '已付款' : (o.pay_status === 'refunded' ? '已退款' : (noPay ? '這張單取消了，不用付款' : '請到櫃檯付款 ' + money(o.total)));
+      var pay = o.pay_status === 'paid' ? '已付款' : (o.pay_status === 'refunded' ? '已退款' : (noPay ? '這張單取消了，不用付款' : (far ? '來拿的時候再付款 ' : '請到櫃檯付款 ') + money(o.total)));
       var h = '<header><h1>' + esc(o.store) + '</h1><div class="where">' + (o.table ? esc(o.table) + ' 桌・內用' : (o.dine === 'in' ? '內用' : '外帶')) +
-        (o.pickup_at ? '・' + hhmm(new Date(o.pickup_at)) + ' 來拿' : '') + '</div></header>';
-      h += '<div class="card" style="text-align:center"><div class="muted">取餐號</div><div class="num">' + o.number + '</div><div class="state" role="status">' + esc(st) + '</div>' + steps +
+        (o.pickup_at ? '・' + (dayText(new Date(o.pickup_at)) === '今天' ? '' : dayText(new Date(o.pickup_at)) + ' ') + hhmm(new Date(o.pickup_at)) + ' 來拿' : '') + '</div></header>';
+      h += '<div class="card" style="text-align:center"><div class="muted">取餐號</div><div class="num">' + (o.pre ? '<small>預</small>' : '') + o.number + '</div><div class="state" role="status">' + esc(st) + '</div>' + steps +
         (sub ? '<p class="muted">' + esc(sub) + '</p>' : '') + '<p style="color:' + (noPay ? 'var(--muted)' : (o.pay_status === 'unpaid' ? 'var(--warn)' : 'var(--ok)')) + '">' + esc(pay) + '</p></div>';
       h += '<div class="card">' + (o.items || []).map(function (i) {
         var extra = (i.options || []).map(function (x) { return x.name; }).concat(i.note ? [i.note] : []).join('・');
@@ -687,10 +770,11 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       if (topFor !== v) { topFor = v; window.scrollTo(0, 0); }
       document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; clearTimeout(pollTimer); openedAt = Date.now(); load(); };
       pollTimer = null;
+      // 離來拿還很久的先訂單：一分鐘問一次就好
       if (!final) pollTimer = setTimeout(function () {
         pollTimer = null;
         if (V === v && !document.hidden) showStatus(v);
-      }, 10000);
+      }, far && o.status !== 'pending' ? 60000 : 10000);
     }, function (e) {
       if (V !== v) return;
       // 網路一時斷掉：畫面留著上一次的取餐號，上面寫連不上，10 秒後再問（Codex P2）

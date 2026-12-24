@@ -492,7 +492,7 @@ void main() {
         now: now,
       );
       expect(
-        [for (final t in r.items) '${t.name} ${t.qty} ${t.lineIds.toList()}'],
+        [for (final t in r.items) '${t.name} ${t.qty} ${[for (final k in t.keys) k.split('|').first]}'],
         ['珍珠奶茶 3 [a, c]', '珍珠奶茶 1 [b]'],
       );
     });
@@ -509,9 +509,9 @@ void main() {
         o(4, [l('f', 'bag', 1, cat: 'c2')], status: 'pending'),
         o(5, [l('g', 'bag', 1, cat: 'c2')]),
       ];
-      expect([for (final x in st.filter(list)) x.number], [2, 3, 4]);
-      expect([for (final x in st.linesOf(list[1])) x.id], ['c']);
-      expect(const PosStation().filter(list).length, 5, reason: '沒勾＝全部');
+      expect([for (final x in st.filter(list, _menu)) x.number], [2, 3, 4]);
+      expect([for (final x in st.piecesOf(list[1], _menu)) x.line.id], ['c']);
+      expect(const PosStation().filter(list, _menu).length, 5, reason: '沒勾＝全部');
     });
 
     test('外送平台的單寫外送和單號', () {
@@ -772,7 +772,7 @@ void main() {
       expect((await repo.posMenu(store)).group(g)!.mustAsk, isFalse);
     });
 
-    test('示範版：改大杯的價錢，老樣子、還沒收錢的單照樣認得，照新的價錢算（Codex P2）', () async {
+    test('示範版：改大杯的價錢，老樣子照新的價錢算，還沒收錢的單照樣認得（Codex P2）', () async {
       final repo = DemoRepository();
       await repo.signupCreateStore('轉角茶飲', '阿茶', kind: 'drink');
       const store = 'demo-new';
@@ -826,7 +826,7 @@ void main() {
         store,
         await repo.businessDate(store),
       )).firstWhere((e) => e.id == o.id);
-      expect(x.total, 130);
+      expect(x.total, 125, reason: '原本那杯照 60，新加的照 65（ops 0371，測試報告 E-05）');
     });
 
     test('示範版：老樣子存、用、改、刪；做好一樣打勾；員工不能打折的開關', () async {

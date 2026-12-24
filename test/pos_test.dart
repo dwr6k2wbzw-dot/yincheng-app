@@ -512,11 +512,11 @@ void main() {
       expect(fit(6, 11.5, scale: 0.6).$1, 0.6, reason: '已經是最小的字');
     });
     test('估單子多高：東西越多、有備註、字越大越高', () {
-      double h(PosOrder x, {double s = 1, double w = 360}) => posTicketHeight(x, s, w, lines: x.lines);
+      double h(PosOrder x, {double s = 1, double w = 360}) => posTicketHeight(x, s, w, rows: [for (final l in x.lines) (l.name, l.optionText)]);
       expect(h(o(1, items: 5)), greaterThan(h(o(1))));
       expect(h(o(1, note: '不要蔥，醬多一點')), greaterThan(h(o(1))));
       expect(h(o(1), s: 1.6, w: 572), greaterThan(h(o(1))));
-      expect(posTicketHeight(o(1), 1, 360, lines: o(1).lines, money: false), lessThan(h(o(1))), reason: '廚房那台沒有金額');
+      expect(posTicketHeight(o(1), 1, 360, rows: const [('餐點0', '')], money: false), lessThan(h(o(1))), reason: '廚房那台沒有金額');
     });
     test('每個小時從換日時間排起，半夜排在晚上後面；中間沒單的也列（E-35）', () {
       expect(posHourOrder([0, 1, 18, 20], 6 * 60), [18, 19, 20, 21, 22, 23, 0, 1]);

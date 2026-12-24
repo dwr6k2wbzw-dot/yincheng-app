@@ -127,6 +127,18 @@ class _PosQrScreenState extends State<PosQrScreen> {
                                 value: s.followHours!,
                                 onChanged: _busy ? null : (v) => _set({'follow_hours': v}, '存好了'),
                               ),
+                            // 上班族、公司團訂都是前一天訂（測試報告 E-21）
+                            if (s.preorder case final pre?)
+                              SwitchListTile(
+                                key: const Key('pos-preorder'),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('可以先訂明天的'),
+                                subtitle: Text(pre
+                                    ? '外帶可以選下一個營業日幾點來拿，休息時間也能先訂；單子的號碼前面會寫「預」'
+                                    : '打開後，客人外帶可以選下一個營業日幾點來拿，休息時間也能先訂'),
+                                value: pre,
+                                onChanged: _busy ? null : (v) => _set({'preorder': v}, v ? '客人可以先訂明天的了' : '只收今天來拿的了'),
+                              ),
                             _numberRow(
                                 '還沒做好的單到幾張，先暫停掃碼',
                                 'pos-max-open',
