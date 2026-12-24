@@ -1744,7 +1744,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                       key: const Key('plan-nobody'),
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                          '目前沒有人可以上${nobody.map((c) => labels[c] ?? '$c 班').join('、')}：每個人的排班條件（沒設就照上個月排的）都沒有它。',
+                          '目前沒有人可以上${nobody.map((c) => '「${labels[c] ?? '$c 班'}」').join()}：大家的排班條件都沒勾（沒設條件的，照上個月排的）。',
                           style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600, height: 1.45)),
                     ),
                   if (nobody.isNotEmpty)

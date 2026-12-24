@@ -118,6 +118,7 @@ void main() {
 
     test('昨天的單寫幾點點的，不寫「1290 分鐘前」', () {
       expect(posAgoText(o('a', tp(24, 11, 57)), now), '3 分鐘前');
+      expect(posAgoText(o('a', now), now), '剛剛');
       expect(posAgoText(o('a', tp(23, 14, 35)), now), '昨天 14:35 點的');
       expect(posAgoText(o('a', tp(21, 14, 35)), now), '12/21 14:35 點的');
     });

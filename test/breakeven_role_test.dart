@@ -96,6 +96,9 @@ Future<AppState> _open(WidgetTester tester,
   return state;
 }
 
+/// 金額下面那一句：示範店的營業額每天多一點，月初寫「還差」、月底會變成「超過」（2026-12-24 起原本只找「還差」就失敗）
+Finder get _gap => find.textContaining(RegExp('距營業額目標還差|超過營業額目標'));
+
 Membership _as(Membership m, Role role) =>
     Membership(storeId: m.storeId, storeName: m.storeName, role: role, displayName: m.displayName);
 
@@ -130,7 +133,7 @@ void main() {
   testWidgets('身分還沒確認：不顯示打平、目標和設定按鈕；確認是老闆之後才出現', (tester) async {
     final state = await _open(tester, confirmed: false);
     expect(find.byKey(const Key('breakeven-edit')), findsNothing);
-    expect(find.textContaining('距營業額目標'), findsNothing);
+    expect(_gap, findsNothing);
     state.rolesConfirmed = true;
     state.notifyListeners();
     await tester.pumpAndSettle();
@@ -162,7 +165,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('breakeven-field')), findsNothing);
     expect(find.byKey(const Key('breakeven-edit')), findsNothing);
-    expect(find.textContaining('距營業額目標'), findsNothing);
+    expect(_gap, findsNothing);
   });
 
   testWidgets('按設定時先確認身分：資料庫那邊已經降權就不打開視窗', (tester) async {
@@ -188,7 +191,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('breakeven-field')), findsNothing);
     expect(find.byKey(const Key('breakeven-edit')), findsNothing);
-    expect(find.textContaining('距營業額目標'), findsNothing);
+    expect(_gap, findsNothing);
     // 網路回來、身分確認是老闆：重新出現
     repo.offline = false;
     expect(await state.refreshRoles(), isTrue);
@@ -219,7 +222,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.current!.role, Role.staff);
     expect(find.byKey(const Key('breakeven-edit')), findsNothing);
-    expect(find.textContaining('距營業額目標'), findsNothing);
+    expect(_gap, findsNothing);
   });
 
   testWidgets('登出後，登出前送出的查詢才回來：不會把身分套回去', (tester) async {
@@ -238,10 +241,10 @@ void main() {
     await _open(tester, confirmed: true);
     expect(find.text('打平（手動）300,000'), findsOneWidget);
     expect(find.text('營業額目標 480,000'), findsOneWidget);
-    expect(find.textContaining('距營業額目標還差'), findsOneWidget);
+    expect(_gap, findsOneWidget);
     // 右上角固定是較上月同期，距目標在金額下面（老闆 2026-12-06 21:06「右上角那個保留」）
     final mom = tester.getTopLeft(find.textContaining('較上月同星期'));
-    final gap = tester.getTopLeft(find.textContaining('距營業額目標還差'));
+    final gap = tester.getTopLeft(_gap);
     final title = tester.getTopLeft(find.text('本月營收'));
     expect((mom.dy - title.dy).abs() < 12, isTrue, reason: '較上月同星期跟「本月營收」同一列');
     expect(mom.dx > title.dx + 100, isTrue, reason: '較上月同星期在右上角');
@@ -295,7 +298,7 @@ void main() {
     final repo = _Repo();
     await _open(tester, confirmed: true, repo: repo, role: Role.manager);
     expect(find.text('營業額目標 480,000'), findsOneWidget);
-    expect(find.textContaining('距營業額目標還差'), findsOneWidget);
+    expect(_gap, findsOneWidget);
     expect(find.textContaining('打平'), findsNothing);
     expect(find.textContaining('300,000'), findsNothing);
     expect(find.text('營業額目標'), findsOneWidget); // 設定按鈕

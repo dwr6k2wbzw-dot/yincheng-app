@@ -216,10 +216,10 @@ void main() {
         ];
       await _pump(tester, repo, (m) => Scaffold(body: PosScreen(membership: m)), drink: true);
       await board(tester);
-      expect(find.textContaining('單子太多，掃碼先停了（2／2）'), findsOneWidget, reason: '昨天的不算在 2 張裡');
+      expect(find.text('單子太多，掃碼先停。按「完成」就恢復'), findsOneWidget, reason: '今天兩張就滿了；昨天的不算');
       await _tap(tester, find.byKey(const Key('pos-board-menu')));
       await _tap(tester, find.byKey(const Key('pos-done-all')));
-      expect(find.textContaining('掃碼先停了'), findsNothing);
+      expect(find.textContaining('掃碼先停'), findsNothing);
       await tester.pump(const Duration(seconds: 60));
     });
 

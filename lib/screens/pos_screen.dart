@@ -1407,7 +1407,7 @@ class _PosScreenState extends State<PosScreen>
                   ? AppColors.bad
                   : AppColors.warn),
         ),
-      if (!_counter && busy != null) _strip(Icons.qr_code_2, '$busy。按「完成」就會恢復', AppColors.warn, key: const Key('pos-busy')),
+      if (!_counter && busy != null) _strip(Icons.qr_code_2, '單子太多，掃碼先停。按「完成」就恢復', AppColors.warn, key: const Key('pos-busy')),
       Expanded(child: _counter ? _counterView(menu) : _boardView()),
     ]);
   }
@@ -1457,7 +1457,8 @@ class _PosScreenState extends State<PosScreen>
     final style = big ? TextButton.styleFrom(minimumSize: const Size(72, 44), textStyle: AppFont.base.copyWith(fontSize: AppType.title, fontWeight: AppFont.heading)) : null;
     return Container(
       key: const Key('pos-old'),
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      // 左右跟下面的單對齊；全螢幕時上面是狀態列，留一點空
+      margin: big ? const EdgeInsets.fromLTRB(12, 10, 12, 0) : const EdgeInsets.fromLTRB(8, 0, 8, 8),
       padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
       decoration: BoxDecoration(
           color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.md), border: Border.all(color: AppColors.line)),

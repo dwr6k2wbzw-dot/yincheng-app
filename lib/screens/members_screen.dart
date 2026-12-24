@@ -303,13 +303,13 @@ class _InviteScreenState extends State<InviteScreen> {
             ),
             if (r == Role.manager && _askPayroll)
               Padding(
-                padding: const EdgeInsets.only(left: 40),
+                padding: const EdgeInsets.only(left: 44),
                 child: ManagerPayrollSwitch(
                     keyPrefix: 'invite', value: _payroll, onChanged: _busy ? null : (v) => setState(() => _payroll = v)),
               ),
             if (r == Role.manager && AppConfig.selfSignup && !_custom && _role == Role.manager && !_askPayroll)
               Padding(
-                padding: const EdgeInsets.only(left: 40, bottom: 8),
+                padding: const EdgeInsets.only(left: 44, bottom: 8),
                 child: Text('看不看得到大家的薪水，照老闆的設定。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ),
           ],

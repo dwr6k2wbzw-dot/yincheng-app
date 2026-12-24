@@ -1195,7 +1195,7 @@ String _clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.to
 
 /// 什麼時候點的：今天的寫「3 分鐘前」，昨天留下來的寫「昨天 14:35 點的」（原本寫「1920 分鐘前」）
 String posAgoText(PosOrder o, DateTime now) {
-  if (!posIsOld(o, now)) return '${o.minutesSince(now)} 分鐘前';
+  if (!posIsOld(o, now)) return o.minutesSince(now) < 1 ? '剛剛' : '${o.minutesSince(now)} 分鐘前';
   final t = toTaipei(o.createdAt);
   return '${_dayWord(toTaipei(now), t)}${_clock(t)} 點的';
 }

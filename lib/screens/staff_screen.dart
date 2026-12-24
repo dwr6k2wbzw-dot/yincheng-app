@@ -845,7 +845,7 @@ class _StaffScreenState extends State<StaffScreen> {
                     ),
                     if (askPay && r == Role.manager && role == Role.manager)
                       Padding(
-                        padding: const EdgeInsets.only(left: 40),
+                        padding: const EdgeInsets.only(left: 44),
                         child: ManagerPayrollSwitch(
                             keyPrefix: 'member', value: payroll, onChanged: (v) => setSheet(() => payroll = v)),
                       ),

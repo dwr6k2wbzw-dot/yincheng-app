@@ -12262,7 +12262,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   /// 飲料店的範例單：一張做到一半、一張公司訂的、一張外送平台、一張還沒收錢、一張拿走了
   List<PosOrder> _posSampleDrinks(String storeId) {
     final now = DateTime.now();
-    final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: beforeBizCutoff(now.hour * 60 + now.minute) ? 1 : 0));
+    final day = bizToday(); // 台北的營業日，跟結帳記的日子同一個（原本看裝置的時區，國外早上會差一天、取餐號從 1 重來）
     final m = _posMenuOf(storeId);
     PosDraftLine cup(String name, List<String> picks, [int qty = 1]) {
       final it = m.items.firstWhere((i) => i.name == name);
@@ -12296,7 +12296,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   /// 示範看板：一張在做、一張做好等取餐、一張出餐了還沒收錢
   List<PosOrder> _posSampleOrders(String storeId) {
     final now = DateTime.now();
-    final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: beforeBizCutoff(now.hour * 60 + now.minute) ? 1 : 0));
+    final day = bizToday(); // 台北的營業日，跟結帳記的日子同一個（原本看裝置的時區，國外早上會差一天、取餐號從 1 重來）
     PosOrderLine l(String id, String name, int price, int qty, [List<Map<String, dynamic>> opts = const []]) {
       final unit = price + opts.fold<int>(0, (s, o) => s + (o['price'] as int));
       return PosOrderLine(id: 'pl-${++_posSeq}', itemId: id, name: name, unitPrice: unit, qty: qty, options: opts, lineTotal: unit * qty,

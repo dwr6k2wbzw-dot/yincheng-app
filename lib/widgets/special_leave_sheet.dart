@@ -108,7 +108,7 @@ class _SpecialLeaveSheetState extends State<_SpecialLeaveSheet> {
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
             for (final h in _left) _person(h),
             const SizedBox(height: 12),
-            Text('不確定的先留空白，之後到「班表」最下面的月統計再設定。',
+            Text(_left.length == 1 ? '不確定就先不設定，之後到「班表」下面的月統計再填。' : '不確定的先留空白，之後到「班表」下面的月統計再填。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 12),
             FilledButton(
