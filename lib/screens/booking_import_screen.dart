@@ -31,7 +31,7 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
   String _requestId = const Uuid().v4();
   ImportResult? _preview;
   // 狀態欄分出來的列（不送資料庫，預覽、結果裡一起列）
-  List<ImportIssue> _localSkipped = const [], _localErrors = const [];
+  List<ImportIssue> _localSkipped = const [];
   // 凌晨的訂位：檔案的日期是哪一種（沒有凌晨的＝null，不問；B-16）
   ImportTable? _table;
   NightDate? _night;
@@ -153,7 +153,6 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
       _night = night;
       _rows = n.rows;
       _localSkipped = skipped;
-      _localErrors = t.errors;
       _preview = p.withLocal(skipped, t.errors);
     });
   }
@@ -208,24 +207,28 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
     }
   }
 
+  /// 第 5 批 B-20：有問題的列先跳過，其他的照樣匯入（原本一列不對，整個檔案都不能匯）。沒匯入的留在畫面上，照著自己補
   Future<void> _import() async {
     final p = _preview;
-    if (p == null || p.errors.isNotEmpty || p.ready == 0) return;
+    if (p == null || p.ready == 0) return;
+    final bad = {for (final e in p.errors) e.line};
+    final rows = [for (final r in _rows) if (!bad.contains(r.line)) r];
+    if (rows.isEmpty) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final r =
-          await _repo.importReservations(_store, _rows, _fileName, _requestId);
+          await _repo.importReservations(_store, rows, _fileName, _requestId);
       if (!mounted) return;
       if (r.errors.isNotEmpty) {
         // 預覽之後有人新增了同一筆、或日期剛好過了午夜：照新的結果再給老闆看一次
-        setState(() => _preview = r.withLocal(_localSkipped, _localErrors));
+        setState(() => _preview = r.withLocal(_localSkipped, p.errors));
         return;
       }
       setState(() {
-        _done = r.withLocal(_localSkipped, const []);
+        _done = r.withLocal(_localSkipped, p.errors);
         _preview = null;
         _rows = const [];
         _changed = true;
@@ -336,7 +339,8 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
               style: TextStyle(
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
-          Text('只匯入未來訂位。重複的自動略過，不寄信、不占線上名額。',
+          // 第 5 批 B-17：原本寫「不占線上名額」，其實會占（匯入 4 組，客人頁那個時段馬上變已滿）
+          Text('只匯入未來訂位。重複的自動略過，不寄信。會算進那天、那個時段的名額；超過也照樣匯入。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
@@ -397,6 +401,14 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
                 _done!.skipped.isEmpty
                     ? '在訂位管理照日期就看得到。'
                     : '另略過 ${_done!.skipped.length} 筆重複或無效訂位。'),
+            if (_done!.errors.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('還有 ${_done!.errors.length} 列沒匯入。改好再選一次檔案（已經匯入的會自動略過），或直接到訂位新增：',
+                  key: const Key('import-left'),
+                  style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.label, height: 1.45)),
+              const SizedBox(height: 6),
+              ..._issues(_done!.errors, AppColors.warn),
+            ],
           ],
           if (_preview != null && !_busy) ..._previewBlock(_preview!),
         ]),
@@ -478,7 +490,7 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
       ]),
       if (hasErrors) ...[
         const SizedBox(height: 14),
-        Text('有問題的列：改好檔案後再選一次（整個檔案都還沒匯入）',
+        Text(p.ready > 0 ? '有問題的列（可以先匯入其他的，這幾列之後再補）' : '有問題的列：改好檔案後再選一次',
             style: TextStyle(
                 color: AppColors.bad,
                 fontSize: AppType.small,
@@ -500,7 +512,7 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
           ),
         ),
       ],
-      if (!hasErrors && ok.isNotEmpty) ...[
+      if (ok.isNotEmpty) ...[
         const SizedBox(height: 12),
         Text(
             ok.length > _previewMax
@@ -522,11 +534,12 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
       SizedBox(
         width: double.infinity,
         child: FilledButton(
-          onPressed: hasErrors || p.ready == 0 || _busy ? null : _import,
-          child: Text(hasErrors
-              ? '有 ${p.errors.length} 列要先改好'
-              : p.ready == 0
-                  ? '沒有要匯入的（全部都已經有了）'
+          key: const Key('import-go'),
+          onPressed: p.ready == 0 || _busy ? null : _import,
+          child: Text(p.ready == 0
+              ? (hasErrors ? '有 ${p.errors.length} 列要先改好' : '沒有要匯入的（全部都已經有了）')
+              : hasErrors
+                  ? '先匯入 ${p.ready} 筆，跳過 ${p.errors.length} 筆有問題的'
                   : '確認匯入 ${p.ready} 筆'),
         ),
       ),
@@ -596,9 +609,10 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
                     fontSize: AppType.small, color: AppColors.muted))),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // 兩行：手機上一行放不下整支電話，核對時看不到後幾碼
             Text(r.phone.isEmpty ? r.name : '${r.name}・${r.phone}',
-                style: const TextStyle(fontSize: AppType.small),
-                maxLines: 1,
+                style: const TextStyle(fontSize: AppType.small, fontFeatures: tabular),
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis),
             if (night != null)
               Text('$night到店', style: TextStyle(fontSize: AppType.caption, color: AppColors.warn)),

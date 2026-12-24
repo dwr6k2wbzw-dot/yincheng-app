@@ -14,6 +14,7 @@ import '../services/brand_image.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
+import 'pos_setup_screen.dart';
 
 class PosMenuScreen extends StatefulWidget {
   const PosMenuScreen({super.key, required this.membership});
@@ -84,7 +85,18 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   Widget build(BuildContext context) {
     final menu = _menu;
     return Scaffold(
-      appBar: AppBar(title: const Text('菜單')),
+      appBar: AppBar(title: const Text('菜單'), actions: [
+        // 漲價：一頁改完全部（測試報告 E-17）
+        if (_canEdit && (menu?.items.any((i) => i.active) ?? false))
+          ReadOnlyGate(
+            label: '一次改價錢',
+            child: TextButton.icon(
+                key: const Key('pos-prices-all'),
+                onPressed: _openPrices,
+                icon: const Icon(Icons.price_change_outlined, size: 20),
+                label: const Text('一次改價錢')),
+          ),
+      ]),
       body: menu == null
           ? (_err != null
               ? ErrorView(message: friendlyError(_err!), onRetry: _load)
@@ -121,12 +133,33 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     );
   }
 
+  Future<void> _openPrices() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => PosSetupScreen(membership: widget.membership, pricesOnly: true)));
+    if (mounted) await _load();
+  }
+
   static List<PosCategory> _sorted(PosMenu menu) =>
       [...menu.categories]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
   List<Widget> _catSection(PosMenu menu) => [
         _sectionTitle('點單最上面那一排就是分類', _canEdit ? () => _editCategory(null) : null, 'pos-add-cat'),
         if (menu.categories.isEmpty) _empty('還沒有分類，例如：蛋餅、漢堡吐司、飲料'),
+        if (_canEdit && menu.categories.length >= 2)
+          ListTile(
+            key: const Key('pos-cat-order'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.swap_vert),
+            title: const Text('排分類的順序'),
+            subtitle: const Text('櫃檯和客人點餐頁都照這個排'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final cats = _sorted(menu);
+              final ids = await _editOrder('分類的順序', '拖曳調整。櫃檯、客人點餐頁都照這個排。',
+                  [for (final c in cats) (c.id, c.active ? c.name : '${c.name}（停用）')]);
+              if (ids != null) await _run(() => _repo.sortPosMenu(_store, 'category', ids, seen: [for (final c in cats) c.id]), '分類的順序存好了');
+            },
+          ),
         for (final c in _sorted(menu)) _categoryTile(c, menu),
       ];
 
@@ -190,9 +223,16 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
 
   /// 拖曳排「常用」的順序：櫃檯第一頁照這個排（GPT 第二輪 P2-06）
   Future<void> _editFeaturedOrder(PosMenu menu) async {
-    var list = [...menu.featuredItems];
-    final start = [for (final i in list) i.id];
-    bool changed() => !listEquals(start, [for (final i in list) i.id]);
+    final ids = await _editOrder(
+        '「常用」的順序', '拖曳調整點單第一頁的順序。', [for (final i in menu.featuredItems) (i.id, i.name)]);
+    if (ids != null) await _run(() => _repo.savePosFeaturedOrder(_store, ids), '常用的順序存好了');
+  }
+
+  /// 拖曳排順序的視窗：常用、分類、一個分類裡的餐點共用。回新的順序；沒改、不要存回 null
+  Future<List<String>?> _editOrder(String title, String hint, List<(String, String)> entries) async {
+    final list = [...entries];
+    final start = [for (final (id, _) in list) id];
+    bool changed() => !listEquals(start, [for (final (id, _) in list) id]);
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -221,8 +261,8 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const SheetTitle('「常用」的順序'),
-            Text('拖曳調整點單第一頁的順序。', style: TextStyle(color: AppColors.muted)),
+            SheetTitle(title),
+            Text(hint, style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 8),
             Flexible(
               child: ReorderableListView(
@@ -233,18 +273,18 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                   list.insert(to, list.removeAt(from));
                 }),
                 children: [
-                  for (final (i, it) in list.indexed)
+                  for (final (i, (id, name)) in list.indexed)
                     ListTile(
-                      key: Key('pos-fav-${it.id}'),
+                      key: Key('pos-fav-$id'),
                       contentPadding: EdgeInsets.zero,
                       leading: Text('${i + 1}', style: TextStyle(color: AppColors.muted)),
-                      title: Text(it.name),
+                      title: Text(name),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         // 一下移到最上面（GPT 第三輪 P2：拖到第一位不好放準）
                         if (i > 0)
                           // 寫字：圖示沒出來也認得（GPT 第四輪 P1-6）
                           TextButton.icon(
-                            key: Key('pos-fav-top-${it.id}'),
+                            key: Key('pos-fav-top-$id'),
                             icon: const Icon(Icons.vertical_align_top, size: 18),
                             label: const Text('移到第一個'),
                             onPressed: () => set(() => list.insert(0, list.removeAt(i))),
@@ -268,8 +308,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
         ),
       ),
     );
-    if (ok != true) return;
-    await _run(() => _repo.savePosFeaturedOrder(_store, [for (final i in list) i.id]), '常用的順序存好了');
+    return ok == true && changed() ? [for (final (id, _) in list) id] : null;
   }
 
   Widget _sectionTitle(String t, VoidCallback? onAdd, String key) => Padding(
@@ -319,7 +358,20 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     return [
       Padding(
           padding: const EdgeInsets.only(top: 8, bottom: 2),
-          child: Text(title, style: TextStyle(color: AppColors.muted))),
+          child: Row(children: [
+            Expanded(child: Text(title, style: TextStyle(color: AppColors.muted))),
+            if (_canEdit && items.length >= 2)
+              TextButton.icon(
+                key: Key('pos-sort-$title'),
+                onPressed: () async {
+                  final ids = await _editOrder('「$title」的順序', '拖曳調整。櫃檯、客人點餐頁都照這個排。',
+                      [for (final i in items) (i.id, i.active ? i.name : '${i.name}（停用）')]);
+                  if (ids != null) await _run(() => _repo.sortPosMenu(_store, 'item', ids, seen: [for (final i in items) i.id]), '「$title」的順序存好了');
+                },
+                icon: const Icon(Icons.swap_vert, size: 18),
+                label: const Text('排順序'),
+              ),
+          ])),
       for (final i in items)
         ListTile(
           key: Key('pos-item-row-${i.id}'),

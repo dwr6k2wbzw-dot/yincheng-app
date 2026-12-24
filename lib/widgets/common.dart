@@ -41,10 +41,14 @@ class LabeledIconButton extends StatelessWidget {
               child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                 IconTheme.merge(data: IconThemeData(size: 22, color: color), child: icon),
                 const SizedBox(height: 2),
-                Text(label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(fontSize: AppType.caption, height: 1.15, color: color ?? AppColors.muted)),
+                // 很窄的手機（320）一排五個：放不下就縮一點，不切掉最後一個字
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(fontSize: AppType.caption, height: 1.15, color: color ?? AppColors.muted)),
+                ),
               ]),
             ),
           ),
@@ -340,6 +344,7 @@ void showMessage(BuildContext context, String msg, {bool error = false, GlobalKe
     behavior: SnackBarBehavior.floating,
     margin: above == null ? null : snackBarMarginAbove(context, above),
     duration: open == null ? const Duration(milliseconds: 4000) : const Duration(seconds: 8),
+    persist: false, // 有按鈕的提示預設會一直留著（Flutter 3.38 起）
     // 字色跟提示的字一樣（紅底上看得清楚）
     action: open == null
         ? null

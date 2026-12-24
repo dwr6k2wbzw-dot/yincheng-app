@@ -4,6 +4,8 @@ library;
 
 import 'dart:math';
 
+import 'reservation_models.dart' show sortSlots;
+
 /// 開店設定做到哪（`onboarding_status`）
 class OnboardingStatus {
   final bool booking; // 訂位設定建好了
@@ -182,7 +184,7 @@ List<String> normalizeSlots(Iterable<String> raw) {
     if (h > 23 || mi > 59) continue;
     out.add('${h.toString().padLeft(2, '0')}:${mi.toString().padLeft(2, '0')}');
   }
-  return out.toList()..sort();
+  return sortSlots(out); // 半夜的時段排在晚上後面（第 5 批 B-01）
 }
 
 /// 當天訂位收到幾點，先放「最後一個時段前 1 小時」（2026-12-23 測試報告 A-08：原本一律下午 5 點，晚上才開的店收不到當晚的訂位）。

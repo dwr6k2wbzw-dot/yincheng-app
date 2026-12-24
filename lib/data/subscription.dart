@@ -303,13 +303,23 @@ String? subscriptionFormula(SubscriptionStatus s) {
 
 /// 條款（服務條款、隱私權政策、資料處理約定）的一個版本
 class TermsDoc {
-  const TermsDoc({required this.doc, required this.version, required this.title, required this.url});
+  const TermsDoc({required this.doc, required this.version, required this.title, required this.url, this.first = false});
   final String doc, version, title, url;
 
+  /// 這份他從來沒同意過（ops 0364）：不是「條款有更新」，是第一次看
+  final bool first;
+
   factory TermsDoc.fromJson(Map<String, dynamic> j) => TermsDoc(
-      doc: j['doc'] as String, version: j['version'] as String, title: j['title'] as String, url: j['url'] as String);
+      doc: j['doc'] as String,
+      version: j['version'] as String,
+      title: j['title'] as String,
+      url: j['url'] as String,
+      first: j['first'] == true);
 
   Map<String, String> toAccept() => {'doc': doc, 'version': version};
+
+  /// 「terms@2026-12-10」：註冊時記在帳號上，第一次登入照這個記同意
+  String get tag => '$doc@$version';
 }
 
 /// 公版條款頁（App 旁邊的 legal/，跟資料庫裡的網址同一份；資料庫還沒設定版本時用）

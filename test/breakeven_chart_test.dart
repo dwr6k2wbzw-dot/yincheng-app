@@ -108,6 +108,26 @@ void main() {
     expect(be.right, closeTo(t.getRect(find.byType(BreakevenChart)).right, 0.5));
   });
 
+  testWidgets('打平那條線很低、月初就過了：打平的字放右邊，累計線不會劃過數字（第 5 批）', (t) async {
+    await t.pumpWidget(chart(breakeven: 160000, target: 900000));
+    final box = t.getRect(find.byType(BreakevenChart)), be = t.getRect(find.text('打平（手動）160,000'));
+    expect(be.right, closeTo(box.right, 0.5));
+    expect(t.getRect(find.text('營業額目標 900,000')).left, closeTo(box.left, 0.5));
+    // 月底才過的：左邊沒有金線，字照舊放左邊
+    await t.pumpWidget(chart(breakeven: 560000, target: 900000));
+    expect(t.getRect(find.text('打平（手動）560,000')).left, closeTo(box.left, 0.5));
+  });
+
+  testWidgets('兩條線只差一行字高：打平的字不會被營業額目標那條虛線劃過', (t) async {
+    for (final be in [370000.0, 393000.0, 410000.0]) {
+      await t.pumpWidget(chart(breakeven: be, target: 480000, onTapTarget: () {}));
+      final line = t.getRect(find.byKey(const Key('target-line'))).center.dy; // 上下各 12，正中間就是線
+      final text = t.getRect(find.textContaining('打平（手動）'));
+      expect(line < text.top || line > text.bottom, isTrue, reason: '$be：線在 $line、字在 ${text.top}～${text.bottom}');
+      expect(text.overlaps(t.getRect(find.text('營業額目標 480,000'))), isFalse);
+    }
+  });
+
   testWidgets('沒設打平、目標：只有累計線，不寫字', (t) async {
     await t.pumpWidget(chart());
     expect(find.textContaining('打平'), findsNothing);

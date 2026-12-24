@@ -160,7 +160,6 @@ class _PosScreenState extends State<PosScreen>
   bool _cartRestored = false; // 手機裡存的購物車拿回來了沒；還沒拿回來不能存（會用空的蓋掉存檔）
   ValueNotifier<Membership?>? _fullMember; // 開著的全螢幕那一頁用的身分：這一頁的身分變了就跟著換，這一頁不見了就關掉（Codex P1）
   final _railCtl = ScrollController();
-  double _railStep = 0; // 看單一張單佔多寬（含間距；跳到某一張用）
 
   @override
   Duration get autoRefreshEvery => const Duration(seconds: 10);
@@ -1033,20 +1032,21 @@ class _PosScreenState extends State<PosScreen>
           if (!mounted) return;
           _clearDraft();
           setState(() => _last = null);
-          _say('第 ${r.number} 號已存，請到看單核對收款。${friendlyError(e)}', color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
+          _say('第 ${r.number} 號存好了，但不確定有沒有收款，請到看單核對。${friendlyError(e)}',
+              color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
           autoRefresh().ignore();
           return;
         }
       }
       _done(r, method, method == 'cash' ? received : null);
-    } on StaleWrite catch (st) {
+    } on StaleWrite {
       // 別台剛改過這張單（GPT CR-POS-06）：沒存。離開改單、重讀，請店員重新打開這張單再改
       if (!mounted) return;
       _clearDraft();
       try {
         await autoRefresh();
       } catch (_) {}
-      if (mounted) _say('${st.message}，請重新打開這張單', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
+      if (mounted) _say('這次沒有存：這張單剛剛在別台改過。請重新打開再改', color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
     } catch (e) {
       // 價錢剛剛被別台改過（ops 0302）：沒建單、沒收錢。照現在的價錢重算購物車，請店員再確認一次（GPT CR-POS-01）
       if (!mounted) return;
@@ -1126,7 +1126,7 @@ class _PosScreenState extends State<PosScreen>
         if (_pick?.method == 'cash') _pick = (method: 'cash', given: null); // 金額變了，重選面額，稍後收仍保留
       });
       _saveCart().ignore();
-      _say('價錢剛剛改過了：合計 ${ntd(before)} → ${ntd(_total)}，請跟客人確認後再收',
+      _say('合計改成 ${ntd(_total)}（原本 ${ntd(before)}）：菜單剛改過價錢，請跟客人確認再收',
           color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
     } catch (e) {
       if (mounted) {
@@ -1187,7 +1187,8 @@ class _PosScreenState extends State<PosScreen>
   }
 
   /// 收款後的那一句：另一台已經收過了要講清楚，不要兩台都寫「收好了」（GPT CR-POS-15）
-  void _sayPaid(PosOrder o, PosPayResult x, {int? fallback, bool withTotal = false}) {
+  /// [quick]＝一下就記成現金的那顆「收現」：5 秒內可以復原（回到還沒收錢；測試報告 E-31）
+  void _sayPaid(PosOrder o, PosPayResult x, {int? fallback, bool quick = false}) {
     if (!mounted) return;
     if (x.already) {
       _say('第 ${o.number} 號剛剛已經收好了（${posPayText(x.method)}），不用再收', color: AppColors.warn, icon: Icons.info_outline);
@@ -1197,17 +1198,27 @@ class _PosScreenState extends State<PosScreen>
     _say(
         change != null && change > 0
             ? '第 ${o.number} 號收好了，找 ${ntd(change)}'
-            : '第 ${o.number} 號收好了${withTotal ? ' ${ntd(o.total)}' : ''}',
+            : '第 ${o.number} 號收好了${quick ? ' ${ntd(o.total)}' : ''}',
         // 按錯付款方式（客人付 LINE Pay、按成收現）：馬上改（測試報告 E-04）
-        undo: _settings.payMethods.any((m) => m != x.method)
-            ? () {
-                final now = _orders.where((y) => y.id == o.id).firstOrNull;
-                if (now != null) _fixPay(now);
-              }
-            : null,
-        undoLabel: '收錯了？改',
-        seconds: 8);
+        undo: quick
+            ? () => _undoPay(o)
+            : _settings.payMethods.any((m) => m != x.method)
+                ? () {
+                    final now = _orders.where((y) => y.id == o.id).firstOrNull;
+                    if (now != null) _fixPay(now);
+                  }
+                : null,
+        undoLabel: quick ? '復原' : '收錯了？改',
+        seconds: quick ? 5 : 8);
   }
+
+  /// 剛按的「收現」按錯了：回到還沒收錢，營收也拿掉（ops 0364）
+  Future<void> _undoPay(PosOrder o) => _act(() async {
+        await _repo.posUndoPay(o.id);
+        if (!mounted) return;
+        if (_last?.id == o.id) _last = null;
+        _say('第 ${o.number} 號改回還沒收錢');
+      }, money: true);
 
   Future<void> _cancel(PosOrder o) async {
     final reason =
@@ -1254,7 +1265,7 @@ class _PosScreenState extends State<PosScreen>
   /// 待收款卡片上直接「收現 $X」：剛好付現金，一下就收好（GPT 第二輪 P2-05、前 5 項第 4 名）
   Future<void> _payCash(PosOrder o) => _act(() async {
         final x = await _repo.posPayOrder(o.id, 'cash', expectedTotal: o.total, expectUnpaid: true);
-        _sayPaid(o, x, withTotal: true);
+        _sayPaid(o, x, quick: true);
       }, money: true);
 
   /// 「送出・稍後收」：一下就送出，不用先切換再按一次（GPT 第二輪 P1-03）
@@ -1519,11 +1530,8 @@ class _PosScreenState extends State<PosScreen>
               const ButtonSegment(value: true, label: Text('點單')),
               ButtonSegment(
                   value: false,
-                  label: Text([
-                    '看單',
-                    if (active > 0) '$active',
-                    if (unpaid > 0 && roomy) '・未收 $unpaid',
-                  ].join(' '), maxLines: 1, softWrap: false)),
+                  label: Text('看單${active > 0 ? ' $active' : ''}${unpaid > 0 && roomy ? '・未收 $unpaid' : ''}',
+                      maxLines: 1, softWrap: false)),
             ],
             selected: {_counter},
             showSelectedIcon: false,
@@ -1825,10 +1833,13 @@ class _PosScreenState extends State<PosScreen>
       color = AppColors.muted;
     }
     final due = unpaid.fold<int>(0, (s, o) => s + o.total);
+    // 全螢幕的看單：站遠一點也看得到，高一點、字大一點
+    final large = board && widget.full;
+    // 提醒（沒存、價錢改了）：寫兩行、旁邊不放「待收」，後半句才不會被切掉（測試報告 E-14）
+    final alarm = f != null && !_offline && f.color != AppColors.good;
     return SizedBox(
       key: const Key('pos-status'),
-      // 全螢幕的看單：站遠一點也看得到，高一點、字大一點
-      height: board ? 52 : 44,
+      height: large ? 52 : 44,
       child: Material(
         color: color == AppColors.muted ? Colors.transparent : color.withValues(alpha: 0.14),
         child: Row(children: [
@@ -1839,16 +1850,17 @@ class _PosScreenState extends State<PosScreen>
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(children: [
-                  Icon(icon, size: board ? 22 : 18, color: color),
+                  Icon(icon, size: large ? 22 : 18, color: color),
                   const SizedBox(width: 8),
                   Expanded(
                       child: Text(text,
-                          maxLines: 1,
+                          maxLines: alarm ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               color: color == AppColors.muted ? AppColors.muted : null,
                               fontWeight: AppFont.heading,
-                              fontSize: big || board ? AppType.title : null))),
+                              height: alarm ? 1.25 : null,
+                              fontSize: alarm ? (large ? AppType.body : AppType.small) : big || large ? AppType.title : null))),
                 ]),
               ),
             ),
@@ -1862,7 +1874,7 @@ class _PosScreenState extends State<PosScreen>
                       setState(() => _flash = null);
                       u();
                     },
-              style: board
+              style: large
                   ? TextButton.styleFrom(
                       minimumSize: const Size(88, 44),
                       textStyle: AppFont.base.copyWith(fontSize: AppType.title, fontWeight: AppFont.heading))
@@ -1873,7 +1885,8 @@ class _PosScreenState extends State<PosScreen>
             // 剛收完款：按錯付款方式，馬上改（測試報告 E-04）
             TextButton(key: const Key('pos-last-fix'), onPressed: _busy ? null : () => _fixPay(o), child: const Text('收錯了？改'))
           // 只看幾類的那台（煎台、飲料台）不收錢，也沒有待收款那一格
-          else if (unpaid.isNotEmpty && _station.isAll && !(board && _tab == PosBoardTab.unpaid))
+          // 手機的看單：上面的分格鈕就寫著待收款幾張，這裡不重複
+          else if (!alarm && unpaid.isNotEmpty && _station.isAll && (!board || widget.full && _tab != PosBoardTab.unpaid))
             TextButton(
               key: const Key('pos-unpaid-jump'),
               onPressed: () {
@@ -2980,39 +2993,9 @@ class _PosScreenState extends State<PosScreen>
             onChanged: (v) => setState(() => _q = v),
           ),
         ),
-      // 全螢幕：固定高度的一列（剛做完的事、連不上、掃碼新單、還有幾張在做），單子的位置不會上下跳
-      if (full)
-        _statusRow(board: true)
-      // 剛做完的事寫在這裡（不蓋上面的分頁鈕、不蓋卡片的按鈕；GPT 第四輪 P2-1）
-      else if (_flash case final f?)
-        Material(
-          key: const Key('pos-board-flash'),
-          color: f.color.withValues(alpha: 0.14),
-          child: SizedBox(
-            height: 44,
-            child: Row(children: [
-              const SizedBox(width: 12),
-              Icon(f.icon, size: 18, color: f.color),
-              const SizedBox(width: 8),
-              Expanded(
-                  child: Text(f.text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: AppFont.heading))),
-              if (f.undo case final u?)
-                TextButton(
-                  key: const Key('pos-board-undo'),
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          setState(() => _flash = null);
-                          u();
-                        },
-                  child: Text(f.label),
-                ),
-            ]),
-          ),
-        ),
+      // 固定高度的一列（剛做完的事、連不上、掃碼新單、還有幾張在做），單子的位置不會上下跳。
+      // 手機原本是有事才冒出來、把整排單往下推 44 點，連按兩樣第二下容易按到隔壁（測試報告 E-31）
+      _statusRow(board: true),
       if (_tab == PosBoardTab.active && old.isNotEmpty) _oldStrip(old, big: full),
       if (_tab == PosBoardTab.totals)
         Expanded(child: _totalsView(full))
@@ -3032,22 +3015,30 @@ class _PosScreenState extends State<PosScreen>
                   )
                 ])
               : wide
-                  ? SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(8),
-                      child: Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final o in list)
-                          SizedBox(width: 340, child: _orderCard(o))
-                      ]),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-                      children: [
-                        for (final o in list)
-                          Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: _orderCard(o))
-                      ],
+                  // 一張最窄 300，把寬度排滿（第 5 批：原本固定 340，平板右邊空一大塊、一排只有兩張）
+                  ? LayoutBuilder(builder: (c, box) {
+                      const gap = 8.0, narrowest = 300.0;
+                      final room = box.maxWidth - gap * 2;
+                      final cols = math.max(1, ((room + gap) / (narrowest + gap)).floor());
+                      final w = ((room - gap * (cols - 1)) / cols).floorToDouble();
+                      return SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(gap),
+                        child: Wrap(spacing: gap, runSpacing: gap, children: [
+                          for (final o in list) SizedBox(width: w, child: _orderCard(o, compact: w < 340))
+                        ]),
+                      );
+                    })
+                  : LayoutBuilder(
+                      builder: (c, box) => ListView(
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                        children: [
+                          for (final o in list)
+                            Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: _orderCard(o, compact: box.maxWidth < 356))
+                        ],
+                      ),
                     ),
         ),
       ),
@@ -3337,7 +3328,7 @@ class _PosScreenState extends State<PosScreen>
   }
 
   // ---------------- 全螢幕的看單：大字單子 ----------------
-  /// 一張單一欄、整欄高，像出單機出來的單子排成一排，先來的在左邊；字跟著欄寬放大。
+  /// 像出單機出來的單子排成一排，先來的在左邊、上面；短的上下疊在同一欄，字跟著欄寬放大。
   /// 手機寬度改成一張一張往下排。進行中、待收款都用這個（今天是查舊單的清單，照舊用卡片）。
   Widget _ticketRail(List<PosOrder> list) {
     if (list.isEmpty) return _railEmpty();
@@ -3346,7 +3337,6 @@ class _PosScreenState extends State<PosScreen>
       final quiet = DateTime.now().isBefore(_quietUntil);
       // 手機直放（窄），或手機橫放這種矮螢幕（整欄高的單子放不下）：一張一張往下排
       if (box.maxWidth < 600 || box.maxHeight < 440) {
-        _railStep = 0;
         final side = box.maxWidth > 580 ? (box.maxWidth - 560) / 2 : 10.0;
         return AbsorbPointer(
           absorbing: quiet,
@@ -3365,11 +3355,23 @@ class _PosScreenState extends State<PosScreen>
       }
       const gap = 12.0, pad = 12.0;
       final cols = _railCols(box.maxWidth);
-      // 右邊還有單：露出下一張的邊，一看就知道可以往左滑
-      final peek = list.length > cols ? 40.0 : 0.0;
-      final w = (box.maxWidth - pad * 2 - gap * (cols - 1) - peek) / cols;
-      _railStep = w + gap;
-      final scale = posTicketScale(w);
+      final room = box.maxHeight - pad * 2;
+      double widthOf(double peek) => (box.maxWidth - pad * 2 - gap * (cols - 1) - peek) / cols;
+      // 短的單上下疊在同一欄（測試報告 E-30），單子有多高照字數估；只差一點放不下就把字縮一點
+      (double, List<List<PosOrder>>) fitAt(double w) => posFit(list,
+          cols: cols,
+          height: room,
+          scale: posTicketScale(w),
+          heightOf: (o, s) =>
+              posTicketHeight(o, s, w, lines: _station.linesOf(o), money: _station.isAll || o.status == 'pending'),
+          gap: gap);
+      // 右邊還有單：露出下一欄的邊，一看就知道可以往左滑
+      var w = widthOf(0);
+      var (scale, rail) = fitAt(w);
+      if (rail.length > cols) {
+        w = widthOf(40);
+        (scale, rail) = fitAt(w);
+      }
       return AbsorbPointer(
         absorbing: quiet,
         child: ListView.separated(
@@ -3377,9 +3379,25 @@ class _PosScreenState extends State<PosScreen>
           controller: _railCtl,
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.all(pad),
-          itemCount: list.length,
+          itemCount: rail.length,
           separatorBuilder: (_, __) => const SizedBox(width: gap),
-          itemBuilder: (_, i) => SizedBox(width: w, child: _ticket(list[i], scale, fill: true)),
+          itemBuilder: (_, i) => SizedBox(
+            width: w,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final (j, o) in rail[i].indexed) ...[
+                if (j > 0) const SizedBox(height: gap),
+                // 高度照估的比例分；估少了單子裡面自己捲，不會擠爆
+                Flexible(
+                  flex: math.max(
+                      1,
+                      posTicketHeight(o, scale, w,
+                              lines: _station.linesOf(o), money: _station.isAll || o.status == 'pending')
+                          .round()),
+                  child: _ticket(o, scale, fill: true),
+                ),
+              ],
+            ]),
+          ),
         ),
       );
     });
@@ -3409,7 +3427,7 @@ class _PosScreenState extends State<PosScreen>
       );
 
   /// 一張大字的單子：取餐號最大，誰的單、多久前；一樣一行（份數、品名，加料和備註用提醒色）；
-  /// 最下面金額、收了沒，和一排大按鈕。[s]＝字級倍數（單子越寬越大）；[fill]＝整欄高（品項太多在裡面捲）
+  /// 最下面金額、收了沒，和一排大按鈕。[s]＝字級倍數（單子越寬越大）；[fill]＝高度有上限（品項太多在裡面捲）
   Widget _ticket(PosOrder o, double s, {required bool fill}) {
     final now = DateTime.now();
     final mins = o.minutesSince(now);
@@ -3459,7 +3477,7 @@ class _PosScreenState extends State<PosScreen>
       padding: EdgeInsets.fromLTRB(16 * s, 14 * s, 16 * s, 16 * s),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${o.number}',
@@ -3486,7 +3504,7 @@ class _PosScreenState extends State<PosScreen>
                     style: TextStyle(fontSize: 22 * s, color: AppColors.warn, fontWeight: AppFont.heading)),
               ),
             rule,
-            if (fill) Expanded(child: _TicketLines(scale: s, children: lines)) else ...lines,
+            if (fill) Flexible(child: _TicketLines(scale: s, children: lines)) else ...lines,
             rule,
             // 這台只負責做的（煎台、飲料那台）：不放金額、收款，只有「這站好了」
             if (_station.isAll || waiting) ...[
@@ -3638,7 +3656,8 @@ class _PosScreenState extends State<PosScreen>
         PosBoardTab.today => '今天還沒有點單',
       };
 
-  Widget _orderCard(PosOrder o, {bool inSheet = false}) {
+  /// [compact]＝卡片窄：有「完成」按鈕的不再寫「製作中」，按鈕才放得下
+  Widget _orderCard(PosOrder o, {bool inSheet = false, bool compact = false}) {
     final now = DateTime.now();
     final alert = o.servedUnpaid;
     final payText = o.payText;
@@ -3746,11 +3765,12 @@ class _PosScreenState extends State<PosScreen>
               style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
         Row(children: [
-          Text(o.stateText,
-              style: TextStyle(
-                  color: o.status == 'pending'
-                      ? AppColors.warn
-                      : AppColors.muted)),
+          if (!compact || o.status != 'open' || o.makeStatus == 'served')
+            Text(o.stateText,
+                style: TextStyle(
+                    color: o.status == 'pending'
+                        ? AppColors.warn
+                        : AppColors.muted)),
           const Spacer(),
           ..._orderButtons(o, inSheet: inSheet),
           if (o.status != 'cancelled') _orderMenu(o, inSheet: inSheet),
@@ -3948,7 +3968,7 @@ class _TicketLinesState extends State<_TicketLines> {
 
   @override
   Widget build(BuildContext context) => Stack(children: [
-        ListView(controller: _ctl, padding: EdgeInsets.zero, children: widget.children),
+        ListView(controller: _ctl, padding: EdgeInsets.zero, shrinkWrap: true, children: widget.children),
         if (_more)
           Positioned(
             left: 0,
@@ -4182,7 +4202,9 @@ Future<String?> showPosFixPaySheet(BuildContext context, PosOrder o, List<String
 
 Future<String?> showPosCancelSheet(BuildContext context, PosOrder o,
     {List<PosOrder> addOns = const []}) {
-  const quick = ['客人不要了', '點錯了', '賣完了', '重複點單'];
+  // 掃碼單：這幾種原因會寫在客人的點餐頁上（ops 0364，測試報告 E-20：原本只看到「店家取消了」）
+  const told = ['賣完了', '要打烊了', '重複點單'];
+  final quick = [if (o.source == 'qr') ...['賣完了', '要打烊了'], '客人不要了', '點錯了', if (o.source != 'qr') '賣完了', '重複點單'];
   final ctrl = TextEditingController();
   String? err;
   return showModalBottomSheet<String>(
@@ -4237,6 +4259,16 @@ Future<String?> showPosCancelSheet(BuildContext context, PosOrder o,
                           InputDecoration(labelText: '原因', errorText: err),
                       onChanged: (_) => set(() => err = null),
                     ),
+                    if (o.source == 'qr')
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                            told.contains(ctrl.text.trim())
+                                ? '客人的點餐頁會寫「${ctrl.text.trim()}」。'
+                                : '客人的點餐頁只會寫「店家取消了」，不會寫這個原因。',
+                            key: const Key('pos-cancel-told'),
+                            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      ),
                     FilledButton(
                       key: const Key('pos-cancel-go'),
                       style: FilledButton.styleFrom(

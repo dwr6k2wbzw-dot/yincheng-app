@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'pos_menu_screen.dart';
 import 'pos_qr_screen.dart';
 import '../data/pos.dart';
@@ -12,6 +14,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
+import '../data/start_state.dart';
 import '../data/start_todo.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
@@ -186,6 +189,11 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, _Data d)
     if (!context.mounted || ModalRoute.of(context)?.isCurrent != true || !canOpen()) return;
     if (hasDraft) return _openScheduleStep(context, m, t, draftMonth: month);
   }
+  // 「設好排班人力」：直接打開每天要幾個人，對的話按「這樣就對了」就打勾
+  // （測試報告 A-11：原本只切到班表，最顯眼的是「新增員工」，找不到哪裡設人數）
+  if (t.id == 'schedule' && !t.done && t.scheduleStep == null && AppConfig.selfSignup && m.role == Role.owner) {
+    return _openScheduleStep(context, m, t);
+  }
   if (t.scheduleStep != null && t.action == null) {
     final missingStaff = d.list.where((item) => item.id == 'roster' && !item.done).firstOrNull;
     if (t.id == 'firstPlan' && missingStaff != null) {
@@ -214,26 +222,8 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, _Data d)
   markOverviewDataChanged(); // 回來時總覽的卡片、整頁清單重讀進度
 }
 
-/// 記下最想先解決什麼。選「現場、外帶為主」時，訂位那兩件一起記成略過——記在略過清單裡，之後按「放回來」才放得回來
-/// （BIZ-1218 #18；Codex P2：原本每次算的時候硬標略過，按了放回來也沒用）
-Future<void> _saveFocus(String store, String focus) async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(startFocusKey(store), focus);
-    if (focus == 'walkin') {
-      await prefs.setStringList(startSkipKey(store), {...?prefs.getStringList(startSkipKey(store)), ...walkinSkips}.toList());
-    }
-  } catch (_) {}
-}
-
-Future<void> _setSkip(String store, String id, bool skip) async {
-  final prefs = await SharedPreferences.getInstance();
-  final cur = {...?prefs.getStringList(startSkipKey(store))};
-  skip ? cur.add(id) : cur.remove(id);
-  await prefs.setStringList(startSkipKey(store), cur.toList());
-}
-
-/// 總覽最上面的卡片（公版、老闆）
+/// 總覽最上面的卡片（公版、老闆）。已經記了 7 天以上營收的店收成一條「新手待辦還有 N 項」
+/// （測試報告 F-14：用了兩個月的店，第一個畫面還是這張大卡片，本月營收要往下滑）
 class StartTodoCard extends StatefulWidget {
   const StartTodoCard({super.key, required this.membership});
   final Membership membership;
@@ -245,6 +235,8 @@ class _StartTodoCardState extends State<StartTodoCard> {
   _Data? _d;
   int _loadSeq = 0;
   bool _hidden = true; // 讀完才知道；先不畫，免得收起來的卡片閃一下
+  bool _synced = false;
+  bool _established = false; // 記過 7 天以上營收
 
   String get _store => widget.membership.storeId;
 
@@ -264,8 +256,16 @@ class _StartTodoCardState extends State<StartTodoCard> {
   Future<void> _load() async {
     if (!mounted) return;
     final seq = ++_loadSeq;
+    final repo = AppScope.of(context).repo;
     try {
-      final hidden = (await SharedPreferences.getInstance()).getBool(startHiddenKey(_store)) ?? false;
+      final prefs = await SharedPreferences.getInstance();
+      if (!_synced) {
+        // 先跟資料庫對一次：在別台選過、略過、收起來的，這台一樣（ops 0364）
+        final days = await syncStartState(repo, _store, prefs);
+        _synced = true;
+        _established = (days ?? 0) >= startEstablishedDays;
+      }
+      final hidden = prefs.getBool(startHiddenKey(_store)) ?? false;
       if (!mounted || seq != _loadSeq || hidden) return;
       final d = await _loadTodos(context, widget.membership);
       if (mounted && seq == _loadSeq) {
@@ -283,14 +283,12 @@ class _StartTodoCardState extends State<StartTodoCard> {
   Future<void> _hide() async {
     _loadSeq++;
     setState(() => _hidden = true);
-    try {
-      await (await SharedPreferences.getInstance()).setBool(startHiddenKey(_store), true);
-    } catch (_) {}
+    await saveStartHidden(AppScope.of(context).repo, _store, true);
     if (mounted) showMessage(context, '收起來了，之後從右上角「⋯ → 新手待辦」打開');
   }
 
   Future<void> _pick(String focus) async {
-    await _saveFocus(_store, focus);
+    await saveStartFocus(AppScope.of(context).repo, _store, focus);
     await _load();
   }
 
@@ -311,6 +309,38 @@ class _StartTodoCardState extends State<StartTodoCard> {
     final (done, total) = startTodoProgress(showSteps ? steps : d.list);
     // 總覽不裝卡片時（老闆 2026-12-17）：下面接一條細線，不另外留空
     final flat = FlatSections.of(context);
+    // 已經在用的店：只留一條，點了看全部；都做完就不佔位置
+    if (_established) {
+      if (open.isEmpty) return const SizedBox.shrink();
+      final line = Row(children: [
+        Expanded(
+          child: InkWell(
+            key: const Key('start-todo-line'),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: _openAll,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(children: [
+                Icon(Icons.flag_outlined, color: AppColors.primary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text('新手待辦還有 ${open.length} 項', style: const TextStyle(fontSize: AppType.body))),
+                Icon(Icons.chevron_right, color: AppColors.muted),
+              ]),
+            ),
+          ),
+        ),
+        IconButton(
+            key: const Key('start-todo-line-hide'),
+            tooltip: '收起來',
+            onPressed: _hide,
+            icon: Icon(Icons.close, size: 20, color: AppColors.muted)),
+      ]);
+      return flat
+          ? Column(children: [line, Divider(height: 1, color: AppColors.line)])
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: SectionCard(padding: const EdgeInsets.fromLTRB(16, 2, 4, 2), child: line));
+    }
     final card = SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _TodoHeader(
@@ -367,15 +397,25 @@ class _StartTodoScreenState extends State<StartTodoScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // 要用 AppScope，不能在 initState 讀（Codex P2）
-    _future ??= _loadTodos(context, widget.membership);
+    _future ??= _first();
+  }
+
+  /// 第一次打開：先跟資料庫對一次（在別台選過、略過的這台一樣）。從 ⋯ 打開＝想再看到：
+  /// 總覽的卡片也放回來（收起來之後「可以再打開」）
+  Future<_Data> _first() async {
+    final repo = AppScope.of(context).repo;
+    try {
+      await syncStartState(repo, _store, await SharedPreferences.getInstance());
+      await saveStartHidden(repo, _store, false);
+    } catch (_) {}
+    if (!mounted) return Completer<_Data>().future; // 已經離開這一頁，不用再讀
+    return _loadTodos(context, widget.membership);
   }
 
   @override
   void initState() {
     super.initState();
     overviewDataChanged.addListener(_reload);
-    // 從 ⋯ 打開＝想再看到：總覽的卡片也放回來（收起來之後「可以再打開」）
-    SharedPreferences.getInstance().then((p) => p.remove(startHiddenKey(_store)), onError: (_) => false);
   }
 
   @override
@@ -389,14 +429,12 @@ class _StartTodoScreenState extends State<StartTodoScreen> {
   }
 
   Future<void> _pick(String focus) async {
-    await _saveFocus(_store, focus);
+    await saveStartFocus(AppScope.of(context).repo, _store, focus);
     _reload();
   }
 
   Future<void> _skip(StartTodo t, bool skip) async {
-    try {
-      await _setSkip(_store, t.id, skip);
-    } catch (_) {}
+    await saveStartSkip(AppScope.of(context).repo, _store, t.id, skip);
     _reload();
     if (mounted) showMessage(context, skip ? '「${t.title}」略過了，在最下面可以放回來' : '「${t.title}」放回來了');
   }

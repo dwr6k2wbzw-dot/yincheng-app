@@ -61,6 +61,20 @@ class _LoginScreenState extends State<LoginScreen> {
         if (mounted) _openPair(prefill: pair);
       });
     }
+    if (AppConfig.selfSignup) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final docs = await AppScope.of(context).repo.termsCurrent();
+        if (!mounted || docs.isEmpty) return;
+        setState(() {
+          final before = _signupDocs.length;
+          _current = docs;
+          // 已經勾了才讀到：條款沒有換，只是知道是哪一版。多出一份的（自己開店的「資料處理約定」）
+          // 勾的時候還沒看到，不能算同意過，請他再勾一次
+          if (_signupDocs.length > before) _agree = false;
+        });
+      });
+    }
     final code = inviteLinkCode;
     if (code != null) {
       _fromLink = true;
@@ -124,6 +138,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// 收尾清單 #5（2026-12-07）：切換「登入／我要開店／我有邀請碼」時，紅字清掉、密碼清空並遮起來（Email 留著，同一個人）
   void _resetForm() {
     _clearErrs();
+    _agree = false; // 開店和加入要同意的份數不一樣，換一邊就重新勾
     _showPw = _showPw2 = false;
     _password.clear();
     _password2.clear();
@@ -166,7 +181,9 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       // 必修 #4：邀請碼也存在帳號上，換手機、換瀏覽器點確認信也能自動加入
       final signedIn = await repo.signUp(email, _password.text,
-          captchaToken: await authCaptchaToken(), inviteCode: _own ? null : code);
+          captchaToken: await authCaptchaToken(),
+          inviteCode: _own ? null : code,
+          terms: [for (final d in _signupDocs) if (d.version.isNotEmpty) d.tag]);
       if (!signedIn && mounted) {
         await showDialog<void>(
           context: context,
@@ -330,10 +347,20 @@ class _LoginScreenState extends State<LoginScreen> {
   static final _legalDocs = [
     for (final (t, u) in termsLinks.take(2)) TermsDoc(doc: '', version: '', title: t, url: u),
   ];
-  Widget _legal(String lead, {bool center = true}) {
+
+  /// 現在的條款版本（ops 0364）；讀不到＝空的（照舊用 App 旁邊那幾頁的網址，登入後再請他同意）
+  List<TermsDoc> _current = const [];
+
+  /// 註冊頁勾同意的那幾份：自己開店的多一份「資料處理約定」，建店時就不用再勾一次（測試報告 A-02）
+  List<TermsDoc> get _signupDocs {
+    if (_current.isEmpty) return _legalDocs;
+    return [for (final d in _current) if (_own || d.doc != 'dpa') d];
+  }
+
+  Widget _legal(String lead, {bool center = true, List<TermsDoc>? docs}) {
     final style = TextStyle(fontSize: AppType.small, height: 1.6, color: AppColors.muted);
     return Text.rich(
-      TextSpan(style: style, children: [TextSpan(text: lead), ...termsLinkSpans(_legalDocs, style: style)]),
+      TextSpan(style: style, children: [TextSpan(text: lead), ...termsLinkSpans(docs ?? _legalDocs, style: style)]),
       key: const Key('login-legal'),
       textAlign: center ? TextAlign.center : TextAlign.start,
     );
@@ -520,7 +547,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   if (_agree) _agreeErr = null;
                                 }),
                       ),
-                      Expanded(child: _legal('我已閱讀並同意', center: false)),
+                      Expanded(child: _legal('我已閱讀並同意', center: false, docs: _signupDocs)),
                     ]),
                     if (_agreeErr != null)
                       Padding(

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/biz_cutoff.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
@@ -266,13 +267,14 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
   Widget _hoursCard(PosSalesReport r) {
     if (r.hours.isEmpty) return const SizedBox.shrink();
     final top = r.hours.map((h) => h.orders).reduce((a, b) => a > b ? a : b);
-    final first = r.hours.first.hour, last = r.hours.last.hour;
+    // 從換日時間排起：半夜的單接在晚上後面，不會跑到最上面（測試報告 E-35）
     final byHour = {for (final h in r.hours) h.hour: h};
+    final order = posHourOrder([for (final h in r.hours) h.hour], bizCutoffOf(widget.membership.storeId));
     return SectionCard(
       key: const Key('pos-sales-hours'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _title('每個小時'),
-        for (var h = first; h <= last; h++)
+        for (final h in order)
           Padding(
             key: Key('pos-sales-hour-$h'),
             padding: const EdgeInsets.symmetric(vertical: 4),

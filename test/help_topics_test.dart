@@ -60,8 +60,27 @@ void main() {
       expect(helpShows(t, pos: false), isFalse, reason: t);
     }
     final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
-    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 16, reason: '點單的說明有幾篇，名單就要幾個');
+    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 20, reason: '點單的說明有幾篇，名單就要幾個');
     expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 11);
+  });
+
+  test('店家會打的字都搜得到（測試報告 F-10：有 20 個字什麼都找不到）', () {
+    for (final pos in [false, true]) {
+      List<String> hit(String q) => [for (final g in searchGuides(q, pos: pos)) g.title, for (final f in searchFaq(q, pos: pos)) f.$1];
+      for (final (q, want) in [
+        ('離職', '員工離職了怎麼辦？'), ('報稅', '報稅、給會計師的資料在哪裡？'), ('會計師', '報稅、給會計師的資料在哪裡？'), ('發票', '可以開發票嗎？'),
+        ('打平', '「打平」是什麼意思？'), ('鎖帳', '可以鎖帳嗎？怕舊的數字被改到'), ('電腦', '可以用電腦嗎？換手機要搬資料嗎？'),
+        ('換手機', '可以用電腦嗎？換手機要搬資料嗎？'), ('權限', '不想讓某個人看到營收，權限怎麼設？'), ('解約', '不想用了，怎麼解約？'),
+      ]) {
+        expect(hit(q), contains(want), reason: 'pos=$pos $q');
+      }
+    }
+    List<String> pos(String q) => [for (final f in searchFaq(q, pos: true)) f.$1];
+    expect(pos('漲價'), contains('漲價了，怎麼一次改價錢？'));
+    expect(pos('退款'), contains('點單怎麼退款？'));
+    expect(pos('叫號'), contains('取餐叫號的螢幕怎麼開？'));
+    expect(pos('套餐'), contains('套餐怎麼設？'));
+    expect([for (final f in searchFaq('叫號', pos: false)) f.$1], isNot(contains('取餐叫號的螢幕怎麼開？')), reason: '沒有點單的店不用看到');
   });
 
   test('商圈的說明只給看得到商圈的人（老闆 2026-12-23）', () {

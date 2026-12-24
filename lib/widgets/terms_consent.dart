@@ -141,12 +141,14 @@ class _TermsGateViewState extends State<TermsGateView> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Icon(Icons.description_outlined, color: AppColors.primary, size: 44),
               const SizedBox(height: 16),
-              const Text('條款有更新', textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+              // 從來沒同意過的人不是「有更新」（測試報告 A-02）
+              Text(widget.docs.every((d) => d.first) ? '開始使用前，請先看過條款' : '條款有更新',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
               const SizedBox(height: 10),
               Text.rich(
                 TextSpan(style: style, children: [
-                  const TextSpan(text: '請先看過更新後的'),
+                  TextSpan(text: widget.docs.every((d) => d.first) ? '請先看過' : '請先看過更新後的'),
                   ...termsLinkSpans(widget.docs, style: style),
                   const TextSpan(text: '，同意之後就可以繼續使用。'),
                 ]),

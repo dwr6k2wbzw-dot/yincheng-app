@@ -12,6 +12,7 @@ import '../data/reservation_models.dart';
 import '../data/revenue_lines.dart';
 import '../data/signup.dart';
 import '../data/store_features.dart';
+import '../data/store_hours.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
@@ -22,6 +23,7 @@ import 'payroll_settings_screen.dart' show askPayrollCompany;
 import 'reservations_screen.dart';
 import '../widgets/settings_path.dart';
 import '../data/biz_cutoff.dart';
+import '../data/cutoff_split.dart';
 
 /// 店家資料（公版，試用報告 2026-12-02：「⋯」選單找不到店家資料；2026-12-12 起兩家店也有）。
 /// 一頁看到、也在這裡改：店名、類型、客人看到的店名地址電話（存在訂位設定）、訂位網址、損益表抬頭、薪資單抬頭
@@ -165,7 +167,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                                       child: const Text('改'),
                                     ),
                                 ]),
-                              _row('你的身分', roleLabel(m.role)),
+                              _row('你的身分', membershipTitle(m)),
                               const SizedBox(height: 4),
                               // 日報表同步的店（兩家店）店名是日報表、iCHEF 的鑰匙，資料庫也擋（0202）
                               if (_owner && !sample && !StoreFeatures.ofStore(m.storeId).excelSynced)
@@ -387,6 +389,25 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
 
   /// 簡稱：只用在另一家店訂位頁的「姊妹店」卡片，空白＝用店名（掌櫃，老闆 2026-12-15 從訂位頁的樣子搬過來）
   /// 營業日幾點換日（ops 0273）：00:00～06:00，每半小時一格；只影響之後新記的營收、進貨、打卡
+  /// 換日時間會不會切到營業中或上班中的時間；讀不到就不問（照舊可以改）
+  Future<String?> _cutoffSplit(Repository repo, String store, int cutoff) async {
+    final r = await Future.wait<Object?>([
+      repo.storeHours(store).then<StoreHours?>((v) => v, onError: (_) => null),
+      // 班別、兼職時段跟著班表一起讀
+      repo.shiftMonth(store, bizMonth()).then<ShiftOptions?>((v) => v.options, onError: (_) => null),
+      repo.shiftMarkTimes(store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]),
+    ]);
+    final h = r[0] as StoreHours?;
+    final o = r[1] as ShiftOptions?;
+    return cutoffSplits(cutoff, [
+      for (var d = 1; d <= 7; d++)
+        for (final (open, close) in h?.partsOn(d) ?? const <HoursPart>[]) '$open-$close',
+      for (final x in o?.codes ?? const <ShiftMarkOption>[]) x.timeRange ?? '',
+      ...?o?.ranges,
+      for (final x in r[2] as List<ShiftMarkTime>) x.timeRange,
+    ]);
+  }
+
   Future<void> _editCutoff(Membership m) async {
     final now = bizCutoffOf(m.storeId);
     final picked = await showModalBottomSheet<int>(
@@ -418,6 +439,27 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
     );
     if (picked == null || picked == now || !mounted) return;
     final state = AppScope.of(context);
+    // 比最晚的打烊、下班還早（或比最早的開門還晚）：先問一句（測試報告 A-16）
+    final split = await _cutoffSplit(state.repo, m.storeId, picked);
+    if (!mounted) return;
+    if (split != null) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('同一個晚上會被分成兩天'),
+          content: Text('$split\n\n通常選在打烊、大家都下班之後。', style: const TextStyle(height: 1.5)),
+          actions: [
+            TextButton(
+                key: const Key('day-cutoff-anyway'),
+                onPressed: () => Navigator.pop(c, true),
+                child: Text('還是改成${bizCutoffText(picked)}')),
+            FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('重新選')),
+          ],
+        ),
+      );
+      if (go == null || !mounted) return;
+      if (!go) return _editCutoff(m);
+    }
     setState(() => _saving = true);
     try {
       await state.repo.setStoreDayCutoff(m.storeId, picked);

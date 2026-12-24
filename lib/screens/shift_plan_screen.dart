@@ -961,7 +961,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
             setState(() => _confirming = false);
           }
         },
-        child: Text(save ? '儲存' : '確認人數'),
+        child: Text(save ? '儲存' : '這樣就對了'),
       ),
     );
   }

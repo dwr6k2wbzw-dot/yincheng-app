@@ -306,10 +306,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                   ),
                 const SizedBox(height: 12),
-                const InfoLine(
+                InfoLine(
                   icon: null,
-                  text: '新訂位、取消訂位、新交接、新提醒、改班表、App 新版本會通知',
-                  detail: '訂位、交接、提醒與班表異動會通知你，自己的操作除外。開啟本頁即為已讀。',
+                  text: '${posStoreOf(context) ? '' : '訂位、'}交接、提醒、班表、文件到期、待匯款會通知',
+                  detail: '自己做的不會通知自己。待匯款只通知老闆。打開這一頁就算看過了。',
                 ),
               ]),
             );

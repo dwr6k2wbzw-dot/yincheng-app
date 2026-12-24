@@ -170,6 +170,17 @@
   - 國定假日上班加倍還是不加發由店家選（薪資頁、設定 → 薪資設定 `askPayrollHoliday`，月薪和時薪日薪分開），修改頁每一天可以單獨選或調到別天。**老闆：畫面、薪資單不放國定假日的提醒或說明，給店家自行決定，之後也不要加。** 存的時候帶打開視窗時看到的設定（`setPayrollHoliday(seen:)`），別台先改過就不存、換成最新的。
   - 重新帶入、發布前的比對（`payroll_review.dart`）多了月薪的在職天數、國定假日加發，和勞退自提；固定加班時薪改了，有核准加班的日薪也算有變動。**重新帶入前的確認視窗兩家店也一人一行列出會變的人和新舊實發**（原本只有公版）；兩家店補好薪資後的自動帶入，有人的薪資會跟著變就不自動帶。
   - 測試 `payroll_rules_test`、`payroll_rules_screen_test`（瀏覽器）；PR 檢查也跑 `payroll_screen_test`。
+- 第 5 批「更好懂」（老闆 2026-12-24 選的，ops 0364；全部在 ops `docs/handover/功能紀錄.md`「更好懂」），之後會踩到的：
+  - **有按鈕的提示條要寫 `persist: false`**：Flutter 3.38 起 `SnackBar` 有 `action` 就不會自己收掉。平常用 `showMessage` 就好（已經寫好）。
+  - 改了按鈕、分頁、設定項目的字：`test/manual_names_test.dart` 會列出小燈說明書和 App 說明裡找不到的名字。說明書是 ops 的 `supabase/functions/assistant/knowledge.ts`，改完跑 `python3 tool/manual_names.py <那個檔>` 更新 `test/fixtures/manual_names.txt`，兩個 repo 一起送。
+  - 人數一律用 `PartyPicker`（1～8 直接點）；從哪天到哪天用 `pickDayRange`（`lib/widgets/day_range_picker.dart`）。
+  - 廠商幾號付款 `lib/data/billing_day.dart` 跟資料庫 `app.payable_billing_day` 同一套，要一起改。
+  - 半夜的時段照營業日排在晚上後面：App `sortSlots`、訂位頁 `slotsOf`、資料庫 `reservation_availability` 三邊一樣。
+  - 新手待辦的選擇存在資料庫、手機留一份（`lib/data/start_state.dart`）：要改「略過、收起來」走 `saveStart…`，不要直接寫 SharedPreferences。
+  - 「一次改價錢」一次存很多樣：每一樣帶 `was`（`posQuickWas`：打開時看到的），別台先改過就整次不存；`dropStaleEdits` 只換掉那幾樣、其他改的留著。
+  - 排菜單順序（`sortPosMenu`）帶 `seen`＝打開時看到的先後，別台剛排過就擋（`menuOrderMoved`；還沒排過、順序一樣大的不算）。
+  - 一次存好幾天（公休、特殊日期）存到一半斷線：走 `cancelBookedPartly`，已經存好的那幾天照樣取消、通知客人。
+  - 訂位頁改完多跑一支 `node tool/book_check/easier_check.cjs`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

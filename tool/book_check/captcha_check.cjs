@@ -67,7 +67,7 @@ const CAP = { provider: 'turnstile', site_key: '0x4AAAAAAAtestsitekey' };
   });
   await run('訂位被名額擋下再送', { captcha: CAP, plan: ['full', 'ok'] }, async (p, c, st) => {
     await p.click('#submit'); await p.waitForTimeout(900);
-    check('名額已滿：顯示原本的訊息', (await st()).err, '這天的訂位已滿，請選別天或直接來電');
+    check('名額已滿：說剛剛被訂滿、請選別天', (await st()).err, '剛剛被訂滿了，這天沒有位子了。請選別天，或直接來電。');
     await p.click('#submit'); await p.waitForTimeout(900);
     check('再送：沿用同一張通行證（不用重新驗證）', c.verifies.length === 1 && c.books[1].p_captcha === c.books[0].p_captcha, true);
     check('再送：成功', (await st()).done, true);

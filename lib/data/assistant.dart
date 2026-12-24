@@ -21,6 +21,14 @@ bool isNewStore(DateTime? createdAt, {DateTime? now}) =>
 /// 總覽「有問題問小掌櫃」卡片關掉了沒（記在這支手機、每家店各自）
 String supportCardHiddenKey(String storeId) => 'support_card_hidden:$storeId';
 
+/// 那張卡第一次出現是哪一天（YYYY-MM-DD，記在這支手機、每家店各自）
+String supportCardDayKey(String storeId) => 'support_card_day:$storeId';
+
+/// 那張卡只出現一天（第 5 批，測試報告 F-14：連放 7 天，總覽第一個畫面都是卡片，營收要往下滑才看得到）。
+/// 右上角一直都有小燈，標題列找得到
+bool supportCardDue({required bool hidden, required String? firstDay, required String today}) =>
+    !hidden && (firstDay == null || firstDay == today);
+
 /// 公版的 AI 客服的名字（兩家店照舊叫 AI 助理）：第 1 輪 B 叫「掌櫃客服」，老闆 2026-12-15 改叫「小掌櫃」
 const supportTitle = '小燈';
 

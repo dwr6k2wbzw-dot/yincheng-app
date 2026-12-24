@@ -126,6 +126,51 @@ async function page(b, url, routes) {
     await p.close();
   }
 
+  console.log('正式版：空的分類不列；店家退單寫原因；還沒接單客人可以自己取消（測試報告 E-38、E-20）');
+  {
+    let st = { status: 'pending', make_status: 'todo', pay_status: 'unpaid', can_cancel: true }, deny = true;
+    const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => {
+      if (fn === 'pos_menu_public') return [200, Object.assign({}, MENU, { categories: MENU.categories.concat([{ id: 'c9', name: '季節限定' }]) })];
+      if (fn === 'pos_order_place') return [200, { number: 6, view_key: 'f'.repeat(32), total: 30, status: 'pending' }];
+      if (fn === 'pos_order_view') return [200, Object.assign({ store: '測試早餐', number: 6, dine: 'out', table: null, total: 30, items: [], created_at: new Date().toISOString() }, st)];
+      if (fn === 'pos_order_guest_cancel') {
+        if (deny) return [400, { message: 'POS_STATE：店家已經接單了，要取消請找店員' }];
+        st = { status: 'cancelled', make_status: 'todo', pay_status: 'unpaid', cancel_reason: '客人自己取消' };
+        return [200, { status: 'cancelled' }];
+      }
+      return [404, { message: 'x' }];
+    });
+    await p.waitForSelector('[data-item]');
+    ok((await p.locator('.cats .chip').allTextContents()).join('|') === '蛋餅|飲料', '沒有餐點的「季節限定」不列');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    await p.locator('#barGo').click();
+    await p.locator('#send').click();
+    await p.waitForSelector('#guestCancel');
+    await p.locator('#guestCancel').click();
+    ok((await p.locator('#guestCancel').textContent()).includes('再按一次') && !calls.some((c) => c.fn === 'pos_order_guest_cancel'), '按第一下只是問');
+    await p.locator('#guestCancel').click();
+    await p.waitForSelector('#cancelErr');
+    ok((await p.locator('#cancelErr').textContent()).trim() === '店家已經接單了，要取消請找店員', '店家剛接單：照實說，不寫代碼');
+    deny = false;
+    await p.locator('#guestCancel').click();
+    await p.locator('#guestCancel').click();
+    await p.waitForFunction(() => document.querySelector('.state').textContent.includes('你取消了'));
+    ok(calls.filter((c) => c.fn === 'pos_order_guest_cancel').pop().body.p_view_key === 'f'.repeat(32), '帶這張單的查看代號');
+    ok((await p.locator('.card').first().textContent()).includes('不用付款') && await p.locator('#guestCancel').count() === 0, '取消後寫不用付款、沒有取消鈕');
+    await p.close();
+  }
+  {
+    for (const [why, want] of [['賣完了', '你點的賣完了'], ['要打烊了', '要打烊了'], [null, '有問題請找店員']]) {
+      const { p } = await page(b, `http://localhost:${port}/order/?k=storekey&v=${'9'.repeat(32)}`, (fn) => fn === 'pos_order_view'
+        ? [200, { store: '測試早餐', number: 3, dine: 'out', table: null, status: 'cancelled', make_status: 'todo', pay_status: 'unpaid', total: 30, items: [], cancel_reason: why }]
+        : [200, MENU]);
+      await p.waitForSelector('.num');
+      const t = await p.locator('.card').first().textContent();
+      ok(t.includes('店家取消了這張單') && t.includes(want), `退單原因「${why || '沒說'}」：${want}`);
+      await p.close();
+    }
+  }
+
   console.log('正式版：外帶選幾點來拿');
   {
     const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => {

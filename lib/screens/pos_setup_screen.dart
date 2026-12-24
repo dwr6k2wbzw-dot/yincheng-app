@@ -14,11 +14,15 @@ import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/unsaved_guard.dart';
 import 'pos_menu_screen.dart';
 
 class PosSetupScreen extends StatefulWidget {
-  const PosSetupScreen({super.key, required this.membership});
+  const PosSetupScreen({super.key, required this.membership, this.pricesOnly = false});
   final Membership membership;
+
+  /// 只開第 2 步：菜單建好之後一次改全部的價錢（測試報告 E-17：漲價要一樣一樣點進去改，18 樣約 90 下）
+  final bool pricesOnly;
   @override
   State<PosSetupScreen> createState() => _PosSetupScreenState();
 }
@@ -34,11 +38,35 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
   final Map<String, TextEditingController> _names = {};
   final Map<String, TextEditingController> _prices = {};
   final Map<String, List<TextEditingController>> _sizes = {}; // 分大小杯的：每種大小一格
+  final _old = <TextEditingController>[]; // 換成最新的之後，換下來的輸入框
+  int _round = 0; // 換過幾次最新的：整頁的格子跟著重畫
   PosSettings _habits = const PosSettings();
+  Object? _err;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.pricesOnly && _menu == null && _err == null) _loadMenu();
+  }
+
+  Future<void> _loadMenu() async {
+    try {
+      final m = await _repo.posMenu(_store);
+      if (mounted) {
+        setState(() {
+          _menu = m;
+          _step = 1;
+          _err = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _err = e);
+    }
+  }
 
   @override
   void dispose() {
-    for (final c in [..._names.values, ..._prices.values, for (final z in _sizes.values) ...z]) {
+    for (final c in [..._names.values, ..._prices.values, for (final z in _sizes.values) ...z, ..._old]) {
       c.dispose();
     }
     super.dispose();
@@ -90,11 +118,62 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             throw Exception('message: POS_MENU：「${_names[it.id]?.text.trim() ?? it.name}」的價錢要填,');
           }
         }
-        if (_edits.isNotEmpty)
-          await _repo.posMenuQuickSave(_store, _edits.values.toList());
+        if (_edits.isNotEmpty) {
+          final seen = _menu!, items = {for (final i in seen.items) i.id: i};
+          try {
+            await _repo.posMenuQuickSave(_store, [
+              for (final MapEntry(key: id, value: e) in _edits.entries)
+                {...e, if (items[id] case final it?) 'was': posQuickWas(seen, it, e.keys)}
+            ]);
+          } on StaleWrite {
+            await _takeLatest(seen);
+            return;
+          }
+        }
         markPosMenuChanged();
-        if (mounted) setState(() => _step = 2);
+        if (!mounted) return;
+        if (widget.pricesOnly) {
+          showMessage(context, _edits.isEmpty ? '沒有改到價錢' : '價錢改好了，下一張單就照新的', top: true);
+          Navigator.of(context).pop(true);
+        } else {
+          setState(() => _step = 2);
+        }
       });
+
+  /// 存的時候別台先改過了：那幾樣換成最新的，這裡改的其他價錢留著，看過再存一次（Codex P1）
+  Future<void> _takeLatest(PosMenu seen) async {
+    final now = await _repo.posMenu(_store);
+    if (!mounted) return;
+    final moved = dropStaleEdits(_edits, seen, now);
+    // 沒在改的格子全部照最新的重畫；換下來的輸入框離開這一頁再收
+    void renew<T>(Map<String, T> held, String field, void Function(T) keep) =>
+        held.removeWhere((id, c) {
+          if (_edits[id]?.containsKey(field) ?? false) return false;
+          keep(c);
+          return true;
+        });
+    setState(() {
+      renew(_names, 'name', _old.add);
+      renew(_prices, 'price', _old.add);
+      renew(_sizes, 'sizes', _old.addAll);
+      _menu = now;
+      _round++;
+    });
+    final names = [for (final i in moved.take(5)) '「${i.name}」'].join();
+    final save = widget.pricesOnly ? '存好' : '下一步';
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('pos-prices-stale'),
+        title: const Text('菜單剛剛被改過'),
+        content: Text(
+            '${moved.isEmpty ? '' : '有人在別台改了$names${moved.length > 5 ? '等 ${moved.length} 樣' : ''}，'}已經換成最新的。'
+            '${_edits.isEmpty ? '' : '你改的其他地方還在，看過再按一次「$save」。'}',
+            style: const TextStyle(height: 1.5)),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+      ),
+    );
+  }
 
   Future<void> _finish() => _run(() async {
         await _repo.setPosCounter(_store, posHabitsJson(_habits));
@@ -109,6 +188,20 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.pricesOnly) {
+      return UnsavedGuard(
+        dirty: () => _edits.isNotEmpty,
+        busy: _busy,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('一次改價錢')),
+          body: _menu == null
+              ? (_err != null
+                  ? ErrorView(message: friendlyError(_err!), onRetry: _loadMenu)
+                  : const Center(child: CircularProgressIndicator()))
+              : AbsorbPointer(absorbing: _busy, child: _priceStep()),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text('開始點單・第 ${_step + 1}／3 步')),
       body: AbsorbPointer(
@@ -156,24 +249,35 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
   Widget _priceStep() {
     final m = _menu!;
     final cats = m.liveCategories;
+    final loose = widget.pricesOnly
+        ? [for (final i in m.items) if (i.active && !cats.any((c) => c.id == i.categoryId)) i]
+        : const <PosItem>[];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(
         child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: [
-              const Text('價錢對一下',
-                  style: TextStyle(
-                      fontSize: AppType.heading, fontWeight: AppFont.heading)),
-              const SizedBox(height: 4),
-              Text('價錢改成你店裡的，不賣的取消勾選。星號是點單第一頁的常用餐點。',
-                  style: TextStyle(color: AppColors.muted)),
-              for (final c in cats) ...[
-                const SizedBox(height: 16),
-                Text(c.name,
+              if (!widget.pricesOnly) ...[
+                const Text('價錢對一下',
                     style: TextStyle(
-                        color: AppColors.muted, fontWeight: AppFont.heading)),
-                for (final it in m.itemsIn(c.id)) _priceRow(it),
+                        fontSize: AppType.heading, fontWeight: AppFont.heading)),
+                const SizedBox(height: 4),
               ],
+              Text(widget.pricesOnly
+                      ? '改完按最下面「存好」。取消勾選＝不賣了；星號是點單第一頁的常用餐點。'
+                      : '價錢改成你店裡的，不賣的取消勾選。星號是點單第一頁的常用餐點。',
+                  style: TextStyle(color: AppColors.muted)),
+              for (final (name, items) in [
+                for (final c in cats) (c.name, m.itemsIn(c.id)),
+                ('沒有分類', loose),
+              ])
+                if (items.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(name,
+                      style: TextStyle(
+                          color: AppColors.muted, fontWeight: AppFont.heading)),
+                  for (final it in items) KeyedSubtree(key: ValueKey('${it.id}-$_round'), child: _priceRow(it)),
+                ],
             ]),
       ),
       SafeArea(
@@ -183,7 +287,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
           child: FilledButton(
             key: const Key('pos-prices-next'),
             onPressed: _busy ? null : _savePrices,
-            child: const Text('下一步：收錢習慣'),
+            child: Text(widget.pricesOnly ? '存好' : '下一步：收錢習慣'),
           ),
         ),
       ),
@@ -208,6 +312,8 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             decoration: InputDecoration(
                 prefixText: '\$',
                 isDense: true,
+                // 有「中、大」標籤的多留一點上下，字才不會貼著框
+                contentPadding: label == null ? null : const EdgeInsets.fromLTRB(16, 7, 10, 7),
                 labelText: label,
                 floatingLabelBehavior: FloatingLabelBehavior.always),
             onChanged: onChanged,
@@ -216,7 +322,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
     final prices = <Widget>[];
     if (sizes.isEmpty) {
       final price = _prices.putIfAbsent(it.id, () => TextEditingController(text: '${it.price}'));
-      prices.add(money(Key('pos-price-${it.name}'), price, 80, (v) {
+      prices.add(money(Key('pos-price-${it.name}'), price, 92, (v) {
         final n = int.tryParse(v);
         if (n != null) _edit(it.id, 'price', n);
       }));
@@ -224,15 +330,17 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
       // 中杯、大杯各一格
       final ctl = _sizes.putIfAbsent(it.id, () => [for (final z in sizes) TextEditingController(text: '${z.price}')]);
       for (final (i, z) in sizes.indexed) {
-        if (i > 0) prices.add(const SizedBox(width: 6));
-        prices.add(money(Key('pos-price-${it.name}-${z.option.name}'), ctl[i], 62, (_) {
+        if (i > 0) prices.add(const SizedBox(width: 8));
+        prices.add(money(Key('pos-price-${it.name}-${z.option.name}'), ctl[i], 88, (_) {
           final n = [for (final c in ctl) int.tryParse(c.text.trim())];
           if (n.contains(null)) return;
           _edit(it.id, 'sizes', [for (final (j, x) in sizes.indexed) [x.option.name, n[j]]]);
         }, label: posSizeShort(z.option.name)));
       }
     }
-    return Row(children: [
+    // 分大小杯的在手機上放兩行：價錢格要夠寬，不然 $105 只露出一部分（測試報告 E-34）
+    final below = sizes.isNotEmpty && MediaQuery.sizeOf(context).width < 600;
+    final row = Row(children: [
       Checkbox(
         key: Key('pos-sell-${it.name}'),
         value: active,
@@ -248,7 +356,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
         ),
       ),
       const SizedBox(width: 8),
-      ...prices,
+      if (!below) ...prices,
       IconButton(
         key: Key('pos-fav-${it.name}'),
         tooltip: fav ? '常用（放點單第一頁）' : '設成常用',
@@ -256,6 +364,11 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             color: fav ? AppColors.primary : AppColors.muted),
         onPressed: active ? () => _edit(it.id, 'featured', !fav) : null,
       ),
+    ]);
+    if (!below) return row;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      row,
+      Padding(padding: const EdgeInsets.fromLTRB(48, 6, 0, 10), child: Wrap(runSpacing: 8, children: prices)),
     ]);
   }
 

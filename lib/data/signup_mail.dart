@@ -43,8 +43,18 @@ String resendMailErrorText(String message, {String? statusCode}) {
   return (inviteCode: code, own: how == 'own' ? true : (how == 'join' ? false : null));
 }
 
-/// 建立帳號時要存在帳號上的資料
-Map<String, dynamic> signupMetaFor({String? inviteCode}) {
+/// 建立帳號時要存在帳號上的資料。[terms]＝註冊頁勾同意時畫面上的條款版本（測試報告 A-02）：
+/// 第一次登入就照這個記同意，不用再看一次「條款有更新」
+Map<String, dynamic> signupMetaFor({String? inviteCode, List<String> terms = const []}) {
   final code = normalizeInviteCode(inviteCode);
-  return code == null ? {'signup': 'own'} : {'signup': 'join', 'invite_code': code};
+  return {
+    if (code == null) 'signup': 'own' else ...{'signup': 'join', 'invite_code': code},
+    if (terms.isNotEmpty) 'terms': terms.join(','),
+  };
 }
+
+/// 帳號上記的「註冊時同意過哪幾份、哪一版」；沒有就是空的
+Set<String> signupTermsFrom(Map<String, dynamic>? meta) => {
+      for (final x in (meta?['terms']?.toString() ?? '').split(','))
+        if (RegExp(r'^(terms|privacy|dpa)@[0-9A-Za-z._-]{1,40}$').hasMatch(x)) x
+    };

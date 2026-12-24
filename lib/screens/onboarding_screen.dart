@@ -184,7 +184,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ? '電話號碼太短，請填完整（例如 02-2345-6789）'
           : '電話號碼太長了';
     });
-    if (_err['name'] == null && _err['phone'] == null) _go(1);
+    if (_err['name'] != null || _err['phone'] != null) return;
+    if (phone.isEmpty && !_phoneAsked) {
+      _phoneAsked = true;
+      _askPhone();
+      return;
+    }
+    _go(1);
+  }
+
+  /// 沒填電話問一次就好（測試報告 B-03：信上叫客人「晚到請先來電」，卻沒有號碼）
+  bool _phoneAsked = false;
+  Future<void> _askPhone() async {
+    final skip = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('沒有留訂位電話'),
+        content: const Text('客人晚到、臨時要改，會沒有地方可以打。之後也可以在「設定 → 店家資料」補。', style: TextStyle(height: 1.5)),
+        actions: [
+          TextButton(
+              key: const Key('onboard-phone-skip'), onPressed: () => Navigator.pop(c, true), child: const Text('先不填')),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('回去填')),
+        ],
+      ),
+    );
+    if (skip == true && mounted) _go(1);
   }
 
   Future<void> _createBooking() async {

@@ -233,15 +233,23 @@ void main() {
   });
 
   group('Excel', () {
-    test('範本讀回來：表頭、兩列範例都看得懂', () {
-      final t = readImportTable(
-          readXlsxCells(buildImportTemplate(today: DateTime(2026, 11, 27))).cells);
+    test('範本讀回來：表頭看得懂；兩列範例忘了刪也不會變成真的訂位（第 5 批 B-34）', () {
+      final cells = readXlsxCells(buildImportTemplate(today: DateTime(2026, 11, 27))).cells;
+      final t = readImportTable(cells, today: DateTime(2026, 11, 27));
       expect(t.problem, isNull);
-      expect(t.rows.length, 2);
-      expect([t.rows[0].date, t.rows[0].time, t.rows[0].party, t.rows[0].lang],
-          ['2026-12-04', '19:00', '4', 'zh']);
-      expect([t.rows[1].date, t.rows[1].phone, t.rows[1].lang],
-          ['2026-12-11', '', 'en']);
+      expect(t.rows, isEmpty);
+      expect([for (final s in t.skipped) s.text], ['範本裡的範例', '範本裡的範例']);
+      // 範例底下接著填自己的：只匯入自己的
+      final mine = [...cells, ['2026/12/05', '18:00', '3', '林小姐', '0922333444']];
+      final r = readImportTable(mine, today: DateTime(2026, 11, 27)).rows.single;
+      expect([r.date, r.time, r.party, r.name, r.phone], ['2026-12-05', '18:00', '3', '林小姐', '0922333444']);
+    });
+    test('舊範本的範例（名字沒有記號）照 Email 認；真的客人姓王照常匯入', () {
+      expect(isImportSample('王 先生', 'wang@example.com'), isTrue);
+      expect(isImportSample('Emily', ' EMILY@example.com '), isTrue);
+      expect(isImportSample('王 先生（範例）', ''), isTrue);
+      expect(isImportSample('王 先生', 'wang@gmail.com'), isFalse);
+      expect(isImportSample('王 先生', ''), isFalse);
     });
     test('匯出全部訂位：表頭、排序、來源、狀態中文', () {
       Reservation r(String id, DateTime d, String t,

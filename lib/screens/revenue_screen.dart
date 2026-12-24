@@ -449,6 +449,16 @@ class _RevenueScreenState extends State<RevenueScreen> {
               if (e.posRefund > 0 && e.refund > 0) row('　手記', ntdLess(e.refund)),
               row('這天營收', ntd(e.received - e.refundTotal), bold: true),
             ],
+            // 打烊實點現金（第 5 批 C-19）
+            if (e.cashCounted != null) ...[
+              const SizedBox(height: 8),
+              row('實點現金', ntd(e.cashCounted!), bold: true, key: const Key('day-counted')),
+              if (e.cashDue != null) row('　應有現金', ntd(e.cashDue!)),
+              if (e.cashDiff case final x?)
+                x.abs() < 1
+                    ? row('　對得上', '')
+                    : row('　${x < 0 ? '短收' : '溢收'}', ntd(x.abs()), color: x < 0 ? AppColors.bad : null, key: const Key('day-cash-diff')),
+            ],
             const SizedBox(height: 8),
             row('分類合計', d.noLines ? '未填分類' : ntd(d.base), bold: true, key: const Key('day-base')),
             for (final p in d.parts) row('　${p.label}', ntd(p.amount)),
@@ -577,6 +587,8 @@ class _RevenueScreenState extends State<RevenueScreen> {
                 )
               else
                 _WeekdayStats(
+                    month: data.month,
+                    monthEntries: list,
                     entries: _shown(data.week, today),
                     multi: isMultiLineStore(widget.membership.storeId),
                     noGuests: StoreFeatures.guestsOff(widget.membership.storeId)),
@@ -744,6 +756,11 @@ class _RevenueTile extends StatelessWidget {
               if (e.refundTotal > 0)
                 Text('退款 ${ntdLess(e.refundTotal)}',
                     key: const Key('tile-refund'), style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
+              // 打烊點現金對不上的日子（第 5 批 C-19：原本要點進「修改」才看得到）
+              if ((e.cashDiff ?? 0).abs() >= 1)
+                Text('${e.cashDiff! < 0 ? '短收' : '溢收'} ${ntd(e.cashDiff!.abs())}',
+                    key: const Key('tile-cash-diff'),
+                    style: TextStyle(color: e.cashDiff! < 0 ? AppColors.bad : AppColors.muted, fontSize: AppType.small)),
               if (useLines) ...[
                 for (final l in lines.shown('pay', amounts))
                   if ((amounts[l.id] ?? 0) != 0)
@@ -785,8 +802,11 @@ class _RevenueTile extends StatelessWidget {
 /// 星期平均（老闆 2026-10-12）：週一～週日各自的平均營業額、平均來客數、客單價。
 /// 營業額＝收款合計（與列表大字相同）；客單＝合計營業額÷合計來客（小城外用調酒收入，與小城外 Excel 相同）。
 class _WeekdayStats extends StatefulWidget {
-  const _WeekdayStats({required this.entries, required this.multi, this.noGuests = false});
+  const _WeekdayStats({required this.entries, required this.month, required this.monthEntries, required this.multi, this.noGuests = false});
   final List<RevenueEntry> entries;
+  /// 上面正在看的月份，和那個月的營收（第 5 批 C-31：切到 11 月，「本月」還是 12 月的）
+  final DateTime month;
+  final List<RevenueEntry> monthEntries;
   final bool multi;
   /// 公版店家選了不記來客數（ops 0285）：不列來客、客單
   final bool noGuests;
@@ -795,16 +815,14 @@ class _WeekdayStats extends StatefulWidget {
 }
 
 class _WeekdayStatsState extends State<_WeekdayStats> {
-  String _range = '4w'; // month＝本月、4w＝近 4 週、12w＝近 12 週
+  String _range = '4w'; // month＝正在看的月份、4w＝近 4 週、12w＝近 12 週
   static bool _open = false; // 公版：點開過就一路開著（換月份、切分頁回來不用再點）
-  static const _ranges = {'month': '本月', '4w': '近 4 週', '12w': '近 12 週'};
+  Map<String, String> get _ranges => {'month': '${widget.month.month} 月', '4w': '近 4 週', '12w': '近 12 週'};
   static const _names = ['一', '二', '三', '四', '五', '六', '日'];
 
   List<RevenueEntry> _pick() {
     final today = bizToday();
-    if (_range == 'month') {
-      return widget.entries.where((e) => e.bizDate.year == today.year && e.bizDate.month == today.month).toList();
-    }
+    if (_range == 'month') return [for (final e in widget.monthEntries) if (!e.bizDate.isAfter(today)) e];
     final days = _range == '4w' ? 28 : 84;
     final from = today.subtract(Duration(days: days));
     return widget.entries.where((e) => e.bizDate.isAfter(from) && !e.bizDate.isAfter(today)).toList();

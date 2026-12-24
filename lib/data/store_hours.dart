@@ -329,6 +329,41 @@ Map<String, dynamic>? slotsWithout(ReservationSettings s, List<String> drop) {
 /// 包場、只是停掉線上訂位的日子照樣有營業，自動排班照排（Codex P2）
 bool isClosedDay(ReservationSpecialDay d) => d.closed && (d.note?.contains('公休') ?? false);
 
+/// 從哪天到哪天的每一天（頭尾都算）
+List<DateTime> daysInRange(DateTime from, DateTime to) => [
+      for (var d = DateTime(from.year, from.month, from.day); !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1)) d,
+    ];
+
+bool _nextDay(DateTime a, DateTime b) => DateTime(a.year, a.month, a.day + 1) == DateTime(b.year, b.month, b.day);
+
+/// 「2/10（二）～2/15（日）」；不連續的一段一段寫（第 5 批 A-10）
+String dayRunsText(Iterable<DateTime> days) {
+  final list = [...days]..sort();
+  final runs = <List<DateTime>>[];
+  for (final d in list) {
+    if (runs.isNotEmpty && _nextDay(runs.last.last, d)) {
+      runs.last.add(d);
+    } else {
+      runs.add([d]);
+    }
+  }
+  String one(DateTime d) => '${d.month}/${d.day}（${weekdayName(d.weekday).substring(1)}）';
+  return [for (final r in runs) r.length == 1 ? one(r.first) : '${one(r.first)}～${one(r.last)}'].join('、');
+}
+
+/// 連在一起、說明一樣的公休收成一段（過年六天只列一行）；傳進來要照日期排好
+List<List<ReservationSpecialDay>> closedRuns(List<ReservationSpecialDay> days) {
+  final out = <List<ReservationSpecialDay>>[];
+  for (final d in days) {
+    if (out.isNotEmpty && _nextDay(out.last.last.day, d.day) && out.last.last.note == d.note) {
+      out.last.add(d);
+    } else {
+      out.add([d]);
+    }
+  }
+  return out;
+}
+
 /// 設成公休時的說明：原本有寫別的（例如「節日限定菜單」）就留著、前面加「公休・」（Codex P2）。
 /// 那天原本就不開放（例如包場）的用「公休｜」，取消公休時照樣不開放（GPT CR-BK-11）。
 /// 加了會超過 100 字（資料庫上限）就回 null：不截掉原文，請老闆先把那天的說明改短

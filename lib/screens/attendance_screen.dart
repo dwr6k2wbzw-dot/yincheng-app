@@ -426,6 +426,19 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
     }
   }
 
+  Widget _monthTotal(List<MyAttendanceRecord> rows, DateTime m) {
+    final t = myMonthTotal(rows,
+        storeId: widget.membership.storeId, storeName: widget.membership.storeName, month: m, bizDay: (at) => bizToday(toTaipei(at)));
+    final h = t.minutes ~/ 60, min = t.minutes % 60;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('${m.month} 月', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      const SizedBox(height: 2),
+      Text(t.days == 0 ? '—' : '$h 小時${min == 0 ? '' : ' $min 分'}',
+          style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading, fontFeatures: tabular)),
+      Text(t.days == 0 ? '還沒有' : '${t.days} 天', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('我的出勤')),
@@ -447,6 +460,20 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
                       storeId: widget.membership.storeId, personId: widget.me.personId!, personName: widget.me.personName ?? ''),
                 ),
               ),
+              // 這個月、上個月打卡合計（第 5 批 D-14）
+              if (rows.any((r) => r.isPunch))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SectionCard(
+                    key: const Key('my-month-total'),
+                    child: Row(children: [
+                      for (final (i, m) in [DateTime(bizToday().year, bizToday().month), DateTime(bizToday().year, bizToday().month - 1)].indexed) ...[
+                        if (i > 0) const SizedBox(width: 16),
+                        Expanded(child: _monthTotal(rows, m)),
+                      ],
+                    ]),
+                  ),
+                ),
               const InfoLine(
                   text: '近 62 天・伺服器時間（台北）',
                   icon: Icons.info_outline,

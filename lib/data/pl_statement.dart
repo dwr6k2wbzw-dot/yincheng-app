@@ -74,7 +74,8 @@ class PlEntry {
   const PlEntry({this.accountId, this.autoKind, required this.label, required this.amount, this.note});
 }
 
-/// 把支出照科目排好（只列有金額的科目）。找不到科目的（沒選、自動項目沒有對應的科目）放在最後「未選科目」，不會不見。
+/// 把支出照科目排好（只列有金額的科目）。找不到科目的（沒選、自動項目沒有對應的科目）放在最後「未選科目」，不會不見；
+/// 只有一筆時把名稱寫出來（「未選科目：網路費」，第 5 批 C-32：原本看不出是哪一筆）。
 List<PlAccountRow> groupByAccount(List<PlAccount> accounts, List<PlEntry> entries) {
   final sorted = [...accounts]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
   final byId = {for (final a in sorted) a.id: a};
@@ -107,7 +108,7 @@ List<PlAccountRow> groupByAccount(List<PlAccount> accounts, List<PlEntry> entrie
     for (final a in sorted)
       if ((buckets[a.id] ?? const []).any((e) => e.amount != 0)) row(a.name, buckets[a.id]!),
     for (final e in own.entries) row(e.key, e.value),
-    if (orphan.isNotEmpty) row('未選科目', orphan),
+    if (orphan.isNotEmpty) row(orphan.length == 1 ? '未選科目：${orphan.first.label}' : '未選科目', orphan),
   ];
 }
 
@@ -133,7 +134,8 @@ List<PlDetail> revenueLines(MonthlySummary s, {required bool multiLine, RevenueL
   // 退款／折讓（ops 0288）：記在退款那天、從營收扣，這裡列一行負的，合計才對得起來
   final refund = [if (s.refund != 0) PlDetail('退款／折讓', -s.refund)];
   final rest = s.revenue - [...lines, ...refund].fold(0.0, (t, l) => t + l.amount);
-  return [...lines, if (rest.round() != 0) PlDetail('其他收入', rest), ...refund];
+  // 沒分到類的：用自己分類的店叫「未分類」，跟總覽、營收頁同一個名字（第 5 批 C-32）
+  return [...lines, if (rest.round() != 0) PlDetail(lineSet.inUse && amounts != null ? '未分類' : '其他收入', rest), ...refund];
 }
 
 /// 進貨成本：酒水、餐食（不含算進雜項的類別；雜項類進貨在「其他費用-雜項」）。

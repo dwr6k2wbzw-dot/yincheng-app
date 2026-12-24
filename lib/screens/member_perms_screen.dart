@@ -55,7 +55,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
   /// 能不能調：看的人是老闆、對象不是老闆、不是打卡平板、沒被停權
   bool get _editable => _viewerIsOwner && !_isOwnerTarget && !_m.kiosk && _m.active;
 
-  Future<void> _save(Map<String, bool> next, {String? label, required String busy, String? okText}) async {
+  Future<void> _save(Map<String, bool> next, {String? label, required String busy, String? okText, String? hidden}) async {
     final repo = AppScope.of(context).repo;
     setState(() => _saving = busy);
     try {
@@ -68,7 +68,12 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
         _label = label;
         _changed = true;
       });
-      if (okText != null) showMessage(context, okText);
+      // 資料庫還沒更新（0364 之前）會把「完全不給看」當成沒調過：照實說，不要寫已儲存
+      if (hidden != null && _sent[hidden] != false) {
+        showMessage(context, '系統正在更新，請過幾分鐘再試一次', error: true);
+      } else if (okText != null) {
+        showMessage(context, okText);
+      }
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -76,15 +81,23 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
     }
   }
 
-  void _toggle(String k, bool on) {
+  /// [hide]：正職的營收、進貨關著時，連昨天、今天的也不給看（ops 0364，測試報告 A-06）
+  void _toggle(String k, bool on, {bool hide = false}) {
     final next = Map<String, bool>.of(_perms);
     final other = k == 'accounts' ? 'revenue' : 'accounts';
     final otherWas = _effective[other] ?? false;
     // 全店預設可能已改變，讓資料庫依當下預設處理，不能把已保存值的反面視為預設。
     next.addAll(permLinked(k, on));
+    // 開關關掉＝回到「只看昨天和今天」（不存東西）；要完全不給看，另外選
+    final recent = !on && !hide && permHasRecent(_m.role, k, staffMoney: _staffMoney);
+    if (recent) next.remove(k);
     final a = permArea(k)!;
     // 依「現在這樣他能做什麼」講結果，不講技術名詞
-    _save(next, label: _label, busy: k, okText: '已儲存：$_name${on ? a.on : a.off}${permLinkedNote(k, on, otherWas: otherWas)}');
+    _save(next,
+        label: _label,
+        busy: k,
+        hidden: hide ? k : null,
+        okText: '已儲存：$_name${on ? a.on : recent ? a.recent! : a.off}${permLinkedNote(k, on, otherWas: otherWas)}');
   }
 
   String get _name => _m.displayName.isEmpty ? '他' : _m.displayName;
@@ -194,6 +207,12 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
                 adjusted: adjusted,
                 busyKey: _saving,
                 onChanged: _editable ? _toggle : null,
+                recent: {
+                  if (!_isOwnerTarget)
+                    for (final a in permAreas)
+                      if (permHasRecent(_m.role, a.key, staffMoney: _staffMoney)) a.key: !_perms.containsKey(a.key),
+                },
+                onRecent: _editable ? (k, recent) => _toggle(k, false, hide: !recent) : null,
               ),
             ),
           if (_editable && adjusted.isNotEmpty) ...[

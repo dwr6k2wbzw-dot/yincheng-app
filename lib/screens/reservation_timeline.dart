@@ -30,12 +30,16 @@ class ReservationTimeline extends StatefulWidget {
     required this.slots,
     required this.onTapReservation,
     required this.onTapEmpty,
+    this.compact = false,
   });
   final DateTime day;
   final bool isToday;
   final List<Reservation> list;
   final List<ReservationTable> tables;
   final List<String> slots;
+
+  /// 平板橫放、電腦：一張桌一列、列高 48（第 5 批 B-13：原本 64，1024×768 只看得到 3 張桌）
+  final bool compact;
   final void Function(Reservation r) onTapReservation;
   final void Function(ReservationTable? table, int minute) onTapEmpty;
 
@@ -71,14 +75,28 @@ const _clashMin = 60;
 /// 色塊最窄的寬度：撞在一起的那組被縮到下一組開始前，要放得下紅框（2px）和人數（原本 36，人數會被擠出去）
 const _minBlockW = 44.0;
 const _hourW = 104.0;
-// 時間、姓名、備註三行加上衝突紅框及內距，避免備註被截掉。
-const _rowH = 64.0;
-const _labelW = 74.0;
 const _headH = 44.0;
 
 class _ReservationTimelineState extends State<ReservationTimeline> {
   ScrollController? _h;
   Timer? _tick;
+
+  // 手機：時間、姓名、備註三行加上衝突紅框及內距，避免備註被截掉；平板、電腦：姓名和備註同一行，兩行
+  double get _rowH => widget.compact ? 48 : 64;
+
+  /// 桌號欄的寬度：手機固定；平板、電腦「桌號　N 人」放一行，照最長的那張桌加寬，桌號不能被截掉
+  double _labelWidth(BuildContext context, List<ReservationTable> tables) {
+    if (!widget.compact) return 74;
+    final base = DefaultTextStyle.of(context).style, scale = MediaQuery.textScalerOf(context);
+    double w(String t, TextStyle s) =>
+        (TextPainter(text: TextSpan(text: t, style: base.merge(s)), textDirection: Directionality.of(context), textScaler: scale, maxLines: 1)..layout()).width;
+    var most = 0.0;
+    for (final t in tables) {
+      final x = w(t.name, const TextStyle(fontWeight: FontWeight.w700)) + 6 + w('${t.seats} 人', const TextStyle(fontSize: AppType.micro)) + (t.combinable ? 14 : 0);
+      if (x > most) most = x;
+    }
+    return (most + 18).clamp(92.0, 168.0);
+  }
 
   @override
   void initState() {
@@ -261,26 +279,49 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                 ? (x(firstStart) - 40).clamp(0, double.infinity).toDouble()
                 : 0);
 
-    Widget label(String a, String b, {Color? color, double height = _rowH}) => Container(
-          height: height,
-          width: _labelW,
+    // 桌號欄：平板、電腦「A1　2 人」一行；可以併桌的用小圖示（原本「・可併」在手機折成兩行）。[stack]：說明一律另起一行
+    final labelW = _labelWidth(context, tables);
+    Widget label(String a, String b, {Color? color, double? height, bool combinable = false, String extra = '', bool stack = false}) => Container(
+          height: height ?? _rowH,
+          width: labelW,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line, width: 0.6))),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(a, style: TextStyle(fontWeight: FontWeight.w700, color: color), overflow: TextOverflow.ellipsis),
-            if (b.isNotEmpty)
-              Text(b, maxLines: 2, style: TextStyle(fontSize: AppType.micro, color: AppColors.muted, height: 1.2), overflow: TextOverflow.ellipsis),
+            Row(children: [
+              Flexible(child: Text(a, maxLines: 1, style: TextStyle(fontWeight: FontWeight.w700, color: color), overflow: TextOverflow.ellipsis)),
+              if (widget.compact && !stack && b.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Text(b, maxLines: 1, style: TextStyle(fontSize: AppType.micro, color: AppColors.muted)),
+                if (combinable) ...[
+                  const SizedBox(width: 2),
+                  Icon(Icons.join_full, size: 12, color: AppColors.muted, semanticLabel: '可併桌'),
+                ],
+              ],
+            ]),
+            if ((!widget.compact || stack) && b.isNotEmpty)
+              Row(children: [
+                Flexible(
+                  child: Text(widget.compact ? b.replaceAll('\n', '') : b,
+                      maxLines: 2, style: TextStyle(fontSize: AppType.micro, color: AppColors.muted, height: 1.2), overflow: TextOverflow.ellipsis),
+                ),
+                if (combinable) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.join_full, size: 12, color: AppColors.muted, semanticLabel: '可併桌'),
+                ],
+              ]),
+            if (extra.isNotEmpty)
+              Text(extra, maxLines: 1, style: TextStyle(fontSize: AppType.micro, color: AppColors.warn, height: 1.2), overflow: TextOverflow.ellipsis),
           ]),
         );
 
-    Widget row(List<_Block> blocks, ReservationTable? table, {double height = _rowH}) => GestureDetector(
+    Widget row(List<_Block> blocks, ReservationTable? table, {double? height}) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) {
             final m = t0 + (d.localPosition.dx / _hourW * 60).round();
             widget.onTapEmpty(table, m);
           },
           child: Container(
-            height: height,
+            height: height ?? _rowH,
             width: width,
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line, width: 0.6))),
             child: Stack(children: [
@@ -307,10 +348,15 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
     final rows = <(Widget, Widget)>[
       for (var i = 0; i < lanes.length; i++)
         // 說明拆兩行（試用報告 2026-12-02：欄寬只放得下四個字，「點一下排桌」被截成「點一下…」）
-        (label(i == 0 ? '未排桌' : '', i == 0 ? '點一下\n排桌' : '', color: AppColors.warn), row(lanes[i], null)),
+        (label(i == 0 ? '未排桌' : '', i == 0 ? '點一下\n排桌' : '', color: AppColors.warn, stack: true), row(lanes[i], null)),
       for (final t in tables)
         (
-          label(t.name, '${t.seats} 人${t.combinable ? '・可併' : ''}${t.deleted ? '・已刪除' : t.dayOff ? '・這天不開' : t.active ? '' : '・停用'}${t.onlyDate != null ? '・加開' : ''}',
+          label(t.name, '${t.seats} 人',
+              combinable: t.combinable,
+              extra: [
+                if (t.deleted) '已刪除' else if (t.dayOff) '這天不開' else if (!t.active) '停用',
+                if (t.onlyDate != null) '加開',
+              ].join('・'),
               height: tableH(t)),
           row(byTable[t.id] ?? const [], t, height: tableH(t))
         ),
@@ -353,7 +399,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         clipBehavior: Clip.antiAlias,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Column(children: [
-            SizedBox(height: _headH, width: _labelW),
+            SizedBox(height: _headH, width: labelW),
             for (final r in rows) r.$1,
           ]),
           Expanded(
@@ -420,6 +466,24 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
     ]);
   }
 
+  Widget _nameText(_Block b, bool cleared) => Text(b.secondary ? '併桌・${b.r.name}' : b.r.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: AppType.small, height: 1.15, color: cleared || b.secondary ? AppColors.muted : null));
+
+  // 備註（老闆 2026-10-23：時間軸也要看得到）；太長的點色塊看完整內容
+  bool _hasNote(_Block b) => !b.secondary && (b.r.note ?? '').trim().isNotEmpty;
+  List<Widget> _noteBits(Reservation r, bool cleared) => [
+        Icon(Icons.sticky_note_2_outlined, size: 11, color: cleared ? AppColors.muted : AppColors.warn),
+        const SizedBox(width: 2),
+        Flexible(
+          child: Text(r.note!.trim().replaceAll('\n', ' '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: AppType.micro, height: 1.15, color: cleared ? AppColors.muted : AppColors.warn)),
+        ),
+      ];
+
   /// [left]、[width]：色塊在時間軸上的位置（字要跟著捲動停在看得到的地方用）
   Widget _blockView(_Block b, {required double left, required double width}) {
     final r = b.r;
@@ -457,20 +521,12 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                 overflow: TextOverflow.clip,
                 style: TextStyle(fontSize: AppType.micro, color: base, fontWeight: FontWeight.w600),
               ),
-              Text(b.secondary ? '併桌・${r.name}' : r.name,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.small, height: 1.15, color: cleared || b.secondary ? AppColors.muted : null)),
-              // 備註（老闆 2026-10-23：時間軸也要看得到）；太長的點色塊看完整內容
-              if (!b.secondary && (r.note ?? '').trim().isNotEmpty)
-                Row(children: [
-                  Icon(Icons.sticky_note_2_outlined, size: 11, color: cleared ? AppColors.muted : AppColors.warn),
-                  const SizedBox(width: 2),
-                  Flexible(
-                    child: Text(r.note!.trim().replaceAll('\n', ' '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: AppType.micro, height: 1.15, color: cleared ? AppColors.muted : AppColors.warn)),
-                  ),
-                ]),
+              if (widget.compact)
+                Row(children: [Flexible(child: _nameText(b, cleared)), if (_hasNote(b)) ...[const SizedBox(width: 6), ..._noteBits(r, cleared)]])
+              else ...[
+                _nameText(b, cleared),
+                if (_hasNote(b)) Row(children: _noteBits(r, cleared)),
+              ],
             ]),
           ),
           if (!b.secondary)
@@ -923,7 +979,8 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                     ? '已新增 ${name.text.trim()}，在座位圖 $floor 最下面，可以到座位圖按「排版」拖到想要的位置'
                     : t.floor != floor
                         ? '已儲存，${name.text.trim()} 搬到座位圖 $floor 最下面'
-                        : '已儲存');
+                        : '已儲存',
+            top: true); // 放上面，不要蓋住「新增桌位」（第 5 批 B-30）
       }
       _reload();
     } catch (e) {
@@ -1028,7 +1085,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
       _changed = true;
       if (mounted) {
         showMessage(context,
-            '已新增 $done 張桌${pl.skip.isEmpty ? '' : '（${pl.skip.join('、')} 已經有了，跳過）'}，在座位圖 $floor 最下面，可以到座位圖按「排版」拖到想要的位置');
+            '已新增 $done 張桌${pl.skip.isEmpty ? '' : '（${pl.skip.join('、')} 已經有了，跳過）'}，在座位圖 $floor 最下面，可以到座位圖按「排版」拖到想要的位置', top: true);
       }
     } catch (e) {
       if (mounted) showMessage(context, '新增到第 ${done + 1} 張時失敗（前 $done 張已存）：${friendlyError(e)}', error: true);
@@ -1071,7 +1128,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
     try {
       await _repo.setTableDayOff(t.id, d, true);
       _changed = true;
-      if (mounted) showMessage(context, '${t.name} ${_tableDay(d)} 不開，其他天照常');
+      if (mounted) showMessage(context, '${t.name} ${_tableDay(d)} 不開，其他天照常', top: true);
       _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -1082,7 +1139,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
     try {
       await _repo.setTableDayOff(t.id, d, false);
       _changed = true;
-      if (mounted) showMessage(context, '已取消，${t.name} ${_tableDay(d)} 照常開');
+      if (mounted) showMessage(context, '已取消，${t.name} ${_tableDay(d)} 照常開', top: true);
       _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -1112,7 +1169,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
     try {
       await _repo.deleteReservationTable(t.id);
       _changed = true;
-      if (mounted) showMessage(context, '已刪除桌號 ${t.name}');
+      if (mounted) showMessage(context, '已刪除桌號 ${t.name}', top: true);
       _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);

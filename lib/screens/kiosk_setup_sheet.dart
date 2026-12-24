@@ -390,7 +390,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
                 key: const Key('kiosk-pair-note'),
                 style: TextStyle(color: open ? AppColors.muted : AppColors.warn, fontSize: AppType.small, height: 1.5)),
             const SizedBox(height: 6),
-            Text('這台平板只能用來打卡和看交接、訂位、班表、庫存（跟兼職一樣），看不到營收和薪資。要停用就在「打卡機」解除這台。',
+            Text('要停用這台平板，在「打卡機」解除這台。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           ]),
         ),

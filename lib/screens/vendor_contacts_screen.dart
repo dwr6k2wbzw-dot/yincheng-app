@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../data/billing_day.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/vendor_rules.dart';
 import 'vendor_rules_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
 import '../widgets/settings_path.dart';
 
@@ -239,7 +241,10 @@ class _VendorCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             if (aliases.isNotEmpty) fact('也叫做', aliases.join('、')),
-            if (v.billingDay.trim().isNotEmpty) fact('結帳', v.billingDay.trim()),
+            if (splitBillingDay(v.billingDay) case final b) ...[
+              if (b.closing.isNotEmpty) fact('結帳', b.closing),
+              if (b.payDay != null) fact('付款', b.payDay! >= 31 ? '月底' : '下個月 ${b.payDay} 號'),
+            ],
             if (v.contact.trim().isNotEmpty) fact('聯絡', v.contact.trim()),
             // 匯款：銀行、帳號分兩行（老闆 2026-10-29），帳號那行可以複製
             if (v.bank.trim().isNotEmpty) fact('匯款銀行', v.bank.trim()),
@@ -285,7 +290,19 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   late final _contact = TextEditingController(text: widget.vendor?.contact ?? '');
   late final _bank = TextEditingController(text: widget.vendor?.bank ?? '');
   late final _account = TextEditingController(text: widget.vendor?.account ?? '');
-  late final _billing = TextEditingController(text: widget.vendor?.billingDay ?? '');
+  // 結帳日、幾號付款拆成兩格（第 5 批 C-05：原本只有「結帳日」，填 25 就被當成 25 號要付款）
+  late final _billingWas = splitBillingDay(widget.vendor?.billingDay ?? '');
+  late final _billing = TextEditingController(text: _billingWas.closing);
+  late final _payDay = TextEditingController(text: _billingWas.payDay == null ? '' : '${_billingWas.payDay}');
+  String? _payDayErr;
+
+  /// 沒動這兩格就照原本那一句存回去，不改老闆自己寫的字
+  String get _billingText {
+    final day = int.tryParse(_payDay.text.trim());
+    return _billing.text.trim() == _billingWas.closing && day == _billingWas.payDay
+        ? (widget.vendor?.billingDay ?? '')
+        : joinBillingDay(_billing.text, day);
+  }
   late final _note = TextEditingController(text: widget.vendor?.note ?? '');
   bool _saving = false;
 
@@ -352,7 +369,7 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _items, _contact, _bank, _account, _billing, _note, _addAlias]) {
+    for (final c in [_name, _items, _contact, _bank, _account, _billing, _payDay, _note, _addAlias]) {
       c.dispose();
     }
     super.dispose();
@@ -361,6 +378,10 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   Future<void> _save() async {
     if (_name.text.trim().isEmpty) {
       showMessage(context, '請填廠商名稱', error: true);
+      return;
+    }
+    if (_payDay.text.trim().isNotEmpty && payableDayError(_payDay.text) != null) {
+      setState(() => _payDayErr = '請填 1～31，沒有就留空白');
       return;
     }
     setState(() => _saving = true);
@@ -376,7 +397,7 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
               bank: _bank.text,
               account: _account.text,
               note: _note.text,
-              billingDay: _billing.text,
+              billingDay: _billingText,
             ),
           );
       if (!mounted) return;
@@ -504,7 +525,25 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
         _field(_contact, '聯絡方式', hint: '電話、LINE、聯絡人', maxLength: 200, maxLines: 3),
         _field(_bank, '匯款銀行', hint: '例：台灣銀行 004', maxLength: 60),
         _field(_account, '匯款帳號', maxLength: 40, keyboard: TextInputType.text),
-        _field(_billing, '結帳日', hint: '例：每月 25 日、月底', maxLength: 30),
+        _field(_billing, '結帳日（選填）', hint: '例：每月 25 號、月底', maxLength: billingClosingMax),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: NumberField(
+            key: const Key('vendor-pay-day'),
+            controller: _payDay,
+            grouping: false,
+            decimals: false,
+            maxDigits: 2,
+            onChanged: (_) => _payDayErr == null ? null : setState(() => _payDayErr = null),
+            decoration: InputDecoration(
+              labelText: '下個月幾號付款（選填）',
+              suffixText: '號',
+              helperText: '待匯款照這天提醒，31＝月底。沒填就照待匯款設定的「月結廠商」那天',
+              helperMaxLines: 2,
+              errorText: _payDayErr,
+            ),
+          ),
+        ),
         _field(_note, '備註', maxLength: 1000, maxLines: 5),
         const SizedBox(height: 8),
         FilledButton(

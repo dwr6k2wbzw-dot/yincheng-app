@@ -243,7 +243,7 @@ class _PosQrScreenState extends State<PosQrScreen> {
             style: TextStyle(
                 fontSize: AppType.title, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text('外帶點餐需留稱呼，到店取餐。',
+        Text('客人到店取餐，可以留稱呼（不填也能送）。',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
         SelectableText(url,

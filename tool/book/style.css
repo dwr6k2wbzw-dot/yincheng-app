@@ -24,6 +24,10 @@ button.chip:not(:disabled):not(.on):hover { border-color:var(--gold); }
 button.chip.on { background:var(--gold); border-color:var(--gold); color:var(--accent-ink); font-weight:600; }
 button.chip.on small { color:var(--accent-ink); opacity:.8; }
 button.chip:disabled { opacity:.3; cursor:not-allowed; text-decoration:line-through; }
+/* 第 5 批 B-01：過了半夜的時段另起一行；B-35：還沒選時間的提醒 */
+.grid .after { grid-column:1 / -1; margin:10px 0 0; padding-top:12px; border-top:1px solid var(--line); color:var(--gold); font-size:13px; letter-spacing:.06em; }
+.grid .after:first-child { margin-top:0; padding-top:0; border-top:0; }
+.note.need { color:var(--bad); font-size:14px; }
 .stepper { display:flex; align-items:center; gap:18px; }
 .stepper button { width:46px; height:46px; border-radius:50%; border:1px solid var(--gold); background:transparent; color:var(--gold); font-size:22px; cursor:pointer; }
 .stepper b { font-size:26px; font-weight:500; min-width:2ch; text-align:center; font-variant-numeric:tabular-nums; }

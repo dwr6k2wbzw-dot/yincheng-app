@@ -6,6 +6,7 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../services/clock.dart' show taipeiNow;
 import 'biz_cutoff.dart';
 
 /// 範本的欄位（順序就是範本的順序）
@@ -32,6 +33,7 @@ const arrivalColumn = '實際到店日期';
 /// 狀態欄：這些算「有效訂位」→ 匯入（空白也是）
 const _activeStatus = {
   '已確認', '確認', '已成立', '成立', '有效', '預約', '已預約', '訂位成功', '待到店', '未到店', '保留',
+  '未確認', '待確認', '待回覆', // 還沒回覆的也是要來的客人（第 5 批 B-20）
   'confirmed', 'confirm', 'booked', 'reserved', 'active', 'ok', 'pending', 'upcoming',
 };
 
@@ -42,6 +44,12 @@ const _inactiveStatus = {
 };
 
 String _norm(String s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+
+/// 範本裡的範例列（第 5 批 B-34：忘了刪，範例的「王 先生」變成真的訂位）。名字後面有這個記號的不匯入；
+/// 舊範本沒有記號，照那兩封範例 Email 認
+const importSampleMark = '（範例）';
+bool isImportSample(String name, String email) =>
+    name.contains(importSampleMark) || const {'wang@example.com', 'emily@example.com'}.contains(email.trim().toLowerCase());
 
 /// 檔案裡的一列（line＝在檔案裡是第幾列，給人看的）
 class ImportRow {
@@ -138,8 +146,10 @@ int? _minute(String hhmm) {
 }
 
 /// 第一個有「日期」「姓名」的列當表頭（前面幾列可以是標題、說明）；表頭之後的空白列跳過。
-/// cells：每一列每一格的文字（Excel 的日期、時間格已經換成 2026-12-24、19:30）
-ImportTable readImportTable(List<List<String>> cells) {
+/// cells：每一列每一格的文字（Excel 的日期、時間格已經換成 2026-12-24、19:30）。
+/// [today]：台北的今天（沒寫年份的日期照這天推算；測試用，平常不用給）
+ImportTable readImportTable(List<List<String>> cells, {DateTime? today}) {
+  final day = today ?? taipeiNow();
   int? head;
   final col = <String, int>{};
   for (var i = 0; i < cells.length && i < 20; i++) {
@@ -181,6 +191,10 @@ ImportTable readImportTable(List<List<String>> cells) {
   for (var i = head + 1; i < cells.length; i++) {
     final r = cells[i];
     if (r.every((v) => v.trim().isEmpty)) continue;
+    if (isImportSample(at(r, 'name'), at(r, 'email'))) {
+      skipped.add(ImportIssue(i + 1, '範本裡的範例'));
+      continue;
+    }
     final status = at(r, 'status'), st = _norm(status);
     if (st.isNotEmpty && !_activeStatus.contains(st)) {
       if (_inactiveStatus.contains(st)) {
@@ -190,15 +204,17 @@ ImportTable readImportTable(List<List<String>> cells) {
       }
       continue;
     }
+    final (phone, extra) = splitPhone(at(r, 'phone'));
     rows.add(ImportRow(
       line: i + 1,
-      date: normDate(at(r, 'date')),
+      date: normBookingDate(at(r, 'date'), day),
       time: normTime(at(r, 'time')),
       party: normParty(at(r, 'party')),
       name: at(r, 'name'),
-      phone: at(r, 'phone'),
+      phone: phone,
       email: at(r, 'email'),
-      note: at(r, 'note'),
+      // 分機、第二支電話放進備註，不會不見
+      note: [at(r, 'note'), if (extra.isNotEmpty) extra].where((x) => x.isNotEmpty).join('・'),
       lang: normLang(at(r, 'lang')),
     ));
   }
@@ -219,9 +235,51 @@ String decodeCsvBytes(Uint8List bytes) {
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
-/// 2026/12/24、2026-12-24、2026.12.24、2026年12月24日、2026-12-24 19:30 → 2026-12-24；看不懂的照原樣交給資料庫（會回「日期看不懂」）
+/// 日期裡的星期：2026/12/27 (日)、2026-12-27（週日）、12月27日 星期日、12/27 (Sun)（第 5 批 B-20）
+final _weekdayText = RegExp(
+    r'\s*(?:[（(]\s*(?:週|周|星期|禮拜)?\s*[一二三四五六日天]\s*[)）]|(?:週|周|星期|禮拜)\s*[一二三四五六日天]|[（(]?\s*\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s*[)）]?)',
+    caseSensitive: false);
+
+/// 訂位的日期：[normDate] 看得懂的都可以，另外「12/27」「12月27日」沒寫年份的取離今天最近的那一天
+/// （今天 12/24：1/3 是明年 1/3；12/20 是剛過去的 12/20，資料庫會說日期已經過了）。第 5 批 B-20
+String normBookingDate(String s, DateTime today) {
+  final v = normDate(s);
+  final m = RegExp(r'^(\d{1,2})\s*[/\-.月]\s*(\d{1,2})\s*日?(?:[\sT]+\d{1,2}:\d{2}(?::\d{2})?)?$').firstMatch(v);
+  if (m == null) return v;
+  final mo = int.parse(m[1]!), d = int.parse(m[2]!);
+  final base = DateTime.utc(today.year, today.month, today.day);
+  final near = [
+    for (final y in [today.year - 1, today.year, today.year + 1])
+      if (DateTime.utc(y, mo, d) case final x when x.month == mo && x.day == d) x,
+  ]..sort((a, b) => a.difference(base).inDays.abs().compareTo(b.difference(base).inDays.abs()));
+  if (near.isEmpty) return v;
+  final x = near.first;
+  return '${x.year}-${_two(x.month)}-${_two(x.day)}';
+}
+
+/// 一格裡的電話：全形換半形；有分機、寫了兩支的，只留第一支，其他的回傳成一句話（放進備註）。第 5 批 B-20
+(String, String) splitPhone(String s) {
+  final v = s
+      .replaceAllMapped(RegExp('[０-９]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xFEE0))
+      .replaceAll('（', '(').replaceAll('）', ')').replaceAll('－', '-').replaceAll('＃', '#').replaceAll('＋', '+').trim();
+  final ext = RegExp(r'^(.*?\d)\s*(?:#|分機|轉|ext\.?)\s*[:：]?\s*(\d{1,6})$', caseSensitive: false).firstMatch(v);
+  if (ext != null) return (ext[1]!.trim(), '分機 ${ext[2]}');
+  final two = v.split(RegExp(r'\s*[/／、,，;；\n]\s*|\s+或\s*')).where((x) => x.isNotEmpty).toList();
+  if (two.length > 1 && two.every((x) => x.replaceAll(RegExp(r'\D'), '').length >= 8)) {
+    return (two.first, '另一支電話 ${two.skip(1).join('、')}');
+  }
+  return (v, '');
+}
+
+/// 2026/12/24、2026-12-24、2026.12.24、2026年12月24日、2026-12-24 19:30、2026/12/24 (四)、民國 115/12/24 → 2026-12-24；
+/// 看不懂的照原樣交給資料庫（會回「日期看不懂」）
 String normDate(String s) {
-  final v = s.trim();
+  var v = s.trim();
+  final noWeek = v.replaceFirst(_weekdayText, ' ').trim();
+  if (noWeek != v && RegExp(r'\d').hasMatch(noWeek)) v = noWeek;
+  // 民國年：115/12/24、115年12月24日、民國115.12.24（原本資料庫讀成西元 115 年，說「日期已經過了」）
+  final roc = RegExp(r'^(?:民國\s*)?(1\d{2})\s*([/\-.年])').firstMatch(v);
+  if (roc != null) v = '${int.parse(roc[1]!) + 1911}${roc[2]}${v.substring(roc.end)}';
   // 日之後只能是結尾，或空白／T 加時間（2026-12-240 不能變成 2026-12-24，照原樣交給資料庫說看不懂）
   final m = RegExp(r'^(\d{4})\s*[/\-.年]\s*(\d{1,2})\s*[/\-.月]\s*(\d{1,2})\s*日?(?:[\sT]+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$')
       .firstMatch(v);
@@ -235,17 +293,26 @@ String normDate(String s) {
   return v;
 }
 
-/// 19:30、19:30:00、19：30、7:30 PM、晚上 7:30、1930、Excel 的時間（一天的幾分之幾，例 0.8125）→ 19:30；看不懂的照原樣
+/// 19:30、19:30:00、19：30、7:30 PM、晚上 7:30、1930、凌晨1:00、中午12:00、7點半、19點30分、19:30-21:30（取開始）、
+/// Excel 的時間（一天的幾分之幾，例 0.8125）→ 19:30；看不懂的照原樣
 String normTime(String s) {
   var t = s.trim().replaceAll('：', ':');
+  // 一段時間（19:30-21:30、19:30～21:30）：訂位要的是開始的時間（第 5 批 B-20）
+  final range = RegExp(r'^(.*?\d{1,2}:\d{2})\s*(?:-|–|—|~|～|到|至)\s*\D*\d{1,2}:\d{2}$').firstMatch(t);
+  if (range != null) t = range[1]!;
+  // 7點、7點半、19點30分
+  t = t.replaceFirstMapped(RegExp(r'(\d{1,2})\s*[點\u65F6時](?:\s*(半|\d{1,2})\s*分?)?\s*$'),
+      (m) => '${m[1]}:${m[2] == null ? '00' : m[2] == '半' ? '30' : m[2]!.padLeft(2, '0')}');
   if (RegExp(r'^0?\.\d+$').hasMatch(t)) {
     final mins = (double.parse(t) * 24 * 60).round();
     if (mins < 24 * 60) return '${_two(mins ~/ 60)}:${_two(mins % 60)}';
   }
-  final pm = RegExp(r'(pm|下午|晚上)', caseSensitive: false).hasMatch(t);
-  final am = RegExp(r'(am|上午|早上)', caseSensitive: false).hasMatch(t);
+  final pm = RegExp(r'(pm|下午|晚上|傍晚)', caseSensitive: false).hasMatch(t);
+  final am = RegExp(r'(am|上午|早上|凌晨|半夜|深夜)', caseSensitive: false).hasMatch(t);
+  final noon = t.contains('中午');
+  final evening = t.contains('晚上'); // 晚上 12 點＝半夜 12 點
   t = t
-      .replaceAll(RegExp(r'(am|pm|上午|下午|晚上|早上)', caseSensitive: false), '')
+      .replaceAll(RegExp(r'(am|pm|上午|下午|晚上|傍晚|早上|凌晨|半夜|深夜|中午)', caseSensitive: false), '')
       .trim();
   var m = RegExp(r'^(\d{1,2}):(\d{2})(?::\d{2})?$').firstMatch(t);
   m ??= RegExp(r'^(\d{1,2})(\d{2})$').firstMatch(t);
@@ -253,7 +320,8 @@ String normTime(String s) {
   var h = int.parse(m[1]!);
   final mi = int.parse(m[2]!);
   if (pm && h < 12) h += 12;
-  if (am && h == 12) h = 0;
+  if (noon && h < 11) h += 12; // 中午 1:00＝13:00；中午 11:30、12:00 照寫的
+  if ((am || evening && pm) && h == 12) h = 0;
   if (h > 23 || mi > 59) return s.trim();
   return '${_two(h)}:${_two(mi)}';
 }

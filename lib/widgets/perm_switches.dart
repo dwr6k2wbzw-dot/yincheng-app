@@ -17,6 +17,8 @@ class PermSwitchList extends StatelessWidget {
     this.onChanged,
     this.busyKey,
     this.adjustedText = '已調整',
+    this.recent = const {},
+    this.onRecent,
   });
 
   /// 11 塊現在開著還是關著
@@ -25,6 +27,12 @@ class PermSwitchList extends StatelessWidget {
   /// 跟預設不一樣的那幾塊
   final Set<String> adjusted;
   final void Function(String key, bool on)? onChanged;
+
+  /// 關著時分兩種的那幾塊（正職的營收、進貨）→ 現在是不是「只看昨天和今天」（false＝完全不給看）
+  final Map<String, bool> recent;
+
+  /// 選「只看昨天和今天」（true）或「完全不給看」（false）
+  final void Function(String key, bool recent)? onRecent;
 
   /// 正在存的那一塊（轉圈、先不能再按）
   final String? busyKey;
@@ -61,7 +69,8 @@ class PermSwitchList extends StatelessWidget {
     final on = values[a.key] ?? false;
     final changed = adjusted.contains(a.key);
     final busy = busyKey == a.key;
-    return MergeSemantics(
+    final two = on ? null : recent[a.key];
+    final tile = MergeSemantics(
       child: SwitchListTile(
         key: Key('perm-switch-${a.key}'),
         contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
@@ -86,10 +95,26 @@ class PermSwitchList extends StatelessWidget {
             const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           ],
         ]),
-        subtitle: Text(a.textFor(on, pos: pos),
-            style: TextStyle(fontSize: AppType.small, color: on ? null : AppColors.muted, height: 1.4)),
+        subtitle: Text(two == true ? a.recent! : a.textFor(on, pos: pos),
+            style: TextStyle(fontSize: AppType.small, color: on || two == true ? null : AppColors.muted, height: 1.4)),
       ),
     );
+    if (two == null || onRecent == null) return tile;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      tile,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (v, text) in const [(true, '只看昨天和今天'), (false, '完全不給看')])
+            SelectChip(
+              key: Key('perm-${v ? 'recent' : 'none'}-${a.key}'),
+              label: Text(text),
+              selected: two == v,
+              onSelected: busyKey != null ? null : (_) => two == v ? null : onRecent!(a.key, v),
+            ),
+        ]),
+      ),
+    ]);
   }
 }
 

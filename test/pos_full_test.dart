@@ -49,8 +49,11 @@ Future<void> _pump(WidgetTester tester,
 
 double _size(WidgetTester tester, Finder f) => tester.widget<Text>(f).style!.fontSize!;
 
+/// 看單的先後：先左後右；同一欄（短的單上下疊，第 5 批 E-30）先上後下
+bool _before(Rect a, Rect b) => a.left < b.left - 1 || (a.left - b.left).abs() <= 1 && a.top < b.top;
+
 void main() {
-  testWidgets('平板：一進來就是看單，一張單一欄、整欄高，字夠大', (tester) async {
+  testWidgets('平板：一進來就是看單，短的單上下疊、先左後右，字夠大', (tester) async {
     await _pump(tester);
     expect(find.byKey(const Key('pos-full-bar')), findsOneWidget);
     expect(find.byKey(const Key('pos-rail')), findsOneWidget);
@@ -62,9 +65,13 @@ void main() {
     expect(_size(tester, find.text('豬肉堡')), greaterThanOrEqualTo(24), reason: '品名比一般卡片大');
     final a = tester.getRect(find.byKey(const Key('pos-order-2')));
     final b = tester.getRect(find.byKey(const Key('pos-order-3')));
-    expect(a.top, b.top, reason: '排成一排');
-    expect(b.left, greaterThan(a.right));
-    expect(a.height, greaterThan(500), reason: '整欄高');
+    expect(_before(a, b), isTrue, reason: '先點的在前面');
+    expect(a.overlaps(b), isFalse);
+    final rail = tester.getRect(find.byKey(const Key('pos-rail')));
+    for (final x in [a, b]) {
+      expect(x.top, greaterThanOrEqualTo(rail.top));
+      expect(x.bottom, lessThanOrEqualTo(rail.bottom), reason: '整張都看得到');
+    }
     // 還沒收錢的多一顆收現；收過的只有完成
     expect(find.byKey(const Key('pos-cash-3')), findsOneWidget);
     expect(find.byKey(const Key('pos-cash-2')), findsNothing);
@@ -188,6 +195,21 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('看單的「收現」按錯：上面那一列按復原，單回到待收款；提示出現、消失都不會推到下面的單（第 5 批 E-31）', (tester) async {
+    await _pump(tester);
+    final before = tester.getRect(find.byKey(const Key('pos-rail')));
+    await tester.tap(find.byKey(const Key('pos-cash-3')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-cash-3')), findsNothing, reason: '收好了');
+    expect(tester.getRect(find.byKey(const Key('pos-rail'))), before, reason: '提示條佔固定的一列');
+    await tester.tap(find.byKey(const Key('pos-flash-undo')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-cash-3')), findsOneWidget, reason: '又變回還沒收');
+    await tester.pump(const Duration(seconds: 6));
+    expect(tester.getRect(find.byKey(const Key('pos-rail'))), before);
+    expect(find.byKey(const Key('pos-flash-undo')), findsNothing);
+  });
+
   testWidgets('示範點餐頁送出的單：進來是等接單、排最前面；按接單後回到隊伍裡，做到哪寫回給客人那一頁', (tester) async {
     final sent = jsonEncode([
       {
@@ -209,15 +231,13 @@ void main() {
     expect(find.byKey(const Key('pos-accept-4')), findsOneWidget);
     expect(find.textContaining('1 張掃碼新單等你接單'), findsOneWidget);
     expect(find.textContaining('陳小姐'), findsOneWidget);
-    expect(tester.getRect(find.byKey(const Key('pos-order-4'))).left,
-        lessThan(tester.getRect(find.byKey(const Key('pos-order-2'))).left),
+    expect(_before(tester.getRect(find.byKey(const Key('pos-order-4'))), tester.getRect(find.byKey(const Key('pos-order-2')))), isTrue,
         reason: '等接單的排最前面');
     await tester.tap(find.byKey(const Key('pos-accept-4')));
     await _settle(tester);
     expect(find.byKey(const Key('pos-accept-4')), findsNothing);
     expect(find.byKey(const Key('pos-done-4')), findsOneWidget);
-    expect(tester.getRect(find.byKey(const Key('pos-order-4'))).left,
-        greaterThan(tester.getRect(find.byKey(const Key('pos-order-3'))).left),
+    expect(_before(tester.getRect(find.byKey(const Key('pos-order-3'))), tester.getRect(find.byKey(const Key('pos-order-4')))), isTrue,
         reason: '接單後照先後排在後面');
     await tester.pump(const Duration(seconds: 11)); // 下一次自動更新會把狀態寫回去
     await _settle(tester);

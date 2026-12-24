@@ -1189,7 +1189,7 @@ class _StaffScreenState extends State<StaffScreen> {
           value: AppScope.of(context).staffMoney,
           onChanged: _savingMoney ? null : _setStaffMoney,
           title: const Text('正職看得到營收和進貨成本'),
-          subtitle: const Text('開著＝正職看得到全店營收、成本率、進貨單價，LINE 群組裡也問得到營業額；關掉＝正職照樣能記日結、進貨，只看得到最近兩天的',
+          subtitle: const Text('開著＝正職看得到全店營收、成本率、進貨單價，LINE 群組裡也問得到營業額；關掉＝正職照樣能記日結、記進貨，只看得到昨天和今天的',
               style: TextStyle(fontSize: AppType.small)),
         ),
       ],

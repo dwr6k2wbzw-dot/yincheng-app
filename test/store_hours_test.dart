@@ -191,7 +191,7 @@ void main() {
           lastSlot: '23:00', slotMinutes: 30, maxGuestsPerSlot: 20, maxParty: 6, daysAhead: 7, sameDayCutoff: '22:00',
           slotTimes: ['12:00', '18:00', '20:30', '00:30'], weekdaySlotTimes: {6: ['18:00', '01:30']});
       expect(slotsOutsideByDay(s, h), {2: ['00:30'], 3: ['00:30'], 4: ['00:30'], 5: ['12:00']});
-      expect(weekdaySlotsWithout(s, {5: ['12:00']}), {6: ['18:00', '01:30'], 5: ['00:30', '18:00', '20:30']});
+      expect(weekdaySlotsWithout(s, {5: ['12:00']}), {6: ['18:00', '01:30'], 5: ['18:00', '20:30', '00:30']});
       expect(weekdaySlotsWithout(s, {6: ['18:00', '01:30']}), isNull, reason: '一個都不剩：請店家重設');
       expect(partsWithoutSlots(s, h), isEmpty);
       const lunch = StoreHours(closed: [1, 2, 3, 4, 5], open: '07:00', close: '21:00', days: {

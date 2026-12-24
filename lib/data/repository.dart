@@ -176,7 +176,11 @@ abstract class Repository {
   /// 建立帳號。回傳 true：已直接登入；false：需要先到信箱點確認連結。
   /// 公版（必修 #4，2026-12-17）：[inviteCode] 有給＝用邀請碼加入，邀請碼跟著帳號存起來（帳號資料），
   /// 在別的手機、瀏覽器點確認信再登入也會自動加入；沒給＝自己開店。兩家店那一份不存
-  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode});
+  /// [terms]＝勾同意時畫面上的條款版本（TermsDoc.tag），第一次登入照這個記同意（測試報告 A-02）
+  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode, List<String> terms = const []});
+
+  /// 註冊時同意過的條款版本（帳號上記的）；沒有＝空的
+  Set<String> get signupTerms => const {};
 
   /// 再寄一次註冊確認信（公版，必修 #3）。失敗丟 [SignupMailError]（中文原因，含寄太多次）
   Future<void> resendSignupEmail(String email, {String? captchaToken});
@@ -320,6 +324,8 @@ abstract class Repository {
   bool get payableKindReady;
   /// 資料庫有沒有其他支出的「匯款日」（ops 0263）：讀過支出之後才準；沒有時表單不放這一欄
   bool get payableDayReady;
+  /// 資料庫有沒有「同一個月就要付」（ops 0364）：沒有時匯款日只能選下個月
+  bool get payableMonthReady;
   /// [withKind]：表單上有出現「打平怎麼算」才寫這一欄；沒出現就不動資料庫裡原本的標記。
   /// [withPayable]：表單上有出現「列入待匯款」才寫 payable_kind（ops 0262）
   /// [withPayableDay]：表單上有出現「匯款日」而且改了才寫 payable_day（ops 0263）
@@ -692,6 +698,8 @@ abstract class Repository {
   // ---------------- 訂位（0050） ----------------
   Future<ReservationSettings?> reservationSettings(String storeId);
   Future<void> saveReservationSettings(String storeId, Map<String, dynamic> values);
+  /// 今天先不收網路訂位（ops 0364；只有老闆）；[off]＝false 恢復。過了這個營業日自動恢復
+  Future<void> setTodayWebOff(String storeId, bool off);
   // 訂位頁的樣子（ops 0135／0145；只有老闆能改）
   /// 這家店的訂位頁資料；還沒建立過＝null
   Future<BookingProfile?> bookingProfile(String storeId);
@@ -714,6 +722,10 @@ abstract class Repository {
   Future<BookingSlugInfo> bookingSlugInfo(String storeId);
   /// 改訂位網址（只能一次，舊網址自動轉到新的）；回新的代號。錯誤訊息開頭 SLUG_… 或 ONBOARD_SLUG_…
   Future<String> changeBookingSlug(String storeId, String slug);
+  /// 新手待辦在資料庫記的那一份（ops 0364，只有老闆）；資料庫還沒更新＝null（照這支手機記的）
+  Future<StartTodoRemote?> startTodoState(String storeId) async => null;
+  /// 改新手待辦的狀態：只送有變的（focus、skip、hidden、staffing_ok、shift_times、first_plan、page_ok）
+  Future<void> setStartTodoState(String storeId, Map<String, dynamic> patch) async {}
   /// 店是什麼時候開的（stores.created_at；新店前 7 天小掌櫃換開場問題、總覽放卡片）。讀不到回 null
   Future<DateTime?> storeCreatedAt(String storeId);
   /// 新增或更新（老闆）
@@ -848,6 +860,8 @@ abstract class Repository {
   /// 只送有改的項目（AttendanceSettings.changesFrom）
   Future<void> saveAttendanceSettings(String storeId, Map<String, Object?> changes);
   Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to);
+  /// 搜尋客人（第 5 批 B-23）：姓名的一部分，或電話的 3 個數字以上；新的在前面，最多 [reservationSearchMax] 筆
+  Future<List<Reservation>> searchReservations(String storeId, String query);
   /// [walkIn]：從新增訂位選「現場客」（不佔網路訂位名額；GPT CR-BK-07）
   /// 資料庫鎖住後再算一次名額（ops 0308，GPT CR-BK-08）：超過了而且 [allowOver] 是 false 就丟 [ReservationFull]
   Future<void> addReservation(String storeId,
@@ -1128,6 +1142,8 @@ abstract class Repository {
   Future<SubscriptionStatus> subscriptionStatus(String storeId);
   /// 我還沒同意的條款（環境沒設定版本、資料庫還沒更新 → 空的）
   Future<List<TermsDoc>> termsPending();
+  /// 現在的條款版本（還沒登入也讀得到，註冊頁用；ops 0364）。資料庫還沒更新＝空的
+  Future<List<TermsDoc>> termsCurrent() async => const [];
   /// 同意這幾份，回傳同意之後還剩哪些沒同意。條款剛改版 → 丟 TERMS_STALE
   Future<List<TermsDoc>> termsAccept(List<TermsDoc> docs);
 
@@ -1184,6 +1200,9 @@ abstract class Repository {
   Future<void> deletePosItem(String id);
   /// 「常用」的順序（老闆、店長；[itemIds] 照排好的順序）
   Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds);
+  /// 排菜單的順序（ops 0364）：[kind]＝category（分類）或 item（一個分類裡的餐點），照 [ids] 的先後。
+  /// [seen]＝打開時看到的先後：別台剛排過就不存，丟 [StaleWrite]
+  Future<void> sortPosMenu(String storeId, String kind, List<String> ids, {required List<String> seen});
   /// 新增或修改選項群組。傳回原本的 [expectedGroup]，若已變動就不儲存。
   /// [kind]：normal 一般、ask 每次都要問（ops 0343；null＝不動）。
   /// 一個交易存好（ops 0308）；[removedIds]＝畫面上按了刪的選項（只刪這些，別台剛加的留著，GPT CR-POS-12）
@@ -1205,7 +1224,8 @@ abstract class Repository {
   /// 開店範本菜單（western／chinese／noodle／bento／tea／juice；空菜單才能套），回放了幾樣
   Future<int> posMenuTemplate(String storeId, String template);
 
-  /// 一頁改價：[{id, name?, price?, active?, featured?, sizes?: [[名稱, 價錢]…]}]
+  /// 一頁改價：[{id, name?, price?, active?, featured?, sizes?: [[名稱, 價錢]…], was?: 打開時看到的（[posQuickWas]）}]。
+  /// 有一樣別台先改過就整次都不存，丟 [StaleWrite]（POS_MENU_STALE）
   Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> items);
   /// 看板用：還沒結束的單（不分哪一天）＋這個營業日的全部
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday);
@@ -1281,6 +1301,8 @@ abstract class Repository {
   /// 收錯了，改付款方式（ops 0363）：老闆、店長隨時可以，其他人只能改自己 10 分鐘內收的。
   /// [expect]＝畫面上現在那一種，中間被別台改過就不改。那天的營收跟著改。資料庫還沒更新：請他晚點再試
   Future<void> posChangePay(String orderId, String method, {required String? expect});
+  /// 剛按的「收現」按錯了：回到還沒收錢，那天的營收也拿掉（ops 0364；2 分鐘內、自己收的，或老闆、店長）
+  Future<void> posUndoPay(String orderId);
   /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
   /// 回 true＝已經有人取消、退款過了，這次沒做事
   Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid});
@@ -1302,6 +1324,9 @@ bool isLeakedPassword(String error) => error.contains('known to be weak') || err
 const leakedPasswordText = '這組密碼在別的網站外洩過，別人猜得到，請換一組。';
 
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）
+/// 新手待辦在資料庫記的那一份，和這家店記過營收幾天（最多數到 7，ops 0364）
+typedef StartTodoRemote = ({Map<String, dynamic> state, int revenueDays});
+
 String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);

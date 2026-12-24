@@ -685,6 +685,32 @@ Set<String> myMissingOutIds(List<MyAttendanceRecord> rows, DateTime now) => _mis
           (key: r.storeId ?? 'name:${r.storeName}', id: r.id, type: r.punchType, at: r.at),
     ], now);
 
+/// 我的出勤：這家店這個月打卡合計幾天、幾分鐘（第 5 批 D-14：原本只有一筆一筆，看不到合計）。
+/// 上班配 14 小時內的下班；待確認、不採用、重複的不算。[bizDay]：這個時間點算哪個營業日
+({int days, int minutes}) myMonthTotal(List<MyAttendanceRecord> rows,
+    {required String storeId, required String storeName, required DateTime month, required DateTime Function(DateTime at) bizDay}) {
+  final list = [
+    for (final r in rows)
+      if (r.isPunch &&
+          (r.storeId == null ? r.storeName == storeName : r.storeId == storeId) &&
+          r.review != 'rejected' &&
+          (!r.flags.contains('duplicate') || reviewKeeps(r.review)))
+        r
+  ]..sort((a, b) => a.at.compareTo(b.at));
+  final days = <DateTime>{};
+  var minutes = 0;
+  for (var i = 0; i + 1 < list.length; i++) {
+    final a = list[i], b = list[i + 1];
+    if (a.punchType != 'in' || b.punchType != 'out' || b.at.isAfter(a.at.add(const Duration(hours: 14)))) continue;
+    if (a.status == 'pending' && !reviewKeeps(a.review) || b.status == 'pending' && !reviewKeeps(b.review)) continue;
+    final d = a.businessDate ?? bizDay(a.at);
+    if (d.year != month.year || d.month != month.month) continue;
+    days.add(DateTime(d.year, d.month, d.day));
+    minutes += b.at.difference(a.at).inMinutes;
+  }
+  return (days: days.length, minutes: minutes);
+}
+
 /// 我的出勤：漏打上班（CR-HR-33：只有下班卡，原本寫「正常」，其實這段沒算進工時）
 Set<String> myMissingInIds(List<MyAttendanceRecord> rows) {
   final byStore = <String, List<MyAttendanceRecord>>{};

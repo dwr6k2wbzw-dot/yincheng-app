@@ -471,14 +471,65 @@ void main() {
     expect(posRailCols(744, null), 2, reason: '小平板直放也是 2 張');
     expect(posRailCols(640, null), 1);
     expect(posRailCols(1180, 2), 2, reason: '調過字大一點');
-    expect(posRailCols(1180, 9), 4, reason: '最多排到一張 280 寬');
+    expect(posRailCols(1180, 9), 5, reason: '「字小一點」最多一排 5 張、一張至少 200 寬（第 5 批 E-30）');
+    expect(posRailCols(1024, 9), 5);
+    expect(posRailCols(820, 9), 4, reason: '直放的平板');
     expect(posRailCols(820, 0), 1);
     expect(posRailMost(1600), 5);
     expect(posTicketScale(360), 1);
     expect(posTicketScale(572), closeTo(1.59, 0.01), reason: '一排 2 張：字約 1.6 倍');
-    expect(posTicketScale(200), 0.85);
+    expect(posTicketScale(200), 0.6);
     expect(posTicketScale(2000), 2);
     expect(posFullKey('abc'), 'pos_full_abc');
+  });
+
+  group('看單、銷售分析（第 5 批）', () {
+    PosOrder o(int n, {int items = 1, String? note, String status = 'open', String make = 'todo', String pay = 'unpaid'}) => PosOrder(
+          id: '$n', bizDate: DateTime(2026, 12, 24), number: n, total: 80, createdAt: DateTime(2026, 12, 24, 10), status: status, makeStatus: make,
+          payStatus: pay, payMethod: pay == 'paid' ? 'cash' : null, cashReceived: pay == 'paid' ? 100 : null, paidBy: pay == 'paid' ? 'u1' : null,
+          paidAt: pay == 'paid' ? DateTime(2026, 12, 24, 10) : null, paidBizDate: pay == 'paid' ? DateTime(2026, 12, 24) : null, note: note,
+          lines: [for (var i = 0; i < items; i++) PosOrderLine(id: '$n-$i', name: '餐點$i', unitPrice: 40, qty: 1, lineTotal: 40)],
+        );
+
+    test('短的單上下疊，先後順序不變；放不下就換下一欄（E-30）', () {
+      expect(posStack([3, 3, 3, 9, 2, 2], 7, (x) => x.toDouble(), gap: 1), [[3, 3], [3], [9], [2, 2]]);
+      expect(posStack(<int>[], 7, (x) => x.toDouble()), isEmpty);
+      expect(posStack([20], 7, (x) => x.toDouble()), [[20]], reason: '比整欄還高：自己一欄，裡面捲');
+    });
+    test('只差一點放不下第二張：字縮一點就多疊一層；差很多、本來就放得下的不縮', () {
+      (double, List<List<int>>) fit(int n, double room, {double scale = 1}) =>
+          posFit([for (var i = 1; i <= n; i++) i], cols: 3, height: room, scale: scale, heightOf: (_, s) => 10 * s, gap: 0);
+      void same((double, List<List<int>>) got, double scale, List<List<int>> rail, [String? why]) {
+        expect(got.$1, scale, reason: why);
+        expect(got.$2, rail, reason: why);
+      }
+
+      same(fit(6, 19.5), 0.94, [[1, 2], [3, 4], [5, 6]]);
+      same(fit(4, 19.5), 0.94, [[1, 2], [3, 4]], '縮一點就全部看得到');
+      same(fit(3, 19.5), 1, [[1], [2], [3]], '本來就看得到全部');
+      same(fit(6, 12), 1, [[1], [2], [3], [4], [5], [6]], '縮到最小也疊不上去');
+      expect(fit(40, 20).$1, 1.0, reason: '已經疊兩張了，縮了也沒有多看一半');
+      expect(fit(6, 11.5, scale: 0.6).$1, 0.6, reason: '已經是最小的字');
+    });
+    test('估單子多高：東西越多、有備註、字越大越高', () {
+      double h(PosOrder x, {double s = 1, double w = 360}) => posTicketHeight(x, s, w, lines: x.lines);
+      expect(h(o(1, items: 5)), greaterThan(h(o(1))));
+      expect(h(o(1, note: '不要蔥，醬多一點')), greaterThan(h(o(1))));
+      expect(h(o(1), s: 1.6, w: 572), greaterThan(h(o(1))));
+      expect(posTicketHeight(o(1), 1, 360, lines: o(1).lines, money: false), lessThan(h(o(1))), reason: '廚房那台沒有金額');
+    });
+    test('每個小時從換日時間排起，半夜排在晚上後面；中間沒單的也列（E-35）', () {
+      expect(posHourOrder([0, 1, 18, 20], 6 * 60), [18, 19, 20, 21, 22, 23, 0, 1]);
+      expect(posHourOrder([6, 7, 9], 3 * 60), [6, 7, 8, 9]);
+      expect(posHourOrder([5], 5 * 60), [5]);
+      expect(posHourOrder(const [], 0), isEmpty);
+    });
+    test('收現按錯：退回待收款，收款的東西都清掉（E-31）', () {
+      final u = o(7, status: 'closed', make: 'served', pay: 'paid').asUnpaid(make: 'todo');
+      expect([u.status, u.makeStatus, u.payStatus, u.payMethod, u.cashReceived, u.paidBy, u.paidAt, u.paidBizDate],
+          ['open', 'todo', 'unpaid', null, null, null, null, null]);
+      expect([u.id, u.number, u.total, u.lines.length], ['7', 7, 80, 1]);
+    });
   });
 
   test('取餐時間不是今天的寫「明天」（GPT 第四輪 P1-4）；手機時區不是台北也寫台北時間（GPT CR-POS-26）', () {

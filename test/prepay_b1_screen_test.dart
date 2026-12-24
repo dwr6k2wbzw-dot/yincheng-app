@@ -140,7 +140,7 @@ void main() {
           state: AppState(repo),
           child: MaterialApp(
               theme: buildTheme(StorePalette.gold),
-              home: Scaffold(body: ListView(children: [SupportStartCard(membership: _m(Role.owner))])))));
+              home: Scaffold(body: ListView(children: [SupportStartCard(key: UniqueKey(), membership: _m(Role.owner))])))));
       await tester.pumpAndSettle();
       return repo;
     }
@@ -161,6 +161,21 @@ void main() {
       await tester.tap(find.byKey(const Key('support-start-open')));
       await tester.pumpAndSettle();
       expect(find.byType(StoreDocAskScreen), findsOneWidget);
+      // 問過就不再放（第 5 批 F-14）
+      Navigator.of(tester.element(find.byType(StoreDocAskScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('有問題問小燈'), findsNothing);
+      expect((await SharedPreferences.getInstance()).getBool(supportCardHiddenKey('yc')), isTrue);
+    });
+
+    testWidgets('只出現一天：同一天再打開還在，隔天就不放了', (tester) async {
+      await card(tester, createdAt: DateTime.now());
+      final day = (await SharedPreferences.getInstance()).getString(supportCardDayKey('yc'));
+      expect(day, isNotNull);
+      await card(tester, createdAt: DateTime.now(), prefs: {supportCardDayKey('yc'): day!});
+      expect(find.text('有問題問小燈'), findsOneWidget);
+      await card(tester, createdAt: DateTime.now(), prefs: {supportCardDayKey('yc'): '2020-01-01'});
+      expect(find.text('有問題問小燈'), findsNothing);
     });
 
     testWidgets('收過、開店超過 7 天、讀不到開店時間：都不出現', (tester) async {

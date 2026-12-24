@@ -162,10 +162,13 @@ class BreakevenChart extends StatelessWidget {
       _Scale s, int? cross, int? reach, TextStyle style, TextStyle mark, TextScaler scaler) {
     final w = s.size.width;
     final placed = <({String text, TextStyle style, Rect rect})>[];
+    // 字會不會被線劃過：金色的累計線，或另一條虛線（兩條線只差一行字高時，打平的字放在線上方會被目標線劃過）
+    final dashes = [if (target != null) s.y(target!), if (breakeven != null) s.y(breakeven!)];
+    bool struck(Rect r) => s.crosses(cumulative, r) || dashes.any((y) => y > r.top - 1 && y < r.bottom + 1);
     Size measure(String t, TextStyle st) =>
         (TextPainter(text: TextSpan(text: t, style: st), textDirection: TextDirection.ltr, textScaler: scaler)..layout()).size;
     // 候選位置：(x 錨點, 字在錨點左邊?, 字在線上方?)
-    void put(String text, TextStyle st, double lineY, List<(double, bool, bool)> spots) {
+    void put(String text, TextStyle st, double lineY, List<(double, bool, bool)> spots, {bool isMark = false}) {
       final size = measure(text, st);
       // row 1＝再離線遠一行（前面的位置都被占走時才用），要在圖的範圍裡
       Rect at((double, bool, bool) p, int row) {
@@ -175,13 +178,21 @@ class BreakevenChart extends StatelessWidget {
         return Rect.fromLTWH(l, above ? lineY - off - size.height : lineY + off, size.width, size.height);
       }
 
-      final rects = [
-        for (final p in spots) at(p, 0),
-        for (final p in spots) at(p, 1),
-      ].where((r) => r.top >= 0 && r.bottom <= s.baseline).toList();
-      if (rects.isEmpty) rects.add(at(spots.first, 0));
-      final ok = rects.where((r) => !placed.any((o) => o.rect.inflate(2).overlaps(r)));
-      placed.add((text: text, style: st, rect: ok.isEmpty ? rects.first : ok.first));
+      final inside = [
+        for (final row in [0, 1])
+          [for (final p in spots) at(p, row)].where((r) => r.top >= 0 && r.bottom <= s.baseline).toList(),
+      ];
+      // 先挑沒有線穿過去的位置（第 5 批：「打平 226,884」的數字被累計線劃過）。
+      // 線的名稱要貼著自己那條線，所以同一行優先；過線那天的字離遠一行也看得懂，先求不被劃過
+      final free = [
+        for (final rects in inside) rects.where((r) => !placed.any((o) => o.rect.inflate(2).overlaps(r))).toList(),
+      ];
+      Rect? clear(int row) => free[row].where((r) => !struck(r)).firstOrNull;
+      final pick = (isMark
+              ? clear(0) ?? clear(1) ?? free[0].firstOrNull ?? free[1].firstOrNull
+              : clear(0) ?? free[0].firstOrNull ?? clear(1) ?? free[1].firstOrNull) ??
+          [...inside[0], ...inside[1], at(spots.first, 0)].first;
+      placed.add((text: text, style: st, rect: pick));
     }
 
     if (target != null) {
@@ -195,13 +206,13 @@ class BreakevenChart extends StatelessWidget {
       final x = s.crossX(cumulative, breakeven!, cross);
       final below = (x + 6, false, false), above = (x - 6, true, true);
       put(_crossLabel(cross), mark, s.y(breakeven!),
-          x > w * 0.7 ? [above, below, (x - 6, true, false)] : [below, above, (x + 6, false, true)]);
+          x > w * 0.7 ? [above, below, (x - 6, true, false)] : [below, above, (x + 6, false, true)], isMark: true);
     }
     if (reach != null) {
       final x = s.crossX(cumulative, target!, reach);
       final above = (x - 6, true, true), below = (x + 6, false, false);
       put('${month.month}/$reach 達營業額目標', mark, s.y(target!),
-          x > w * 0.45 ? [above, below, (x + 6, false, true)] : [below, above, (x - 6, true, false)]);
+          x > w * 0.45 ? [above, below, (x + 6, false, true)] : [below, above, (x - 6, true, false)], isMark: true);
     }
     return placed;
   }
@@ -237,6 +248,20 @@ class _Scale {
   }
 
   double y(double v) => maxV <= 0 ? baseline : baseline - (baseline - top) * v / maxV;
+
+  /// 累計線有沒有穿過 [r]（一段一段看：那一段在 r 的左右範圍裡，高度有沒有碰到 r）
+  bool crosses(List<double> v, Rect r) {
+    for (var i = 1; i < v.length; i++) {
+      final x0 = x(i - 1), x1 = x(i), y0 = y(v[i - 1]), y1 = y(v[i]);
+      final l = x0 > r.left ? x0 : r.left, rr = x1 < r.right ? x1 : r.right;
+      if (l > rr || x1 <= x0) continue;
+      double at(double px) => y0 + (y1 - y0) * (px - x0) / (x1 - x0);
+      final a = at(l), b = at(rr);
+      final hi = a < b ? a : b, lo = a < b ? b : a;
+      if (lo >= r.top - 1 && hi <= r.bottom + 1) return true;
+    }
+    return false;
+  }
 }
 
 class _Painter extends CustomPainter {

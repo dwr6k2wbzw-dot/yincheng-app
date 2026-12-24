@@ -30,6 +30,12 @@ void main() {
     expect(isNewStore(now.subtract(const Duration(days: 7)), now: now), isFalse);
     expect(isNewStore(now.subtract(const Duration(days: 365)), now: now), isFalse);
     expect(supportCardHiddenKey('abc'), 'support_card_hidden:abc');
+    expect(supportCardDayKey('abc'), 'support_card_day:abc');
+    // 只出現一天（第 5 批 F-14）
+    expect(supportCardDue(hidden: false, firstDay: null, today: '2026-12-24'), isTrue);
+    expect(supportCardDue(hidden: false, firstDay: '2026-12-24', today: '2026-12-24'), isTrue, reason: '同一天再打開還在');
+    expect(supportCardDue(hidden: false, firstDay: '2026-12-23', today: '2026-12-24'), isFalse);
+    expect(supportCardDue(hidden: true, firstDay: null, today: '2026-12-24'), isFalse);
   });
 
   test('開場問題：新店換成「怎麼開始」；正職、兼職一律是操作題', () {

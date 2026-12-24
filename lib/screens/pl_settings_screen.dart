@@ -473,6 +473,18 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
     final note = TextEditingController(text: it?.note ?? '');
     var category = it?.category ?? 'misc';
     String? accountId = it?.accountId;
+    // 新增時照名稱先帶會計科目（電費、水費、瓦斯費→水電瓦斯費；記帳費→記帳及會計師費）：
+    // 原本要自己從十幾個裡找（測試報告 A-23）。自己選過科目就不再動
+    var accountPicked = !isNew;
+    void suggest(String n) {
+      if (accountPicked) return;
+      final a = suggestPlAccount(n, _accounts);
+      if (a == null && accountId == null) return;
+      accountId = a?.id;
+      category = a?.category ?? 'misc';
+    }
+
+    if (presetName != null) suggest(presetName);
     String? err;
     // 送出中不能再按：新增是每按一次就多一筆，連按會讓每個月重複扣
     var saving = false;
@@ -570,7 +582,10 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                     TextField(
                       controller: name,
                       decoration: const InputDecoration(labelText: '名稱（例：記帳費）'),
-                      onChanged: (_) => set(() => err = null),
+                      onChanged: (v) => set(() {
+                        err = null;
+                        suggest(v);
+                      }),
                     ),
                     const SizedBox(height: 12),
                     if (isNew || editFrom != null)
@@ -627,6 +642,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                                     overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: (v) => set(() {
+                          accountPicked = true;
                           accountId = v;
                           final a = _accountOf(v);
                           if (a != null) category = a.category;
@@ -721,9 +737,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: widget.fixedCosts ? _fixedChildren() : AppConfig.selfSignup ? [
                   // 公版：老闆會改的放前面；會計科目十幾列，只有匯出給會計才用到，放最後（操作驗收 2026-12-22）
+                  // 每月固定支出只有「設定 → 每月固定支出」一個入口（測試報告 A-23：兩頁都能改同一份，這頁還少了房租、勞健保）
                   _taxCard(),
-                  const SizedBox(height: 12),
-                  _recurringCard(),
                   const SizedBox(height: 12),
                   if (_accounts.isEmpty) _templateCard() else _accountsCard(),
                 ] : [
