@@ -197,7 +197,8 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       if (!sel.contains(d.day)) continue;
       if (!mounted || !await _removeDay(d, quiet: true)) return;
     }
-    if (mounted) showMessage(context, '${dayRunsText(sel)}不公休了');
+    // 放上面：放下面會蓋住「儲存」，按下去沒存到（D-24）
+    if (mounted) showMessage(context, '${dayRunsText(sel)}不公休了', top: true);
   }
 
   /// 取消一天的公休；存好回 true。[quiet]＝整段一起取消時，最後才講一次
@@ -238,7 +239,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         await repo.deleteSpecialDay(widget.membership.storeId, d.day, expectUpdatedAt: d.updatedAtRaw);
       }
       done = true;
-      if (mounted && !quiet) showMessage(context, '${dateText(d.day)} 不公休了');
+      if (mounted && !quiet) showMessage(context, '${dateText(d.day)} 不公休了', top: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -501,7 +502,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
               ? '已儲存，營業時間外的訂位時段也拿掉了'
               : '已儲存營業時間與公休';
       if (empty.isNotEmpty && booked.cancel.isEmpty) {
-        showMessage(context, '$saved。');
+        showMessage(context, '$saved。', top: true);
       } else {
         await cancelBooked(context, repo, store, booked, saved: saved);
         if (!mounted) return;

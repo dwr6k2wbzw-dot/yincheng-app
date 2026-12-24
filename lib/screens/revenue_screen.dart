@@ -23,6 +23,7 @@ import '../widgets/scroll_hides_fab.dart';
 import '../services/pl_export.dart' as pl;
 import '../services/reservation_xlsx.dart' show reservationXlsxMime;
 import '../services/revenue_xlsx.dart';
+import 'guest_deposits_screen.dart';
 import 'revenue_import_screen.dart';
 import 'revenue_lines_screen.dart';
 import '../widgets/month_lock_bar.dart';
@@ -56,9 +57,10 @@ class _RevenueScreenState extends State<RevenueScreen> {
   /// 可手動登記營收：老闆／店長／正職（兼職、調酒師看不到這頁）
   bool get _canWrite => widget.membership.canSeeRevenue;
 
-  /// 外送抽成跟現在的 % 對不上（BIZ-1218 #01）：寫幾天、差多少，按了勾選要重算的日子
+  /// 外送抽成、各自的手續費跟現在的 % 對不上（BIZ-1218 #01、A-19）：寫幾天、差多少，按了勾選要重算的日子
   Widget _feeMismatchCard(_RevenueData data) {
-    final m = deliveryFeeMismatches(data.entries, data.lines);
+    final m = deliveryFeeMismatches(data.entries, data.lines, sharedRate: data.cardRate);
+    final what = _feeWord(data);
     final diff = m.fold<double>(0, (a, x) => a + x.$3 - x.$2);
     return Padding(
       key: const Key('fee-mismatch'),
@@ -66,31 +68,37 @@ class _RevenueScreenState extends State<RevenueScreen> {
       child: SectionCard(
         child: Row(children: [
           Expanded(
-            child: Text('外送抽成有 ${m.length} 天是照當時的抽成 % 算的，跟現在的不一樣'
+            child: Text('$what有 ${m.length} 天是照當時的 % 算的，跟現在的不一樣'
                 '（照現在的 % ${diff >= 0 ? '要多扣' : '要少扣'} ${ntd(diff.abs())}）',
                 style: TextStyle(fontSize: AppType.small, height: 1.45)),
           ),
           const SizedBox(width: 8),
           ReadOnlyGate(
-            label: '重算抽成',
-            child: TextButton(key: const Key('fee-recalc'), onPressed: () => _recalcFees(m), child: const Text('重算抽成')),
+            label: '重算$what',
+            child: TextButton(key: const Key('fee-recalc'), onPressed: () => _recalcFees(m, what), child: Text(what == '外送抽成' ? '重算抽成' : '重算')),
           ),
         ]),
       ),
     );
   }
 
-  Future<void> _recalcFees(List<(RevenueEntry, double, double)> m) async {
+  /// 只有外送在用就叫「外送抽成」；有刷卡、行動支付填了自己的費率，叫「手續費和抽成」
+  static String _feeWord(_RevenueData d) {
+    final own = d.lines.hasOwnCardRate || d.entries.any((e) => e.cardOwn != 0);
+    return !own ? '外送抽成' : d.lines.hasDelivery ? '手續費和抽成' : '手續費';
+  }
+
+  Future<void> _recalcFees(List<(RevenueEntry, double, double)> m, String what) async {
     final picks = [for (final x in m) _FeePick(x.$1, x.$2, x.$3)];
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(builder: (c, set) {
         final sum = picks.where((p) => p.on).fold<double>(0, (a, p) => a + p.now - p.had);
         return AlertDialog(
-          title: const Text('照現在的抽成 % 重算'),
+          title: Text('照現在的 % 重算$what'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('只重算勾的日子的外送抽成，收款金額、備註都不動。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              Text('只重算勾的日子的$what，收款金額、備註都不動。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               for (final p in picks)
                 CheckboxListTile(
                   key: Key('fee-pick-${p.e.bizDate.month}-${p.e.bizDate.day}'),
@@ -119,7 +127,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
     try {
       final r = await AppScope.of(context).repo.revenueFeeRecalc(widget.membership.storeId, days);
       markOverviewDataChanged();
-      if (mounted) showMessage(context, '已重算 ${r.days} 天：外送抽成 ${ntd(r.before)} → ${ntd(r.after)}', top: true);
+      if (mounted) showMessage(context, '已重算 ${r.days} 天的$what${what == '外送抽成' ? ' ${ntd(r.before)} → ${ntd(r.after)}' : ''}', top: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
@@ -243,6 +251,15 @@ class _RevenueScreenState extends State<RevenueScreen> {
               label: '收款方式',
               color: AppColors.primary,
               onPressed: _openLines),
+        // 客人先付的訂金（ops 0370，C-26）；早餐店、飲料店沒有這種客人，不放
+        if (AppConfig.selfSignup && widget.membership.isManager && !posStoreOf(context))
+          LabeledIconButton(
+              key: const Key('revenue-deposits'),
+              icon: const Icon(Icons.savings_outlined),
+              label: '訂金',
+              color: AppColors.primary,
+              onPressed: () => Navigator.push<void>(
+                  context, MaterialPageRoute(builder: (_) => GuestDepositsScreen(membership: widget.membership)))),
         if (_canImport)
           LabeledIconButton(
               key: const Key('revenue-import'),
@@ -380,7 +397,9 @@ class _RevenueScreenState extends State<RevenueScreen> {
           : repo.dailyRevenueBetween(id, month, monthEnd, withEvents: true).then<List<DailyRevenue>?>((v) => v, onError: (_) => null),
     ).wait;
     final events = all?.where((r) => r.event).fold<double>(0, (a, r) => a + r.revenue);
-    return _RevenueData(month, list, week, last, ichef, first, lines, events);
+    final own = lines.hasOwnCardRate || list.any((e) => e.cardOwn != 0);
+    final rate = own ? await repo.cardFeeRate(id).then<double>((v) => v, onError: (_) => 0.0) : 0.0;
+    return _RevenueData(month, list, week, last, ichef, first, lines, events, rate);
   }
 
   Future<List<ItemSale>> _itemsFor(DateTime d) =>
@@ -578,7 +597,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
               if (_canExportOnly) _exportEntry(),
               if (AppConfig.selfSignup && total != null) total,
               // 外送抽成跟現在的抽成 % 對不上的日子（BIZ-1218 #01）：老闆、店長可以勾選、看差額、重算
-              if (widget.membership.isManager && deliveryFeeMismatches(data.entries, data.lines).isNotEmpty)
+              if (widget.membership.isManager && deliveryFeeMismatches(data.entries, data.lines, sharedRate: data.cardRate).isNotEmpty)
                 _feeMismatchCard(data),
               // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到昨天和今天，不算星期平均
               if (AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue'))
@@ -660,7 +679,7 @@ class _FeePick {
 }
 
 class _RevenueData {
-  const _RevenueData(this.month, this.entries, this.week, this.last, this.ichef, this.first, this.lines, this.events);
+  const _RevenueData(this.month, this.entries, this.week, this.last, this.ichef, this.first, this.lines, this.events, this.cardRate);
   final DateTime month;
   /// 這個月的每日營收（新到舊）
   final List<RevenueEntry> entries;
@@ -675,6 +694,8 @@ class _RevenueData {
   final RevenueLineSet lines;
   /// 這個月另計的活動收入（只有兩家店的日報表有；列表只列每天的，月合計要加上）；null＝讀不到
   final double? events;
+  /// 全店共用的刷卡費率（有收款方式填了自己的費率才讀；ops 0370）
+  final double cardRate;
 }
 
 /// 一天的收款合計 vs 分類合計（列表和日結明細同一套）
@@ -1035,6 +1056,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   // 那天從收銀機拿現金付的貨款（ops 0361，只有公版）：應有現金扣掉；讀不到要說，不然會被當成短收
   DrawerOut? _drawerOut;
   bool _drawerFailed = false;
+  // 這天要來、先付過訂金的客人（ops 0370，只有公版的老闆、店長）：提醒填進「訂金」那一格；讀不到就不提醒
+  List<GuestDeposit> _depositsDue = const [];
   String? _ichefError; // 讀 iCHEF 現金失敗（跟「沒有 iCHEF 資料」不同）：不能儲存，要重試
   bool _ichefRetrying = false;
   String? _savedCheck; // 存檔後讀回來，資料庫算出的數字跟畫面不同時的說明
@@ -1134,7 +1157,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         if (!await _ensureLines(widget.entry!, _dayGen)) return;
         await _loadSetup(widget.entry!.bizDate);
         _fill(widget.entry!);
-        await Future.wait([_loadIchefCash(widget.entry!.bizDate), _loadDrawer(widget.entry!.bizDate)]);
+        await Future.wait([_loadIchefCash(widget.entry!.bizDate), _loadDrawer(widget.entry!.bizDate), _loadDeposits(widget.entry!.bizDate)]);
         _start = _snap();
       } else {
         final d = widget.startDate ?? await AppScope.of(context).repo.businessDate(widget.membership.storeId);
@@ -1175,7 +1198,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       _refund.text = ''; // 不能帶到別天，不然同一筆退款會扣兩次（Codex P1）
       _refundCash = false;
     }
-    await Future.wait([_loadIchefCash(d), _loadDrawer(d)]);
+    await Future.wait([_loadIchefCash(d), _loadDrawer(d), _loadDeposits(d)]);
     _start = _snap();
     if (mounted) setState(() {});
   }
@@ -1218,6 +1241,41 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (_stale(gen)) return;
     _drawerOut = out;
     _drawerFailed = failed;
+  }
+
+  Future<void> _loadDeposits(DateTime d) async {
+    if (!AppConfig.selfSignup || !_useLines || widget.closing || !widget.membership.isManager || posStoreOf(context)) return;
+    final gen = _dayGen;
+    final all = await AppScope.of(context).repo.guestDeposits(widget.membership.storeId).then<List<GuestDeposit>?>((v) => v, onError: (_) => null);
+    if (_stale(gen)) return;
+    _depositsDue = [
+      for (final x in all ?? const <GuestDeposit>[])
+        if (x.held && x.eventOn != null && DateUtils.isSameDay(x.eventOn, d)) x
+    ];
+  }
+
+  Future<void> _openDeposits() async {
+    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => GuestDepositsScreen(membership: widget.membership)));
+    if (!mounted || _date == null) return;
+    await _loadDeposits(_date!);
+    if (mounted) setState(() {});
+  }
+
+  /// 這天來的客人先付過訂金（C-26）：不提醒的話，常常忘記扣、忘記填
+  Widget _depositNote() {
+    final has = _lineSet.pay.any((l) => l.active && l.name.contains('訂金'));
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(key: const Key('deposit-due'), children: [
+        Expanded(
+          child: Text(
+              '這天來的 ${[for (final x in _depositsDue) '${x.customer} ${ntd(x.amount)}'].join('、')} 先付過訂金。'
+              '${has ? '填在「訂金」那一格' : '收款方式加一格「訂金」再填'}，再到清單按「用掉了」。',
+              style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.45)),
+        ),
+        TextButton(key: const Key('deposit-due-open'), onPressed: _openDeposits, child: const Text('看清單')),
+      ]),
+    );
   }
 
   /// 只有小城外需要：有 iCHEF 的日子現金自動算。
@@ -1662,6 +1720,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       ]),
       ...grid(_lineSet.shown('pay', amounts)),
       if (_payErr != null && _draft.received <= 0) FieldNote(_payErr!),
+      if (_depositsDue.isNotEmpty) _depositNote(),
       ..._feeNotes(),
       const SizedBox(height: 8),
       // 十幾格看起來都要填（操作驗收 2026-12-22）：先說填到這裡就能存

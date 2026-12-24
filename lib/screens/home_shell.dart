@@ -689,7 +689,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               // 帳務打開（那一塊是老闆）＝看得到本月損益；訂位關掉＝總覽也不放訂位卡片（Codex 2026-12-16）
               // 進貨被關掉就讀不到進貨，損益會少算成本：不放損益（GPT CR-AC-19／DB-14）
               showProfit: area('accounts')?.role == Role.owner && pur != null,
-              showReservations: m.sees('reservations')),
+              showReservations: m.sees('reservations'),
+              showCosts: pur != null),
           dest(Icons.home_outlined, '總覽'),
         )
       else if (area('handover') case final h?)

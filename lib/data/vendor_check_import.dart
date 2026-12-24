@@ -71,6 +71,7 @@ class VendorCheckTable {
     required int date,
     required int number, // -1 = 檔案沒有單號
     required int amount,
+    DateTime? from, // 廠商這一期從哪天的單子開始（ops 0370）；空的＝照月份
   }) {
     if ({date, number, amount}.length != 3 ||
         date < 0 || amount < 0 || number < -1 ||
@@ -88,8 +89,10 @@ class VendorCheckTable {
       final row = record.row;
       final cells = record.cells;
       final d = _date(cells[date], row, _date1904);
-      if (d.year != month.year || d.month != month.month) {
-        _at(row, '日期不在 ${month.year} 年 ${month.month} 月，請先確認帳期。');
+      if (!inBillPeriod(d, month, from)) {
+        final p = billPeriod(month, from);
+        _at(row, from == null ? '日期不在 ${month.year} 年 ${month.month} 月，請先確認帳期。'
+            : '日期不在 ${p.from.month}/${p.from.day}～${p.to.month}/${p.to.day}，請先確認帳期。');
       }
       final no = number == -1 ? '' : _number(cells[number], row);
       final cents = _amount(cells[amount], row);

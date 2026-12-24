@@ -112,7 +112,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
       if (items.any((i) => i.kind == 'vendor')) {
         try {
           final x = await Future.wait<dynamic>([
-            _repo.monthPurchases(_sid, m),
+            _repo.billPurchases(_sid, m),
             _repo.costCategories(),
             VendorRules.loadFor(_repo, _sid, widget.membership.storeName, m),
           ]);
@@ -1237,7 +1237,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
 
     final future = () async {
-      final list = await repo.monthPurchases(_sid, month);
+      final list = await repo.billPurchases(_sid, month);
       final cats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
       final rules = await VendorRules.loadFor(repo, _sid, widget.membership.storeName, month);
       final result = members.isEmpty

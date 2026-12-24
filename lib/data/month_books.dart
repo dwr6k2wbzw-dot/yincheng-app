@@ -108,12 +108,21 @@ class MonthBooks {
       recurring.any((e) => names.contains(e.name.trim()) && e.amountFor(month) != 0);
   /// 當月刷卡手續費＝刷卡金額 × 費率（歸雜項）。
   /// 若該月已有手動輸入的「刷卡手續費」明細，則自動費用不計（避免與舊資料重複計算）。
-  double cardFee(MonthlySummary s) => hasManualCardFee ? 0 : s.card * cardFeeRate;
+  /// 有填自己費率的那幾種（ops 0370）照每天存好的算，其他照共用的費率。
+  double cardFee(MonthlySummary s) => hasManualCardFee ? 0 : (s.card - s.cardOwn) * cardFeeRate + s.cardFee;
   /// 外送平台抽成（ops 0237，公版：每天照當時的抽成 % 算好的合計）。
   /// 這個月已經手動記了「外送抽成／外送平台抽成」的支出，就不再自動算（避免重複）
   bool get hasManualDeliveryFee => _handEntered(const {'外送抽成', '外送平台抽成'});
   /// 公版叫「收款手續費」：照費率扣的不只信用卡，行動支付這類算在同一格的也算（BIZ-1218 #14）；兩家店照舊
   String get cardFeeName => AppConfig.selfSignup ? '收款手續費' : '刷卡手續費';
+  /// 「× 2%」那一段：有的收款方式填了自己的費率時，兩邊分開寫（ops 0370）
+  String cardFeeHow(MonthlySummary s, String shared) {
+    final base = cardFeeDetail(s) ?? '刷卡 ${ntd(s.card)}';
+    return s.cardOwn == 0
+        ? '$base × $shared%'
+        : '$base；自己填費率的 ${ntd(s.cardOwn)} 收 ${ntd(s.cardFee)}，其他 ${ntd(s.card - s.cardOwn)} × $shared%';
+  }
+
   /// 收款手續費是哪幾個收款方式各收多少：「信用卡 0、行動支付 $30,000」（公版、有自己的收款方式才有）
   String? cardFeeDetail(MonthlySummary s) {
     if (!AppConfig.selfSignup || !lineSet.inUse || s.lineAmounts == null) return null;

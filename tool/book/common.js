@@ -32,7 +32,7 @@ window.YC = {
     }
     return body;
   },
-  // 寄確認信／取消信（失敗不影響訂位本身）
+  // 寄確認信／取消信（失敗不影響訂位本身）。回 true＝寄了、'sending'＝正在寄（資料庫那邊先寄了，還沒寄完）、false＝沒寄成
   async mail(token, kind) {
     try {
       const r = await fetch(this.url + '/functions/v1/reservation-email', {
@@ -43,7 +43,7 @@ window.YC = {
       if (!r.ok) return false;
       // 函式沒寄（skipped）也回 200：只有之前真的寄過（sent）才算寄到，不然成功頁會說已經寄出（GPT CR-BK-22）
       const b = await r.json().catch(() => ({}));
-      return !(b && b.skipped && !b.sent);
+      return b && b.skipped && !b.sent ? (b.sending ? 'sending' : false) : true;
     } catch (e) { return false; }
   },
   // 機器人驗證（ops 0146）：拿 Turnstile 的 token 換一張訂位通行證；換不到就丟錯（訊息由訂位頁照語言顯示）
@@ -90,6 +90,12 @@ window.YC = {
     const m = document.querySelector('meta[name="theme-color"]');
     if (m) m.content = bg || '#0A0A09';
     try { if (slug) { if (bg) localStorage.setItem('yc_bt:' + slug, t); else localStorage.removeItem('yc_bt:' + slug); } } catch (_) {}
+  },
+  // 撥號連結：分機（#12、轉 12、分機 12、ext 12）用「,」隔開，接通後停一下再按；原本黏在號碼後面，會打到別的地方
+  tel(p) {
+    const s = String(p), at = s.search(/[#＃轉分eE]/), d = (x) => x.replace(/[^0-9+]/g, '');
+    const ext = at < 0 ? '' : d(s.slice(at));
+    return 'tel:' + d(at < 0 ? s : s.slice(0, at)) + (ext ? ',' + ext : '');
   },
   esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
 };

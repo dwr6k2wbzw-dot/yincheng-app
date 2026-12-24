@@ -21,7 +21,7 @@ class RevenueLine {
   final int sortOrder;
   final bool active;
 
-  /// 外送平台的抽成 %（ops 0237，只有 bucket delivery 才有；null＝還沒填）
+  /// 外送平台的抽成 %（ops 0237；null＝還沒填）；刷卡、行動支付自己的手續費率（ops 0370；null＝用全店共用的那個）
   final double? feeRate;
   const RevenueLine({
     required this.id,
@@ -151,6 +151,21 @@ class RevenueLineSet {
     }
     return fee;
   }
+
+  /// 有填自己手續費率的刷卡、行動支付：這天收了多少、手續費多少（跟資料庫 0370 同一套：一種一種算到小數兩位）
+  ({double amount, double fee}) cardOwn(Map<String, double> a) {
+    double amount = 0, fee = 0;
+    for (final e in a.entries) {
+      final l = byId(e.key);
+      if (l == null || !l.isPay || l.bucket != 'card' || l.feeRate == null) continue;
+      amount += e.value;
+      fee += (e.value * l.feeRate!).round() / 100;
+    }
+    return (amount: amount, fee: fee);
+  }
+
+  /// 有沒有哪一種刷卡、行動支付填了自己的費率
+  bool get hasOwnCardRate => pay.any((l) => l.bucket == 'card' && l.feeRate != null);
 
   /// 有沒有外送平台（使用中的）
   bool get hasDelivery => pay.any((l) => l.isDelivery && l.active);

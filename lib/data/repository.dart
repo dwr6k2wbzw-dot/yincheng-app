@@ -29,6 +29,7 @@ import 'onboarding.dart';
 import 'payroll.dart';
 import 'payables.dart';
 import 'employer_ins.dart';
+import 'guest_deposit.dart';
 import 'cloud_links.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
@@ -40,6 +41,7 @@ import 'revenue_import.dart';
 import 'shift_links.dart';
 import 'shift_planner.dart';
 import 'staff_import.dart';
+import 'staff_leave_todo.dart';
 import 'store_ai.dart';
 import 'store_line.dart';
 import 'store_docs.dart';
@@ -52,6 +54,7 @@ export 'line_bind.dart';
 export 'payroll.dart';
 export 'payables.dart';
 export 'employer_ins.dart';
+export 'guest_deposit.dart';
 export 'cloud_links.dart';
 export 'platform_wish.dart';
 export 'reservation_models.dart';
@@ -473,6 +476,14 @@ abstract class Repository {
       {String? id, required String kind, required String name, required String bucket, bool active = true, double? feeRate});
   /// 刪掉一個（只有沒有營收用到的；用到的請停用）
   Future<void> deleteRevenueLine(String id);
+
+  /// 客人先付的訂金（ops 0370，公版）：還留著的全部＋最近一年用掉、退掉的，已經排好。
+  /// 沒有權限、資料庫還沒更新＝null
+  Future<List<GuestDeposit>?> guestDeposits(String storeId);
+
+  /// 新增（id 空的，[requestId] 同一次重按不會多記一筆）或修改；打開之後被別人改過丟 [StaleWrite]
+  Future<void> saveGuestDeposit(String storeId, GuestDeposit d, {String? requestId});
+  Future<void> deleteGuestDeposit(GuestDeposit d);
   /// 公版「不記來客數」（ops 0285）：只有老闆；兩家店不能改。呼叫的畫面再用 StoreFeatures.setNoGuests 記下來
   Future<void> setGuestsOff(String storeId, bool off);
   /// 排順序：同一種（收款方式或營收分類）的 id，照 [ids] 的順序
@@ -490,6 +501,10 @@ abstract class Repository {
   Future<List<String>> memberNames(String storeId);
   Future<List<Purchase>> recentPurchases(String storeId, {int limit = 30});
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month);
+
+  /// 要付給廠商的：這個月的帳有哪幾筆進貨。平常就是這個月進的；設了「每月結到幾號」的廠商（公版、ops 0370），
+  /// 上個月結帳日之後進的算這個月、這個月結帳日之後進的不算。帳務、待匯款、月結對帳用這個，成本用 [monthPurchases]
+  Future<List<Purchase>> billPurchases(String storeId, DateTime month);
   /// 匯出、報稅用：進貨日期 [from]～[to]（不給＝到最新）的每一筆，一頁一頁讀到完（Codex P2）；
   /// 帶有沒有進項發票、成本算在哪個月、現金從哪裡來。讀不到進項發票就丟錯，不會給一份少勾的（第 6 批 C-14）
   Future<PurchaseExport> purchaseExport(String storeId, DateTime from, {DateTime? to});
@@ -748,7 +763,8 @@ abstract class Repository {
 
   // ---------------- 訂位（0050） ----------------
   Future<ReservationSettings?> reservationSettings(String storeId);
-  Future<void> saveReservationSettings(String storeId, Map<String, dynamic> values);
+  /// [expectUpdatedAt]：讀到的那一版；之後別人存過就丟 [StaleWrite]、這次沒有存（B-15）
+  Future<void> saveReservationSettings(String storeId, Map<String, dynamic> values, {String? expectUpdatedAt});
   /// 今天先不收網路訂位（ops 0364；0365 起店長也可以，按了通知老闆）；[off]＝false 恢復。過了這個營業日自動恢復。
   /// 回傳通知了幾則（老闆自己按的、舊資料庫是 0）
   Future<int> setTodayWebOff(String storeId, bool off);
@@ -1070,6 +1086,16 @@ abstract class Repository {
   Future<void> deletePayRate(String id);
   /// 身分證、匯款帳號（只有老闆）
   Future<void> saveStaffIdentity(String storeId, String personId, {String? nationalId, String? bankCode, String? bankAccount});
+
+  /// 離職要處理的事（ops 0369）：最後工作日在四個月內、或還沒到的人。沒有權限、資料庫還沒更新＝null
+  Future<List<StaffLeaveTodo>?> staffLeaveTodo(String storeId);
+
+  /// 打勾／取消。[item]：insurance 退保、leave 沒休完的特休、pay 最後的薪水
+  Future<void> setStaffLeaveCheck(String personId, String item, bool done);
+
+  /// 時薪的人特休一天給幾小時（ops 0369）：{人: 幾小時（還沒填＝null）}；資料庫還沒更新＝null
+  Future<Map<String, double?>?> leaveDayHours(String storeId);
+  Future<void> setLeaveDayHours(String storeId, String personId, double? hours);
 
   // ---------------- 薪資（ops 0110）：老闆、店長算；員工看自己已發布的薪資單 ----------------
   Future<PayrollSettings> payrollSettings(String storeId);

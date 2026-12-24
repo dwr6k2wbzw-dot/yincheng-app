@@ -59,7 +59,7 @@ class _Repo extends DemoRepository {
 
   @override
   Future<void> saveReservationSettings(
-      String storeId, Map<String, dynamic> values) async {
+      String storeId, Map<String, dynamic> values, {String? expectUpdatedAt}) async {
     if (failBooking) throw Exception('Failed to fetch');
     bookingSaves.add(values);
     bookingName = values['display_name'] as String? ?? bookingName;

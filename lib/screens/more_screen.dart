@@ -96,7 +96,8 @@ class MoreMenuButton extends StatelessWidget {
         // 信箱與雲端：公版只在有雲端服務開通時才列（ensureCloudAvailable）
         if (owner && (!AppConfig.selfSignup || cloudAvailable.value == true))
           _MoreItem('cloud', Icons.cloud_sync_outlined, cloudMenuTitle, () => push(CloudLinksScreen(membership: m))),
-        if (mgr) _MoreItem('export', Icons.download_outlined, '匯出資料', () => push(ExportCenterScreen(membership: m))),
+        // 帳務打開的人（例：會計）也要拿得到報表，裡面只列他看得到的（A-14）
+        if (mgr || m.sees('accounts')) _MoreItem('export', Icons.download_outlined, '匯出資料', () => push(ExportCenterScreen(membership: m))),
       ],
       [
         // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）

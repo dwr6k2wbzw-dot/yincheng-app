@@ -124,7 +124,7 @@ class BookedList extends StatelessWidget {
                     [
                       if (afterMidnightTag(r.date, r.time) case final t?) t,
                       if (why[r.id] case final w?) w else if ((r.email ?? '').isEmpty) '沒有 Email',
-                      r.phone.trim().isEmpty ? '沒留電話' : r.phone,
+                      r.phone.trim().isEmpty ? '沒留電話' : phoneLabel(r.phone),
                     ].join('・'),
                     style: muted),
               ]),
@@ -134,7 +134,7 @@ class BookedList extends StatelessWidget {
             IconButton(
               tooltip: '打電話給 ${r.name}',
               icon: Icon(Icons.call_outlined, color: AppColors.primary),
-              onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
+              onPressed: () => openExternal(phoneTelUrl(r.phone)),
             ),
         ]),
       ],

@@ -53,8 +53,8 @@ String reservationSheetHtml({
     final late = afterMidnightTag(day, r.time);
     body.write('<tr${r.time == last ? '' : ' class="t"'}><td class="time">${e(r.time)}${late == null ? '' : '<small>${e(late)}</small>'}</td>'
         '<td class="seat">${e(seat)}</td><td class="name">${e(r.name)}</td><td class="n">${r.party}</td>'
-        '<td class="tel"><span class="pt">${e(sheetPhoneTail(r.phone))}</span>${fullPhone ? '<span class="pf">${e(r.phone)}</span>' : ''}</td>'
-        '<td class="tag">${[for (final t in tags) t.contains('過敏') ? '<b class="al">${e(t)}</b>' : e(t)].join('・')}</td>'
+        '<td class="tel"><span class="pt">${e(sheetPhoneTail(r.phone))}</span>${fullPhone ? '<span class="pf">${e(phoneLabel(r.phone))}</span>' : ''}</td>'
+        '<td class="tag">${[for (final t in tags) isFoodAlert(t) ? '<b class="al">${e(t)}</b>' : e(t)].join('・')}</td>'
         '<td class="note">${note.contains('過敏') ? '<b>${e(note)}</b>' : e(note)}</td><td class="ck">${r.status == 'arrived' ? '已到' : '<i></i>'}</td></tr>');
     last = r.time;
   }

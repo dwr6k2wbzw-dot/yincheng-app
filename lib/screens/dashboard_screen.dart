@@ -44,12 +44,15 @@ import '../widgets/unsaved_guard.dart';
 /// 營運總覽（PRD 畫面 01）。老闆／店長看營收與成本；員工版只顯示零用金與快速操作（營收由資料庫權限隱藏）。
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen(
-      {super.key, required this.membership, this.expensesMonth, this.showProfit, this.showReservations = true});
+      {super.key, required this.membership, this.expensesMonth, this.showProfit, this.showReservations = true, this.showCosts = true});
   final Membership membership;
   /// 老闆調過開關的人（ops 0275）：「帳務」打開了就看得到本月損益、可以匯出（null＝照身分：老闆才有）
   final bool? showProfit;
   /// 老闆調過開關的人：「訂位」關掉了，總覽也不放訂位卡片（點了會進訂位頁）
   final bool showReservations;
+
+  /// 看不看得到進貨：看不到的人讀回來是空的，原本寫「本月沒有算進成本的進貨」，其實有（A-12）
+  final bool showCosts;
   /// 只顯示這個月的「其他支出明細」（兩家店的帳務分頁用，老闆 2026-12-08：總覽最下面的其他支出明細搬到帳務）。
   /// 編輯的視窗、資料都跟總覽同一套；改了會叫總覽重讀
   final DateTime? expensesMonth;
@@ -1138,7 +1141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               flex: 2,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (_showToday) ...[reservation, const SizedBox(height: 14)],
-                costCard,
+                if (widget.showCosts) costCard,
                 if (_isOwner) ...[const SizedBox(height: 14), _profitCard(d, s)],
               ]),
             ),
@@ -1153,8 +1156,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         revenueCard,
         const SizedBox(height: 14),
         if (!noGuests) ...[statRow, const SizedBox(height: 14)] else if (posStats != null) posStats,
-        costCard,
-        const SizedBox(height: 14),
+        if (widget.showCosts) ...[costCard, const SizedBox(height: 14)],
         if (_isOwner) _profitCard(d, s),
       ];
     }
@@ -1206,7 +1208,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _tile('客單價', avgText, unit: avgUnit, sub: avgSub, trailing: cmp.ticket),
         ],
       ),
-      const SizedBox(height: 12),
+      if (widget.showCosts) const SizedBox(height: 12),
+      if (widget.showCosts)
       SectionCard(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1726,7 +1729,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (AppConfig.selfSignup && d.autoMisc(s) != 0) ...[
           // BIZ-1218 #22：這一行是進貨裡的雜項＋其他支出；手續費、抽成在下面各自一行
           line('雜項與其他支出', misc - d.autoMisc(s)),
-          if (d.cardFee(s) != 0) line('${d.cardFeeName}（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
+          if (d.cardFee(s) != 0) line('${d.cardFeeName}（自動${s.cardOwn == 0 ? ' ${_ratePct(d.cardFeeRate)}%' : ''}）', d.cardFee(s)),
           // 外送抽成、現金溢短收（ops 0237，老闆 2026-12-10）
           if (d.deliveryFee(s) != 0) line('外送抽成', d.deliveryFee(s)),
           // 點了列出是哪幾天（第 5 批 C-19：原本只有整月合計，要一天一天點修改才看得到）
@@ -1858,7 +1861,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         pl.PlLine('進貨雜項', s.miscCost, '雜項類進貨'),
         if (cardFee != 0)
           pl.PlLine(d.cardFeeName, cardFee,
-              '${d.cardFeeDetail(s) ?? '刷卡 ${ntd(s.card)}'} × ${_ratePct(d.cardFeeRate)}%'),
+              d.cardFeeHow(s, _ratePct(d.cardFeeRate))),
         if (d.deliveryFee(s) != 0) pl.PlLine('外送抽成', d.deliveryFee(s), '外送平台金額 × 抽成 %'),
         if (d.cashShort(s) != 0)
           pl.PlLine(d.cashShort(s) > 0 ? '現金短收' : '現金溢收', d.cashShort(s), '實點現金 − 應有現金（${s.cashDays} 天）'),
@@ -1919,7 +1922,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _expItemRow('雜項', d.cardFeeName, cardFee,
           tag: d.hasManualCardFee
               ? '本月已有手動、未重複計'
-              : '自動 ${_ratePct(d.cardFeeRate)}%${d.cardFeeDetail(s) == null ? '' : '・${d.cardFeeDetail(s)}'}',
+              : s.cardOwn != 0
+                  ? '自動・${d.cardFeeHow(s, _ratePct(d.cardFeeRate))}'
+                  : '自動 ${_ratePct(d.cardFeeRate)}%${d.cardFeeDetail(s) == null ? '' : '・${d.cardFeeDetail(s)}'}',
           onTap: () => _editCardFeeRate(d)),
       // 外送抽成（自動，ops 0237）：原本只在損益表，這裡看不到，店家以為漏記又手動補一次（BIZ-1218 #12）
       if (s.deliveryFee != 0)

@@ -22,7 +22,6 @@
   const isoDay = (d) => d.toISOString().slice(0, 10);
   // 營業日的今天（早上 6 點前算昨天）、這個時段到了沒（早上 6 點前的時段＝隔天凌晨才到）；同正式的
   // reservation_biz_today、reservation_slot_passed（GPT CR-BK-36：原本 01:00 的訂位當天白天就不能取消、改人數）
-  const bizDay = () => isoDay(new Date(Date.now() + 2 * 3600e3));
   const notYet = (date, time) => {
     const d = new Date(date + 'T00:00:00Z');
     if (time < '06:00') d.setUTCDate(d.getUTCDate() + 1);
@@ -98,14 +97,17 @@
     };
   }
 
+  // 電話拿來比對的樣子：+886 換成 0 開頭（同正式 app.phone_key；ops 0369）
+  const phoneKey = (p) => String(p || '').replace(/[#＃轉分eE].*$/, '').replace(/\D/g, '').replace(/^8860?([2-9]\d{7,8})$/, '0$1');
+
   function view(r) {
     const c = read(KEY, {})[r.slug] || {}, s = c.settings || {};
-    const open = r.status === 'confirmed' && r.date >= bizDay();
+    const open = r.status === 'confirmed' && notYet(r.date, r.time), passed = r.status === 'confirmed' && !open; // 過了時間不能自己取消（ops 0369）
     return {
       ...r, party_request_count: r.party_request_count || 0, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
       contact_note: s.contact_note || null, contact_note_i18n: s.contact_note_i18n || null, profile: c.profile || {},
       can_move: !moveBlock(r), can_book: s.enabled !== false, // ops 0365
-      can_cancel: open, can_change: open && ((r.party_request_count || 0) < 5 || r.party_request_status === 'pending'),
+      can_cancel: open, passed, can_change: open && ((r.party_request_count || 0) < 5 || r.party_request_status === 'pending'),
     };
   }
 
@@ -163,10 +165,10 @@
       }
       if (day.slots.some((x) => x.time === a.p_time && x.left === 0)) fail('這個時段已經訂滿了，請選別的時段或直接來電');
       // 同一支電話或 Email 最多 2 筆還沒到的訂位（同正式）
-      const digits = String(a.p_phone || '').replace(/\D/g, ''), email = String(a.p_email || '').trim().toLowerCase();
+      const digits = phoneKey(a.p_phone), email = String(a.p_email || '').trim().toLowerCase();
       const mine = booked().filter((b) => b.slug === a.p_slug && (b.session || null) === session && b.status === 'confirmed' &&
         notYet(b.date, b.time) &&
-        ((digits && String(b.phone || '').replace(/\D/g, '') === digits) || (email && String(b.email || '').trim().toLowerCase() === email)));
+        ((digits && phoneKey(b.phone) === digits) || (email && String(b.email || '').trim().toLowerCase() === email)));
       if (mine.length >= 2) fail('這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
       // 同一天同一個時段只收一筆（同正式 ops 0223）
       if (mine.some((b) => b.date === a.p_date && b.time === a.p_time)) fail('這個時段已經有你的訂位了，不用再訂一次；要改人數請用確認信裡的連結，或直接聯絡店家');
@@ -185,7 +187,8 @@
       return r ? view(r) : null;
     },
     cancel_reservation: (a) => update(a.p_token, (r) => {
-      if (r.status !== 'confirmed' || r.date < bizDay()) fail('找不到可以取消的訂位');
+      if (r.status !== 'confirmed') fail('找不到可以取消的訂位');
+      if (!notYet(r.date, r.time)) fail('訂位時間已經過了，要取消或更改請直接聯絡店家');
       r.status = 'cancelled';
     }),
     // 客人自己改日期、時間（ops 0365）
@@ -221,7 +224,8 @@
           (r.party_request_count || 0) !== a.p_withdraw_request || r.party !== a.p_party)) {
         fail('PARTY_CHANGED');
       }
-      if (r.status !== 'confirmed' || r.date < bizDay()) fail('這筆訂位不能更改（可能已取消或已過日期）');
+      if (r.status !== 'confirmed') fail('這筆訂位不能更改（可能已取消或已過日期）');
+      if (!notYet(r.date, r.time)) fail('訂位時間已經過了，要取消或更改請直接聯絡店家');
       if (pending && a.p_party === r.party) { r.party_request_status = null; r.requested_party = null; return; }
       if (pending && a.p_party === r.requested_party) return;
       if (a.p_party === r.party) fail('人數和目前一樣');

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -72,7 +73,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
 
   /// 前台工作台（公版店裡的公用帳號）：客人電話預設遮住（ZG-08）
   bool get _maskPhone => AppConfig.selfSignup && AppScope.of(context).kiosk?.storeId == _store;
-  String _phoneText(String p) => _maskPhone ? maskPhone(p) : p;
+  String _phoneText(String p) => _maskPhone ? maskPhone(p) : phoneLabel(p);
   /// 列表、點開的電話：公版兼職帳號（常放在店裡共用）看已取消的訂位只顯示末 3 碼，
   /// 還有效的照舊完整，才能打給客人（GPT63D-16，老闆 2026-12-15 選「已取消的遮住」）
   bool _hidePhone(Reservation r) => AppConfig.selfSignup && widget.membership.isPartTime && !r.active;
@@ -475,6 +476,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     final (settings, list) = snap.data!;
     _shown = list;
     _clash = clashReservationIds(list); // 撞桌的訂位（第四份報告 #05），列表上標出來
+    _short = shortSeats(list, _tables); // 位子不夠的（B-09）
     if (settings == null) {
       // 還沒開線上訂位：說明＋直接帶去設定（試用報告 2026-12-02：整頁只有一句話，不知道下一步）
       final owner = widget.membership.role == Role.owner;
@@ -536,6 +538,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             slots: settings.slotsFor(_day),
             onTapReservation: _actions,
             onTapEmpty: (t, m) => _tapEmpty(settings, t, m),
+            alertsOf: _alertsOf,
           );
     Widget floorPane() => ReservationFloorPlan(
             key: ValueKey('floor-$_day'),
@@ -549,6 +552,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             onTapReservation: _actions,
             onTapEmpty: (t, m) => _tapEmpty(settings, t, m),
             onLayoutSaved: _reload,
+            alertsOf: _alertsOf,
           );
     List<Widget> listPart() => [
         if (times.isEmpty)
@@ -930,6 +934,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       );
 
   Set<String> _clash = const {};
+  Map<String, int> _short = const {};
 
   Widget _tile(Reservation r) {
     // 清桌之後：主狀態寫「已清桌」（第四份報告 #16：原本小字寫已清桌、右邊綠色徽章還是已入座）
@@ -953,7 +958,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
           [
-            if (_tableNames(r).isNotEmpty) '桌 ${_tableNames(r)}${_clash.contains(r.id) ? '（撞桌）' : ''}',
+            if (_tableNames(r).isNotEmpty) '桌 ${_tableNames(r)}${_clash.contains(r.id) ? '（撞桌）' : ''}${_short.containsKey(r.id) ? '（位子不夠）' : ''}',
             r.phone.isEmpty ? '沒留電話' : _phoneOf(r),
             // 電話訂位頁按「現場客」登記的也叫現場客（第四批驗收 2026-12-03：名字是現場客、後面卻寫電話訂位）
             r.walkIn || (r.source == 'app' && r.name == _walkInName)
@@ -997,20 +1002,31 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   String _tableNames(Reservation r) =>
       [for (final id in r.tableIds) _tables.where((t) => t.id == id).firstOrNull?.name].whereType<String>().join('、');
 
+  /// 熟客資料裡跟吃有關的（過敏、吃素、不吃什麼）：列表、時間軸、座位圖、入座都先寫這個（B-05）
+  List<String> _alertsOf(Reservation r) => foodAlertsOf(_guests[phoneDigitsOf(r.phone)]?.profile);
+
   List<Widget> _guestBadges(Reservation r) {
     final g = _guests[phoneDigitsOf(r.phone)];
     if (g == null) return const [];
-    Widget badge(String t, Color c) => Container(
+    Widget badge(String t, Color c, {bool strong = false}) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
           decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(AppRadius.sm)),
-          child: Text(t, style: TextStyle(fontSize: AppType.caption, color: c)),
+          child: Text(t, style: TextStyle(fontSize: AppType.caption, color: c, fontWeight: strong ? FontWeight.w700 : null)),
         );
+    final alerts = foodAlertsOf(g.profile), note = (g.profile?.note ?? '').trim();
     return [
+      for (final t in alerts) badge(t, AppColors.bad, strong: true),
       if (g.visits > 0) badge('來過 ${g.visits} 次', AppColors.good),
       if (g.noShows > 0) badge('未到 ${g.noShows} 次', AppColors.bad),
-      for (final t in g.profile?.tags ?? const <String>[]) badge(t, AppColors.primary),
-      if ((g.profile?.note ?? '').isNotEmpty) badge(g.profile!.note!, AppColors.muted),
+      for (final t in g.profile?.tags ?? const <String>[]) if (!alerts.contains(t)) badge(t, AppColors.primary),
+      if (note.isNotEmpty && !alerts.contains(note)) badge(note, AppColors.muted),
     ];
+  }
+
+  /// 入座時順便提醒：「過敏、不吃花生、VIP」（B-05）
+  String _guestWords(Reservation r) {
+    final p = _guests[phoneDigitsOf(r.phone)]?.profile;
+    return {...foodAlertsOf(p), ...?p?.tags, if ((p?.note ?? '').trim().isNotEmpty) p!.note!.trim()}.join('、');
   }
 
   /// 熟客資料：標籤、備註；未到達到門檻時可以「解除」（之後可以再線上訂位）
@@ -1120,13 +1136,21 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           ListTile(
             title: Text('${r.name}・${r.party} 位・${slotTimeText(r.date, r.time)}', style: const TextStyle(fontWeight: FontWeight.w700)),
             // 時間軸點進來也看得到電話與完整備註（老闆 2026-10-23）
-            subtitle: Text(
-              [
-                r.phone.isEmpty ? '沒留電話' : _phoneOf(r),
-                if ((r.note ?? '').trim().isNotEmpty) '備註：${r.note!.trim()}',
-              ].join('\n'),
-              style: const TextStyle(fontSize: AppType.small),
-            ),
+            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                [
+                  r.phone.isEmpty ? '沒留電話' : _phoneOf(r),
+                  if ((r.note ?? '').trim().isNotEmpty) '備註：${r.note!.trim()}',
+                ].join('\n'),
+                style: const TextStyle(fontSize: AppType.small),
+              ),
+              if (_guestBadges(r) case final b when b.isNotEmpty)
+                Padding(
+                  key: const Key('res-actions-guest'),
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(spacing: 6, runSpacing: 4, children: b),
+                ),
+            ]),
           ),
           if (r.partyPending) ...[
             ListTile(
@@ -1186,7 +1210,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     );
     if (v == null || !mounted) return;
     if (v == 'call') {
-      openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}');
+      openExternal(phoneTelUrl(r.phone));
       return;
     }
     if (v == 'tables') {
@@ -1200,6 +1224,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     }
     if (v == 'party_yes' || v == 'party_no') {
       final yes = v == 'party_yes';
+      var ids = r.tableIds;
       if (yes) {
         // 加人：先看這天名額夠不夠（只提醒，店家可以決定照收）
         try {
@@ -1223,13 +1248,27 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             );
             if (ok != true) return;
           }
+          // 原本排的桌坐不坐得下（B-09：2 人桌改成 6 位，原本直接存好、哪裡都看不出來）
+          if (r.tableIds.isNotEmpty && mounted) {
+            final got = await askMoveTables(context,
+                tables: _tables, ids: r.tableIds, party: r.requestedParty ?? r.party, busy: busyTables(same, r, tableMinuteOf(r, r.time)));
+            if (got == null) return;
+            ids = got;
+          }
         } catch (e) {
           if (mounted) showMessage(context, friendlyError(e), error: true);
           return;
         }
       }
       if (!mounted) return;
-      await _run(() => _repo.decidePartyRequest(r.id, yes, r.requestedParty!), yes ? '已同意，改為 ${r.requestedParty} 位' : '已回覆不同意');
+      final moved = !listEquals(ids, r.tableIds);
+      final done = await _run(() => _repo.decidePartyRequest(r.id, yes, r.requestedParty!),
+          yes ? '已同意，改為 ${r.requestedParty} 位' : '已回覆不同意');
+      // 人數改好了才換桌：換桌沒存成功，人數照樣是改好的
+      if (done && moved && mounted) {
+        await _run(() => _repo.updateReservation(r.id, {'table_ids': ids}),
+            '已同意改為 ${r.requestedParty} 位，換到桌 ${_tableNames(r.copyWith(tableIds: ids))}');
+      }
       return;
     }
     if ((v == 'guest' || v == 'edit') && _hidePhone(r)) return;
@@ -1369,7 +1408,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     if (!mounted) return;
     Future<void> save(bool over) => _repo.updateReservation(r.id, {'status': v},
         expectUpdatedAt: r.updatedAtRaw, restoreAllowOver: restoring ? over : null);
-    final done = await _run(() => save(allowOver), '已改成「${reservationStatusLabel[v]}」',
+    final words = v == 'arrived' ? _guestWords(r) : '';
+    final done = await _run(() => save(allowOver), '已改成「${reservationStatusLabel[v]}」${words.isEmpty ? '' : '。這位客人：$words'}',
         restoreOver: restoring && !allowOver ? () => save(true) : null);
     // 取消信已經寄給客人了又恢復：客人以為沒位子，請店家打電話（ops 0362）
     if (done && v == 'confirmed' && r.status == 'cancelled' && mounted && await _toldCancelled(r) && mounted) {
@@ -1381,7 +1421,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           content: Text('${r.name} 已經收到取消的信，會以為沒有位子了。請打電話說訂位恢復了。'),
           actions: [
             if (r.phone.trim().isNotEmpty && !_hidePhone(r))
-              TextButton(onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'), child: const Text('打電話')),
+              TextButton(onPressed: () => openExternal(phoneTelUrl(r.phone)), child: const Text('打電話')),
             FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了')),
           ],
         ),
@@ -1432,11 +1472,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     if (!mounted) return;
     // 用重新讀到的這筆（剛入座的話才有入座時間；Codex 審查）
     final r = all.where((x) => x.id == r0.id).firstOrNull ?? r0;
-    // 資料裡是真實時間點，要讀「幾點幾分」才轉台北時間（只轉一次；Codex 審查 PR #137）
-    final seat = seatedOn(r) == null ? null : toTaipei(seatedOn(r)!);
-    final minute = seat != null ? bizMinute(seat.hour * 60 + seat.minute) : bizMinute(minutesOf(r.time));
     final ids = await pickTables(context,
-        tables: _tables, selected: r.tableIds, party: r.party, busy: busyTables(all, r, minute));
+        tables: _tables, selected: r.tableIds, party: r.party, busy: busyTables(all, r, tableMinuteOf(r, r.time)));
     if (ids == null || !mounted) return;
     await _run(() => _repo.updateReservation(r.id, {'table_ids': ids}, expectUpdatedAt: r.updatedAtRaw),
         ids.isEmpty ? '已取消排桌' : '已排桌');
@@ -1710,9 +1747,18 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
     } catch (_) {} // 讀不到就不標「這時段有人」，仍可選
     if (!mounted) return;
     final ids = await pickTables(context,
-        tables: _tables, selected: _tableIds, party: _party, busy: busyTables(same, widget.existing, bizMinute(minutesOf(time))));
-    if (ids != null && mounted) setState(() => _tableIds = ids);
+        tables: _tables, selected: _tableIds, party: _party, busy: busyTables(same, widget.existing, tableMinuteOf(widget.existing, time)));
+    if (ids != null && mounted) {
+      setState(() {
+        _tableIds = ids;
+        _tablesOk = _tableSig; // 選桌的時候問過了，存檔不再問一次
+      });
+    }
   }
+
+  /// 哪一天、幾點、幾位、坐哪幾桌：選桌時確認過的那一組（B-09）
+  String get _tableSig => '${DateFormat('yyyy-MM-dd').format(_date)}|$_time|$_party|${_tableIds.join(',')}';
+  String? _tablesOk;
   // 網路訂位那筆最多 50 位（資料庫限制）；電話訂位不設上限（防打錯 9999）
   int get _maxParty => widget.existing?.source == 'web' ? 50 : 9999;
 
@@ -1946,7 +1992,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
     final phone = _phone.text.trim();
     final email = _email.text.trim();
     final note = _note.text.trim();
-    final tableIds = [..._tableIds];
+    var tableIds = [..._tableIds];
+    final tablesAsked = _tablesOk == _tableSig;
     if (_inline &&
         !_checkInline(time: time, name: name, phone: phone, email: email)) {
       return;
@@ -2030,6 +2077,19 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
         if (!mounted) return;
       }
       final ex = widget.existing;
+      // 改了日期、時間、人數，原本排的桌還行不行：撞到別組、坐不下先問要不要換（B-09）
+      if (!walkIn && tableIds.isNotEmpty && !tablesAsked && (ex == null || ex.active && (changed || !listEquals(ex.tableIds, tableIds))) && await _loadTables()) {
+        if (!mounted) return;
+        final got = await askMoveTables(context,
+            tables: _tables, ids: tableIds, party: party, busy: busyTables(same, ex, tableMinuteOf(ex, time)));
+        if (got == null) {
+          if (mounted) setState(() => _saving = false);
+          return;
+        }
+        if (!mounted) return;
+        tableIds = got;
+        setState(() => _tableIds = [...got]);
+      }
       String? told; // 改了日期、時間、人數之後，客人知道了沒
       if (ex != null) {
         final mail = _mailGuest;
@@ -2348,6 +2408,11 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     for (final e in widget.settings.weekdaySlotTimes.entries) e.key: [...e.value],
   };
   static const _wdName = ['一', '二', '三', '四', '五', '六', '日'];
+  // 打開時的時段（存的時候只送改過的欄位；B-15）
+  late final List<String> _wasSlots = [...widget.settings.slots];
+  late final Map<int, List<String>> _wasWd = {
+    for (final e in widget.settings.weekdaySlotTimes.entries) e.key: [...e.value],
+  };
   // 改到一半按返回先問（掌櫃功能測試 #20）：打開時的內容
   late final String _start = _snap();
   String _snap() => [
@@ -2390,14 +2455,20 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
       builder: (_) => StoreHoursScreen(
         membership: widget.membership,
         hours: h,
+        // 那一頁已經存好了：畫面上的、「打開時的樣子」都一起拿掉，才不會被當成這裡改的（B-15）
         onSlotsRemoved: (removed) {
-          if (mounted) setState(() => removeSavedSlots(_slots, _wdSlots, removed));
+          if (!mounted) return;
+          setState(() {
+            removeSavedSlots(_slots, _wdSlots, removed);
+            removeSavedSlots(_wasSlots, _wasWd, removed);
+          });
         },
         onDaySlotsRemoved: (days) {
           if (!mounted) return;
           setState(() {
             for (final e in days.entries) {
               _wdSlots[e.key] = [for (final t in _wdSlots[e.key] ?? _slots) if (!e.value.contains(t)) t];
+              _wasWd[e.key] = [for (final t in _wasWd[e.key] ?? _wasSlots) if (!e.value.contains(t)) t];
             }
           });
         },
@@ -2585,18 +2656,43 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
       return;
     }
     setState(() => _saving = true);
-    // 拿掉的時段已經有客人訂了：先問怎麼處理（B-14）。跟資料庫現在存的比（營業時間那一頁剛改的已經問過了）
     final repo = AppScope.of(context).repo;
     final store = widget.membership.storeId;
+    // 只存這一頁改過的欄位；同一欄別人也改了就停下來，不要把別人剛設好的改回去（B-15）
+    final was = {...bookingSettingsRow(widget.settings), 'slot_times': _wasSlots, 'weekday_slot_times': weekdaySlotsRow(_wasWd)};
+    final mine = <String, Object?>{
+      'enabled': _enabled,
+      'slot_times': _slots,
+      'weekday_slot_times': weekdaySlotsRow(_wdSlots),
+      'same_day_cutoff': _cutoff,
+      if (widget.settings.selfServiceSupported) 'web_notice_minutes': _notice,
+      'max_groups_per_day': opt(_groups),
+      'max_guests_per_day': opt(_guestsDay),
+      'large_party_size': largeSize,
+      'max_large_groups_per_day': opt(_largeMax),
+      if (widget.settings.slotLimitSupported) 'max_groups_per_slot': opt(_slotGroups),
+      if (_showAutoNoshow) 'auto_noshow_minutes': opt(_autoNoshow),
+      'noshow_block_count': noshow,
+      if (_showBurst) 'web_burst_limit': burst,
+      'max_party': party,
+      'days_ahead': days,
+      'contact_note': _contact.text.trim().isEmpty ? null : _contact.text.trim(),
+      if (_showContactI18n) 'contact_note_i18n': contactNoteI18nRow({for (final e in _contactI18n.entries) e.key: e.value.text}),
+    };
     ReservationSettings cur = widget.settings;
     try {
       cur = await repo.reservationSettings(store) ?? widget.settings;
     } catch (_) {}
     if (!mounted) return;
-    final gone = slotsRemoved(cur, _slots, _wdSlots);
+    var m = mergeSettings(was, mine, bookingSettingsRow(cur));
+    if (m.clash.isNotEmpty) return _stale(m.clash);
+    // 拿掉的時段已經有客人訂了：先問怎麼處理（B-14）。跟資料庫現在存的比（營業時間那一頁剛改的已經問過了）
+    final slots = m.save.containsKey('slot_times') ? _slots : cur.slots;
+    final wdSlots = m.save.containsKey('weekday_slot_times') ? _wdSlots : cur.weekdaySlotTimes;
+    final gone = slotsRemoved(cur, slots, wdSlots);
     final booked = await askBookedImpact(context, repo, store,
         before: OpenPlan.of(cur),
-        after: OpenPlan(closed: {..._closedDays}, slots: _slots, weekdaySlots: _wdSlots),
+        after: OpenPlan(closed: {...cur.closedWeekdays}, slots: slots, weekdaySlots: wdSlots),
         what: gone.isEmpty ? '訂位設定改了' : '拿掉 ${gone.join('、')}');
     if (!mounted) return;
     if (booked == null) {
@@ -2604,26 +2700,21 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
       return;
     }
     try {
-      await repo.saveReservationSettings(store, {
-        'enabled': _enabled,
-        'slot_times': _slots,
-        'weekday_slot_times': {for (final e in _wdSlots.entries) '${e.key}': e.value},
-        'same_day_cutoff': _cutoff,
-        if (widget.settings.selfServiceSupported) 'web_notice_minutes': _notice,
-        'max_groups_per_day': opt(_groups),
-        'max_guests_per_day': opt(_guestsDay),
-        'large_party_size': largeSize,
-        'max_large_groups_per_day': opt(_largeMax),
-        if (widget.settings.slotLimitSupported) 'max_groups_per_slot': opt(_slotGroups),
-        if (_showAutoNoshow) 'auto_noshow_minutes': opt(_autoNoshow),
-        'closed_weekdays': (_closedDays.toList()..sort()),
-        'noshow_block_count': noshow,
-        if (_showBurst) 'web_burst_limit': burst,
-        'max_party': party,
-        'days_ahead': days,
-        'contact_note': _contact.text.trim().isEmpty ? null : _contact.text.trim(),
-        if (_showContactI18n) 'contact_note_i18n': contactNoteI18nRow({for (final e in _contactI18n.entries) e.key: e.value.text}),
-      });
+      for (var again = 0; m.save.isNotEmpty; again++) {
+        try {
+          await repo.saveReservationSettings(store, m.save, expectUpdatedAt: cur.updatedAtRaw);
+          break;
+        } on StaleWrite {
+          // 按儲存的這一下又有人存了：再看一次，改的是別的欄位就照存
+          final now = again < 2 ? await repo.reservationSettings(store) : null;
+          if (now == null) rethrow;
+          cur = now;
+          m = mergeSettings(was, mine, bookingSettingsRow(cur));
+          if (m.clash.isEmpty) continue;
+          if (mounted) await _stale(m.clash);
+          return;
+        }
+      }
       if (mounted) await cancelBooked(context, repo, store, booked, saved: '已儲存訂位設定');
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -2632,6 +2723,14 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         setState(() => _saving = false);
       }
     }
+  }
+
+  /// 打開這一頁之後，別人也改了同一欄：這次不存，關掉重新打開看最新的
+  Future<void> _stale(List<String> fields) async {
+    setState(() => _saving = false);
+    final what = [for (final k in fields) bookingSettingsNames[k] ?? k].join('、');
+    final go = await showStaleDialog(context, StaleWrite('你打開這一頁之後，別人改過「$what」，這次沒有存'), reloadLabel: '關掉重新打開');
+    if (go && mounted) Navigator.pop(context, true);
   }
 
   /// 一個區塊：卡片＋圖示＋標題（試用報告 2026-12-02：訂位設定一長頁沒有分區，找不到東西）
@@ -2888,14 +2987,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
               sub: 'logo、封面照、介紹、低消',
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => BookingPageScreen(
-                          membership: widget.membership,
-                          settings: widget.settings,
-                          sisterChoices: [
-                            for (final m in AppScope.of(context).memberships)
-                              if (m.role == Role.owner && m.storeId != widget.membership.storeId) m,
-                          ],
-                        )));
+                    builder: (_) => BookingPageScreen(membership: widget.membership, settings: widget.settings)));
                 if (mounted) _loadLangs(); // 那邊可能開了、關了語言
               },
             ),

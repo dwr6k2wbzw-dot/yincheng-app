@@ -882,7 +882,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     final detail = TextEditingController(text: r?.detail ?? '');
     var repeat = r?.repeat ?? 'daily';
     var due = r?.dueDate ?? bizToday();
-    var weekday = r?.weekday ?? 1;
+    final weekdays = <int>{...(r?.repeat == 'weekly' ? r!.days : const [1])}; // 可以選好幾天（ops 0369，A-20）
     var monthDay = r?.monthDay ?? 1;
     // 指派：'' 不指定、'shift' 當天上班的人、其他＝班表人員 id
     var assign = r == null ? '' : (r.assignOnShift ? 'shift' : (r.assignPersonId ?? ''));
@@ -954,11 +954,24 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                 Wrap(spacing: 6, children: [
                   for (var i = 0; i < 7; i++)
                     SelectChip(
+                      key: Key('reminder-day-$i'),
                       label: Text('週${WorkReminder.weekdayNames[i]}'),
-                      selected: weekday == i,
-                      onSelected: (_) => set(() => weekday = i),
+                      selected: weekdays.contains(i),
+                      onSelected: (on) => set(() {
+                        // 至少留一天
+                        if (on) {
+                          weekdays.add(i);
+                        } else if (weekdays.length > 1) {
+                          weekdays.remove(i);
+                        }
+                      }),
                     ),
                 ]),
+              if (repeat == 'weekly')
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('可以選好幾天', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ),
               if (repeat == 'monthly')
                 Row(children: [
                   const Text('每月'),
@@ -1035,13 +1048,15 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       return;
     }
     if (result != 'save') return;
+    final days = weekdays.toList()..sort();
     final x = WorkReminder(
       id: r?.id ?? '',
       title: title.text.trim(),
       detail: detail.text.trim(),
       repeat: repeat,
       dueDate: repeat == 'once' ? due : null,
-      weekday: repeat == 'weekly' ? weekday : null,
+      weekday: repeat == 'weekly' ? days.first : null,
+      weekdays: repeat == 'weekly' && (days.length > 1 || r != null && r.weekdays.length > 1) ? days : const [],
       monthDay: repeat == 'monthly' ? monthDay : null,
       startDate: r?.startDate ?? bizToday(),
       assignOnShift: assign == 'shift',

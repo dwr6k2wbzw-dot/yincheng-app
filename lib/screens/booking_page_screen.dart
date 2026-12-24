@@ -17,6 +17,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/settings_path.dart';
+import '../widgets/unsaved_guard.dart';
 
 const _bookBase = AppConfig.bookBase;
 
@@ -27,7 +28,7 @@ class BookingPageScreen extends StatefulWidget {
       {super.key,
       required this.membership,
       required this.settings,
-      this.sisterChoices = const [],
+      this.sisterChoices,
       this.returnAfterSave = false});
   final Membership membership;
   final ReservationSettings settings;
@@ -35,8 +36,9 @@ class BookingPageScreen extends StatefulWidget {
   /// 存好之後回上一頁（從開店設定進來的；試用報告 2026-12-02：存完還停在原頁，要自己按返回）
   final bool returnAfterSave;
 
-  /// 可以設成姊妹店的店（同一個人當老闆的其他店）
-  final List<Membership> sisterChoices;
+  /// 可以設成姊妹店的店；沒給就自己找（同一個人當老闆的其他店）。
+  /// 原本只有從「訂位設定」進來才有給，從「設定」「店家資料」進來就少一塊（B-21）
+  final List<Membership>? sisterChoices;
   @override
   State<BookingPageScreen> createState() => _BookingPageScreenState();
 }
@@ -88,6 +90,23 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
   String? _theme; // 訂位頁配色（ops 0214，只在公版）；null＝兩家店或資料庫還沒有這一欄：不顯示、不送
   bool _saving = false;
   String? _error;
+
+  List<Membership> get _sisters =>
+      widget.sisterChoices ??
+      [
+        for (final m in AppScope.of(context).memberships)
+          if (m.role == Role.owner && m.storeId != widget.membership.storeId) m,
+      ];
+
+  // 改到一半按返回先問（A-09）：讀進來時的內容
+  String? _start;
+  String _snap() => [
+        (_langs.toList()..sort()).join(','), _minSpend.text, _logo, _hero, _newLogo?.bytes.length, _newHero?.bytes.length,
+        _removeLogo, _removeHero, _posX, _posY, _sister, _theme,
+        for (final f in _fields.values)
+          for (final c in [f.title, f.shortName, f.intro, f.address, f.directions, f.minText]) c.text,
+        for (final r in _rows) ...[for (final c in r.label.values) c.text, for (final c in r.text.values) c.text, '｜'],
+      ].join('|');
 
   @override
   void didChangeDependencies() {
@@ -150,6 +169,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         // 配色只開給公版（修改清單 #54）；兩家店的訂位頁照舊黑金，存檔也不送這一格
         _theme = AppConfig.selfSignup ? p.theme : null;
         _loading = false;
+        _start = _snap();
       });
     } catch (e) {
       if (mounted) setState(() => _loadError = friendlyError(e));
@@ -282,6 +302,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         _newLogo = _newHero = null;
         _removeLogo = _removeHero = false;
         _saving = false;
+        _start = _snap();
       });
       // 從開店設定進來的：直接回去，由開店設定說存好了（提示條才會在它的按鈕列上面）
       if (widget.returnAfterSave) {
@@ -323,7 +344,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
     if (!_langs.contains(_tab)) {
       _tab = 'zh';
     }
-    return Scaffold(
+    return UnsavedGuard(dirty: () => _snap() != _start, busy: _saving, child: Scaffold(
       appBar: AppBar(title: settingsTitle('訂位頁的樣子')),
       body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -402,7 +423,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
             ),
             const SizedBox(height: 12),
             _rowsCard(),
-            if (widget.sisterChoices.isNotEmpty) ...[
+            if (_sisters.isNotEmpty) ...[
               const SizedBox(height: 12),
               _sisterCard(),
             ],
@@ -422,7 +443,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
               child: Text(_saving ? '儲存中…' : '儲存'),
             ),
           ]),
-    );
+    ));
   }
 
   /// 訂位頁最上面那一塊的樣子（封面照＋logo＋大標），照目前填的內容即時顯示。
@@ -705,7 +726,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       ),
       // 簡稱、一句話介紹只出現在另一家店的姊妹店卡片上：只有一家店（沒有可以設的姊妹店、也沒設過）就不顯示
       // （試用報告 2026-12-02：只有一家店的店家用不到這兩欄）
-      if (widget.sisterChoices.isNotEmpty || _sister != null) ...[
+      if (_sisters.isNotEmpty || _sister != null) ...[
         if (!saasZh)
         TextField(
             controller: f.shortName,
@@ -895,12 +916,12 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 8),
           DropdownButtonFormField<String?>(
-            initialValue: widget.sisterChoices.any((m) => m.storeId == _sister)
+            initialValue: _sisters.any((m) => m.storeId == _sister)
                 ? _sister
                 : null,
             items: [
               const DropdownMenuItem<String?>(value: null, child: Text('不顯示')),
-              for (final m in widget.sisterChoices)
+              for (final m in _sisters)
                 DropdownMenuItem<String?>(
                     value: m.storeId, child: Text(m.storeName)),
             ],

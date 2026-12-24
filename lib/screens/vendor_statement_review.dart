@@ -25,8 +25,9 @@ String _summary(StatementItem item) => [
 ].join('・');
 
 class _EditLine extends StatefulWidget {
-  const _EditLine(this.month, this.original, this.item, this.problem);
+  const _EditLine(this.month, this.original, this.item, this.problem, {this.from});
   final DateTime month;
+  final DateTime? from; // 廠商這一期從哪天的單子開始（ops 0370）
   final StatementItem original;
   final StatementItem item;
   final String? problem;
@@ -55,11 +56,12 @@ class _EditLineState extends State<_EditLine> {
 
   Future<void> _pickDay() async {
     final month = widget.month;
+    final first = billPeriod(month, widget.from).from;
     final day = await showDatePicker(
       context: context,
       helpText: '選擇原單上的日期',
-      initialDate: _day?.year == month.year && _day?.month == month.month ? _day : DateTime(month.year, month.month),
-      firstDate: DateTime(month.year, month.month),
+      initialDate: _day != null && inBillPeriod(_day!, month, widget.from) ? _day : first,
+      firstDate: first,
       lastDate: DateTime(month.year, month.month + 1, 0),
     );
     if (day != null && mounted) setState(() => _day = day);
@@ -72,6 +74,7 @@ class _EditLineState extends State<_EditLine> {
         day: _day,
         slip: _number.text,
         amount: statementEditCents(halfWidthNumber(_amount.text), credit: _credit),
+        from: widget.from,
       );
       _leaving = true;
       Navigator.of(context).pop(corrected);
@@ -232,7 +235,7 @@ class _ReviewState extends State<_Review> {
   Future<void> _edit(StatementItem item) async {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final edited = await Navigator.of(context).push<StatementItem>(MaterialPageRoute(
-      builder: (_) => _EditLine(widget.month, _doc!.items[item.row - 2], item, _view!.pending[item.row]),
+      builder: (_) => _EditLine(widget.month, _doc!.items[item.row - 2], item, _view!.pending[item.row], from: widget.current.from),
     ));
     if (!mounted || edited == null) return;
     setState(() {

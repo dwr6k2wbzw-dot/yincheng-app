@@ -30,6 +30,7 @@ class ReservationTimeline extends StatefulWidget {
     required this.slots,
     required this.onTapReservation,
     required this.onTapEmpty,
+    this.alertsOf = noGuestAlerts,
     this.compact = false,
   });
   final DateTime day;
@@ -43,9 +44,18 @@ class ReservationTimeline extends StatefulWidget {
   final void Function(Reservation r) onTapReservation;
   final void Function(ReservationTable? table, int minute) onTapEmpty;
 
+  /// 這組客人跟吃有關的提醒（過敏、吃素…），色塊上放一個紅色小圖示（B-05）
+  final List<String> Function(Reservation r) alertsOf;
+
   @override
   State<ReservationTimeline> createState() => _ReservationTimelineState();
 }
+
+List<String> noGuestAlerts(Reservation r) => const [];
+
+/// 「不能亂吃」的紅色小圖示：時間軸、座位圖共用，念給螢幕報讀聽的是內容（過敏、不吃花生…）
+Widget foodAlertIcon(List<String> alerts, {double size = 12}) =>
+    Icon(Icons.no_food, size: size, color: AppColors.bad, semanticLabel: alerts.join('、'));
 
 /// 時間軸上的一段（一組訂位在一張桌上）
 class _Block {
@@ -362,6 +372,13 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         ),
     ];
 
+    // 位子不夠的（B-09：2 人桌排了 6 位，原本看不出來）
+    _short = shortSeats(shown, widget.tables);
+    final tableName = {for (final t in widget.tables) t.id: t.name};
+    final shortText = [
+      for (final r in shown)
+        if (_short[r.id] case final n?) '${r.name} ${r.time}（${r.party} 位，${r.tableIds.map((id) => tableName[id]).join('、')} 只有 $n 個位子）'
+    ];
     final clashText = [
       for (final t in tables)
         if (clash[t.id] != null)
@@ -382,6 +399,22 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
             Expanded(
               child: Text('同一桌時間撞在一起：${clashText.join('；')}。點紅框的色塊可以換桌。',
                   style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.4)),
+            ),
+          ]),
+        ),
+      if (shortText.isNotEmpty)
+        Padding(
+          key: const Key('timeline-short'),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(Icons.event_seat_outlined, size: 18, color: AppColors.warn),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text('位子不夠：${shortText.join('；')}。點橘框的色塊可以換桌。',
+                  style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.4)),
             ),
           ]),
         ),
@@ -461,10 +494,12 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         ]),
       ),
       const SizedBox(height: 8),
-      Text('紅框表示前一組尚未清桌，或同桌訂位時間衝突。',
+      Text('紅框表示前一組尚未清桌，或同桌訂位時間衝突；橘框是位子不夠坐。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
     ]);
   }
+
+  Map<String, int> _short = const {}; // 位子不夠的訂位 → 排的桌一共幾個位子
 
   Widget _nameText(_Block b, bool cleared) => Text(b.secondary ? '併桌・${b.r.name}' : b.r.name,
       maxLines: 1,
@@ -493,6 +528,8 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
     final late = reservationLateMinutes(r, taipeiNow());
     final base = cleared ? AppColors.muted : (seated ? AppColors.good : (late != null ? AppColors.warn : AppColors.primary));
     final tag = r.walkIn ? '現場' : (r.source == 'web' ? '網路' : '電話');
+    final short = _short.containsKey(r.id);
+    final alerts = b.secondary ? const <String>[] : widget.alertsOf(r);
     return GestureDetector(
       onTap: () => widget.onTapReservation(r),
       child: Container(
@@ -500,7 +537,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         decoration: BoxDecoration(
           color: base.withValues(alpha: cleared ? 0.12 : 0.22),
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          border: Border.all(color: b.conflict ? AppColors.bad : base.withValues(alpha: 0.7), width: b.conflict ? 2 : 1),
+          border: Border.all(color: b.conflict ? AppColors.bad : short ? AppColors.warn : base.withValues(alpha: 0.7), width: b.conflict || short ? 2 : 1),
         ),
         // 色塊的開頭捲到左邊看不到的地方（例：提前入座、從早一點開始畫）：字跟著移到看得到的地方，
         // 不會躲在桌號欄後面只剩一半（第四份報告 Q29）
@@ -515,8 +552,15 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
           child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(
-                '$tag ${r.time}${seatedOn(r) != null ? '・${minuteLabel(_minuteOf(seatedOn(r)!))}入座' : ''}${cleared ? '・已清桌' : ''}${late != null ? '・${reservationLateLabel(late, short: true)}' : ''}',
+              Text.rich(
+                TextSpan(children: [
+                  // 過敏、吃素放最前面：色塊再窄也看得到（B-05）
+                  if (alerts.isNotEmpty) ...[
+                    WidgetSpan(alignment: PlaceholderAlignment.middle, child: foodAlertIcon(alerts)),
+                    const TextSpan(text: ' '),
+                  ],
+                  TextSpan(text: '$tag ${r.time}${seatedOn(r) != null ? '・${minuteLabel(_minuteOf(seatedOn(r)!))}入座' : ''}${cleared ? '・已清桌' : ''}${late != null ? '・${reservationLateLabel(late, short: true)}' : ''}'),
+                ]),
                 maxLines: 1,
                 overflow: TextOverflow.clip,
                 style: TextStyle(fontSize: AppType.micro, color: base, fontWeight: FontWeight.w600),
@@ -543,7 +587,7 @@ const maxTablesPerParty = 20;
 
 /// 選桌（0061）：勾選一張或多張（併桌）；忙碌中的桌會標出來；「自動選桌」挑最合適的空桌
 Future<List<String>?> pickTables(BuildContext context,
-    {required List<ReservationTable> tables, required List<String> selected, required int party, required Map<String, List<String>> busy}) {
+    {required List<ReservationTable> tables, required List<String> selected, required int party, required Map<String, List<String>> busy, bool suggest = false}) {
   final sel = {...selected};
   final act = tables.where((t) => t.active || selected.contains(t.id)).toList();
   List<String> auto() {
@@ -591,6 +635,16 @@ Future<List<String>?> pickTables(BuildContext context,
       }
     }
     return best;
+  }
+
+  // 要換桌時先幫忙挑好坐得下的空桌，按儲存就好（B-09）
+  if (suggest) {
+    final a = auto();
+    if (a.isNotEmpty) {
+      sel
+        ..clear()
+        ..addAll(a);
+    }
   }
 
   return showModalBottomSheet<List<String>>(
@@ -731,14 +785,53 @@ Future<bool> confirmTables(BuildContext c,
   return c.mounted;
 }
 
+/// 改了人數、時間之後，原本排的桌哪裡不行（B-09）：這時段有別組、位子不夠。都沒問題是空的
+List<String> tableProblems(
+    {required List<ReservationTable> tables, required List<String> ids, required int party, required Map<String, List<String>> busy}) {
+  final mine = [for (final t in tables) if (ids.contains(t.id)) t];
+  final room = mine.fold<int>(0, (s, t) => s + t.seats);
+  return [
+    for (final t in mine)
+      if (busy[t.id] case final who?) '${t.name} 這時段有人：${who.join('、')}',
+    if (mine.isNotEmpty && mine.length == ids.length && room < party) '${mine.map((t) => t.name).join('、')} 只有 $room 個位子，這組 $party 位',
+  ];
+}
+
+/// 存之前先問要不要換桌：回要排的桌（照舊的、或換過的）；不存了回 null
+Future<List<String>?> askMoveTables(BuildContext c,
+    {required List<ReservationTable> tables, required List<String> ids, required int party, required Map<String, List<String>> busy}) async {
+  final why = tableProblems(tables: tables, ids: ids, party: party, busy: busy);
+  if (why.isEmpty) return ids;
+  final go = await showDialog<bool>(
+    context: c,
+    builder: (d) => AlertDialog(
+      key: const Key('table-move'),
+      title: const Text('原本的桌子不合了'),
+      content: Text('${why.join('\n')}\n\n要不要換桌？'),
+      actions: [
+        TextButton(key: const Key('table-move-back'), onPressed: () => Navigator.pop(d), child: const Text('先不改')),
+        TextButton(key: const Key('table-move-keep'), onPressed: () => Navigator.pop(d, false), child: const Text('照樣坐這桌')),
+        FilledButton(key: const Key('table-move-pick'), onPressed: () => Navigator.pop(d, true), child: const Text('換桌')),
+      ],
+    ),
+  );
+  if (go == null || !c.mounted) return null;
+  return go ? await pickTables(c, tables: tables, selected: ids, party: party, busy: busy, suggest: true) : ids;
+}
+
+/// 看撞不撞桌照哪個時間：已經入座的看入座時間，還沒的看訂位時間（營業日的分鐘）。
+/// 資料裡是真實時間點，要讀「幾點幾分」才轉台北時間（只轉一次；Codex 審查 PR #137）
+int tableMinuteOf(Reservation? r, String time) {
+  final seat = r == null || seatedOn(r) == null ? null : toTaipei(seatedOn(r)!);
+  return bizMinute(seat != null ? seat.hour * 60 + seat.minute : minutesOf(time));
+}
+
 /// 撞桌的訂位（第四份報告 #05）：自己排的桌，在自己的時段裡已經有別組（同 [busyTables] 的算法）
 Set<String> clashReservationIds(List<Reservation> all) {
   final out = <String>{};
   for (final r in all) {
     if (!r.active || r.clearedAt != null || r.tableIds.isEmpty) continue;
-    final seat = seatedOn(r);
-    final m = seat != null ? bizMinute(toTaipei(seat).hour * 60 + toTaipei(seat).minute) : bizMinute(minutesOf(r.time));
-    final busy = busyTables(all, r, m);
+    final busy = busyTables(all, r, tableMinuteOf(r, r.time));
     if (r.tableIds.any(busy.containsKey)) out.add(r.id);
   }
   return out;

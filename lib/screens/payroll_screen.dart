@@ -1322,7 +1322,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   late final String _start = _snap();
   String _snap() => [
         for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _emp, _pen, _cut, _note, _reason, ..._lsaCtrls]) c.text,
-        for (final i in _items) '${i.income}:${i.label}:${i.amount}',
+        for (final i in _items) '${i.income}:${i.advance}:${i.label}:${i.amount}',
         for (final h in _hol.values) '${h.day}:${h.choice}:${h.moveTo}',
       ].join('|');
 
@@ -2008,24 +2008,36 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   Future<void> _addItem(bool income) async {
     final name = TextEditingController(), amount = TextEditingController();
     String? err;
+    bool? advance; // 沒按過＝看名稱（預支、借支先勾好）
     final item = await showDialog<PayItem>(
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, set) => AlertDialog(
           title: Text(income ? '新增收入項目' : '新增支出項目'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: name,
                 autofocus: true,
                 maxLength: payItemLabelMax,
-                decoration: InputDecoration(labelText: '項目名稱', hintText: income ? '例如：交通津貼' : '例如：制服費')),
+                onChanged: (_) => set(() {}),
+                decoration: InputDecoration(labelText: '項目名稱', hintText: income ? '例如：交通津貼' : '例如：制服費、預支薪水')),
             NumberField(
                 controller: amount,
                 decimals: true,
                 keepInvalid: true,
                 onChanged: (text) => set(() => err = payrollNumberError(text, decimals: 2, max: 9999999)),
                 decoration: InputDecoration(labelText: '金額', errorText: err, errorMaxLines: 2)),
-          ]),
+            // 原本只有「支出」一種：扣回預支也當成少付薪水，人事成本就少算了（D-11）
+            if (!income)
+              CheckboxListTile(
+                  key: const Key('pay-item-advance'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: advance ?? PayItem.looksAdvance(name.text),
+                  onChanged: (v) => set(() => advance = v),
+                  title: const Text('是之前先給他的薪水（預支）'),
+                  subtitle: Text('從這個月扣回來，人事成本照算', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+          ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
             FilledButton(
@@ -2035,7 +2047,13 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                       : payrollNumberError(amount.text, decimals: 2, max: 9999999) ??
                           ((double.tryParse(amount.text.trim()) ?? 0) <= 0 ? '金額要大於 0' : null);
                   if (e != null) return set(() => err = e);
-                  Navigator.pop(d, PayItem(income: income, label: name.text.trim(), amount: double.parse(amount.text.trim())));
+                  Navigator.pop(
+                      d,
+                      PayItem(
+                          income: income,
+                          label: name.text.trim(),
+                          amount: double.parse(amount.text.trim()),
+                          advance: !income && (advance ?? PayItem.looksAdvance(name.text))));
                 },
                 child: const Text('新增')),
           ],
@@ -2051,7 +2069,10 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         for (final i in _items)
           if (i.income == income)
             Row(children: [
-              Expanded(child: Text(i.label)),
+              Expanded(
+                  child: Text.rich(TextSpan(text: i.label, children: [
+                if (i.advance) TextSpan(text: '　預支，人事成本照算', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ]))),
               Text(income ? ntd(i.amount) : ntdLess(i.amount)),
               IconButton(
                   tooltip: '拿掉「${i.label}」',

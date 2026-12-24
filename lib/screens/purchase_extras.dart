@@ -99,6 +99,8 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
                       ? '${next.year != book.year ? '${next.year} 年 ' : ''}${next.month} 月（${book.month} 月進貨，算到下個月）'
                       : '${book.month} 月',
               color: p.nextMonth || !p.costMonthKnown ? AppColors.warn : null),
+          // 廠商設了每月結到幾號（ops 0370）：結帳日之後的貨，錢算在下個月的帳
+          if (p.billMonth case final m? when p.counted) _kv('貨款算在', '${m.year != book.year ? '${m.year} 年 ' : ''}${m.month} 月的帳（結帳日之後進的）'),
           _kv('來源', status, color: p.excelCovered && !p.superseded ? AppColors.warn : null),
           if (why != null)
             Padding(

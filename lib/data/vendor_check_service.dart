@@ -142,7 +142,7 @@ class VendorCheckService {
   Future<Purchase?> purchase(String id) async {
     _guard();
     if (_demo) {
-      final all = await repo.monthPurchases(membership.storeId, month);
+      final all = await repo.billPurchases(membership.storeId, month);
       _guard();
       return all.where((p) => p.id == id).firstOrNull;
     }
@@ -152,7 +152,8 @@ class VendorCheckService {
             'superseded_by,excel_covered_at,created_by,vendor_name,no_receipt,photo_path,'
             'updated_at,period_month,vendor_slip_no,suppliers!purchases_supplier_same_store(name)')
         .eq('store_id', membership.storeId)
-        .eq('period_month', _day(month))
+        // 設了每月結到幾號的廠商，這一期會有上個月的單子（ops 0370）
+        .inFilter('period_month', [_day(month), _day(DateTime(month.year, month.month - 1))])
         .eq('id', id)
         .maybeSingle();
     _guard();
@@ -303,13 +304,12 @@ class VendorCheckService {
   }
 
   Future<Map<String?, List<Map<String, dynamic>>>> _demoRows() async {
-    final all = await repo.monthPurchases(membership.storeId, month);
+    final all = await repo.billPurchases(membership.storeId, month);
     _guard();
     final rules = VendorRules.of(membership.storeId, membership.storeName);
     final groups = <String?, List<Map<String, dynamic>>>{};
     for (final p in all) {
-      if (!p.counted || p.paidBy != 'vendor' ||
-          p.bookMonth.year != month.year || p.bookMonth.month != month.month) continue;
+      if (!p.counted || p.paidBy != 'vendor') continue;
       final name = vendorGroupName(p, rules);
       final vendor = name == '未填廠商' ? null : name;
       final row = <String, dynamic>{

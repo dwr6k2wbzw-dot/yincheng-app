@@ -44,6 +44,7 @@ import 'pay_method_map.dart' show cardFallbackLine;
 import 'shift_links.dart';
 import 'shift_templates.dart';
 import 'staff_import.dart';
+import 'staff_leave_todo.dart';
 import 'store_features.dart';
 import 'account_delete.dart';
 import 'sales_tax.dart';
@@ -580,6 +581,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _demoProfiles.clear();
     _demoSpecial.clear();
     _demoGuests.clear();
+    _demoNoShowAt.clear();
     _demoAssist.clear();
     _demoShiftAssist.clear();
     _demoSupportFixes.clear();
@@ -2120,6 +2122,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       repeat: r.repeat,
       dueDate: r.dueDate,
       weekday: r.weekday,
+      weekdays: r.weekdays,
       monthDay: r.monthDay,
       startDate: isNew ? bizToday() : r.startDate,
       assignPersonId: r.assignPersonId,
@@ -3145,7 +3148,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<List<VendorContact>> vendorContacts(String storeId) async {
     if (_isStaff) return [];
-    return List.of(_vendors[storeId] ?? const <VendorContact>[]);
+    return [
+      for (final v in _vendors[storeId] ?? const <VendorContact>[])
+        v.closeSupported
+            ? v
+            : VendorContact(
+                id: v.id, kind: v.kind, name: v.name, items: v.items, contact: v.contact, bank: v.bank, account: v.account,
+                note: v.note, billingDay: v.billingDay, closeSupported: true),
+    ];
   }
 
   @override
@@ -3165,7 +3175,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       account: v.account,
       note: v.note,
       billingDay: v.billingDay,
+      closeDay: v.closeDay,
+      closeFrom: v.closeFrom,
+      closeSupported: true,
     );
+    final last = bizMonth();
+    if (v.closeFrom != null && v.closeFrom!.isBefore(DateTime(last.year, last.month - 1)) &&
+        list.where((x) => x.id == v.id).firstOrNull?.closeFrom != v.closeFrom) {
+      throw Exception('message: 只能從上個月以後的進貨開始算，之前的帳不能動,');
+    }
     list.removeWhere((x) => x.id == saved.id);
     list.add(saved);
   }
@@ -3897,6 +3915,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             }.map((k, _) => MapEntry(k, rev.fold<double>(0, (a, e) => a + (e.lines?[k] ?? 0)))),
       // ops 0237：外送抽成、現金溢短收（同資料庫 v_monthly_revenue_lines）
       deliveryFee: rs((e) => e.deliveryFee ?? 0),
+      cardOwn: rs((e) => e.cardOwn),
+      cardFee: rs((e) => e.cardFee),
       cashDiff: rs((e) => e.cashDiff ?? 0),
       cashDays: rev.where((e) => e.cashDiff != null).length,
       refund: refund,
@@ -4198,9 +4218,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 200));
     _lineOwnerCheck(storeId);
-    final rate = bucket == 'delivery' ? feeRate : null;
-    if (rate != null && (rate < 0 || rate > 100 || (rate * 100).round() != rate * 100)) {
-      throw Exception('message: REVENUE_LINE_FEE：抽成要 0～100%，最多兩位小數');
+    final rate = bucket == 'delivery' || bucket == 'card' ? feeRate : null; // 刷卡、行動支付也可以各填各的（ops 0370）
+    if (rate != null && (rate < 0 || rate > 100 || ((rate * 100).round() - rate * 100).abs() > 1e-6)) {
+      throw Exception('message: REVENUE_LINE_FEE：費率要 0～100%，最多兩位小數');
     }
     final list = _linesOf(storeId);
     final n = name.trim();
@@ -4234,6 +4254,55 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     list[i] = old.copyWith(name: n, bucket: bucket, active: active, feeRate: () => rate);
     return id;
+  }
+
+  // ---------------- 客人先付的訂金（同資料庫 0370；示範：人名、金額都是虛構的） ----------------
+  final _deposits = <String, List<GuestDeposit>>{};
+  List<GuestDeposit> _depositList(String storeId) => _deposits.putIfAbsent(storeId, () {
+        if (!isSampleStore(storeId) || storeId != 'yc') return [];
+        final t = bizToday();
+        DateTime d(int n) => DateTime(t.year, t.month, t.day + n);
+        return [
+          GuestDeposit(id: 'dep1', receivedOn: d(-6), eventOn: d(5), customer: '陳小姐 生日包場', amount: 6000, method: 'transfer', updatedAtRaw: 'a'),
+          GuestDeposit(id: 'dep2', receivedOn: d(-9), eventOn: d(-1), customer: '林先生 8 位', amount: 2000, method: 'cash', updatedAtRaw: 'a'),
+          GuestDeposit(
+              id: 'dep3', receivedOn: d(-30), eventOn: d(-12), customer: '吳先生 尾牙', amount: 5000,
+              method: 'transfer', status: 'applied', settledOn: d(-12), updatedAtRaw: 'a'),
+        ];
+      });
+
+  @override
+  Future<List<GuestDeposit>?> guestDeposits(String storeId) async =>
+      !AppConfig.selfSignup || _isStaff || _isKiosk ? null : sortDeposits(_depositList(storeId));
+
+  @override
+  Future<void> saveGuestDeposit(String storeId, GuestDeposit d, {String? requestId}) async {
+    _roGuard();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final list = _depositList(storeId);
+    final x = GuestDeposit(
+        id: d.id.isEmpty ? 'dep${_seq++}' : d.id,
+        receivedOn: d.receivedOn,
+        eventOn: d.eventOn,
+        customer: d.customer.trim(),
+        amount: d.amount,
+        status: d.status,
+        settledOn: d.settledOn,
+        method: d.method,
+        note: d.note,
+        updatedAtRaw: '${_seq++}');
+    if (d.id.isEmpty) return list.add(x);
+    final i = list.indexWhere((e) => e.id == d.id);
+    if (i < 0 || list[i].updatedAtRaw != d.updatedAtRaw) throw const StaleWrite('這筆訂金剛剛被改過或刪掉了');
+    list[i] = x;
+  }
+
+  @override
+  Future<void> deleteGuestDeposit(GuestDeposit d) async {
+    _roGuard();
+    for (final l in _deposits.values) {
+      l.removeWhere((e) => e.id == d.id);
+    }
   }
 
   @override
@@ -4352,16 +4421,37 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async =>
-      _purchases
-          .where(
-            (p) =>
-                _purchaseSeen(p, storeId) &&
-                p.purchaseDate.year == month.year &&
-                p.purchaseDate.month == month.month,
-          )
-          .toList()
-        ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+  Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async {
+    final rows = [
+      for (final p in _purchases)
+        if (_purchaseSeen(p, storeId) && p.purchaseDate.year == month.year && p.purchaseDate.month == month.month) p
+    ]..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+    final closing = [for (final v in _vendors[storeId] ?? const <VendorContact>[]) if (v.closeFrom != null) v];
+    if (rows.every((p) => p.billMonth == null) && closing.isEmpty) return rows;
+    final rules = VendorRules(_vendorRules[storeId] ?? const []);
+    for (final p in rows) {
+      p.billMonth = _demoBillMonth(p, closing, rules);
+    }
+    return rows;
+  }
+
+  /// 設了每月結到幾號的廠商，之後進的貨算下個月的帳（同資料庫 app.purchase_bill_next；ops 0370）
+  static DateTime? _demoBillMonth(Purchase p, List<VendorContact> closing, VendorRules rules) {
+    if (p.paidBy != 'vendor') return null;
+    final name = vendorGroupName(p, rules).toLowerCase();
+    final v = closing.where((v) => v.name.trim().toLowerCase() == name).firstOrNull;
+    if (v == null || p.purchaseDate.isBefore(v.closeFrom!) || v.closeDay == null || p.purchaseDate.day <= v.closeDay!) return null;
+    return DateTime(p.purchaseDate.year, p.purchaseDate.month + 1);
+  }
+
+  @override
+  Future<List<Purchase>> billPurchases(String storeId, DateTime month) async {
+    final m = DateTime(month.year, month.month);
+    return [
+      for (final p in await monthPurchases(storeId, m)) if (p.billMonth == null || p.billMonth == m) p,
+      for (final p in await monthPurchases(storeId, DateTime(m.year, m.month - 1))) if (p.billMonth == m) p,
+    ];
+  }
 
   @override
   Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId) async => {
@@ -5124,6 +5214,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   // ---------------- 訂位（示範） ----------------
   final Map<String, List<Reservation>> _demoRes = {}; // 依店家分開
   final Map<String, Map<String, dynamic>> _demoResSettings = {};
+  int _demoResVersion = 0;
   @override
   Future<ReservationSettings?> reservationSettings(String storeId) async {
     final row = _resRow(storeId);
@@ -5138,6 +5229,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       ? null
       : {
           'store_id': storeId,
+          'updated_at': '0', // 每存一次加一（B-15：帶著讀到的那一版存）
           // 兩家範例店各自一個代號（示範訂位頁靠代號分店）
           'slug': storeId == 'xc' ? 'demo-xc' : 'demo',
           'enabled': true,
@@ -5344,10 +5436,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> saveReservationSettings(
     String storeId,
-    Map<String, dynamic> values,
-  ) async {
+    Map<String, dynamic> values, {
+    String? expectUpdatedAt,
+  }) async {
     _roGuard();
-    _demoResSettings.putIfAbsent(storeId, () => {}).addAll(values);
+    if (expectUpdatedAt != null && _resRow(storeId)?['updated_at'] != expectUpdatedAt) {
+      throw const StaleWrite('訂位設定剛剛被改過，這次沒有存');
+    }
+    _demoResSettings.putIfAbsent(storeId, () => {}).addAll({...values, 'updated_at': '${++_demoResVersion}'});
     if (values.containsKey('closed_weekdays')) _syncHoursRow(storeId);
     await _republishBooking(storeId);
   }
@@ -5916,7 +6012,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       gapPending: x.gapPending,
       cashCounted: x.cashCounted,
       cashExpected: x.cashExpected,
-      deliveryFee: x.deliveryFee);
+      deliveryFee: x.deliveryFee,
+      cardOwn: x.cardOwn,
+      cardFee: x.cardFee);
 
   @override
   Future<void> applySupportFix(String storeId, String request, List<AssistChange> changes) async {
@@ -7852,6 +7950,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   final _demoSpecial = <String, Map<String, ReservationSpecialDay>>{};
   final _demoGuests = <String, Map<String, GuestProfile>>{};
+  final _demoNoShowAt = <String, DateTime>{}; // 訂位 id → 什麼時候標成未到（同資料庫 no_show_at；B-90）
   @override
   Future<List<ReservationSpecialDay>> specialDays(
     String storeId,
@@ -7897,7 +7996,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
                   phoneDigitsOf(r.phone) == p &&
                   r.status == 'no_show' &&
                   !r.autoNoshow && // 系統自動標的不算（ops 0219）
-                  (resetDay == null || r.date.isAfter(resetDay)),
+                  (reset == null || (_demoNoShowAt[r.id]?.isAfter(reset) ?? r.date.isAfter(resetDay!))),
             )
             .length,
         prof,
@@ -7974,6 +8073,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       if (i < 0) continue;
       final r = list[i];
       final status = values['status'] as String? ?? r.status;
+      if (status != 'no_show') _demoNoShowAt.remove(id);
+      if (status == 'no_show' && r.status != 'no_show') _demoNoShowAt[id] = DateTime.now();
       final seated = status == 'arrived';
       // 改日期、時間、人數、姓名、電話、Email 也要存（試用報告 2026-12-04：示範版改了時間、人數，畫面說已儲存卻沒變）
       final slotDate = values['slot_date'] as String?;
@@ -10078,6 +10179,61 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     };
   }
 
+  // ---------------- 離職清單、時薪的特休時數（同資料庫 0369） ----------------
+  final _leaveDayHours = <String, double?>{};
+  final _leaveTicks = <String, Map<String, StaffLeaveTick>>{};
+
+  /// 時薪的特休：一天幾小時 × 幾天（沒填幾小時＝不算錢）
+  double _leavePaidHours(String personId, String type, int days) => type == 'hourly' ? (_leaveDayHours[personId] ?? 0) * days : 0;
+
+  @override
+  Future<List<StaffLeaveTodo>?> staffLeaveTodo(String storeId) async {
+    if (_staffAt(storeId)) return null;
+    final today = bizToday(), out = <StaffLeaveTodo>[];
+    for (final e in await staffDirectory(storeId)) {
+      final gone = e.leaveDate;
+      if (gone == null || gone.isBefore(today.subtract(const Duration(days: 120)))) continue;
+      final month = DateTime(gone.year, gone.month);
+      final left = e.kind == 'full' ? _leaveEnd(e.personId, month).clamp(0, 60).toDouble() : 0.0;
+      final t = _leaveTicks[e.personId];
+      out.add(StaffLeaveTodo(
+        personId: e.personId,
+        name: e.name,
+        leaveDate: gone,
+        specialLeft: left,
+        specialAmount: left <= 0 || e.rateAmount == null
+            ? null
+            : switch (e.ratePayType) {
+                'monthly' => roundYuan(e.rateAmount! / 30 * left).toDouble(),
+                'daily' => roundYuan(e.rateAmount! * left).toDouble(),
+                _ => _leaveDayHours[e.personId] == null ? null : roundYuan(e.rateAmount! * _leaveDayHours[e.personId]! * left).toDouble(),
+              },
+        payMonth: month,
+        payStatus: _payStatus[_payKey(storeId, month)] ?? 'none',
+        insurance: t?['insurance'],
+        leave: t?['leave'],
+        pay: t?['pay'],
+      ));
+    }
+    return out..sort((a, b) => b.leaveDate.compareTo(a.leaveDate));
+  }
+
+  @override
+  Future<void> setStaffLeaveCheck(String personId, String item, bool done) async {
+    _roGuard();
+    final t = _leaveTicks.putIfAbsent(personId, () => {});
+    done ? t[item] = StaffLeaveTick(DateTime.now(), _isManager ? '示範店長' : '示範老闆') : t.remove(item);
+  }
+
+  @override
+  Future<Map<String, double?>?> leaveDayHours(String storeId) async => Map.of(_leaveDayHours);
+
+  @override
+  Future<void> setLeaveDayHours(String storeId, String personId, double? hours) async {
+    _roGuard();
+    _leaveDayHours[personId] = hours;
+  }
+
   // ---------------- 薪資（示範：人名、金額都是虛構的） ----------------
   // 公版新店的加班費預設依勞基法（ops 0189，#18）；兩家店照舊固定時薪 200
   var _payOt = PayrollSettings(otMode: AppConfig.selfSignup ? 'lsa' : 'fixed');
@@ -10391,7 +10547,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             : ex,
         scheduleBased: true,
         autoDays: type == 'daily' ? (src.work + src.leave).toDouble() : null,
-        autoHours: type == 'hourly' ? (src.hours * 2).round() / 2 + src.ot : null,
+        autoHours: type == 'hourly' ? (src.hours * 2).round() / 2 + src.ot + _leavePaidHours(p.id, type, src.leave) : null,
+        leaveHours: _leavePaidHours(p.id, type, src.leave),
         daysOverride: old?.daysOverride,
         hoursOverride: old?.hoursOverride,
         autoOtHours: type == 'monthly' ? approved?.h1 : (src.ot > 0 ? src.ot : null),
@@ -10581,7 +10738,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             final untimed = _schedPay(storeId, sm, p.id).untimed;
             final src = inputs[p.id]!;
             final days = src.work, leave = src.leave; // 特休：日薪照算一天
-            final hours = src.hours + (type == 'hourly' ? src.ot : 0);
+            final leaveHours = _leavePaidHours(p.id, type, leave);
+            // 時薪跟建立薪資時一樣取到半小時（ops 0369）
+            final hours = type == 'hourly' ? (src.hours * 2).round() / 2 + src.ot + leaveHours : src.hours;
             final row = _payRows[k]?[p.id];
             final extra = type == 'monthly'
                 ? (row?.bonus ?? 0) + (row?.extras.attendanceBonus ?? 1000)
@@ -10619,6 +10778,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
               schedLsa: hide || type == 'monthly' ? null : sl,
               lsaExtra: hide || sl == null ? null : lsaExtra,
               leave: hide ? const LeaveCut() : lv,
+              leaveHours: hide ? null : leaveHours,
             );
           }(),
       // 新來的（示範）不在班表名單：示範上當作這個月排了 3 班，沒薪率＝none、標了不計薪＝exempt（同 ops 0172）
@@ -10670,7 +10830,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final rate = _rateFor(p.id, month);
       final typ = pub && draft != null ? draft.payType : (rate?.payType ?? draft?.payType ?? 'monthly');
       final amt = pub && draft != null ? draft.baseAmount : (rate?.amount ?? draft?.baseAmount);
-      final hours = src.hours + (typ == 'hourly' ? src.ot : 0);
+      final leaveHours = pub && draft != null ? draft.leaveHours : _leavePaidHours(p.id, typ, leave);
+      final hours = typ == 'hourly' ? (src.hours * 2).round() / 2 + src.ot + _leavePaidHours(p.id, typ, leave) : src.hours;
       // 標了不計薪：不算進預估，有排班就列出來提醒（已經有薪資列的照常算，同 ops 0172；Codex 審查）
       final exempt = _payExempt.contains(p.id) && draft == null;
       if (amt == null || exempt) {
@@ -10740,6 +10901,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         schedLsa: basis == 'schedule' && typ != 'monthly' ? sl : null,
         lsaExtra: lsaExtra,
         leave: lv,
+        leaveHours: leaveHours,
       ));
     }
     return PayrollEstimate(rows);
