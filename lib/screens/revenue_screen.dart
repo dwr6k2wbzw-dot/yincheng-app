@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/pos_money.dart' show PosDrawerSetup, posDrawerOf, posNetCounted;
 import '../data/repository.dart';
 import '../data/revenue_stats.dart';
 import '../theme.dart';
@@ -1019,6 +1020,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   bool _gapPending = false;
   // 打烊實點現金（ops 0237，只有用自己分類的店）：跟「現金」那一格比，算溢收／短收
   final _cashCount = TextEditingController();
+  // 點單的店（ops 0368，測試報告 E-25）：那一格改填抽屜裡全部的錢，找零金、交班收走的由 App 算；null＝照舊自己扣
+  PosDrawerSetup? _setup;
   // 退款／折讓（ops 0288，只有用自己分類的店）：記在退款那天，從當天營收扣
   final _refund = TextEditingController();
   // 手記退款是從收銀機退現金（ops 0295）：應有現金跟著扣，不然實點對了也被算成短收、退款扣兩次（Codex P2）
@@ -1129,6 +1132,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       await _loadLines();
       if (widget.entry != null) {
         if (!await _ensureLines(widget.entry!, _dayGen)) return;
+        await _loadSetup(widget.entry!.bizDate);
         _fill(widget.entry!);
         await Future.wait([_loadIchefCash(widget.entry!.bizDate), _loadDrawer(widget.entry!.bizDate)]);
         _start = _snap();
@@ -1152,6 +1156,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _savedCheck = null;
     final e = await AppScope.of(context).repo.revenueEntryFor(widget.membership.storeId, d);
     if (_stale(gen)) return;
+    await _loadSetup(d);
+    if (_stale(gen)) return;
     _newRowUnread = false;
     if (e != null) {
       if (!await _ensureLines(e, gen)) return;
@@ -1172,6 +1178,23 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     await Future.wait([_loadIchefCash(d), _loadDrawer(d)]);
     _start = _snap();
     if (mounted) setState(() {});
+  }
+
+  /// 找零金、那天交班收走多少（只有點單的店）。讀不到就當沒有：照舊自己扣找零金，畫面上會寫
+  Future<void> _loadSetup(DateTime d) async {
+    if (!AppConfig.selfSignup || !_useLines || !posStoreOf(context)) return;
+    final gen = _dayGen;
+    PosDrawerSetup? s;
+    try {
+      s = await AppScope.of(context).repo.posDrawerSetup(widget.membership.storeId, d);
+    } catch (_) {}
+    if (!_stale(gen)) _setup = s;
+  }
+
+  /// 那一格打的數字換成要存的實點現金（扣掉找零金、加回交班收走的）
+  double? get _counted {
+    final v = _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', ''));
+    return v == null || _setup == null ? v : posNetCounted(v, _setup!);
   }
 
   /// 那天從收銀機拿現金付了多少貨款（ops 0361，測試報告 2026-12-23 C-08）
@@ -1250,7 +1273,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _note.text = e.note ?? '';
     _gapReason.text = e.gapReason ?? '';
     _gapPending = e.gapPending;
-    _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(e.cashCounted);
+    _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(_setup == null ? e.cashCounted : posDrawerOf(e.cashCounted!, _setup!));
     _refund.text = e.refund == 0 ? '' : NumberFormat('0.##').format(e.refund);
     _refundCash = e.refundCash > 0;
   }
@@ -1284,7 +1307,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           guests: _v('guests').round(),
           note: _note.text,
           source: _existing?.source ?? 'app',
-          cashCounted: _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', '')),
+          cashCounted: _counted,
+          cashFloat: _counted == null ? null : _setup?.cashFloat,
           refund: _refundAmount,
           posRefund: _existing?.posRefund ?? 0,
           posRefundCash: _existing?.posRefundCash ?? 0,
@@ -1719,7 +1743,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             key: const Key('cash-counted'),
             controller: _cashCount,
             enabled: !_readOnly,
-            decoration: const InputDecoration(labelText: '實點現金', prefixText: '\$ ', hintText: '選填'),
+            decoration: InputDecoration(labelText: _setup == null ? '實點現金' : '抽屜裡一共多少', prefixText: '\$ ', hintText: '選填'),
           ),
           InputDecorator(
             key: const Key('cash-diff'),
@@ -1745,8 +1769,19 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
               key: const Key('drawer-failed'), style: muted.copyWith(color: AppColors.warn)),
         ],
         const SizedBox(height: 4),
-        // 原本寫「實收現金」，欄位叫「實點現金」；也沒說要先扣找零金（操作驗收 2026-12-22）
-        Text('打烊點抽屜的錢，先扣掉備用的找零金。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。', style: muted),
+        // 點單的店：直接數抽屜全部的錢，找零金、交班收走的 App 算（ops 0368）。
+        // 其他店照舊：原本寫「實收現金」，欄位叫「實點現金」；也沒說要先扣找零金（操作驗收 2026-12-22）
+        Text(
+            _setup == null
+                ? '打烊點抽屜的錢，先扣掉備用的找零金。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。'
+                : [
+                    '把抽屜裡的錢全部數一數，不用自己扣找零金',
+                    if (_setup!.cashFloat > 0) '（${ntd(_setup!.cashFloat)}）',
+                    if (_setup!.taken > 0) '，交班收走的 ${ntd(_setup!.taken)} 也會加回來',
+                    '。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。',
+                  ].join(),
+            key: const Key('cash-count-help'),
+            style: muted),
       ],
       if (countOnly && d.refundTotal == 0) ...const <Widget>[] else ...[
       // 退款／折讓（ops 0288）：記在退款那天，從當天營收扣，不用回頭改原本那天（那個月鎖帳了也記得進來）

@@ -745,6 +745,8 @@ class RevenueEntry {
   final bool gapPending;
   /// 打烊實點現金（ops 0237，只有公版；null＝沒填）
   final double? cashCounted;
+  /// 點現金時扣掉的找零金（ops 0368，只有點單的店存檔時送；[cashCounted] 已經扣過）
+  final double? cashFloat;
   /// 應有現金（「現金」那一個收款方式的金額，資料庫算；只讀）、這天外送平台的抽成（資料庫照當時的抽成 % 算；只讀）
   final double? cashExpected;
   final double? deliveryFee;
@@ -783,6 +785,7 @@ class RevenueEntry {
     this.gapReason,
     this.gapPending = false,
     this.cashCounted,
+    this.cashFloat,
     this.cashExpected,
     this.deliveryFee,
     this.refund = 0,
@@ -817,6 +820,7 @@ class RevenueEntry {
     String? gapReason,
     bool gapPending = false,
     double? cashCounted,
+    double? cashFloat,
     double refund = 0,
     double posRefund = 0,
     double posRefundCash = 0,
@@ -841,6 +845,7 @@ class RevenueEntry {
       gapReason: gapReason,
       gapPending: gapPending,
       cashCounted: cashCounted,
+      cashFloat: cashFloat,
       // 應有現金跟資料庫一樣扣掉從收銀機退的現金：點單跨日退（ops 0288）＋手記退（ops 0295）
       cashExpected: set.cashExpected(lines) - posRefundCash - refundCash,
       deliveryFee: set.deliveryFee(lines),
@@ -883,6 +888,7 @@ class RevenueEntry {
         gapReason: gapReason,
         gapPending: gapPending,
         cashCounted: cashCounted,
+        cashFloat: cashFloat,
         cashExpected: cashExpected,
         deliveryFee: deliveryFee,
         refund: refund,
@@ -900,6 +906,7 @@ class RevenueEntry {
         'gap_reason': gapReason,
         'gap_pending': gapPending,
         'cash_counted': cashCounted,
+        if (cashFloat != null) 'cash_float': cashFloat,
         'refund': refund,
         'refund_cash': refundCash > refund ? refund : refundCash,
       };

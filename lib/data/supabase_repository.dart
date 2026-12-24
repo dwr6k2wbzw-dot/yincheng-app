@@ -6286,7 +6286,8 @@ class SupabaseRepository implements Repository {
       DateTime? pickupAt,
       String? tableId,
       int? expectedTotal,
-      PosDiscount? discount}) async {
+      PosDiscount? discount,
+      List<PosPart> pays = const []}) async {
     final r = await _db.rpc('pos_order_checkout', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -6306,6 +6307,7 @@ class SupabaseRepository implements Repository {
       // 畫面上的合計（ops 0302）：價錢被別台改過就不建單
       if (expectedTotal != null) 'p_expected_total': expectedTotal,
       if (discount != null) 'p_discount': discount.toJson(), // ops 0344
+      if (pays.isNotEmpty) 'p_pays': posPartsJson(pays), // ops 0368
     });
     final m = r as Map;
     return (
@@ -6520,8 +6522,128 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> posChangePay(String orderId, String method, {required String? expect}) =>
-      _afterUpdate(() => _db.rpc('pos_order_pay_change', params: {'p_order': orderId, 'p_method': method, 'p_expect_method': expect}));
+  Future<void> posChangePay(String orderId, String method,
+          {required String? expect, List<PosPart> pays = const [], List<PosPart> expectPays = const []}) =>
+      _afterUpdate(() => _db.rpc('pos_order_pay_change', params: {
+            'p_order': orderId,
+            'p_method': pays.isEmpty ? method : null,
+            'p_expect_method': expect,
+            // ops 0368：沒用到分開付的照舊只送三個，資料庫還沒更新也能改
+            if (pays.isNotEmpty) 'p_pays': posPartsJson(pays),
+            if (expectPays.isNotEmpty) 'p_expect_pays': posPartsJson(expectPays),
+          }));
+
+  @override
+  Future<PosRefundResult> posRefundOrder(String orderId,
+          {List<PosRefundItem>? items, required String reason, String? from, required int seenRefunded, required String requestId}) =>
+      _afterUpdate(() async {
+        final r = await _db.rpc('pos_order_refund', params: {
+          'p_order': orderId,
+          'p_items': items == null ? null : [for (final x in items) {'id': x.id, 'qty': x.qty}],
+          'p_reason': reason,
+          'p_from': from,
+          'p_expect_refunded': seenRefunded,
+          'p_request': requestId,
+        }) as Map;
+        return (amount: (r['amount'] as num?)?.toInt() ?? 0, pays: posPartsFrom(r['pays']), already: r['already'] == true);
+      });
+
+  @override
+  Future<void> posOrderInfo(PosOrder seen,
+          {DateTime? pickupAt, String? guestName, String? phoneTail, required String dine, String? tableId}) =>
+      _afterUpdate(() async {
+        String? text(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
+        try {
+          await _db.rpc('pos_order_info', params: {
+            'p_order': seen.id,
+            'p_info': {
+              'pickup_at': pickupAt?.toUtc().toIso8601String(),
+              'name': text(guestName),
+              'tail': text(phoneTail),
+              'dine': dine,
+              'table': tableId,
+            },
+            'p_expect': {
+              'pickup_at': seen.pickupAt?.toUtc().toIso8601String(),
+              'name': seen.guestName,
+              'tail': seen.phoneTail,
+              'dine': seen.dine,
+              'table': seen.tableId,
+            },
+          });
+        } catch (e) {
+          throw staleWriteOf(e) ?? e;
+        }
+      });
+
+  @override
+  Future<PosCashCounted> posCashCountAdd(String storeId,
+          {required String requestId, required double counted, bool take = false, String? note}) =>
+      _afterUpdate(() async {
+        final r = await _db.rpc('pos_cash_count_add',
+            params: {'p_store': storeId, 'p_request': requestId, 'p_counted': counted, 'p_take': take, 'p_note': note}) as Map;
+        double? n(String k) => (r[k] as num?)?.toDouble();
+        return (counted: n('counted') ?? counted, taken: n('taken') ?? 0, shiftDiff: n('shift_diff'), expected: n('expected'));
+      });
+
+  @override
+  Future<List<PosCashCount>> posCashCounts(String storeId, DateTime day) async {
+    try {
+      final r = await _db.rpc('pos_cash_counts', params: {'p_store': storeId, 'p_date': _day.format(day)});
+      return [for (final x in r as List) PosCashCount.fromJson(x as Map)];
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return const []; // 資料庫還沒 0368
+      rethrow;
+    }
+  }
+
+  @override
+  Future<PosDrawerSetup?> posDrawerSetup(String storeId, DateTime day) async {
+    if (!AppConfig.selfSignup) return null;
+    try {
+      final r = await Future.wait<dynamic>([
+        _db.from('pos_settings').select('cash_float, enabled').eq('store_id', storeId).maybeSingle(),
+        _db.from('daily_revenue').select('cash_float').eq('store_id', storeId).eq('kind', 'daily').eq('biz_date', _day.format(day)).maybeSingle(),
+        posCashCounts(storeId, day),
+      ]);
+      final s = r[0] as Map?;
+      if (s == null || s['enabled'] != true) return null;
+      return (cashFloat: toDouble((r[1] as Map?)?['cash_float'] ?? s['cash_float']), taken: posTakenSum(r[2] as List<PosCashCount>));
+    } on PostgrestException catch (e) {
+      if (e.code == '42703') return null; // 資料庫還沒 0368
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> posCashCountVoid(String id) => _afterUpdate(() => _db.rpc('pos_cash_count_void', params: {'p_id': id}));
+
+  @override
+  Future<PosDayEvents> posDayEvents(String storeId, DateTime day) => _afterUpdate(() async =>
+      PosDayEvents.fromJson(await _db.rpc('pos_day_events', params: {'p_store': storeId, 'p_date': _day.format(day)}) as Map));
+
+  @override
+  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false}) => _afterUpdate(() async =>
+      PosMenuCopy.fromJson(await _db.rpc('pos_menu_copy', params: {'p_from': fromStoreId, 'p_to': toStoreId, 'p_apply': apply}) as Map));
+
+  @override
+  Future<List<PosOrder>> posOrdersBetween(String storeId, DateTime from, DateTime to) async {
+    final a = _day.format(from), b = _day.format(to);
+    final out = <PosOrder>[];
+    for (var i = 0; i < 50000; i += 500) {
+      final rows = await _db
+          .from('pos_orders')
+          .select('*, pos_order_items(*)')
+          .eq('store_id', storeId)
+          .or('and(biz_date.gte.$a,biz_date.lte.$b),and(paid_biz_date.gte.$a,paid_biz_date.lte.$b)')
+          .order('created_at', ascending: true)
+          .order('id', ascending: true)
+          .range(i, i + 499);
+      out.addAll([for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))]);
+      if (rows.length < 500) break;
+    }
+    return out;
+  }
 
   @override
   Future<void> posUndoPay(String orderId) =>
@@ -6529,10 +6651,11 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<PosPayResult> posPayOrder(String orderId, String method,
-      {int? received, int? expectedTotal, bool? expectUnpaid}) async {
+      {int? received, int? expectedTotal, bool? expectUnpaid, List<PosPart> pays = const []}) async {
     final r = await _db.rpc('pos_order_pay', params: {
       'p_order': orderId,
-      'p_method': method,
+      'p_method': pays.isEmpty ? method : null,
+      if (pays.isNotEmpty) 'p_pays': posPartsJson(pays), // 分開付（ops 0368）
       'p_received': received,
       if (expectedTotal != null) 'p_expected_total': expectedTotal,
       if (expectUnpaid != null) 'p_expect_unpaid': expectUnpaid,

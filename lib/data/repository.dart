@@ -1322,7 +1322,8 @@ abstract class Repository {
       DateTime? pickupAt,
       String? tableId,
       int? expectedTotal,
-      PosDiscount? discount});
+      PosDiscount? discount,
+      List<PosPart> pays = const []});
 
   /// 用櫃檯送出時的訂單代號找那張單（斷線重開時先查有沒有送到；找不到回 null）
   Future<PosOrder?> posOrderByClientKey(String storeId, String clientKey);
@@ -1357,15 +1358,38 @@ abstract class Repository {
   Future<List<PosMade>> posMakeMany(String storeId, List<PosMakeItem> items);
   /// 收款；現金給 [received]（算找零）。[expectedTotal]＝畫面上的應收（ops 0302：被別台改過就丟 POS_PRICE、不收）；
   /// [expectUnpaid]＝從待收款按的：另一台已經收好了就回 already、不改付款方式
-  Future<PosPayResult> posPayOrder(String orderId, String method, {int? received, int? expectedTotal, bool? expectUnpaid});
+  /// [pays]＝分開付款的每一筆（[method] 給 split，[received] 是現金那幾筆收了多少；ops 0368）
+  Future<PosPayResult> posPayOrder(String orderId, String method,
+      {int? received, int? expectedTotal, bool? expectUnpaid, List<PosPart> pays = const []});
   /// 收錯了，改付款方式（ops 0363）：老闆、店長隨時可以，其他人只能改自己 10 分鐘內收的。
   /// [expect]＝畫面上現在那一種，中間被別台改過就不改。那天的營收跟著改。資料庫還沒更新：請他晚點再試
-  Future<void> posChangePay(String orderId, String method, {required String? expect});
+  /// [pays]＝改成分開付的每一筆；[expectPays]＝畫面上現在分的那幾筆（ops 0368）
+  Future<void> posChangePay(String orderId, String method,
+      {required String? expect, List<PosPart> pays = const [], List<PosPart> expectPays = const []});
   /// 剛按的「收現」按錯了：回到還沒收錢，那天的營收也拿掉（ops 0364；2 分鐘內、自己收的，或老闆、店長）
   Future<void> posUndoPay(String orderId);
   /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
   /// 回 true＝已經有人取消、退款過了，這次沒做事
   Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid});
+  /// 退款（ops 0368；老闆、店長）：[items] 選幾樣幾份，null＝剩下的全部退（整張）。[from] null＝照原本付的方式退、cash＝拿現金退。
+  /// [seenRefunded]＝畫面上看到已經退了多少：別台剛退過就不退；同一個 [requestId] 重送不會退兩次
+  Future<PosRefundResult> posRefundOrder(String orderId,
+      {List<PosRefundItem>? items, required String reason, String? from, required int seenRefunded, required String requestId});
+  /// 改幾點來拿、稱呼、內用外帶、桌號（ops 0368）：收過錢的也可以，取餐號不變。[seen]＝打開時的樣子，別台改過就丟 [StaleWrite]
+  Future<void> posOrderInfo(PosOrder seen, {DateTime? pickupAt, String? guestName, String? phoneTail, required String dine, String? tableId});
+  /// 交班點錢（ops 0368）：[counted] 抽屜裡全部的現金（含找零金）；[take]＝點完收走，只留找零金。看不到營收的人只存、不回差多少
+  Future<PosCashCounted> posCashCountAdd(String storeId, {required String requestId, required double counted, bool take = false, String? note});
+  /// 那天交班點過幾次（看得到那天營收的人）；資料庫還沒 0368＝空的
+  Future<List<PosCashCount>> posCashCounts(String storeId, DateTime day);
+  Future<void> posCashCountVoid(String id);
+  /// 打烊點現金：找零金、那天交班收走多少；null＝這家店沒有用點單，或資料庫還沒 0368（照舊自己扣找零金）
+  Future<PosDrawerSetup?> posDrawerSetup(String storeId, DateTime day);
+  /// 誰打折、誰退款、誰取消（ops 0368；老闆、店長）
+  Future<PosDayEvents> posDayEvents(String storeId, DateTime day);
+  /// 菜單照另一家店的（ops 0368；同一個老闆的店）：[apply] false＝只看會改什麼
+  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false});
+  /// 匯出用：收款那天或下單那天在 [from]～[to] 的單
+  Future<List<PosOrder>> posOrdersBetween(String storeId, DateTime from, DateTime to);
   /// 當天收款彙總（老闆、店長、正職）
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date);
   /// 銷售分析（ops 0285；老闆、店長、正職）：[from]～[to] 收到錢的單，餐點排行、選項排行、每小時幾張單

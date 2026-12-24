@@ -15,7 +15,7 @@ class PosStation {
   List<PosOrderLine> linesOf(PosOrder o) => isAll ? o.lines : [for (final l in o.lines) if (sees(l)) l];
 
   /// 這張單在這台還有沒有事要做（等接單的一定要看得到）
-  bool hasWork(PosOrder o) => isAll || o.status == 'pending' || linesOf(o).any((l) => !l.done);
+  bool hasWork(PosOrder o) => isAll || o.status == 'pending' || linesOf(o).any((l) => !l.done && l.leftQty > 0);
 
   List<PosOrder> filter(List<PosOrder> list) => isAll ? list : [for (final o in list) if (hasWork(o)) o];
 }
@@ -49,9 +49,9 @@ class PosTodo {
     if (o.status != 'open' || o.makeStatus == 'served') continue;
     final wait = o.pickupAt != null && o.pickupAt!.isAfter(limit);
     for (final l in station.linesOf(o)) {
-      if (l.done) continue;
+      if (l.done || l.leftQty <= 0) continue; // 退掉的不用做（ops 0368）
       if (wait) {
-        later += l.qty;
+        later += l.leftQty;
         continue;
       }
       final key = l.itemId ?? 'n:${l.name}';
@@ -60,7 +60,7 @@ class PosTodo {
       final text = [if (l.options.isNotEmpty) l.optionText, if ((l.note ?? '').isNotEmpty) l.note!].join('、');
       final m = groups.putIfAbsent(key, () => {});
       final had = m[text];
-      m[text] = (qty: (had?.qty ?? 0) + l.qty, orders: [...?had?.orders, if (!(had?.orders.contains(o.number) ?? false)) o.number]);
+      m[text] = (qty: (had?.qty ?? 0) + l.leftQty, orders: [...?had?.orders, if (!(had?.orders.contains(o.number) ?? false)) o.number]);
     }
   }
   final cats = {for (final (i, c) in menu.liveCategories.indexed) c.id: i};
@@ -121,7 +121,7 @@ List<PosCupLabel> posCupLabels(PosOrder o) {
   final cups = [
     for (final l in o.lines)
       if (l.options.isNotEmpty)
-        for (var i = 0; i < l.qty; i++) l
+        for (var i = 0; i < l.leftQty; i++) l
   ];
   String nameOf(Map<String, dynamic> x) => '${x['name'] ?? ''}';
   bool isSize(Map<String, dynamic> x) => x['group'] == '大小';
