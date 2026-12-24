@@ -878,7 +878,11 @@ class _PosScreenState extends State<PosScreen>
         try {
           final seat = w.dine == 'in' ? w.cart['tableName'] as String? : null;
           if (seat != null) {
-            tables ??= await repo.posTables(store).timeout(_sendWait);
+            if (tables == null) {
+              tables = await repo.posTables(store).timeout(_sendWait);
+              // 畫面上的桌子也換成最新的：等一下要重新選的就是這幾張
+              if (mounted && store == _store) setState(() => _tables = [for (final t in tables!) if (t.active || t.id == _tableId) t]);
+            }
             final now = tables.where((t) => t.id == w.cart['table'] && t.active).firstOrNull?.name;
             // 桌號改過了：不能默默掛到別桌。剛剛其實已經送到的照舊（同一個代號，不會多一張）
             if (now != seat && (w.fresh || await repo.posOrderByClientKey(store, w.key).timeout(_sendWait) == null)) {
