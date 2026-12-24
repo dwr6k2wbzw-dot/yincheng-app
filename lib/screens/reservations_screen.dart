@@ -948,7 +948,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       _ => AppColors.primary,
     };
     final dim = r.status == 'cancelled';
-    return ListTile(
+    // 卡片有底色：包一層透明的 Material，按下去的效果才看得到
+    return Material(type: MaterialType.transparency, child: ListTile(
       onTap: () => _actions(r),
       title: Text('${r.name}・${r.party} 位',
           style: TextStyle(
@@ -997,7 +998,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         child: Text(cleared ? '已清桌' : r.needsCheck ? reservationStatusText(r) : late != null ? reservationLateLabel(late) : reservationStatusText(r),
             style: TextStyle(color: color, fontSize: AppType.small, fontWeight: late != null || r.needsCheck ? FontWeight.w600 : null)),
       ),
-    );
+    ));
   }
 
   String _tableNames(Reservation r) =>

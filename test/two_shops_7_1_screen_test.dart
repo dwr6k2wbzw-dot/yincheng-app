@@ -72,6 +72,14 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// 有轉圈圈的時候用：等一下就好
+Future<void> _wait(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> _pump(WidgetTester tester, DemoRepository repo, Widget home, {Size size = const Size(390, 1900)}) async {
   SharedPreferences.setMockInitialValues({'reservations_view': 'list', 'saas_reservations_view': 'list'});
   tester.view.devicePixelRatio = 1;
@@ -147,16 +155,25 @@ void main() {
       await _tap(tester, find.textContaining('陳小姐・2 位'));
       await _tap(tester, find.text('修改訂位內容'));
       await _tap(tester, find.byKey(const Key('party-5')));
-      await _tap(tester, find.widgetWithText(FilledButton, '儲存修改'));
+      // 問的時候下面的儲存鈕還在轉圈，不能等到畫面完全停
+      Future<void> save() async {
+        await tester.ensureVisible(find.widgetWithText(FilledButton, '儲存修改'));
+        await tester.tap(find.widgetWithText(FilledButton, '儲存修改'));
+        await _wait(tester);
+      }
+
+      await save();
       expect(find.byKey(const Key('table-move')), findsOneWidget);
       expect(find.textContaining('A1 只有 2 個位子，這組 5 位'), findsOneWidget);
       await _tap(tester, find.byKey(const Key('table-move-back')));
       expect(repo.saved, isEmpty);
 
-      await _tap(tester, find.widgetWithText(FilledButton, '儲存修改'));
-      await _tap(tester, find.byKey(const Key('table-move-pick')));
+      await save();
+      await tester.tap(find.byKey(const Key('table-move-pick')));
+      await _wait(tester);
       expect(find.textContaining('排桌・5 位（已選 1 桌、8 個位子）'), findsOneWidget, reason: '先幫忙選好坐得下的');
-      await _tap(tester, find.widgetWithText(FilledButton, '儲存'));
+      await tester.tap(find.widgetWithText(FilledButton, '儲存').last);
+      await _wait(tester);
       expect(repo.saved.single['party_size'], 5);
       expect(repo.saved.single['table_ids'], ['t3']);
       await _done(tester);
