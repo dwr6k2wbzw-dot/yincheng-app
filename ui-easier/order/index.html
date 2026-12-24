@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-1fVhb32BY6O5s/Lr59Z72Z+CdMs+dE5IRyXowBv7ODA=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; font-src &#x27;self&#x27; data:; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-RYkC+Y/hmBsoprdoGFkGqJjBw1/iowoMH6jONFsR4tw=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; font-src &#x27;self&#x27; data:; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0A0A09">
@@ -57,6 +57,7 @@ h2 { font-size:15px; color:var(--muted); font-weight:500; margin:18px 0 8px; let
 .btn.ghost { background:transparent; color:var(--gold); border:1px solid var(--gold); }
 .btn:disabled { opacity:.4; cursor:not-allowed; }
 .btn.wide { width:100%; }
+.btn.wide + .btn.wide { margin-top:10px; }
 .sheet-bg { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.6); display:none; }
 .sheet { position:fixed; left:0; right:0; bottom:0; z-index:21; background:var(--card); border-radius:18px 18px 0 0; max-height:88vh; overflow:auto; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); display:none; }
 .sheet .in { max-width:640px; margin:0 auto; }
@@ -230,6 +231,14 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
             return ok({ number: n, view_key: vk, total: total, status: 'pending' });
           }
           if (fn === 'pos_order_view') { if (!all[a.p_view_key]) throw new Error('找不到這張單'); return ok(demoState(a.p_view_key, all[a.p_view_key])); }
+          if (fn === 'pos_order_guest_cancel') {
+            var mineO = all[a.p_view_key];
+            if (!mineO || demoState(a.p_view_key, mineO).status !== 'pending') throw new Error('店家已經接單了，要取消請找店員');
+            mineO.status = 'cancelled'; mineO.cancel_reason = GUEST_CANCEL;
+            localStorage.setItem('zg_demo_orders', JSON.stringify(all));
+            demoPublish(all);
+            return ok({ status: 'cancelled' });
+          }
           throw new Error('示範版沒有這個功能');
         } catch (e) { bad(e); }
       }, 250);
@@ -244,7 +253,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     try {
       var list = demoRecent(all).map(function (k) {
         var o = all[k];
-        return { v: k, k: o.k || '', dine: o.dine, table: o.table, items: o.items, note: o.note, guest: o.guest, pickup_at: o.pickup_at, created_at: o.created_at };
+        return { v: k, gone: o.status === 'cancelled', k: o.k || '', dine: o.dine, table: o.table, items: o.items, note: o.note, guest: o.guest, pickup_at: o.pickup_at, created_at: o.created_at };
       });
       localStorage.setItem('flutter.zg_demo_qr', JSON.stringify(JSON.stringify(list)));
     } catch (e) {}
@@ -262,6 +271,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   }
   // 示範版 App 接到這張單之後，把取餐號、做到哪寫回來
   function demoState(v, o) {
+    if (o.status === 'cancelled') return o; // 客人自己取消了
     try {
       var st = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_state') || '"{}"'))[v];
       if (st) { o = JSON.parse(JSON.stringify(o)); o.number = st.number; o.status = st.status; o.make_status = st.make_status; o.pay_status = st.pay_status; }
@@ -362,8 +372,9 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       }).join('、') + (last.gone.length ? '<br><small class="muted">' + esc(last.gone.join('、')) + ' 現在沒有，不會加進來</small>' : '') + '</div>' +
         '<button class="btn ghost" id="repeat">再點一次　' + money(last.lines.reduce(function (t, l) { return t + l.unit * l.qty; }, 0)) + '</button></div>';
     }
-    var cats = menu.categories.slice();
-    var other = menu.items.filter(function (i) { return !i.category || !cats.some(function (c) { return c.id === i.category; }); });
+    var other = menu.items.filter(function (i) { return !i.category || !menu.categories.some(function (c) { return c.id === i.category; }); });
+    // 沒有餐點的分類不列：按了沒有地方可以去（測試報告 E-38）
+    var cats = menu.categories.filter(function (c) { return menu.items.some(function (i) { return i.category === c.id; }); });
     if (other.length) cats.push({ id: '_other', name: '其他' });
     h += '<nav class="cats">' + cats.map(function (c) { return '<button class="chip" data-cat="' + c.id + '">' + esc(c.name) + '</button>'; }).join('') + '</nav>';
     cats.forEach(function (c) {
@@ -597,17 +608,23 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
 
   // ---------------- 我的單 ----------------
   function goStatus(v) {
+    cancelErr = ''; askUntil = 0;
     var u = new URL(location.href); u.searchParams.set('v', v); history.pushState(null, '', u.toString()); V = v; showStatus(v);
   }
   window.onpopstate = function () { V = new URLSearchParams(location.search).get('v'); clearTimeout(pollTimer); if (V) showStatus(V); else load(); };
 
+  // 店家退單的原因，只有這幾種寫給客人看（資料庫也只回這幾種；ops 0364，測試報告 E-20）
+  var WHY = { '賣完了': '不好意思，你點的賣完了。', '要打烊了': '不好意思，店家要打烊了。', '重複點單': '這張跟另一張重複了。' };
+  var GUEST_CANCEL = '客人自己取消';
+  var askUntil = 0, cancelling = false, cancelErr = ''; // 客人自己取消：按兩下才算（第一下變「確定取消？」，5 秒內再按一次）
   var topFor = null; // 這張單的狀態頁第一次畫出來要回到最上面（從購物車最下面的送出鈕過來，不然取餐號會在畫面外）
   function showStatus(v) {
     bar.hidden = true; clearTimeout(pollTimer);
     rpc('pos_order_view', { p_view_key: v }).then(function (o) {
       if (V !== v) return; // 已經回菜單、看別張了：晚回來的不要蓋畫面（Codex P2）
       var st, sub = '', final = false, step = -1; // step：0 已送出、1 製作中、2 可以取餐（取消的單不畫）
-      if (o.status === 'cancelled') { st = '店家取消了這張單'; sub = o.pay_status === 'refunded' ? '已經退款，有問題請找店員。' : '有問題請找店員。'; final = true; }
+      if (o.status === 'cancelled' && o.cancel_reason === GUEST_CANCEL) { st = '你取消了這張單'; final = true; }
+      else if (o.status === 'cancelled') { st = '店家取消了這張單'; sub = (WHY[o.cancel_reason] || '') + (o.pay_status === 'refunded' ? '已經退款，有問題請找店員。' : '有問題請找店員。'); final = true; }
       else if (o.status === 'pending') { st = '等店家確認'; sub = '店家按下接單後才會開始做，請稍候。'; step = 0; }
       else if (o.make_status === 'done' || o.make_status === 'served' || o.status === 'closed') {
         // 店家只有一顆「完成」（＝餐點好了，叫號螢幕同時叫號），不是客人已經拿走：先叫他來拿，
@@ -625,7 +642,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       else { st = '製作中'; step = 1; }
       // 前面還有幾張（ops 0343）：還沒做好的才寫
       if ((step === 0 || step === 1) && typeof o.ahead === 'number') {
-        sub += (sub ? ' ' : '') + (o.ahead > 0 ? '前面還有 ' + o.ahead + ' 張單。' : (step === 1 ? '前面沒有別的單，快好了。' : ''));
+        sub += (o.ahead > 0 ? '前面還有 ' + o.ahead + ' 張單。' : (step === 1 ? '前面沒有別的單，快好了。' : ''));
       }
       var steps = step < 0 ? '' : '<ol class="steps">' + ['已送出', '製作中', o.table ? '做好了' : '可以取餐'].map(function (t, i) {
         return '<li class="' + (i < step ? 'done' : (i === step ? 'now' : '')) + '"' + (i === step ? ' aria-current="step"' : '') + '>' + t + '</li>';
@@ -645,8 +662,25 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       }).join('') + (o.discount > 0 ? '<div class="line"><div class="t">折扣</div><span>−' + money(o.discount) + '</span></div>' : '') +
         '<div class="total"><span>合計</span><span>' + money(o.total) + '</span></div>' + (o.note ? '<p class="muted">備註：' + esc(o.note) + '</p>' : '') + '</div>';
       if (DEMO) h += '<p class="muted">示範版：用同一個瀏覽器打開示範版 App 的「點單」再切到「看單」，會看到這張單；在那邊按接單、完成，這一頁會跟著變。</p>';
+      // 店家還沒接單：客人點錯可以自己取消（測試報告 E-20）；資料庫還沒更新時沒有 can_cancel，不出現
+      if (cancelErr && !final) h += '<p class="muted" id="cancelErr" role="alert">' + esc(cancelErr) + '</p>';
+      if (o.can_cancel || (DEMO && o.status === 'pending')) {
+        h += '<button class="btn ghost wide" id="guestCancel"' + (cancelling ? ' disabled' : '') + '>' + (cancelling ? '取消中…' : (Date.now() < askUntil ? '確定取消？再按一次' : '點錯了，取消這張單')) + '</button>';
+      }
       h += '<button class="btn ghost wide" id="again">再點一單</button><footer>由「掌燈」提供的點餐頁・畫面每 10 秒自動更新</footer>';
       app.innerHTML = h;
+      var gc = document.getElementById('guestCancel');
+      if (gc) gc.onclick = function () {
+        if (cancelling) return;
+        if (Date.now() >= askUntil) {
+          askUntil = Date.now() + 5000; gc.textContent = '確定取消？再按一次';
+          setTimeout(function () { if (Date.now() >= askUntil && !cancelling && document.body.contains(gc)) gc.textContent = '點錯了，取消這張單'; }, 5100);
+          return;
+        }
+        askUntil = 0; cancelling = true; cancelErr = ''; gc.disabled = true; gc.textContent = '取消中…';
+        rpc('pos_order_guest_cancel', { p_view_key: v }).then(function () { cancelling = false; if (V === v) showStatus(v); },
+          function (e) { cancelling = false; cancelErr = e.message || '沒有取消成功，請找店員'; if (V === v) showStatus(v); });
+      };
       if (topFor !== v) { topFor = v; window.scrollTo(0, 0); }
       document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; clearTimeout(pollTimer); openedAt = Date.now(); load(); };
       pollTimer = null;

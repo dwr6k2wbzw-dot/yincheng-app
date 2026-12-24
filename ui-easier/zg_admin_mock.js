@@ -59,7 +59,7 @@
     shop('kapok', '木棉小館 中山北路旗艦店', 'restaurant', 'kapok', 55, { a: 17, use: { reservations: 212, reservations_web: 150, daily_revenue: 52, expenses: 9, purchases: 71, products: 53, stock_counts: 6, shift_people: 9, shift_entries: 311, handover_notes: 22, attendance: 240, payable_marks: 8 }, set: { members: { owner: 2, manager: 1, staff: 5, parttime: 1 }, owners: ['kapok@example.com', 'kapok.finance@example.com'] } }),
     shop('beef1', '豐年牛肉麵 一店', 'restaurant', 'beef', 74, { a: 19, use: { reservations: 96, reservations_web: 40, daily_revenue: 71, expenses: 22, purchases: 133, products: 61, stock_counts: 14, shift_people: 11, shift_entries: 420, handover_notes: 47, work_reminders: 15, attendance: 512, payable_marks: 26, documents: 11 }, set: { status: 'active', paid_until: paidEnd(26), org_stores: 2, members: { owner: 1, manager: 2, staff: 6, parttime: 4 } } }),
     shop('beef2', '豐年牛肉麵 二店', 'restaurant', 'beef', 40, { a: 9, quiet: 1, use: { daily_revenue: 38, purchases: 60, products: 44, stock_counts: 5, shift_people: 6, shift_entries: 180, attendance: 201 }, set: { status: 'active', paid_until: paidEnd(26), org_stores: 2, booking_on: false, members: { owner: 1, manager: 1, staff: 3 } } }),
-    shop('coast', '海線小吃', 'other', 'coast', 63, { a: 3, quiet: 4, use: { daily_revenue: 41, purchases: 12, products: 20, shift_people: 2 }, set: { access: 'readonly', booking_slug: null, booking_on: false } }),
+    shop('coast', '海線小吃', 'other', 'coast', 63, { a: 3, quiet: 4, use: { pos_orders: 1284, daily_revenue: 41, purchases: 12, products: 20, shift_people: 2 }, set: { access: 'readonly', booking_slug: null, booking_on: false } }),
     shop('sun', '日光早午餐', 'cafe', 'sun', 95, { a: 8, quiet: 1, use: { reservations: 64, reservations_web: 48, daily_revenue: 88, purchases: 77, products: 39, stock_counts: 4, shift_people: 5, shift_entries: 190 }, set: { status: 'past_due', paid_until: paidEnd(-3), past_due_since: paidEnd(-3) } }),
     shop('mine', '我的小店', 'bar', 'mine', 14, { a: 11, use: { reservations: 21, reservations_web: 9, daily_revenue: 13, purchases: 16, products: 27, stock_counts: 2, shift_people: 3, shift_entries: 44, handover_notes: 6 }, set: { owners: [ME] } })
   ];
@@ -78,6 +78,7 @@
     var n = s.usage.reservations ? s.usage.reservations.n : 0, w = s.usage.reservations_web ? s.usage.reservations_web.n : 0;
     function book(k) { var a = Math.round(n * k); return { groups: a, guests: Math.round(a * 2.6), web: Math.round(w * k), cancelled: Math.round(a * 0.09), no_show: Math.round(a * 0.03), arrived: Math.round(a * 0.7) }; }
     return { store_id: s.id, today: today, activity: act,
+      pos: s.usage.pos_orders ? { this_month: { orders: 486, amount: 41230, qr: 122, cancelled: 7 }, last_month: { orders: 798, amount: 68905, qr: 190, cancelled: 11 } } : null,
       bookings: { this_month: book(age > 40 ? 0.35 : 0.8), last_month: book(age > 40 ? 0.42 : 0.2), upcoming: { groups: Math.round(n * 0.05), guests: Math.round(n * 0.13) } },
       revenue: { months: months, days: days } };
   }

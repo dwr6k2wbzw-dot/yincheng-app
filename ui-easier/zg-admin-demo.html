@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-9yl28UjNjhDMB0GnuUaGe+at01GGSNp6ovcHQfHbYSw=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-3hNUpxOHQerhoZGehONLm6suIldm0n2tqTbf82w5mZE=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="掌燈平台後台：看所有店家、新加入的店、使用狀況和試用付款狀態。">
@@ -173,9 +173,11 @@ button, input, select { font: inherit; }
 .badge.new { background: color-mix(in oklab, var(--color-accent) 20%, var(--color-paper)); color: var(--color-focus); }
 @media (hover: hover) { .list tbody tr[data-id]:hover { background: var(--color-paper-2); } }
 @media (max-width: 65.99rem) { .list td.n { font-size: 0.875rem; } }
-@media (min-width: 66rem) {
+@media (min-width: 66rem) { .list .w-n { width: 3.25rem; } .list .w-st, .list .w-use { width: 8.5rem; } }
+/* 數字欄多了「點單」（八欄）：老闆 Email 那一欄要寬一點的螢幕才放得下，不然店名只剩兩三個字 */
+@media (min-width: 74rem) {
   .list .w-mail { display: table-column; width: 15rem; } .list .c-mail { display: table-cell; } .list th.c-mail { display: table-cell; }
-  .list .w-n { width: 3.5rem; } .list .w-st, .list .w-use { width: 8.5rem; }
+  .list .w-n { width: 3.5rem; }
 }
 @media (max-width: 43.99rem) {
   .list, .list tbody { display: block; } .list thead, .list colgroup { display: none; }
@@ -487,17 +489,19 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   var sb = window.supabase.createClient(URL_, KEY_, { auth: { storageKey: 'zg-admin-auth', persistSession: true, autoRefreshToken: true } });
 
   var MODS = [
-    ['reservations', '訂位'], ['reservations_web', '網路訂位'], ['daily_revenue', '營收'], ['expenses', '支出'],
+    ['reservations', '訂位'], ['reservations_web', '網路訂位'], ['pos_orders', '點單'], ['daily_revenue', '營收'], ['expenses', '支出'],
     ['purchases', '進貨'], ['products', '品項'], ['stock_counts', '盤點'], ['shift_people', '員工'],
     ['shift_entries', '排班'], ['handover_notes', '交接'], ['work_reminders', '提醒'], ['attendance', '打卡'],
     ['payable_marks', '待匯款'], ['documents', '文件庫'], ['wishes', '許願單'], ['line_groups', 'LINE']
   ];
-  // 清單上一個功能一欄，只放每天會用到的七個；其他的在點進去那一頁
-  var COLS = ['reservations', 'daily_revenue', 'purchases', 'stock_counts', 'shift_entries', 'attendance', 'handover_notes']
+  // 清單上一個功能一欄，只放每天會用到的八個；其他的在點進去那一頁。
+  // 早餐店、飲料店沒有訂位、每天幾十張單：原本沒有「點單」這一欄，看起來像沒在用（測試報告 F-07）
+  var COLS = ['reservations', 'pos_orders', 'daily_revenue', 'purchases', 'stock_counts', 'shift_entries', 'attendance', 'handover_notes']
     .map(function (k) { return MODS.find(function (m) { return m[0] === k; }); });
   var ROLES = { owner: '老闆', manager: '店長', staff: '正職', parttime: '兼職', bartender: '調酒師' };
   var KINDS = { bar: '酒吧', cafe: '咖啡廳', restaurant: '餐廳', other: '早餐店、小吃店', drink: '飲料店' };
   var KINDS_S = Object.assign({}, KINDS, { other: '早餐小吃' }); // 清單欄位窄，用短的
+  var POS_KIND = { other: 1, drink: 1 };
   var FILTERS = [['all', '全部'], ['trial', '試用中'], ['paid', '已付費'], ['ended', '到期或停用'], ['new', '新加入'], ['idle', '7 天沒動']];
   var DAY = 86400000, SOON = 14; // 剩幾天以內列進「要處理」
   var data = null, me = '', filter = 'all', query = '', sort = 'new', showOwn = false, allTodo = false;
@@ -709,7 +713,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       statusCard(s) +
       '<div class="cols"><div><section class="blk"><h2>有沒有在用</h2><div id="dAct">' + WAIT + '</div>' + usageHtml(s) + '</section>' +
       '<section class="blk"><h2>店家登記的營運數字</h2><div id="dMoney">' + WAIT + '</div></section></div>' +
-      '<div class="side"><section class="blk wide" id="trend" hidden><h2>營收走勢</h2><div class="pair" id="dTrend"></div></section><section class="blk"><h2>訂位</h2><div id="dBook">' + WAIT + '</div></section><section class="blk"><h2>人力與 AI</h2><div id="dStaff">' + WAIT + '</div></section>' +
+      '<div class="side"><section class="blk wide" id="trend" hidden><h2>營收走勢</h2><div class="pair" id="dTrend"></div></section><section class="blk"><h2>' + (POS_KIND[s.kind] || count(s, 'pos_orders') ? (count(s, 'reservations') ? '訂位、點單' : '點單') : '訂位') + '</h2><div id="dBook">' + WAIT + '</div></section><section class="blk"><h2>人力與 AI</h2><div id="dStaff">' + WAIT + '</div></section>' +
       '<section class="blk wide"><h2>店家資料</h2>' + infoHtml(s) + '</section></div></div>';
     if (details[s.id]) fillDetail(s.id);
     loadDetail(s.id);
@@ -870,11 +874,18 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     return '<div><h3>每個月</h3>' + hbars(months.map(function (m) { return { k: (+m.month.slice(5)) + ' 月', v: Number(m.total) || 0 }; })) + '</div>' +
       (wd.length ? '<div><h3>星期幾平均（最近 90 天）</h3>' + hbars([1, 2, 3, 4, 5, 6, 0].map(function (i) { var w = wd.find(function (y) { return y.dow === i; }) || {}; return { k: '週' + WD[i], v: Number(w.revenue) || 0, s: w.days ? num(Math.round(w.guests), '位') : '' }; })) + '</div>' : '');
   }
+  function posHtml(s, x) {
+    var p = x.pos, a = p && p.this_month || {}, c = p && p.last_month || {};
+    if (!p) return POS_KIND[s.kind] ? '<p class="lead">' + (count(s, 'pos_orders') ? '一共 ' + count(s, 'pos_orders') + ' 張單。' : '還沒點過單。') + '</p>' : '';
+    var f = function (k, u) { return [(a[k] || 0) + ' ' + u, (c[k] || 0) + ' ' + u]; };
+    return cmp([['張數'].concat(f('orders', '張'), 'sum'), ['金額', ntd(a.amount || 0), ntd(c.amount || 0)], ['掃碼點的'].concat(f('qr', '張')), ['取消、退款'].concat(f('cancelled', '張'))], '這個月', '上個月');
+  }
   function bookHtml(s, x) {
     var b = x.bookings || {}, a = b.this_month || {}, c = b.last_month || {}, up = b.upcoming || {};
     var f = function (k, u) { return [(a[k] || 0) + ' ' + u, (c[k] || 0) + ' ' + u]; };
-    if (!a.groups && !c.groups && !a.cancelled && !c.cancelled && !up.groups) return '<p class="lead">這兩個月沒有訂位。</p>';
-    return cmp([['組數'].concat(f('groups', '組'), 'sum'), ['人數'].concat(f('guests', '位')), ['網路訂的'].concat(f('web', '組')), ['已入座'].concat(f('arrived', '組')), ['未到'].concat(f('no_show', '組')), ['取消'].concat(f('cancelled', '組'))], '這個月', '上個月') +
+    var pos = posHtml(s, x);
+    if (!a.groups && !c.groups && !a.cancelled && !c.cancelled && !up.groups) return pos || '<p class="lead">這兩個月沒有訂位。</p>';
+    return pos + cmp([['組數'].concat(f('groups', '組'), 'sum'), ['人數'].concat(f('guests', '位')), ['網路訂的'].concat(f('web', '組')), ['已入座'].concat(f('arrived', '組')), ['未到'].concat(f('no_show', '組')), ['取消'].concat(f('cancelled', '組'))], '這個月', '上個月') +
       '<p class="note">接下來 7 天有 ' + (up.groups || 0) + ' 組、' + (up.guests || 0) + ' 位。照訂位日期算。</p>';
   }
   function staffHtml(s, x) {

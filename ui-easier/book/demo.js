@@ -31,12 +31,13 @@
     const mine = booked().filter((b) => b.slug === slug && (b.session || null) === (c.session || null) &&
       (b.status === 'confirmed' || b.status === 'arrived'));
     const days = [];
-    let todayClosedAt = null;
+    let todayClosedAt = null, todayPaused = false;
     const cut0 = String(s.same_day_cutoff || '24:00').slice(0, 5);
     const lateOpen = hm < '06:00' && cut0 < '06:00' && hm < cut0;
     for (let i = lateOpen ? -1 : 0; i < (s.days_ahead || 14); i++) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
       const date = isoDay(d), dow = d.getUTCDay() || 7;
+      if (s.web_off_on && s.web_off_on === date) { todayPaused = true; continue; }
       const sp = (c.special || {})[date] || {};
       const closed = sp.closed != null ? sp.closed === true : (s.closed_weekdays || []).includes(dow);
       const cap = (k, base) => (sp[k] != null ? sp[k] : base);
@@ -51,6 +52,7 @@
         if (cut >= '06:00' && hm >= cut) { todayClosedAt = cut; continue; }
         slots = slots.filter((t) => t < '06:00' || t > hm);
       }
+      slots = slots.slice().sort((a, b) => ((a < '06:00') - (b < '06:00')) || (a < b ? -1 : a > b ? 1 : 0));
       const day = [...mine.filter((b) => b.date === date), ...((c.app || {})[date] || []).map((party) => ({ party }))];
       const guests = day.reduce((a, b) => a + b.party, 0);
       const perSlot = s.max_groups_per_slot;
@@ -72,7 +74,7 @@
       enabled: s.enabled !== false, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
       contact_note: s.contact_note || null, contact_note_i18n: s.contact_note_i18n || null,
       max_party: s.max_party || 6, large_party_size: s.large_party_size || 4, days, profile: c.profile || {},
-      hold_minutes: s.auto_noshow_minutes || null, today_closed_at: todayClosedAt,
+      hold_minutes: s.auto_noshow_minutes || null, today_closed_at: todayClosedAt, today_paused: todayPaused,
     };
   }
 
