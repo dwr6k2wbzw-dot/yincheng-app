@@ -308,7 +308,7 @@ void main() {
     expect(find.text('離線 2 號不要了'), findsOneWidget);
     await drop(1);
     expect(find.textContaining('離線 1 號不會再送了'), findsOneWidget);
-    expect(find.text('1 張不要了的，網路好了會確認剛剛有沒有送到'), findsOneWidget);
+    expect(find.text('1 張不要了的，網路好了會確認一次'), findsOneWidget);
     app.repo.down = false;
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
     await tester.pump(const Duration(seconds: 11));
@@ -328,7 +328,7 @@ void main() {
     await _end(tester);
   });
 
-  testWidgets('先記著的其實送到了：按不要了會打開那張單讓店員退款，不會只刪掉這台的紀錄（Codex P1）', (tester) async {
+  testWidgets('先記著的其實送到了：按不要了會說清楚、直接接到退款，不會只刪掉這台的紀錄（Codex P1）', (tester) async {
     final app = await _pump(tester);
     app.repo.lost = true;
     await _addCup(tester, app.menu, '珍珠奶茶');
@@ -339,15 +339,16 @@ void main() {
     await _key(tester, 'pos-wait-strip', 3);
     await _key(tester, 'pos-wait-drop-1', 3);
     await _key(tester, 'pos-wait-drop-go', 6);
-    expect(find.text('離線 1 號其實送到了'), findsOneWidget);
-    expect(find.textContaining('取餐號 1。客人不要了的話，打開那張單退款'), findsOneWidget);
+    expect(find.text('離線 1 號已經送到了'), findsOneWidget);
+    expect(find.textContaining('取餐號是 1，'), findsOneWidget);
     app.repo.lost = false;
     expect((await _orders(tester, app)).single.isPaid, isTrue, reason: '錢還算著，要退款才會扣掉');
-    await tester.tap(find.byKey(const Key('pos-more-1')).last);
-    await _settle(tester);
-    expect(find.text('退款（老闆、店長）'), findsOneWidget);
-    await tester.tapAt(const Offset(5, 5));
-    await _settle(tester);
+    await _key(tester, 'pos-wait-reached-go', 3);
+    expect(find.text('退款・第 1 號'), findsOneWidget, reason: '直接接到退款');
+    await tester.enterText(find.byKey(const Key('pos-cancel-reason')), '客人不要了');
+    await _settle(tester, 1);
+    await _key(tester, 'pos-cancel-go', 5);
+    expect((await _orders(tester, app)).single.payStatus, 'refunded');
     await _end(tester);
   });
 
