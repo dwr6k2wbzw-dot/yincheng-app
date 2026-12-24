@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-tW+08NWDwHAaKJdx/aK20+UuCfPvIPECpuO7flxhXnw=&#x27; &#x27;sha256-XHy2duB5W7ui3AGQov54w1FNz2uldDZg6qoOwfwbwUc=&#x27; &#x27;sha256-HUVIs/qVcCIvasoegtK552i5ar9L1sFLklYAEcnc6+I=&#x27; &#x27;sha256-cC8/0rNUjgGfYG6d40OMSLGVDGBuJU6ZxFeomfsmdvc=&#x27; &#x27;sha256-0xKHGQlhtYXKWu/AMkuA1FNhbzHWx83ypNkQ8k5CtIE=&#x27; &#x27;sha256-CyrOEtYynNA+yvsne5RqnKyjzISYyaxzQDHwnOB8BLY=&#x27; https://challenges.cloudflare.com; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src https://challenges.cloudflare.com; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-tW+08NWDwHAaKJdx/aK20+UuCfPvIPECpuO7flxhXnw=&#x27; &#x27;sha256-XHy2duB5W7ui3AGQov54w1FNz2uldDZg6qoOwfwbwUc=&#x27; &#x27;sha256-HUVIs/qVcCIvasoegtK552i5ar9L1sFLklYAEcnc6+I=&#x27; &#x27;sha256-cC8/0rNUjgGfYG6d40OMSLGVDGBuJU6ZxFeomfsmdvc=&#x27; &#x27;sha256-0xKHGQlhtYXKWu/AMkuA1FNhbzHWx83ypNkQ8k5CtIE=&#x27; &#x27;sha256-8eU5CS3Se2bVn4GS1ikY2WfqW1PlUf4P811aI95l/pU=&#x27; https://challenges.cloudflare.com; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src https://challenges.cloudflare.com; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>線上訂位</title>
 <meta name="theme-color" content="#0A0A09">
@@ -38,7 +38,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=28597357">
+<link rel="stylesheet" href="style.css?v=5aac9692">
 
 
 </head>
@@ -53,7 +53,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
   <div class="card info" id="info" hidden></div>
   <div id="app" hidden>
     <div class="card"><p class="label"><span data-i18n="date">1. 日期</span><span class="lnote" id="window" hidden></span></p><p class="dsel" id="dsel"></p><div class="cal" id="cal"></div></div>
-    <div class="card"><p class="label" data-i18n="time">2. 時間</p><div class="grid" id="slots"></div><p class="note" id="dayInfo" style="white-space:pre-line"></p><div class="alt" id="alt" hidden></div></div>
+    <div class="card"><p class="label"><span data-i18n="time">2. 時間</span><span class="lnote" id="ahead" hidden></span></p><div class="grid" id="slots"></div><p class="note" id="dayInfo" style="white-space:pre-line"></p><div class="alt" id="alt" hidden></div></div>
     <div class="card"><p class="label" data-i18n="party">3. 人數</p>
       <div class="stepper"><button type="button" id="minus" aria-label="減少" data-i18n-aria="less">−</button><b id="party">2</b><button type="button" id="plus" aria-label="增加" data-i18n-aria="more">＋</button></div>
       <p class="note" id="partyNote"></p>
@@ -78,9 +78,9 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
   
   <script>if (window.YC_SAAS) { var nl = document.querySelector('label[for=name]'); nl.setAttribute('data-i18n', 'nameReq'); nl.textContent = '姓名、稱謂（必填）'; document.getElementById('titles').setAttribute('aria-required', 'true'); }</script>
 </main>
-<script src="common.js?v=28597357"></script>
-<script src="i18n.js?v=28597357"></script>
-<script src="demo.js?v=28597357"></script>
+<script src="common.js?v=5aac9692"></script>
+<script src="i18n.js?v=5aac9692"></script>
+<script src="demo.js?v=5aac9692"></script>
 <script>
 (async function () {
   const slug = new URLSearchParams(location.search).get('s') || document.documentElement.dataset.slug || '';
@@ -163,6 +163,8 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
     const nDays = info.days.length ? Math.round((Date.parse(info.days[info.days.length - 1].date) - Date.parse(tpToday)) / 864e5) + 1 : 0;
     $('window').textContent = nDays > 0 ? T('window', nDays) : '';
     $('window').hidden = !(nDays > 0);
+    $('ahead').textContent = info.notice_minutes ? T('noticeNote', info.notice_minutes) : '';
+    $('ahead').hidden = !info.notice_minutes;
     const open = info.days.filter(d => partyOk(d, party));
     if (!day && wantDay && info.days.some(d => d.date === wantDay && !d.closed && !noSlots(d))) day = wantDay;
     if (!day || !info.days.some(d => d.date === day && !noSlots(d))) day = (open[0] || info.days.find(d => !d.closed && !noSlots(d)) || info.days[0] || { date: null }).date;
@@ -217,7 +219,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
       if (!d) { h += '<span class="cd off' + isToday + '">' + dd + '</span>'; continue; }
       const full = isFull(d);
       const offDay = d.closed || noSlots(d);
-      const tag = d.closed ? (YCI.lang === 'zh' && d.note ? d.note : T('closed')) : full ? T('full') : '';
+      const tag = d.closed ? (YCI.lang === 'zh' && d.note ? d.note : T('closed')) : full ? T('full') : noSlots(d) && YCI.lang === 'zh' && d.note ? d.note : '';
       h += '<button type="button" class="cd' + isToday + (full ? ' full' : '') + (iso === day ? ' on' : '') + '" data-d="' + iso + '"' + (offDay ? ' disabled' : '') + '>' + dd +
         (tag ? '<small>' + YC.esc(tag.slice(0, YCI.lang === 'en' ? 6 : 4)) + '</small>' : '')   + '</button>';
     }
