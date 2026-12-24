@@ -23,18 +23,32 @@ class PosWaiting {
 
   /// 送出去被擋下來的原因；null＝還在等網路
   final String? error;
-  const PosWaiting({required this.no, required this.at, required this.day, required this.cart, this.error});
+
+  /// 一次都還沒送過（一開始就知道沒網路）：資料庫一定沒有這張。送過的不管有沒有回應，都可能其實成立了
+  final bool fresh;
+
+  /// 店員按了「不要了」，可是那時候連不上、不知道剛剛有沒有送到：不會再送，網路好了先確認（Codex P1）
+  final bool dropped;
+  const PosWaiting(
+      {required this.no, required this.at, required this.day, required this.cart, this.error, this.fresh = false, this.dropped = false});
 
   static PosWaiting? from(Object? j) {
     if (j is! Map || j['cart'] is! Map || j['no'] is! int) return null;
     final at = DateTime.tryParse('${j['at']}');
     if (at == null || (j['cart'] as Map)['key'] is! String) return null;
     final w = PosWaiting(
-        no: j['no'] as int, at: at, day: '${j['day']}', cart: Map<String, dynamic>.from(j['cart'] as Map), error: j['error'] as String?);
+        no: j['no'] as int, at: at, day: '${j['day']}', cart: Map<String, dynamic>.from(j['cart'] as Map), error: j['error'] as String?,
+        fresh: j['fresh'] == true, dropped: j['dropped'] == true);
     return w.lines.isEmpty ? null : w;
   }
 
-  Map<String, dynamic> toJson() => {'no': no, 'at': at.toIso8601String(), 'day': day, 'cart': cart, if (error != null) 'error': error};
+  Map<String, dynamic> toJson() => {
+        'no': no, 'at': at.toIso8601String(), 'day': day, 'cart': cart, if (error != null) 'error': error,
+        if (fresh) 'fresh': true, if (dropped) 'dropped': true,
+      };
+
+  PosWaiting _with({String? error, bool? fresh, bool? dropped}) =>
+      PosWaiting(no: no, at: at, day: day, cart: cart, error: error, fresh: fresh ?? this.fresh, dropped: dropped ?? this.dropped);
 
   /// 訂單代號
   String get key => cart['key'] as String;
@@ -85,24 +99,39 @@ class PosWaitBox {
 
   static String dayText(DateTime bizDay) => '${bizDay.year}-${'${bizDay.month}'.padLeft(2, '0')}-${'${bizDay.day}'.padLeft(2, '0')}';
 
-  PosWaitBox add(Map<String, dynamic> cart, {required DateTime now, required DateTime bizDay}) {
+  /// [fresh]＝這張一次都還沒送過
+  PosWaitBox add(Map<String, dynamic> cart, {required DateTime now, required DateTime bizDay, bool fresh = false}) {
     // 同一張已經在裡面（連按兩下）：不重複記
     if (list.any((w) => w.key == cart['key'])) return this;
     final d = dayText(bizDay), no = d == day ? last + 1 : 1;
-    return PosWaitBox(day: d, last: no, list: [...list, PosWaiting(no: no, at: now, day: d, cart: cart)]);
+    return PosWaitBox(day: d, last: no, list: [...list, PosWaiting(no: no, at: now, day: d, cart: cart, fresh: fresh)]);
   }
+
+  PosWaitBox _change(String key, PosWaiting Function(PosWaiting w) f) =>
+      PosWaitBox(day: day, last: last, list: [for (final w in list) w.key == key ? f(w) : w]);
 
   PosWaitBox without(String key) => PosWaitBox(day: day, last: last, list: [for (final w in list) if (w.key != key) w]);
 
-  PosWaitBox withError(String key, String? error) => PosWaitBox(day: day, last: last, list: [
-        for (final w in list) w.key == key ? PosWaiting(no: w.no, at: w.at, day: w.day, cart: w.cart, error: error) : w
-      ]);
+  PosWaitBox withError(String key, String? error) => _change(key, (w) => w._with(error: error));
+
+  /// 要送了：從這一刻起，就算沒有回應也可能其實成立了
+  PosWaitBox tried(String key) => _change(key, (w) => w._with(error: w.error, fresh: false));
+
+  /// 客人不要了，還不知道剛剛有沒有送到
+  PosWaitBox drop(String key) => _change(key, (w) => w._with(dropped: true));
 
   /// 網路好了自己送的那幾張：今天點的、沒有被擋下來的
-  List<PosWaiting> due(DateTime bizDay) => [for (final w in list) if (w.error == null && w.day == dayText(bizDay)) w];
+  List<PosWaiting> due(DateTime bizDay) => [for (final w in list) if (!w.dropped && w.error == null && w.day == dayText(bizDay)) w];
 
-  /// 要店員處理的：被擋下來的、換日之前點的
-  List<PosWaiting> stuck(DateTime bizDay) => [for (final w in list) if (w.error != null || w.day != dayText(bizDay)) w];
+  /// 不要了、等網路好了確認有沒有送到的
+  List<PosWaiting> get unsure => [for (final w in list) if (w.dropped && w.error == null) w];
+
+  /// 還要送的（不要了的不算）
+  List<PosWaiting> get wanted => [for (final w in list) if (!w.dropped) w];
+
+  /// 要店員處理的：被擋下來的、換日之前點的、不要了可是其實送到了的
+  List<PosWaiting> stuck(DateTime bizDay) =>
+      [for (final w in list) if (w.error != null || (!w.dropped && w.day != dayText(bizDay))) w];
 }
 
 PosWaitBox posWaitFrom(String? raw) {

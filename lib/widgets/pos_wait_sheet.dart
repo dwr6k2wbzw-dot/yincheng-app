@@ -7,7 +7,7 @@ import '../data/pos_wait.dart';
 import '../theme.dart';
 import 'common.dart';
 
-enum PosWaitDo { send, back, drop }
+enum PosWaitDo { send, back, drop, open }
 
 typedef PosWaitPick = ({PosWaiting item, PosWaitDo what});
 
@@ -37,7 +37,7 @@ class _WaitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void pick(PosWaitDo what) => Navigator.pop<PosWaitPick>(context, (item: w, what: what));
-    final stuck = w.error != null || !today;
+    final stuck = !w.dropped && (w.error != null || !today);
     final note = (w.cart['note'] as String? ?? '').trim();
     return Container(
       key: Key('pos-wait-${w.no}'),
@@ -74,16 +74,20 @@ class _WaitCard extends StatelessWidget {
             ])),
           ),
         if (note.isNotEmpty) Text('備註：$note', style: TextStyle(color: AppColors.warn)),
-        if (stuck) ...[
+        if (stuck || w.dropped) ...[
           const SizedBox(height: 6),
-          Text(w.error ?? '這張不是今天點的，現在送出會算進今天的營收', style: TextStyle(color: AppColors.bad, height: 1.4)),
+          Text(w.error ?? (w.dropped ? '不要了，不會再送。剛剛可能已經送到，網路好了會自己確認' : '這張不是今天點的，現在送出會算進今天的營收'),
+              style: TextStyle(color: w.dropped && w.error == null ? AppColors.warn : AppColors.bad, height: 1.4)),
         ],
         Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
-          TextButton(
-              key: Key('pos-wait-drop-${w.no}'),
-              style: TextButton.styleFrom(foregroundColor: AppColors.bad),
-              onPressed: () => pick(PosWaitDo.drop),
-              child: const Text('不要了')),
+          if (!w.dropped)
+            TextButton(
+                key: Key('pos-wait-drop-${w.no}'),
+                style: TextButton.styleFrom(foregroundColor: AppColors.bad),
+                onPressed: () => pick(PosWaitDo.drop),
+                child: const Text('不要了'))
+          else if (w.error != null)
+            FilledButton(key: Key('pos-wait-open-${w.no}'), onPressed: () => pick(PosWaitDo.open), child: const Text('打開那張單')),
           if (stuck) ...[
             TextButton(key: Key('pos-wait-back-${w.no}'), onPressed: () => pick(PosWaitDo.back), child: const Text('放回點單改')),
             FilledButton(key: Key('pos-wait-send-${w.no}'), onPressed: () => pick(PosWaitDo.send), child: Text(w.error == null ? '送出' : '再送一次')),

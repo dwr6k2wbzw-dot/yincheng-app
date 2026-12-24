@@ -6537,6 +6537,16 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<PosOrder?> posVoidKey(String storeId, String clientKey) async {
+    try {
+      if (await _db.rpc('pos_order_void_key', params: {'p_store': storeId, 'p_client_key': clientKey}) == null) return null;
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+    }
+    return posOrderByClientKey(storeId, clientKey);
+  }
+
+  @override
   Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date) async {
     final d = _day.format(date);
     // 一頁 500 張，讀到沒有為止（Codex P2：很忙的一天超過一頁，後面的單也要找得到）

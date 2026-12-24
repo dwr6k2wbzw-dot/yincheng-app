@@ -303,8 +303,28 @@ class VendorCheckService {
     return _demoNames(groups).map((n) => _demoLoad(n, groups)).where(_listed).toList();
   }
 
+  /// 設了每月結到幾號的廠商（ops 0370）；跟進貨一起讀，_demoLoad 算這一期從哪天到哪天用
+  var _closings = const <String, VendorContact>{};
+
+  /// 同資料庫 app.vendor_bill_from、vendor_bill_to；清單上有比那天還早的貨（剛換結帳日），從上個月 1 號都收
+  ({String? from, String? to}) _demoPeriod(String vendor, List<Map<String, dynamic>> rows) {
+    final v = _closings[vendor.toLowerCase()];
+    final day = v?.closeDay, on = v?.closeFrom;
+    final start = day != null && on!.isBefore(month) ? DateTime(month.year, month.month - 1, day + 1) : month;
+    final from = rows.any((r) => (r['day'] as String).compareTo(_day(start)) < 0) ? DateTime(month.year, month.month - 1) : start;
+    return (
+      from: from == month ? null : _day(from),
+      to: day != null && !on!.isAfter(month) ? _day(DateTime(month.year, month.month, day)) : null,
+    );
+  }
+
   Future<Map<String?, List<Map<String, dynamic>>>> _demoRows() async {
     final all = await repo.billPurchases(membership.storeId, month);
+    _guard();
+    _closings = {
+      for (final v in await repo.vendorContacts(membership.storeId))
+        if (v.closeFrom != null) v.name.trim().toLowerCase(): v,
+    };
     _guard();
     final rules = VendorRules.of(membership.storeId, membership.storeName);
     final groups = <String?, List<Map<String, dynamic>>>{};
@@ -337,7 +357,10 @@ class VendorCheckService {
     final clash = rows.isEmpty && groups.keys.whereType<String>().any((v) => v.toLowerCase() == vendor.toLowerCase());
     final done = tick != null && tick.$1 == book && (rows.isNotEmpty || (prior?.quickCents != null && !clash));
     final from = done ? null : tick?.$1 ?? _cache.changed[key];
+    final period = _demoPeriod(vendor, rows);
     return _parse({
+      if (period.from case final d?) 'bill_from': d,
+      if (period.to case final d?) 'bill_to': d,
       'completed_at': done ? tick.$3.toUtc().toIso8601String() : null,
       'completed_name': done ? tick.$2 : null,
       'vendor': vendor, 'rows': rows, 'snapshot': _stamp([_scope, vendor, [for (final r in rows) r['stamp']]]),

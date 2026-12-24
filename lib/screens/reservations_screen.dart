@@ -2718,26 +2718,30 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     if (!mounted) return;
     var m = mergeSettings(was, mine, bookingSettingsRow(cur));
     if (m.clash.isNotEmpty) return _stale(m.clash);
-    // 拿掉的時段已經有客人訂了：先問怎麼處理（B-14）。跟資料庫現在存的比（營業時間那一頁剛改的已經問過了）
-    final slots = m.save.containsKey('slot_times') ? _slots : cur.slots;
-    final wdSlots = m.save.containsKey('weekday_slot_times') ? _wdSlots : cur.weekdaySlotTimes;
-    final gone = slotsRemoved(cur, slots, wdSlots);
-    final booked = await askBookedImpact(context, repo, store,
-        before: OpenPlan.of(cur),
-        after: OpenPlan(closed: {...cur.closedWeekdays}, slots: slots, weekdaySlots: wdSlots),
-        what: gone.isEmpty ? '訂位設定改了' : '拿掉 ${gone.join('、')}');
-    if (!mounted) return;
-    if (booked == null) {
-      setState(() => _saving = false);
-      return;
-    }
+    BookedChoice? booked;
     try {
-      for (var again = 0; m.save.isNotEmpty; again++) {
+      for (var again = 0;; again++) {
+        // 拿掉的時段已經有客人訂了：先問怎麼處理（B-14）。跟資料庫現在存的比（營業時間那一頁剛改的已經問過了）
+        final slots = m.save.containsKey('slot_times') ? _slots : cur.slots;
+        final wdSlots = m.save.containsKey('weekday_slot_times') ? _wdSlots : cur.weekdaySlotTimes;
+        final gone = slotsRemoved(cur, slots, wdSlots);
+        if (!mounted) return;
+        booked = await askBookedImpact(context, repo, store,
+            before: OpenPlan.of(cur),
+            after: OpenPlan(closed: {...cur.closedWeekdays}, slots: slots, weekdaySlots: wdSlots),
+            what: gone.isEmpty ? '訂位設定改了' : '拿掉 ${gone.join('、')}',
+            was: booked);
+        if (!mounted) return;
+        if (booked == null) {
+          setState(() => _saving = false);
+          return;
+        }
+        if (m.save.isEmpty) break;
         try {
           await repo.saveReservationSettings(store, m.save, expectUpdatedAt: cur.updatedAtRaw);
           break;
         } on StaleWrite {
-          // 按儲存的這一下又有人存了：再看一次，改的是別的欄位就照存
+          // 按儲存的這一下又有人存了：再看一次，改的是別的欄位就照存；會落空的客人不一樣了要再問（Codex P1）
           final now = again < 2 ? await repo.reservationSettings(store) : null;
           if (now == null) rethrow;
           cur = now;
