@@ -1067,6 +1067,19 @@ int posRailCols(double width, int? pref) => (pref ?? (width / 340).floor()).clam
 /// 大字單子的字級倍數：單子 360 寬＝1 倍，越寬越大（0.6～2 倍；最小那級品名還有 17 點）
 double posTicketScale(double ticketWidth) => (ticketWidth / 360).clamp(0.6, 2.0).toDouble();
 
+/// 排菜單順序：打開時看到的先後 [seen]，跟現在存的（代號 → 第幾個）[now] 對不上，就是別台剛排過（同 ops 0364 pos_menu_sort）。
+/// 順序一樣大的（還沒排過）、剛被刪掉的不看
+bool menuOrderMoved(List<String> seen, Map<String, int> now) {
+  int? prev;
+  for (final id in seen) {
+    final n = now[id];
+    if (n == null) continue;
+    if (prev != null && prev > n) return true;
+    prev = n;
+  }
+  return false;
+}
+
 /// 一次改價錢：這樣餐點打開時是什麼樣子（只放改到的那幾格）。存檔時一起送，別台先改過的資料庫會擋（ops 0364，Codex P1）。
 /// 價錢和大小杯一起比：別台剛把它分成中杯、大杯，也算改過
 Map<String, dynamic> posQuickWas(PosMenu menu, PosItem it, Iterable<String> fields) => {

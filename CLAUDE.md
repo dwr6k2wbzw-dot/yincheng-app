@@ -178,6 +178,7 @@
   - 半夜的時段照營業日排在晚上後面：App `sortSlots`、訂位頁 `slotsOf`、資料庫 `reservation_availability` 三邊一樣。
   - 新手待辦的選擇存在資料庫、手機留一份（`lib/data/start_state.dart`）：要改「略過、收起來」走 `saveStart…`，不要直接寫 SharedPreferences。
   - 「一次改價錢」一次存很多樣：每一樣帶 `was`（`posQuickWas`：打開時看到的），別台先改過就整次不存；`dropStaleEdits` 只換掉那幾樣、其他改的留著。
+  - 排菜單順序（`sortPosMenu`）帶 `seen`＝打開時看到的先後，別台剛排過就擋（`menuOrderMoved`；還沒排過、順序一樣大的不算）。
   - 一次存好幾天（公休、特殊日期）存到一半斷線：走 `cancelBookedPartly`，已經存好的那幾天照樣取消、通知客人。
   - 訂位頁改完多跑一支 `node tool/book_check/easier_check.cjs`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**

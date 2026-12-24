@@ -1200,8 +1200,9 @@ abstract class Repository {
   Future<void> deletePosItem(String id);
   /// 「常用」的順序（老闆、店長；[itemIds] 照排好的順序）
   Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds);
-  /// 排菜單的順序（ops 0364）：[kind]＝category（分類）或 item（一個分類裡的餐點），照 [ids] 的先後
-  Future<void> sortPosMenu(String storeId, String kind, List<String> ids);
+  /// 排菜單的順序（ops 0364）：[kind]＝category（分類）或 item（一個分類裡的餐點），照 [ids] 的先後。
+  /// [seen]＝打開時看到的先後：別台剛排過就不存，丟 [StaleWrite]
+  Future<void> sortPosMenu(String storeId, String kind, List<String> ids, {required List<String> seen});
   /// 新增或修改選項群組。傳回原本的 [expectedGroup]，若已變動就不儲存。
   /// [kind]：normal 一般、ask 每次都要問（ops 0343；null＝不動）。
   /// 一個交易存好（ops 0308）；[removedIds]＝畫面上按了刪的選項（只刪這些，別台剛加的留著，GPT CR-POS-12）

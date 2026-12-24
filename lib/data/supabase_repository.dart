@@ -5862,8 +5862,13 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> sortPosMenu(String storeId, String kind, List<String> ids) =>
-      _afterUpdate(() => _db.rpc('pos_menu_sort', params: {'p_store': storeId, 'p_kind': kind, 'p_ids': ids}));
+  Future<void> sortPosMenu(String storeId, String kind, List<String> ids, {required List<String> seen}) => _afterUpdate(() async {
+        try {
+          await _db.rpc('pos_menu_sort', params: {'p_store': storeId, 'p_kind': kind, 'p_ids': ids, 'p_seen': seen});
+        } catch (e) {
+          throw staleWriteOf(e) ?? e;
+        }
+      });
 
   @override
   Future<String> savePosGroup(String storeId,

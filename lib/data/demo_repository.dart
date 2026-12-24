@@ -12459,9 +12459,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
-  Future<void> sortPosMenu(String storeId, String kind, List<String> ids) async {
+  Future<void> sortPosMenu(String storeId, String kind, List<String> ids, {required List<String> seen}) async {
     _roGuard();
     final m = _posMenuOf(storeId);
+    final now = kind == 'category' ? {for (final c in m.categories) c.id: c.sortOrder} : {for (final i in m.items) i.id: i.sortOrder};
+    if (ids.any((id) => !now.containsKey(id)) || menuOrderMoved(seen, now)) {
+      throw StaleWrite('${kind == 'category' ? '分類' : '餐點'}的順序剛剛在別台排過了，看過最新的再排');
+    }
     final rank = {for (final (i, id) in ids.indexed) id: i + 1};
     _setMenu(storeId, PosMenu(groups: m.groups, settings: m.settings, categories: [
       for (final c in m.categories)

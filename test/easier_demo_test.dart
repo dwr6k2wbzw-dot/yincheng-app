@@ -69,18 +69,32 @@ void main() {
       await expectLater(repo.posUndoPay(r.id), throwsA(isA<Exception>()));
     });
 
-    test('菜單排順序：分類、餐點都照排好的先後（E-17）', () async {
+    test('菜單排順序：分類、餐點都照排好的先後（E-17）；別台剛排過就擋下來（Codex P1）', () async {
       final (repo, _) = await pos();
+      Future<List<String>> cats() async => [
+            for (final c in [...(await repo.posMenu(_store)).categories]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder))) c.id
+          ];
+      final first = await cats(), mine = first.reversed.toList(), other = [first[1], first[0], ...first.skip(2)];
+      await repo.sortPosMenu(_store, 'category', mine, seen: first);
+      expect(await cats(), mine);
+      // 另一台也是看到原本的順序打開的：不蓋掉剛排好的，看過最新的才能排
+      await expectLater(repo.sortPosMenu(_store, 'category', other, seen: first), throwsA(isA<StaleWrite>()));
+      expect(await cats(), mine);
+      await repo.sortPosMenu(_store, 'category', other, seen: mine);
+      expect(await cats(), other);
+
       final m = await repo.posMenu(_store);
-      final cats = [for (final c in m.categories) c.id];
-      await repo.sortPosMenu(_store, 'category', cats.reversed.toList());
-      final after = [...(await repo.posMenu(_store)).categories]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-      expect([for (final c in after) c.id], cats.reversed);
-      final inCat = [for (final i in m.items) if (i.categoryId == cats.first) i.id];
-      await repo.sortPosMenu(_store, 'item', inCat.reversed.toList());
-      final items = [for (final i in (await repo.posMenu(_store)).items) if (i.categoryId == cats.first) i]
+      final inCat = [for (final i in [...m.items]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder))) if (i.categoryId == other.first) i.id];
+      await repo.sortPosMenu(_store, 'item', inCat.reversed.toList(), seen: inCat);
+      final items = [for (final i in (await repo.posMenu(_store)).items) if (i.categoryId == other.first) i]
         ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       expect([for (final i in items) i.id], inCat.reversed);
+      await expectLater(repo.sortPosMenu(_store, 'item', inCat, seen: inCat), throwsA(isA<StaleWrite>()));
+    });
+    test('排順序：順序一樣大的（還沒排過）、剛刪掉的不算別台改過', () {
+      expect(menuOrderMoved(['a', 'b', 'c'], {'a': 0, 'b': 0, 'c': 0}), isFalse);
+      expect(menuOrderMoved(['a', 'b', 'c'], {'a': 1, 'c': 3, 'd': 2}), isFalse);
+      expect(menuOrderMoved(['a', 'b', 'c'], {'a': 2, 'b': 1, 'c': 3}), isTrue);
     });
 
     test('一次改價錢：打開之後別台先改過的不蓋掉；換成最新的，其他改的留著再存一次（Codex P1）', () async {

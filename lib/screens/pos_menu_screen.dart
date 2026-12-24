@@ -154,9 +154,10 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
             subtitle: const Text('櫃檯和客人點餐頁都照這個排'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
+              final cats = _sorted(menu);
               final ids = await _editOrder('分類的順序', '拖曳調整。櫃檯、客人點餐頁都照這個排。',
-                  [for (final c in _sorted(menu)) (c.id, c.active ? c.name : '${c.name}（停用）')]);
-              if (ids != null) await _run(() => _repo.sortPosMenu(_store, 'category', ids), '分類的順序存好了');
+                  [for (final c in cats) (c.id, c.active ? c.name : '${c.name}（停用）')]);
+              if (ids != null) await _run(() => _repo.sortPosMenu(_store, 'category', ids, seen: [for (final c in cats) c.id]), '分類的順序存好了');
             },
           ),
         for (final c in _sorted(menu)) _categoryTile(c, menu),
@@ -365,7 +366,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                 onPressed: () async {
                   final ids = await _editOrder('「$title」的順序', '拖曳調整。櫃檯、客人點餐頁都照這個排。',
                       [for (final i in items) (i.id, i.active ? i.name : '${i.name}（停用）')]);
-                  if (ids != null) await _run(() => _repo.sortPosMenu(_store, 'item', ids), '「$title」的順序存好了');
+                  if (ids != null) await _run(() => _repo.sortPosMenu(_store, 'item', ids, seen: [for (final i in items) i.id]), '「$title」的順序存好了');
                 },
                 icon: const Icon(Icons.swap_vert, size: 18),
                 label: const Text('排順序'),
