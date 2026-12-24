@@ -67,7 +67,9 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
     } catch (_) {}
     return (all: all, aliases: aliases, missing: missing);
   }
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _edit(VendorContact? v, {String? name}) async {
     final saved = await Navigator.push<bool>(
