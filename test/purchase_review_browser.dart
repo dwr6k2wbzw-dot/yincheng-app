@@ -45,7 +45,7 @@ class _RetryReceipts extends _TwoReceipts {
     List<PurchaseItem>? items,
     bool negate = false,
     String? expectedUpdatedAt,
-    bool? drawer,
+    CashSource? cash,
   }) async {
     attempts.add(purchase);
     throw Exception('模擬照片上傳後存檔失敗');

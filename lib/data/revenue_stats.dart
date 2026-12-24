@@ -26,7 +26,7 @@ double? ticketOf(Iterable<RevenueEntry> days, {bool multi = false}) {
 }
 
 /// 打烊點現金：應有現金怎麼來的「應有現金 \$4,105＝現金 \$5,605 − 現金進貨 \$1,500（2 筆）」（ops 0361，測試報告 C-08）。
-/// 沒有退現金、也沒有拿去付貨款就不用寫（回 null）
+/// 還員工代墊、放進零用金的分開寫（ops 0366）。沒有退現金、也沒有拿走過就不用寫（回 null）
 String? cashDueText(RevenueEntry d, {String drawer = '現金'}) {
   final due = d.cashDue;
   final refund = d.posRefundCash + d.refundCash;
@@ -34,7 +34,12 @@ String? cashDueText(RevenueEntry d, {String drawer = '現金'}) {
   return [
     '應有現金 ${ntd(due)}＝$drawer ${ntd(d.cashExpected! + refund)}',
     if (refund > 0) ' − 退給客人 ${ntd(refund)}',
-    if (d.drawerOut > 0) ' − 現金進貨 ${ntd(d.drawerOut)}（${d.drawerCount} 筆）',
-    if (d.drawerOut < 0) ' ＋ 退貨收回 ${ntd(-d.drawerOut)}（${d.drawerCount} 筆）',
+    for (final p in d.drawerParts.isEmpty ? [(what: 'buy', amount: d.drawerOut, count: d.drawerCount)] : d.drawerParts)
+      if (p.amount != 0)
+        switch (p.what) {
+          'repay' => p.amount > 0 ? ' − 還員工代墊 ${ntd(p.amount)}' : ' ＋ 員工還回來 ${ntd(-p.amount)}',
+          'petty' => p.amount > 0 ? ' − 放進零用金 ${ntd(p.amount)}' : ' ＋ 零用金放回 ${ntd(-p.amount)}',
+          _ => p.amount > 0 ? ' − 現金進貨 ${ntd(p.amount)}（${p.count} 筆）' : ' ＋ 退貨收回 ${ntd(-p.amount)}（${p.count} 筆）',
+        },
   ].join();
 }

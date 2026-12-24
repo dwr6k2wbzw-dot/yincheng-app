@@ -11,6 +11,8 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../widgets/cash_source_field.dart';
+import '../widgets/month_lock_bar.dart';
 import '../data/sales_tax.dart';
 import '../data/purchase_items_math.dart';
 import '../data/purchase_slip.dart';
@@ -187,6 +189,12 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     DateTime? last;
     if (_synced && widget.membership.canSeeRevenue)
       last = await repo.lastExcelSync(id);
+    // 現金進貨是零用金、還是員工先墊的：背景讀，清單上寫在後面
+    if (AppConfig.selfSignup) {
+      unawaited(repo
+          .purchaseCashSources(id, [for (final p in r[0] as List<Purchase>) if (p.paidBy == 'petty_cash') p.id])
+          .then((v) => purchaseCashTags.value = {...purchaseCashTags.value, ...v}, onError: (_) => purchaseCashTags.value));
+    }
     // 比較晚回來的舊月份不能蓋掉現在這個月的數字
     if (m == _month) {
       _today = today;
@@ -331,6 +339,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                                   : () => _shiftMonth(1),
                               icon: const Icon(Icons.chevron_right)),
                         ]),
+                        MonthLockBar(storeId: widget.membership.storeId, month: _month),
                         // 廠商資料（0076，老闆 2026-10-29）：只有老闆、店長看得到
                         if (widget.membership.isManager)
                           Align(
@@ -897,6 +906,9 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
   }
 }
 
+/// 讀過的現金進貨是從哪裡來的（進貨 id → 來源）：零用金、員工先墊的才有；清單和點開那一筆看
+final purchaseCashTags = ValueNotifier<Map<String, CashSource>>(const {});
+
 class _PurchaseTile extends StatelessWidget {
   const _PurchaseTile(
       {required this.p,
@@ -937,14 +949,14 @@ class _PurchaseTile extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                             color: isToday ? AppColors.warn : null)),
                     const SizedBox(height: 4),
-                    Text(
+                    ValueListenableBuilder(valueListenable: purchaseCashTags, builder: (_, tags, __) => Text(
                       '${DateFormat('M/d').format(p.purchaseDate)}・$categoryName'
-                      '${p.paidBy == 'petty_cash' ? '・現金' : ''}${p.noReceipt ? '・$_noReceiptWord' : ''}'
+                      '${p.paidBy != 'petty_cash' ? '' : '・${tags[p.id]?.tag ?? '現金'}'}${p.noReceipt ? '・$_noReceiptWord' : ''}'
                       '${p.nextMonth && p.counted ? '・算到 ${p.costMonth.month} 月成本' : ''}'
                       '${!synced ? '' : p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
                       style: TextStyle(
                           color: AppColors.muted, fontSize: AppType.small),
-                    ),
+                    )),
                   ]),
             ),
             Text(ntd(p.amount),
@@ -1045,7 +1057,7 @@ class _PurchaseDraft {
       required this.items,
       this.inputInvoice = false,
       this.inputTouched = false,
-      this.drawer = true});
+      this.cash});
   final String requestId;
   final String? photoRequestId;
   final String paidBy;
@@ -1067,8 +1079,8 @@ class _PurchaseDraft {
   // 有進項發票（ops 0288）：自己點過的照留著，帶回來不再照廠商改掉（Codex P2）
   final bool inputInvoice;
   final bool inputTouched;
-  // 從收銀機拿的錢（ops 0361）
-  final bool drawer;
+  // 這筆錢從哪裡來（ops 0361、0366）
+  final CashSource? cash;
 }
 
 /// 隱城新增進貨：各付款方式不提供的進貨類別（老闆 2026-10-11 決定）
@@ -1143,14 +1155,47 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool? _inputStart; // 修改時原本有沒有勾
   bool _inputTouched = false;
   Map<String, bool> _inputByVendor = const {};
-  // 從收銀機拿的錢（ops 0361，測試報告 2026-12-23 C-08；只有公版、付款方式選現金才出來）：打烊點現金的應有現金會扣掉它，
-  // 不然 1,500 的菜錢會變成短收 1,500、損益又扣一次。新增時照這支手機上次選的，沒選過＝打開；修改時讀原本的，讀不到就不顯示
-  bool _drawerShown = false;
-  bool _drawer = true;
-  bool? _drawerStart;
-  bool _drawerPref = true;
-  String get _drawerKey => 'purchase_from_drawer_${widget.membership.storeId}';
-  bool get _drawerVisible => _drawerShown && _paidBy == 'petty_cash';
+  // 這筆錢從哪裡來（ops 0361 收銀機、0366 零用金和員工先墊；只有公版、付款方式選現金才出來）：從收銀機拿的，打烊點現金的
+  // 應有現金會扣掉它，不然 1,500 的菜錢會變成短收 1,500、損益又扣一次。新增時照這支手機上次選的，沒選過＝收銀機；
+  // 修改時讀原本的，讀不到就不顯示
+  bool _cashShown = false;
+  bool _cashReady = false; // 資料庫有零用金、員工先墊了；沒有就照舊只問是不是收銀機拿的
+  CashSource _cash = const CashSource(CashFrom.drawer);
+  CashSource? _cashStart; // 修改時原本的
+  CashSource _cashPref = const CashSource(CashFrom.drawer);
+  List<({String id, String name})> _cashPeople = const [];
+  String? _cashErr;
+  String get _cashKey => 'purchase_cash_from_${widget.membership.storeId}';
+  bool get _cashVisible => _cashShown && _paidBy == 'petty_cash';
+
+  Future<void> _loadCash(Repository repo, String store, Purchase? e) async {
+    _cashStart = await repo.purchaseCashSource(e?.id);
+    _cashShown = _cashStart != null;
+    _cashReady = repo.cashSourcesReady;
+    String? self; // 班表上綁到這個帳號的那個人
+    if (_cashReady) {
+      try {
+        final people = (await repo.shiftMonth(store, bizMonth())).people.where((p) => p.active);
+        _cashPeople = [for (final p in people) (id: p.id, name: p.name)];
+        self = people.where((p) => p.userId != null && p.userId == repo.currentUserId).firstOrNull?.id;
+      } catch (_) {} // 名單讀不到：選員工先墊的時候會說
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final was = prefs.getString(_cashKey) ??
+          (prefs.getBool('purchase_from_drawer_$store') == false ? CashFrom.other.key : CashFrom.drawer.key); // 0361 記的勾
+      // 員工先墊只有「自己先墊」才照上次帶：老闆幫忙記過一次小美的，下一筆不能默默又記成小美先墊
+      final from = was == CashFrom.staff.key && self == null || !_cashReady && was != CashFrom.other.key ? CashFrom.drawer : CashFrom.of(was);
+      _cashPref = from != CashFrom.staff
+          ? CashSource(from)
+          : CashSource(from, personId: self, person: _cashPeople.firstWhere((p) => p.id == self).name);
+    } catch (_) {} // 記不到就照預設：收銀機
+    _cash = e == null ? _cashPref : _cashStart ?? _cashPref;
+  }
+
+  void _saveCashPref() {
+    SharedPreferences.getInstance().then((p) => p.setString(_cashKey, _cash.from.key)).ignore();
+  }
   final _vendorCats = <String, String>{}; // 公版：廠商 → 最近一次的進貨類別
   List<ItemQuote> _knownItems = const []; // 公版：以前進過的品項（補品項時挑，單位、單價自動帶入）
 
@@ -1342,14 +1387,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         }
       } catch (_) {} // 讀不到不影響新增
     }
-    if (AppConfig.selfSignup) {
-      try {
-        _drawerPref = (await SharedPreferences.getInstance()).getBool(_drawerKey) ?? true;
-      } catch (_) {} // 記不到就照預設打開
-      _drawerStart = await repo.purchaseDrawerCash(e?.id);
-      _drawer = e == null ? _drawerPref : _drawerStart ?? false;
-      _drawerShown = _drawerStart != null;
-    }
+    if (AppConfig.selfSignup) await _loadCash(repo, id, e);
     // ops 0165：只留這家店的類別（兩家店都有身分的人讀得到兩家的類別，同名的「酒水」不能混在一起）
     _cats = categoriesOfStore(
         r[0] as List<CostCategory>, id, widget.membership.storeName);
@@ -1389,7 +1427,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _noReceipt = d.noReceipt;
       _inputInvoice = d.inputInvoice;
       _inputTouched = d.inputTouched;
-      _drawer = d.drawer;
+      _cash = d.cash ?? _cash;
       _items = d.items;
       _restored = true;
     } else if (_fromCheck) {
@@ -1458,7 +1496,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         _photo?.length,
         _noReceipt,
         _inputInvoice,
-        _drawer,
+        _cash.from.key,
+        _cash.personId,
         for (final i in _items)
           '${i.name}|${i.qty}|${i.unit}|${i.unitPrice}|${i.productId}|${i.stockQty}',
       ].join('\u0001');
@@ -1541,7 +1580,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       // 進項發票也回到沒手動勾的樣子，下一張照它自己的廠商帶（Codex P2）
       _inputInvoice = false;
       _inputTouched = false;
-      _drawer = _drawerPref;
+      _cash = _cashPref;
+      _cashErr = null;
       if (_fromCheck) _fillCheckDraft();
       if (widget.forVendor != null) _fillForVendor();
     });
@@ -1582,7 +1622,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             items: _items,
             inputInvoice: _inputInvoice,
             inputTouched: _inputTouched,
-            drawer: _drawer);
+            cash: _cash);
       } else {
         _drafts.remove(_draftKey);
       }
@@ -2136,12 +2176,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             style: TextStyle(fontSize: AppType.small)),
       );
 
+  /// 資料庫還沒有零用金、員工先墊（0366 之前）：照舊只問是不是從收銀機拿的
   Widget _drawerTile() => CheckboxListTile(
         key: const Key('from-drawer'),
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
-        value: _drawer,
-        onChanged: _saving ? null : (v) => setState(() => _drawer = v ?? false),
+        value: _cash.from == CashFrom.drawer,
+        onChanged: _saving ? null : (v) => setState(() => _cash = CashSource(v == true ? CashFrom.drawer : CashFrom.other)),
         title: Text(_isReturn ? '退的錢放回收銀機' : '從收銀機拿的錢'),
         subtitle: Text(_isReturn ? '打烊點現金時，應有現金會加上這筆' : '打烊點現金時，應有現金會扣掉這筆，不會變成短收',
             style: const TextStyle(fontSize: AppType.small)),
@@ -2210,6 +2251,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   final _catKey = GlobalKey(),
       _amountKey = GlobalKey(),
       _photoKey = GlobalKey(),
+      _cashFieldKey = GlobalKey(),
       _vendorKey = GlobalKey();
 
   /// 月結廠商一定要選是哪一家（掌櫃功能測試 #10：沒選也能存，月底對帳找不到是哪一家）；新增時才檢查（舊資料可能沒有廠商）
@@ -2228,9 +2270,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _catErr = _category == null ? '請選進貨類別' : null;
       _amountErr = raw == null || raw <= 0 ? '請填大於 0 的金額' : null;
       _vendorErr = _vendorMissing ? '月結廠商要選是哪一家' : null;
+      _cashErr = _cashVisible && _cash.from == CashFrom.staff && _cash.personId == null ? '請選是哪一位員工先付的' : null;
     });
     final first = [
       (_photoErr, _photoKey),
+      (_cashErr, _cashFieldKey),
       (_catErr, _catKey),
       (_vendorErr, _vendorKey),
       (_amountErr, _amountKey)
@@ -2431,8 +2475,12 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         items: itemsToSave,
         negate: isReturn,
         expectedUpdatedAt: _openedAt,
-        // 從收銀機拿的錢（ops 0361）：跟進貨一起存；選月結就把原本的勾拿掉
-        drawer: _drawerVisible ? _drawer : (_drawerStart == true ? false : null),
+        // 這筆錢從哪裡來（ops 0361、0366）：跟進貨一起存；選月結就把原本的拿掉
+        cash: _cashVisible
+            ? _cash
+            : _cashShown && _cashStart != null && _cashStart!.from != CashFrom.other
+                ? const CashSource(CashFrom.other)
+                : null,
       );
       markOverviewDataChanged();
       if (itemsToSave != null) app.stockRevision.value++;
@@ -2445,9 +2493,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           if (mounted) showMessage(context, '進貨存好了，但「有進項發票」沒存到：${friendlyError(e)}', error: true);
         }
       }
-      if (widget.editing == null && _drawerVisible) {
-        SharedPreferences.getInstance().then((p) => p.setBool(_drawerKey, _drawer)).ignore();
-      }
+      if (widget.editing == null && _cashVisible) _saveCashPref();
       if (mounted) {
         // 已經入帳，等使用者決定是否入庫時保留防連按鎖，停止儲存動畫。
         setState(() => _saved = true);
@@ -2594,10 +2640,25 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                                   after.length == 1) _vendor.text = after.first;
                             }
                             // 修改時從月結改成現金：這筆原本沒勾，照上次選的帶（不勾就會變短收）
-                            if (_paidBy == 'petty_cash' && oldPaid != 'petty_cash' && widget.editing?.paidBy == 'vendor') _drawer = _drawerPref;
+                            if (_paidBy == 'petty_cash' && oldPaid != 'petty_cash' && widget.editing?.paidBy == 'vendor') _cash = _cashPref;
+                            _cashErr = null;
                           }),
                 ),
-                if (_drawerVisible) Material(type: MaterialType.transparency, child: _drawerTile()),
+                if (_cashVisible)
+                  _cashReady
+                      ? CashSourceField(
+                          key: _cashFieldKey,
+                          value: _cash,
+                          people: _cashPeople,
+                          isReturn: _isReturn,
+                          error: _cashErr,
+                          onChanged: _saving || _cash.repaidOn != null
+                              ? null
+                              : (v) => setState(() {
+                                    _cash = v;
+                                    _cashErr = null;
+                                  }))
+                      : Material(type: MaterialType.transparency, child: _drawerTile()),
                 const SizedBox(height: 8),
                 ListTile(
                   contentPadding: EdgeInsets.zero,

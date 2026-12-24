@@ -24,6 +24,7 @@ import 'payroll_settings_screen.dart';
 import 'payables_screen.dart';
 import '../services/payroll_export.dart' as px;
 import '../services/pl_export.dart' as pl;
+import '../widgets/month_lock_bar.dart';
 
 /// 薪資（老闆、店長；ops 0110）：每月帶入薪率與班表時數 → 逐人填獎金、勞健保、加班 → 發布給員工看薪資單。
 /// 店長看不到、改不到自己的那一列，月報也不給總計（避免反推）。發布後不能改，老闆寫原因才能重新開啟。
@@ -1202,6 +1203,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             final locked = _busy || loading;
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
               header,
+              MonthLockBar(storeId: widget.membership.storeId, month: _month),
               if (loading) ...[
                 const LinearProgressIndicator(),
                 Padding(

@@ -6,6 +6,8 @@ import 'revenue_lines.dart';
 export 'revenue_lines.dart';
 import 'member_perms.dart';
 export 'member_perms.dart';
+import 'cash_source.dart';
+export 'cash_source.dart';
 import 'dart:typed_data';
 
 /// 資料模型（欄位名稱對應資料庫）
@@ -709,8 +711,9 @@ bool sameInstant(String? a, String? b) {
   return x != null && y != null && x.isAtSameMomentAs(y);
 }
 
-/// 那天從收銀機拿現金付的貨款（ops 0361）：合計、幾筆
-typedef DrawerOut = ({double amount, int count});
+/// 那天從收銀機拿走的現金（ops 0361）：合計、幾筆；[parts]＝分幾種（ops 0366：買東西、還員工代墊、放進零用金；
+/// 資料庫還沒更新是空的，全部當作買東西）
+typedef DrawerOut = ({double amount, int count, List<DrawerPart> parts});
 
 /// 一天的營收（對應 daily_revenue 的一列，kind = daily）
 class RevenueEntry {
@@ -753,6 +756,7 @@ class RevenueEntry {
   /// 那天從收銀機拿現金付的貨款（ops 0361，只有公版；另外讀，不會存回去）：應有現金扣掉它，不然會變成短收、損益扣兩次
   final double drawerOut;
   final int drawerCount;
+  final List<DrawerPart> drawerParts;
   /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
   /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
   final String? updatedAt;
@@ -785,6 +789,7 @@ class RevenueEntry {
     this.refundCash = 0,
     this.drawerOut = 0,
     this.drawerCount = 0,
+    this.drawerParts = const [],
     this.updatedAt,
   });
 
@@ -843,16 +848,17 @@ class RevenueEntry {
       refundCash: refundCash,
       drawerOut: drawer?.amount ?? 0,
       drawerCount: drawer?.count ?? 0,
+      drawerParts: drawer?.parts ?? const [],
       updatedAt: updatedAt,
     );
   }
 
   /// 換掉差額原因、待核對（其他照舊；存檔時沒有差額就清掉）
   RevenueEntry withGap({String? reason, bool pending = false}) =>
-      _with((reason?.trim().isEmpty ?? true) ? null : reason!.trim(), pending, (amount: drawerOut, count: drawerCount));
+      _with((reason?.trim().isEmpty ?? true) ? null : reason!.trim(), pending, (amount: drawerOut, count: drawerCount, parts: drawerParts));
 
-  /// 加上那天從收銀機拿現金付的貨款（沒有＝null）
-  RevenueEntry withDrawer(DrawerOut? o) => _with(gapReason, gapPending, o ?? (amount: 0, count: 0));
+  /// 加上那天從收銀機拿走的現金（沒有＝null）
+  RevenueEntry withDrawer(DrawerOut? o) => _with(gapReason, gapPending, o ?? (amount: 0, count: 0, parts: const []));
 
   RevenueEntry _with(String? gapReason, bool gapPending, DrawerOut drawer) => RevenueEntry(
         id: id,
@@ -883,6 +889,7 @@ class RevenueEntry {
         refundCash: refundCash,
         drawerOut: drawer.amount,
         drawerCount: drawer.count,
+        drawerParts: drawer.parts,
         updatedAt: updatedAt,
       );
 
@@ -999,6 +1006,8 @@ class ExpenseItem {
   final int? payableDay;
   /// 同一個月就要付（ops 0364，第 5 批 C-22）：11 月 15 日要繳的營業稅。false＝照舊下個月付
   final bool payableThisMonth;
+  /// 有進項發票（ops 0366，第 6 批 C-23；公版一般營業人）：算進這個月的進項稅額
+  final bool inputInvoice;
   /// 讀到時的修改時間（改的時候帶著比，打開之後被改過就不存；GPT CR-AC-04）
   final String? updatedAt;
   ExpenseItem(
@@ -1012,7 +1021,8 @@ class ExpenseItem {
       this.breakevenKind = 'normal',
       this.payableKind,
       this.payableDay,
-      this.payableThisMonth = false});
+      this.payableThisMonth = false,
+      this.inputInvoice = false});
   factory ExpenseItem.fromRow(Map<String, dynamic> r) => ExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -1024,6 +1034,7 @@ class ExpenseItem {
         payableKind: payableKindOf(r['payable_kind']),
         payableDay: payableDayOf(r['payable_day']),
         payableThisMonth: r['payable_this_month'] as bool? ?? false,
+        inputInvoice: r['input_invoice'] as bool? ?? false,
         updatedAt: r['updated_at'] as String?,
       );
   /// 匯款日（ops 0263）：1–31 才算，其他當沒填
@@ -1175,6 +1186,8 @@ class RecurringExpenseItem {
   final PayableMonths? payableMonths;
   /// 列入待匯款時每個月幾號匯（ops 0263）；null＝照待匯款設定的租金日／雜項日
   final int? payableDay;
+  /// 哪幾個月有進項發票（ops 0366）：從打勾的那個月起；null＝沒有
+  final PayableMonths? invoiceMonths;
   RecurringExpenseItem(
       {required this.id,
       required this.name,
@@ -1185,7 +1198,8 @@ class RecurringExpenseItem {
       this.note,
       this.payableKind,
       this.payableMonths,
-      this.payableDay});
+      this.payableDay,
+      this.invoiceMonths});
   factory RecurringExpenseItem.fromRow(Map<String, dynamic> r) => RecurringExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -1200,7 +1214,11 @@ class RecurringExpenseItem {
         payableKind: ExpenseItem.payableKindOf(r['payable_kind']),
         payableMonths: PayableMonths.parse(r['payable_months']),
         payableDay: ExpenseItem.payableDayOf(r['payable_day']),
+        invoiceMonths: PayableMonths.parse(r['input_invoice_months']),
       );
+
+  /// 這個月有沒有進項發票（ops 0366）
+  bool invoiceIn(DateTime month) => invoiceMonths?.contains(month) ?? false;
 
   /// 這個月的帳有沒有列進待匯款（ops 0262）：回租金／雜項，沒列回 null
   String? payableIn(DateTime month) {

@@ -35,28 +35,30 @@ void main() {
       Future<double> short() async => (await repo.monthlySummary(_store, day)).cashDiff;
       expect(await short(), -1500);
       final cat = (await repo.costCategories()).firstWhere((c) => c.storeId == _store && c.selectable).code;
-      Future<String> buy(String paidBy, {String? id, bool? drawer, String key = 'a'}) => repo.savePurchaseWithItems(
+      Future<String> buy(String paidBy, {String? id, CashFrom? cash, String key = 'a'}) => repo.savePurchaseWithItems(
           purchaseId: id,
           purchase: NewPurchase(
               storeId: _store, purchaseDate: day, categoryCode: cat, vendorName: '測試菜行', amount: 1500, paidBy: paidBy,
               clientRequestId: 'drawer-$paidBy-$key', noReceipt: true),
-          drawer: drawer);
+          cash: cash == null ? null : CashSource(cash));
+      Future<CashFrom> from(String id) async => (await repo.purchaseCashSource(id))!.from;
       final cash = await buy('petty_cash');
-      expect(await repo.purchaseDrawerCash(cash), isFalse);
+      expect(await from(cash), CashFrom.other);
       expect(await repo.drawerCashDays(_store, day, day), isEmpty);
       // 勾跟進貨一起存（Codex P1）
-      expect(await buy('petty_cash', id: cash, drawer: true), cash);
-      expect(await repo.purchaseDrawerCash(cash), isTrue);
-      expect(await repo.drawerCashDays(_store, day, DateTime(2026, 4, 30)), {day: (amount: 1500.0, count: 1)});
+      expect(await buy('petty_cash', id: cash, cash: CashFrom.drawer), cash);
+      expect(await from(cash), CashFrom.drawer);
+      final days = await repo.drawerCashDays(_store, day, DateTime(2026, 4, 30));
+      expect([for (final e in days.entries) (e.key, e.value.amount, e.value.count)], [(day, 1500.0, 1)]);
       expect(await short(), 0);
       await buy('petty_cash', id: cash); // 沒帶＝不動
       expect(await short(), 0);
-      await buy('vendor', id: cash, drawer: false); // 改成月結
-      expect(await repo.purchaseDrawerCash(cash), isFalse);
+      await buy('vendor', id: cash, cash: CashFrom.other); // 改成月結
+      expect(await from(cash), CashFrom.other);
       expect(await short(), -1500);
       // 勾存不成，進貨也不會留下來
       final before = (await repo.monthPurchases(_store, day)).length;
-      await expectLater(buy('vendor', drawer: true, key: 'b'), throwsA(anything));
+      await expectLater(buy('vendor', cash: CashFrom.drawer, key: 'b'), throwsA(anything));
       expect((await repo.monthPurchases(_store, day)).length, before);
     });
 

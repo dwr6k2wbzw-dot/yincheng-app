@@ -22,6 +22,7 @@ import 'comp_leave.dart';
 import 'help_topics.dart' show searchFaq;
 import 'insurance.dart' show calcInsurance, calcEmployerInsurance, pensionSelfMonth;
 import 'line_notify_events.dart';
+import 'demo_books.dart';
 import 'models.dart';
 import 'push_open.dart' show PushPref;
 import 'staff_add.dart';
@@ -57,7 +58,7 @@ import 'invite_link.dart' show normalizeInviteCode;
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
-class DemoRepository implements Repository, VendorPayableDemoSource {
+class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSource {
   DemoRepository() {
     if (AppConfig.selfSignup) {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
@@ -2837,6 +2838,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (e == null || (_isStaff && e.source != 'app')) {
       throw Exception('message: 沒有權限刪除這一天的營收（匯入的只有老闆、店長能刪）,');
     }
+    lockGuard(storeId, [e.bizDate]);
     list.remove(e);
   }
 
@@ -2847,6 +2849,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     // 0038：正職只能動自己手動登記的（source=app），不能改 Excel 匯入的那筆
     if (_isStaff && e.source == 'import')
       throw Exception('message: 沒有權限執行這個動作。,');
+    lockGuard(storeId, [e.bizDate, if (e.id != null) _revList(storeId).where((x) => x.id == e.id).firstOrNull?.bizDate]);
     // 同資料庫（收費前報告 資料準確性 8）：帶著打開時的修改時間，打開之後被改過、刪掉就不存
     if (e.id != null && e.updatedAt != null) {
       final cur = _revList(storeId).where((x) => x.id == e.id).firstOrNull;
@@ -3241,9 +3244,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     bool withKind = true,
     bool withPayable = false,
     bool withPayableDay = false,
+    bool withInvoice = false,
   }) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限,');
+    lockGuard(storeId, [month]);
     final list = _expItems.putIfAbsent(_ek(storeId, month), () => []);
     final old = list.where((e) => e.id == item.id).firstOrNull;
     list.removeWhere((e) => e.id == item.id);
@@ -3259,6 +3264,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         payableKind: withPayable ? item.payableKind : old?.payableKind,
         payableDay: withPayableDay ? (item.payableKind == null ? null : item.payableDay) : old?.payableDay,
         payableThisMonth: withPayableDay ? (item.payableKind != null && item.payableThisMonth) : old?.payableThisMonth ?? false,
+        inputInvoice: withInvoice ? item.inputInvoice : old?.inputInvoice ?? false,
       ),
     );
     // 同正式版（ops 0262、0364）：改成不列入、換了付款的月份，待匯款勾過的已匯款一起清掉
@@ -3291,6 +3297,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         // _ek 是「店-年-月」，店 id 本身可能有 -：去掉最後兩段
         final k = e.key;
         final store = k.substring(0, k.lastIndexOf('-', k.lastIndexOf('-') - 1));
+        final ym = k.substring(store.length + 1).split('-');
+        lockGuard(store, [DateTime(int.parse(ym[0]), int.parse(ym[1]))]);
         _clearPayableMarks(store, 'exp:$itemId');
         _payablePayees.remove('$store|exp:$itemId');
       }
@@ -3391,21 +3399,56 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     on ? _inputInvoices.add(purchaseId) : _inputInvoices.remove(purchaseId);
   }
 
-  // ops 0361：從收銀機拿現金付的貨款（同資料庫 purchase_drawer_cash）
-  final _drawerCash = <String>{};
+  // ops 0361、0366：現金進貨的錢從哪裡來、員工代墊、零用金、月份鎖起來（規則在 demo_books.dart）
+  @override
+  Iterable<Purchase> booksPurchases(String storeId) => _purchases.where((p) => _purchaseIn(p, storeId));
+  @override
+  ({Purchase row, String storeId})? booksPurchase(String id) {
+    final p = _purchases.where((x) => x.id == id).firstOrNull;
+    return p == null ? null : (row: p, storeId: _cafePurchaseIds.contains(id) ? 'xc' : _bookStore);
+  }
+
+  /// 除了範例咖啡館，進貨不分店（同一份清單）：鎖帳、代墊照正在看的那一家
+  String get _bookStore => _fresh ? _demoNewStoreId : 'yc';
+  @override
+  void booksWritable() => _roGuard();
+  @override
+  bool booksOwner(String storeId) => !_isStaff && !_isManager;
+  @override
+  bool booksManager(String storeId) => !_isStaff;
+  @override
+  String booksMe(String storeId) => _isManager ? '示範店長' : '示範老闆';
+  @override
+  Future<List<ShiftPerson>> booksPeople(String storeId) async => (await shiftMonth(storeId, bizMonth())).people;
+  @override
+  bool get expenseInvoiceReady => true;
 
   @override
-  Future<bool?> purchaseDrawerCash(String? purchaseId) async => _drawerCash.contains(purchaseId);
-
-  DrawerOut? _drawerOn(String storeId, DateTime day) {
-    final list = [
-      for (final p in _purchases)
-        if (_drawerCash.contains(p.id) && p.paidBy == 'petty_cash' && p.counted && _purchaseIn(p, storeId) &&
-            p.purchaseDate.year == day.year && p.purchaseDate.month == day.month && p.purchaseDate.day == day.day)
-          p.amount,
-    ];
-    return list.isEmpty ? null : (amount: list.fold(0.0, (a, b) => a + b), count: list.length);
+  Future<void> setRecurringInvoice(String storeId, String itemId, bool on, DateTime month) async {
+    _roGuard();
+    if (_isStaff) throw Exception('message: 沒有權限,');
+    final m = DateTime(month.year, month.month);
+    for (final l in _recurring.values) {
+      final i = l.indexWhere((e) => e.id == itemId);
+      if (i < 0) continue;
+      final e = l[i], months = e.invoiceMonths ?? PayableMonths.none;
+      l[i] = RecurringExpenseItem(
+        id: e.id,
+        name: e.name,
+        category: e.category,
+        amount: e.amount,
+        amountsFrom: e.amountsFrom,
+        accountId: e.accountId,
+        note: e.note,
+        payableKind: e.payableKind,
+        payableMonths: e.payableMonths,
+        payableDay: e.payableDay,
+        invoiceMonths: on ? months.addFrom(m) : months.removeFrom(m),
+      );
+    }
   }
+
+  DrawerOut? _drawerOn(String storeId, DateTime day) => drawerOn(storeId, day);
 
   @override
   Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async => {
@@ -3583,6 +3626,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
                     : PayableMonths([(DateTime(fromMonth.year, fromMonth.month), null)]))
             : old?.payableMonths,
         payableDay: isNew ? (item.payableKind == null ? null : item.payableDay) : old?.payableDay,
+        invoiceMonths: isNew ? item.invoiceMonths : old?.invoiceMonths,
       ),
     );
   }
@@ -3618,6 +3662,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         payableKind: e.payableKind,
         payableMonths: e.payableMonths,
         payableDay: e.payableDay,
+        invoiceMonths: e.invoiceMonths,
       );
     }
   }
@@ -3642,6 +3687,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         payableKind: e.payableKind,
         payableMonths: e.payableMonths,
         payableDay: day,
+        invoiceMonths: e.invoiceMonths,
       );
     }
   }
@@ -3672,6 +3718,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           payableKind: k,
           payableMonths: months,
           payableDay: e.payableDay,
+          invoiceMonths: e.invoiceMonths,
         );
     if (kind != null) {
       if (on) {
@@ -4448,14 +4495,15 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     List<PurchaseItem>? items,
     bool negate = false,
     String? expectedUpdatedAt,
-    bool? drawer,
+    CashSource? cash,
   }) async {
     _roGuard();
     final p = purchase;
     final slip = p.vendorSlipNo?.trim();
     final number = (slip == null || slip.isEmpty) ? null : slip;
-    // 從收銀機拿的錢（同 ops 0361 save_purchase_with_drawer）：勾不能存，進貨也不存
-    if (drawer == true && p.paidBy != 'petty_cash') throw Exception('message: DRAWER_CASH：付款方式選「現金」的進貨才能勾');
+    lockGuard(p.storeId, [p.purchaseDate, if (purchaseId != null) _purchases.where((x) => x.id == purchaseId).firstOrNull?.purchaseDate]);
+    // 這筆錢從哪裡來（同 ops 0366 save_purchase_with_source）：來源不能存，進貨也不存
+    final source = cash == null ? null : await checkCash(p.storeId, purchaseId, cash, paidBy: p.paidBy, amount: p.amount);
     String id;
     if (purchaseId != null) {
       final i = _purchases.indexWhere((x) => x.id == purchaseId);
@@ -4541,13 +4589,28 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       ];
       _itemNegate[id] = negate;
     }
-    if (drawer != null) drawer ? _drawerCash.add(id) : _drawerCash.remove(id);
+    if (source != null) source.from == CashFrom.other ? demoCash.remove(id) : demoCash[id] = source;
     return id;
+  }
+
+  @override
+  Future<void> addPurchasePhoto(String storeId, String purchaseId, Uint8List jpeg, {bool slipDraft = false}) async {
+    _roGuard();
+    lockGuard(storeId, [booksPurchase(purchaseId)?.row.purchaseDate]);
+    final i = _purchases.indexWhere((x) => x.id == purchaseId), o = _purchases[i];
+    if (o.photoPath != null) throw Exception('message: 這一筆已經有照片了，或是你不能改這一筆,');
+    _purchases[i] = Purchase(
+        id: o.id, purchaseDate: o.purchaseDate, categoryCode: o.categoryCode, supplierName: o.supplierName, vendorSlipNo: o.vendorSlipNo,
+        memo: o.memo, amount: o.amount, paidBy: o.paidBy, reconciled: o.reconciled, source: o.source, supersededBy: o.supersededBy,
+        excelCovered: o.excelCovered, createdBy: o.createdBy, photoPath: 'demo-slip.jpg', periodMonth: o.periodMonth, nextMonth: o.nextMonth);
   }
 
   @override
   Future<void> deletePurchase(String purchaseId) async {
     _roGuard();
+    if (booksPurchase(purchaseId) case final x?) lockGuard(x.storeId, [x.row.purchaseDate]);
+    repaidGuard(purchaseId);
+    demoCash.remove(purchaseId);
     return _purchases.removeWhere((x) => x.id == purchaseId);
   }
 
@@ -5733,7 +5796,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
               note: x.note,
               breakevenKind: x.breakevenKind,
               payableKind: x.payableKind,
-              payableDay: x.payableDay));
+              payableDay: x.payableDay,
+              payableThisMonth: x.payableThisMonth,
+              inputInvoice: x.inputInvoice));
         case ('item_category', 'recurring_expense_items'):
           final list = _recurring[storeId] ?? [];
           final i = list.indexWhere((r) => r.id == id);
@@ -10087,10 +10152,16 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         otMode: _payOt.otMode, otRate: _payOt.otRate, companyName: _payOt.companyName, holMonthly: monthly, holHourly: hourly);
   }
 
+  /// 鎖起來的月份薪資也不能改（同 ops 0366）
+  void _payLock(String storeId, DateTime month) {
+    if (monthLocked(storeId, month)) throw Exception('message: ${month.year}-${month.month.toString().padLeft(2, '0')} 已月結鎖帳，薪資不能改,');
+  }
+
   @override
   Future<int> preparePayroll(String storeId, DateTime month) async {
     _roGuard();
     _payNeedManager();
+    _payLock(storeId, month);
     final k = _payKey(storeId, month);
     if (_payStatus[k] == 'published')
       throw Exception('message: 這個月已經發布，要先由老闆重新開啟,');
@@ -10632,6 +10703,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }) async {
     _roGuard();
     _payNeedManager();
+    _payLock(storeId, month);
     final k = _payKey(storeId, month), r = _payRows[k]?[personId];
     if (r == null) throw Exception('message: 這個人這個月還沒有薪資，請先帶入,');
     if (personId == _paySelf(k)) throw Exception('message: 你自己的薪資由老闆處理,');
@@ -10782,6 +10854,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<void> publishPayroll(String storeId, DateTime month, {PayrollReport? seen}) async {
     _roGuard();
     _payNeedManager();
+    _payLock(storeId, month);
     final k = _payKey(storeId, month), rows = _payRows[k];
     if (rows == null) throw Exception('message: 這個月還沒有薪資,');
     final names = (await payrollReport(storeId, month)).missingNames;
@@ -10799,6 +10872,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   ) async {
     _roGuard();
     if (_isStaff || _isManager) throw Exception('message: 只有老闆能重新開啟,');
+    _payLock(storeId, month);
     final k = _payKey(storeId, month);
     _payStatus[k] = 'draft';
     _payRows[k]?.updateAll((_, r) => _payCalc(r, status: 'draft'));
@@ -11232,6 +11306,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final last = DateTime(payMonth.year, payMonth.month + 1, 0).day;
     return DateTime(payMonth.year, payMonth.month, day.clamp(1, last));
   }
+
+  @override
+  Future<List<(DateTime, PayableItem)>> payablesExport(String storeId, DateTime from, DateTime to) async => [
+        for (var m = DateTime(from.year, from.month); !m.isAfter(to); m = DateTime(m.year, m.month + 1))
+          for (final i in await payablesMonth(storeId, m)) (m, i),
+      ];
 
   @override
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async {

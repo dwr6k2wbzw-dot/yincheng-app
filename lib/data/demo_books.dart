@@ -1,0 +1,222 @@
+import '../widgets/format.dart' show ntd;
+import 'models.dart';
+import 'month_lock.dart';
+import 'repository.dart' show StaleWrite;
+
+/// 示範版的做帳（ops 0366）：月份鎖起來、現金從哪裡來、員工代墊、零用金。規則跟資料庫同一套，只存在這一次。
+mixin DemoBooks {
+  /// 這家店的進貨、找一筆進貨（連是哪家店）
+  Iterable<Purchase> booksPurchases(String storeId);
+  ({Purchase row, String storeId})? booksPurchase(String id);
+  void booksWritable(); // 唯讀就丟錯
+  bool booksOwner(String storeId);
+  bool booksManager(String storeId);
+  String booksMe(String storeId);
+  Future<List<ShiftPerson>> booksPeople(String storeId);
+
+  static Exception _err(String s) => Exception('message: $s,');
+  static DateTime _m(DateTime d) => DateTime(d.year, d.month);
+  static DateTime _today() {
+    final t = bizToday();
+    return DateTime(t.year, t.month, t.day);
+  }
+
+  // ---------------- 月份鎖起來 ----------------
+  final _locks = <String, Map<DateTime, MonthLock>>{};
+  bool monthLocked(String storeId, DateTime d) => _locks[storeId]?.containsKey(_m(d)) ?? false;
+  void lockGuard(String storeId, Iterable<DateTime?> days) {
+    if (days.any((d) => d != null && monthLocked(storeId, d))) throw _err('該月已月結鎖帳，不能新增、修改或刪除');
+  }
+
+  Future<Map<DateTime, MonthLock>?> monthLocks(String storeId) async => peekMonthLocks(storeId);
+  Map<DateTime, MonthLock>? peekMonthLocks(String storeId) => {...?_locks[storeId]};
+  Future<void> setMonthLock(String storeId, DateTime month, bool on) async {
+    booksWritable();
+    if (!booksManager(storeId)) throw _err('只有老闆、店長能把月份鎖起來');
+    if (!on) {
+      if (!booksOwner(storeId)) throw _err('已經鎖起來的月份只有老闆能解鎖');
+      _locks[storeId]?.remove(_m(month));
+      return;
+    }
+    if (!_m(month).isBefore(_m(_today()))) throw _err('MONTH_LOCK：${month.month} 月還沒過完，月底過了再鎖');
+    (_locks[storeId] ??= {}).putIfAbsent(_m(month), () => MonthLock(_m(month), by: booksMe(storeId), at: DateTime.now()));
+  }
+
+  // ---------------- 現金進貨的錢從哪裡來 ----------------
+  final demoCash = <String, CashSource>{};
+  final _repaid = <String, ({CashFrom from, String by})>{};
+  bool get cashSourcesReady => true;
+  Future<CashSource?> purchaseCashSource(String? purchaseId) async => demoCash[purchaseId] ?? const CashSource(CashFrom.other);
+  Future<Map<String, CashSource>> purchaseCashSources(String storeId, List<String> purchaseIds) async => {
+        for (final id in purchaseIds)
+          if (demoCash[id] case final c? when c.from == CashFrom.petty || c.from == CashFrom.staff) id: c,
+      };
+
+  /// 存進貨之前先看能不能這樣記（不能就整筆不存，跟資料庫一樣）；回要記的（帶名字）
+  Future<CashSource> checkCash(String storeId, String? purchaseId, CashSource c, {required String paidBy, required double amount}) async {
+    if (c.from != CashFrom.other && paidBy != 'petty_cash') throw _err('CASH_SOURCE：付款方式選「現金」的進貨才能選');
+    final was = demoCash[purchaseId];
+    if (was?.repaidOn != null) {
+      final row = booksPurchase(purchaseId!)!.row;
+      if (c != was || row.amount != amount || row.paidBy != paidBy) {
+        throw _err('ADVANCE_REPAID：這筆 ${row.amount.round()} 元已經還給${was!.person}了，不能改金額或刪掉；要改請先到「帳務」的員工代墊取消「已還」');
+      }
+      return was!;
+    }
+    if (c.from != CashFrom.staff) return CashSource(c.from);
+    final who = (await booksPeople(storeId)).where((p) => p.id == c.personId && (p.active || p.id == was?.personId)).firstOrNull;
+    if (who == null) throw _err('CASH_SOURCE：請選是哪一位員工先付的');
+    return CashSource(CashFrom.staff, personId: who.id, person: who.name);
+  }
+
+  void repaidGuard(String purchaseId) {
+    final c = demoCash[purchaseId];
+    if (c?.repaidOn == null) return;
+    throw _err('ADVANCE_REPAID：這筆已經還給${c!.person}了，不能改金額或刪掉；要改請先到「帳務」的員工代墊取消「已還」');
+  }
+
+  Iterable<({Purchase row, CashSource cash})> _staffRows(String storeId) => [
+        for (final p in booksPurchases(storeId))
+          if (demoCash[p.id] case final c? when p.paidBy == 'petty_cash' && c.from == CashFrom.staff) (row: p, cash: c),
+      ];
+
+  Future<List<StaffAdvance>?> staffAdvances(String storeId) async {
+    if (!booksManager(storeId)) throw _err('員工代墊只有老闆、店長看得到');
+    final since = _today().subtract(const Duration(days: 62));
+    return [
+      for (final x in _staffRows(storeId))
+        if (x.cash.repaidOn == null || !x.cash.repaidOn!.isBefore(since))
+          StaffAdvance(
+            purchaseId: x.row.id,
+            personId: x.cash.personId,
+            person: x.cash.person ?? '',
+            date: x.row.purchaseDate,
+            amount: x.row.amount,
+            title: x.row.supplierName ?? x.row.memo ?? '',
+            category: x.row.categoryCode,
+            repaidOn: x.cash.repaidOn,
+            repaidFrom: _repaid[x.row.id]?.from,
+            repaidBy: _repaid[x.row.id]?.by,
+          ),
+    ];
+  }
+
+  Future<void> repayAdvances(String storeId, List<String> purchaseIds, CashFrom from, double expect) async {
+    booksWritable();
+    if (!booksManager(storeId)) throw _err('只有老闆、店長能勾已還');
+    final rows = [for (final x in _staffRows(storeId)) if (purchaseIds.contains(x.row.id) && x.cash.repaidOn == null) x];
+    if (rows.length != purchaseIds.toSet().length || rows.fold(0.0, (a, x) => a + x.row.amount) != expect) {
+      throw const StaleWrite('代墊的金額剛剛變了，這次沒有記，請看一下再勾');
+    }
+    for (final x in rows) {
+      demoCash[x.row.id] = CashSource(CashFrom.staff, personId: x.cash.personId, person: x.cash.person, repaidOn: _today());
+      _repaid[x.row.id] = (from: from, by: booksMe(storeId));
+    }
+  }
+
+  Future<void> reopenAdvance(String purchaseId) async {
+    booksWritable();
+    final p = booksPurchase(purchaseId), c = demoCash[purchaseId];
+    if (p == null || c?.repaidOn == null) return;
+    if (!booksManager(p.storeId)) throw _err('只有老闆、店長能取消已還');
+    if (_repaid[purchaseId]?.from == CashFrom.drawer && monthLocked(p.storeId, c!.repaidOn!)) {
+      throw _err('ADVANCE：是 ${c.repaidOn!.month}/${c.repaidOn!.day} 從收銀機還的，那個月已月結鎖帳，不能取消');
+    }
+    demoCash[purchaseId] = CashSource(CashFrom.staff, personId: c!.personId, person: c.person);
+    _repaid.remove(purchaseId);
+  }
+
+  // ---------------- 零用金 ----------------
+  final _petty = <String, List<PettyRow>>{}; // 放進去、數一數；舊的在前
+  final _pettyRequests = <String>{};
+  int _pettySeq = 0;
+
+  Iterable<PettyRow> _spent(String storeId) => [
+        for (final p in booksPurchases(storeId))
+          if (demoCash[p.id] case final c? when p.paidBy == 'petty_cash' && p.counted)
+            if (c.from == CashFrom.petty)
+              PettyRow(id: p.id, kind: 'buy', day: p.purchaseDate, amount: -p.amount, title: p.supplierName ?? p.memo)
+            else if (c.repaidOn != null && _repaid[p.id]?.from == CashFrom.petty)
+              PettyRow(id: p.id, kind: 'repay', day: c.repaidOn!, amount: -p.amount, title: p.supplierName ?? p.memo, person: c.person),
+      ];
+
+  void _pettyGuard(String storeId) {
+    if (!booksManager(storeId)) throw _err('零用金只有老闆、店長看得到');
+  }
+
+  Future<PettyCash?> pettyCash(String storeId) async {
+    _pettyGuard(storeId);
+    final moves = _petty[storeId] ?? const <PettyRow>[], spent = _spent(storeId).toList();
+    final last = moves.lastIndexWhere((x) => x.kind == 'count');
+    final rows = [
+      for (final (i, x) in moves.indexed)
+        PettyRow(
+            id: x.id, kind: x.kind, day: x.day, amount: x.amount, counted: x.counted, fromDrawer: x.fromDrawer, note: x.note, by: x.by, canDelete: i >= last),
+      ...spent,
+    ];
+    final order = {for (final (i, x) in rows.indexed) x: i};
+    rows.sort((a, b) => b.day.compareTo(a.day) != 0 ? b.day.compareTo(a.day) : order[b]!.compareTo(order[a]!));
+    return PettyCash(balance: rows.fold(0.0, (a, x) => a + x.amount), used: rows.isNotEmpty, rows: rows);
+  }
+
+  Future<void> addPettyCash(String storeId, String requestId, DateTime day, double amount, {bool fromDrawer = false, String? note}) async {
+    booksWritable();
+    _pettyGuard(storeId);
+    if (amount == 0) throw _err('PETTY：金額請填 1～1,000,000');
+    if (fromDrawer && monthLocked(storeId, day)) throw _err('PETTY：${day.month} 月已月結鎖帳，不能記從收銀機拿的錢');
+    if (!_pettyRequests.add(requestId)) return;
+    (_petty[storeId] ??= []).add(PettyRow(
+        id: 'pm${++_pettySeq}', kind: 'in', day: DateTime(day.year, day.month, day.day), amount: amount, fromDrawer: fromDrawer, note: note, by: booksMe(storeId)));
+  }
+
+  Future<void> countPettyCash(String storeId, String requestId, double counted, double expect, {String? note}) async {
+    booksWritable();
+    final now = (await pettyCash(storeId))!.balance;
+    if (_pettyRequests.contains(requestId)) return;
+    if (now != expect) throw StaleWrite('零用金剛剛又有人記了一筆，現在應該剩 ${ntd(now)}，請看一下再存');
+    _pettyRequests.add(requestId);
+    (_petty[storeId] ??= []).add(PettyRow(
+        id: 'pm${++_pettySeq}', kind: 'count', day: _today(), amount: counted - now, counted: counted, note: note, by: booksMe(storeId)));
+  }
+
+  Future<void> deletePettyRow(String storeId, String id) async {
+    booksWritable();
+    _pettyGuard(storeId);
+    final list = _petty[storeId] ?? <PettyRow>[], i = list.indexWhere((x) => x.id == id);
+    if (i < 0) throw const StaleWrite('這一筆已經不在了，請重新整理');
+    if (list.skip(i + 1).any((x) => x.kind == 'count')) {
+      throw _err('PETTY：這一筆之後已經數過零用金，差額調好了，不能再刪；現在的金額不對，請再數一次');
+    }
+    if (list[i].fromDrawer && monthLocked(storeId, list[i].day)) throw _err('PETTY：那個月已月結鎖帳，不能刪從收銀機拿的錢');
+    list.removeAt(i);
+  }
+
+  // ---------------- 從收銀機拿走的現金 ----------------
+  DrawerOut? drawerOn(String storeId, DateTime day) {
+    bool on(DateTime d) => d.year == day.year && d.month == day.month && d.day == day.day;
+    final buy = [
+      for (final p in booksPurchases(storeId))
+        if (demoCash[p.id]?.from == CashFrom.drawer && p.paidBy == 'petty_cash' && p.counted && on(p.purchaseDate)) p.amount,
+    ];
+    final repay = [
+      for (final x in _staffRows(storeId))
+        if (x.cash.repaidOn != null && _repaid[x.row.id]?.from == CashFrom.drawer && on(x.cash.repaidOn!)) x.row.amount,
+    ];
+    final petty = [for (final x in _petty[storeId] ?? const <PettyRow>[]) if (x.fromDrawer && on(x.day)) x.amount];
+    double sum(List<double> v) => v.fold(0.0, (a, b) => a + b);
+    final parts = <DrawerPart>[
+      for (final (what, v) in [('buy', buy), ('repay', repay), ('petty', petty)])
+        if (v.isNotEmpty) (what: what, amount: sum(v), count: v.length),
+    ];
+    if (parts.isEmpty) return null;
+    return (amount: sum([for (final p in parts) p.amount]), count: parts.fold(0, (a, p) => a + p.count), parts: parts);
+  }
+
+  /// 範例酒吧一打開就看得到員工代墊、零用金長什麼樣子
+  void seedBooks(String storeId, {required List<({String id, CashSource cash})> cash, required List<PettyRow> petty}) {
+    for (final x in cash) {
+      demoCash[x.id] = x.cash;
+    }
+    _petty[storeId] = [...petty];
+  }
+}

@@ -16,6 +16,7 @@ import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'month_lock.dart';
 import 'push_open.dart' show PushPref;
 import 'staff_add.dart';
 import 'store_hours.dart';
@@ -808,6 +809,10 @@ class SupabaseRepository implements Repository {
   @override
   bool payableMonthReady = false;
 
+  /// 確認資料庫有 0366 才放支出的「有進項發票」
+  @override
+  bool expenseInvoiceReady = false;
+
   @override
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month) async {
     Future<List<Map<String, dynamic>>> q(String cols) => _db
@@ -818,6 +823,7 @@ class SupabaseRepository implements Repository {
         .order('created_at', ascending: true);
     // 資料庫還沒有 0263（匯款日）、0262（列入待匯款）、0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
     const layers = [
+      'id, updated_at, name, category, amount, account_id, note, breakeven_kind, payable_kind, payable_day, payable_this_month, input_invoice',
       'id, updated_at, name, category, amount, account_id, note, breakeven_kind, payable_kind, payable_day, payable_this_month',
       'id, updated_at, name, category, amount, account_id, note, breakeven_kind, payable_kind, payable_day',
       'id, updated_at, name, category, amount, account_id, note, breakeven_kind, payable_kind',
@@ -829,10 +835,11 @@ class SupabaseRepository implements Repository {
     for (var i = 0;; i++) {
       try {
         rows = await q(layers[i]);
-        payableMonthReady = i == 0;
-        payableDayReady = i <= 1;
-        payableKindReady = i <= 2;
-        breakevenKindReady = i <= 3;
+        expenseInvoiceReady = i == 0;
+        payableMonthReady = i <= 1;
+        payableDayReady = i <= 2;
+        payableKindReady = i <= 3;
+        breakevenKindReady = i <= 4;
         break;
       } on PostgrestException catch (e) {
         if (!_noPlColumns(e) || i == layers.length - 1) rethrow;
@@ -843,7 +850,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item,
-      {bool isNew = false, bool withKind = true, bool withPayable = false, bool withPayableDay = false}) async {
+      {bool isNew = false, bool withKind = true, bool withPayable = false, bool withPayableDay = false, bool withInvoice = false}) async {
     final row = {
       'name': item.name.trim(),
       'category': item.category,
@@ -858,6 +865,8 @@ class SupabaseRepository implements Repository {
       if (withPayableDay) 'payable_day': item.payableKind == null ? null : item.payableDay,
       // 同一個月就要付（ops 0364）：跟匯款日一起選的，一起寫；資料庫還沒有就不寫
       if (withPayableDay && payableMonthReady) 'payable_this_month': item.payableKind != null && item.payableThisMonth,
+      // 有進項發票（ops 0366）：表單上有出現才寫
+      if (withInvoice) 'input_invoice': item.inputInvoice,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
@@ -1116,26 +1125,186 @@ class SupabaseRepository implements Repository {
     await _db.rpc('purchase_input_invoice_set', params: {'p_purchase': purchaseId, 'p_on': on});
   }
 
+  /// 確認資料庫有 0366 才放「零用金」「員工先墊」
   @override
-  Future<bool?> purchaseDrawerCash(String? purchaseId) async {
+  bool cashSourcesReady = false;
+
+  static CashSource _cashSourceOf(Map r) => CashSource(CashFrom.of(r['source']),
+      personId: r['person_id'] as String?, person: r['person_name'] as String?, repaidOn: toDate(r['repaid_on']));
+
+  @override
+  Future<CashSource?> purchaseCashSource(String? purchaseId) async {
     if (!AppConfig.selfSignup) return null;
     try {
+      const cols = 'purchase_id, source, person_id, person_name, repaid_on';
+      try {
+        final q = _db.from('purchase_cash_sources').select(cols);
+        final r = await (purchaseId == null ? q : q.eq('purchase_id', purchaseId)).limit(1);
+        cashSourcesReady = true;
+        if (purchaseId != null && r.isNotEmpty) return _cashSourceOf(r.first);
+      } on PostgrestException catch (e) {
+        if (!_missingTable(e)) rethrow;
+        cashSourcesReady = false; // 資料庫還沒有 0366：只有收銀機
+      }
       final q = _db.from('purchase_drawer_cash').select('purchase_id');
       final r = await (purchaseId == null ? q : q.eq('purchase_id', purchaseId)).limit(1);
-      return purchaseId != null && r.isNotEmpty;
+      return CashSource(purchaseId != null && r.isNotEmpty ? CashFrom.drawer : CashFrom.other);
     } catch (_) {
       return null;
     }
   }
 
   @override
+  Future<Map<String, CashSource>> purchaseCashSources(String storeId, List<String> purchaseIds) async {
+    if (!AppConfig.selfSignup || purchaseIds.isEmpty) return const {};
+    final out = <String, CashSource>{};
+    try {
+      // 編號放在網址裡，一次不能太多
+      for (var i = 0; i < purchaseIds.length; i += 80) {
+        final rows = await _db
+            .from('purchase_cash_sources')
+            .select('purchase_id, source, person_id, person_name, repaid_on')
+            .eq('store_id', storeId)
+            .inFilter('purchase_id', purchaseIds.sublist(i, i + 80 > purchaseIds.length ? purchaseIds.length : i + 80));
+        for (final r in rows) {
+          out[r['purchase_id'] as String] = _cashSourceOf(r);
+        }
+      }
+    } catch (_) {} // 只是清單上的小字，讀不到不擋
+    return out;
+  }
+
+  @override
+  Future<List<StaffAdvance>?> staffAdvances(String storeId) async {
+    if (!AppConfig.selfSignup) return null;
+    try {
+      return [
+        for (final r in _rpcRows(await _db.rpc('staff_advances', params: {'p_store': storeId})))
+          StaffAdvance(
+            purchaseId: r['purchase_id'] as String,
+            personId: r['person_id'] as String?,
+            person: r['person_name'] as String? ?? '',
+            date: toDate(r['purchase_date'])!,
+            amount: toDouble(r['amount']),
+            title: r['title'] as String? ?? '',
+            category: r['category_code'] as String?,
+            repaidOn: toDate(r['repaid_on']),
+            repaidFrom: r['repaid_from'] == null ? null : CashFrom.of(r['repaid_from']),
+            repaidBy: r['repaid_by'] as String?,
+          ),
+      ];
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      return null;
+    }
+  }
+
+  /// 剛剛被別人改過（XX_STALE）就丟 [StaleWrite]，畫面重讀
+  Future<T> _stale<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on PostgrestException catch (e) {
+      if (staleWriteOf(e) case final s?) throw s;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> repayAdvances(String storeId, List<String> purchaseIds, CashFrom from, double expect) => _stale(() async {
+        await _db.rpc('staff_advances_repay',
+            params: {'p_store': storeId, 'p_purchases': purchaseIds, 'p_from': from.key, 'p_expect': expect});
+      });
+
+  @override
+  Future<void> reopenAdvance(String purchaseId) async {
+    await _db.rpc('staff_advance_reopen', params: {'p_purchase': purchaseId});
+  }
+
+  @override
+  Future<PettyCash?> pettyCash(String storeId) async {
+    if (!AppConfig.selfSignup) return null;
+    try {
+      return PettyCash.fromJson(await _db.rpc('petty_cash', params: {'p_store': storeId}) as Map);
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      return null;
+    }
+  }
+
+  @override
+  Future<void> addPettyCash(String storeId, String requestId, DateTime day, double amount, {bool fromDrawer = false, String? note}) =>
+      _stale(() async {
+        await _db.rpc('petty_cash_add', params: {
+          'p_store': storeId,
+          'p_request': requestId,
+          'p_day': _day.format(day),
+          'p_amount': amount,
+          'p_from_drawer': fromDrawer,
+          'p_note': note,
+        });
+      });
+
+  @override
+  Future<void> countPettyCash(String storeId, String requestId, double counted, double expect, {String? note}) => _stale(() async {
+        await _db.rpc('petty_cash_count',
+            params: {'p_store': storeId, 'p_request': requestId, 'p_counted': counted, 'p_expect': expect, 'p_note': note});
+      });
+
+  @override
+  Future<void> deletePettyRow(String storeId, String id) => _stale(() async {
+        await _db.rpc('petty_cash_delete', params: {'p_store': storeId, 'p_id': id});
+      });
+
+  // ---------------- 0366 這個月做完了，鎖起來 ----------------
+  static Map<DateTime, MonthLock> _locksOf(dynamic raw) => {
+        for (final r in _rows(raw))
+          toDate(r['month'])!: MonthLock(toDate(r['month'])!, by: r['locked_by'] as String? ?? '', at: toDate(r['locked_at'])?.toLocal()),
+      };
+
+  @override
+  Future<Map<DateTime, MonthLock>?> monthLocks(String storeId) async {
+    try {
+      final rows = _rpcRows(await _db.rpc('month_locks', params: {'p_store': storeId}));
+      final Map<DateTime, MonthLock> locks = _remember(_ck('locks', [storeId]), rows, _locksOf);
+      return locks;
+    } on PostgrestException catch (e) {
+      if (_missingFn(e) || e.code == '42501') return null; // 資料庫還沒更新、兼職看不到帳
+      rethrow;
+    }
+  }
+
+  @override
+  Map<DateTime, MonthLock>? peekMonthLocks(String storeId) => _peek(_ck('locks', [storeId]), _locksOf);
+
+  @override
+  Future<void> setMonthLock(String storeId, DateTime month, bool on) async {
+    await _db.rpc('month_lock_set', params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month)), 'p_on': on});
+  }
+
+  @override
   Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async {
     if (!AppConfig.selfSignup) return const {};
+    final params = {'p_store': storeId, 'p_from': _day.format(from), 'p_to': _day.format(to)};
+    int n(Map r) => (r['n'] as num?)?.toInt() ?? 0;
     try {
-      final rows = _rpcRows(await _db.rpc('drawer_cash_days',
-          params: {'p_store': storeId, 'p_from': _day.format(from), 'p_to': _day.format(to)}));
+      // 分開寫是買東西、還員工代墊、還是放進零用金（ops 0366）
+      final out = <DateTime, DrawerOut>{};
+      for (final r in _rpcRows(await _db.rpc('drawer_cash_detail', params: params))) {
+        final d = toDate(r['biz_date'])!, was = out[d];
+        out[d] = (
+          amount: (was?.amount ?? 0) + toDouble(r['amount']),
+          count: (was?.count ?? 0) + n(r),
+          parts: [...?was?.parts, (what: r['what'] as String, amount: toDouble(r['amount']), count: n(r))],
+        );
+      }
+      return out;
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+    }
+    try {
+      final rows = _rpcRows(await _db.rpc('drawer_cash_days', params: params));
       return {
-        for (final r in rows) toDate(r['biz_date'])!: (amount: toDouble(r['amount']), count: (r['n'] as num?)?.toInt() ?? 0),
+        for (final r in rows) toDate(r['biz_date'])!: (amount: toDouble(r['amount']), count: n(r), parts: const []),
       };
     } on PostgrestException catch (e) {
       if (!_missingFn(e)) rethrow;
@@ -1299,8 +1468,10 @@ class SupabaseRepository implements Repository {
   Future<List<RecurringExpenseItem>> recurringExpenseItems(String storeId) async {
     Future<List<Map<String, dynamic>>> q(String cols) =>
         _db.from('recurring_expense_items').select(cols).eq('store_id', storeId).eq('active', true).order('created_at', ascending: true);
-    // 資料庫還沒有 0263（匯款日）、0262（列入待匯款）或 0142（科目、備註）：一層一層退回舊欄位
+    // 資料庫還沒有 0366（進項發票）、0263（匯款日）、0262（列入待匯款）或 0142（科目、備註）：一層一層退回舊欄位
     const layers = [
+      'id, name, category, amount, account_id, note, payable_kind, payable_months, payable_day, input_invoice_months, '
+          'recurring_expense_amounts(from_month, amount)',
       'id, name, category, amount, account_id, note, payable_kind, payable_months, payable_day, '
           'recurring_expense_amounts(from_month, amount)',
       'id, name, category, amount, account_id, note, payable_kind, payable_months, recurring_expense_amounts(from_month, amount)',
@@ -1311,7 +1482,7 @@ class SupabaseRepository implements Repository {
     for (var i = 0;; i++) {
       try {
         rows = await q(layers[i]);
-        payableDayReady = i == 0;
+        payableDayReady = i <= 1;
         break;
       } on PostgrestException catch (e) {
         if (!_noPlColumns(e) || i == layers.length - 1) rethrow;
@@ -1407,6 +1578,12 @@ class SupabaseRepository implements Repository {
   Future<void> setRecurringPayableDay(String itemId, int? day) async {
     final r = await _db.from('recurring_expense_items').update({'payable_day': day}).eq('id', itemId).select('id');
     if (r.isEmpty) throw Exception('message: 沒有權限修改（只有老闆可以）,');
+  }
+
+  @override
+  Future<void> setRecurringInvoice(String storeId, String itemId, bool on, DateTime month) async {
+    await _db.rpc('recurring_invoice_set',
+        params: {'p_store': storeId, 'p_id': itemId, 'p_on': on, 'p_month': _day.format(DateTime(month.year, month.month))});
   }
 
   @override
@@ -2897,7 +3074,7 @@ class SupabaseRepository implements Repository {
     List<PurchaseItem>? items,
     bool negate = false,
     String? expectedUpdatedAt,
-    bool? drawer,
+    CashSource? cash,
   }) async {
     final p = purchase;
     // created_by、period_month（新增時）由資料庫填入；client_request_id 防止重送重複
@@ -2936,13 +3113,14 @@ class SupabaseRepository implements Repository {
         if (purchaseId != null && expectedUpdatedAt != null) 'p_expected_updated_at': expectedUpdatedAt,
       };
       final slip = p.vendorSlipNo?.trim();
-      if (drawer != null) {
-        // 連「從收銀機拿的錢」一起存（ops 0361）：一個存不成就都不存；單號沒帶＝不動原本的
-        id = await _db.rpc('save_purchase_with_drawer', params: {
-          ...params,
-          'p_drawer': drawer,
-          if (slip != null) 'p_vendor_slip_no': slip,
-        }) as String;
+      if (cash != null) {
+        // 連「這筆錢從哪裡來」一起存（ops 0361、0366）：一個存不成就都不存；單號沒帶＝不動原本的
+        final all = {...params, if (slip != null) 'p_vendor_slip_no': slip};
+        final old = cash.from == CashFrom.drawer || cash.from == CashFrom.other; // 舊的資料庫只有收銀機、不是收銀機
+        id = await (cashSourcesReady || !old
+            ? _db.rpc('save_purchase_with_source',
+                params: {...all, 'p_source': cash.from.key, 'p_person': cash.from == CashFrom.staff ? cash.personId : null})
+            : _db.rpc('save_purchase_with_drawer', params: {...all, 'p_drawer': cash.from == CashFrom.drawer})) as String;
       } else if (purchaseId != null && slip == null) {
         // 舊畫面沒讀取單號時不送這一欄，保留已存的號碼。
         id = await _db.rpc('save_purchase_with_items', params: params) as String;
@@ -2995,6 +3173,32 @@ class SupabaseRepository implements Repository {
       } catch (_) {}
     }
     return id;
+  }
+
+  @override
+  Future<void> addPurchasePhoto(String storeId, String purchaseId, Uint8List jpeg, {bool slipDraft = false}) async {
+    // 路徑規則：receipts/{店家 id}/slips/…（資料庫與 Storage 權限都會檢查）
+    final path = '$storeId/slips/${const Uuid().v4()}.jpg';
+    await _db.storage.from('receipts').uploadBinary(path, jpeg, fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
+    try {
+      // 本來沒有照片才掛：兩支手機同時補拍，後到的不會蓋掉前一張
+      final r = await _db
+          .from('purchases')
+          .update({'photo_path': path, 'no_receipt': false})
+          .eq('id', purchaseId)
+          .eq('store_id', storeId)
+          .isFilter('photo_path', null)
+          .select('id, amount');
+      if (r.isEmpty) throw Exception('message: 這一筆已經有照片了，或是你不能改這一筆,');
+      if (slipDraft && toDouble(r.first['amount']) > 0) {
+        try {
+          await _db.rpc('create_photo_slip_draft', params: {'p_photo_path': path});
+        } catch (_) {} // 照片已經掛好了，草稿沒建成不影響進貨
+      }
+    } catch (e) {
+      await _db.storage.from('receipts').remove([path]).then<void>((_) {}, onError: (_) {});
+      rethrow;
+    }
   }
 
   @override
@@ -4867,6 +5071,7 @@ class SupabaseRepository implements Repository {
 
   /// 資料庫還沒套用 0112：當作沒有這個功能
   static bool _missingFn(PostgrestException e) => e.code == 'PGRST202' || e.code == '42883';
+  static bool _missingTable(PostgrestException e) => e.code == 'PGRST205' || e.code == '42P01';
 
   @override
   Future<KioskMine?> kioskMine() async {
@@ -5487,6 +5692,20 @@ class SupabaseRepository implements Repository {
     } on PostgrestException catch (e) {
       if (e.code != 'PGRST202' && e.code != '42883') rethrow;
       return _rpcRows(await _db.rpc('payables_month', params: params)).map(PayableItem.fromRow).toList();
+    }
+  }
+
+  @override
+  Future<List<(DateTime, PayableItem)>> payablesExport(String storeId, DateTime from, DateTime to) async {
+    try {
+      final rows = _rpcRows(await _db.rpc('payables_export', params: {'p_store': storeId, 'p_from': _month(from), 'p_to': _month(to)}));
+      return [for (final r in rows) (toDate(r['month'])!, PayableItem.fromRow(r))];
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      return [ // 資料庫還沒有 0366：一個月一個月讀
+        for (var m = DateTime(from.year, from.month); !m.isAfter(to); m = DateTime(m.year, m.month + 1))
+          for (final i in await payablesMonth(storeId, m)) (m, i),
+      ];
     }
   }
 

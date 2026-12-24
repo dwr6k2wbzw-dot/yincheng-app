@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/month_lock.dart';
 import '../data/payables.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
@@ -15,10 +16,13 @@ import '../theme.dart';
 import '../widgets/salary_confirm.dart';
 import '../widgets/common.dart';
 import '../widgets/dot_leader.dart';
+import '../widgets/month_lock_bar.dart';
 import 'dashboard_screen.dart';
 import 'payables_screen.dart';
 import 'payroll_screen.dart';
+import 'petty_cash_screen.dart';
 import 'purchases_screen.dart';
+import 'staff_advances_screen.dart';
 import 'staff_screen.dart';
 import 'vendor_bill_screen.dart';
 import '../widgets/read_only.dart';
@@ -75,6 +79,17 @@ class _LedgerData {
   double vendorTotal = 0;
   List<PayableItem>? payables; // 只有老闆
   VendorTicks? ticks; // null＝讀不到（或這個人不能核對）
+
+  /// 鎖起來的月份（ops 0366）；null＝資料庫還沒更新，不放按鈕
+  Map<DateTime, MonthLock>? locks;
+  bool get locked => locks?.containsKey(month) ?? false;
+
+  /// 員工代墊、零用金（ops 0366，只有公版）：不分月份，看現在還欠多少、剩多少；null＝沒有這個功能或看不到
+  List<StaffAdvance>? advances;
+  PettyCash? petty;
+
+  /// 整家扣完是負的廠商（退貨比進貨多，只有公版列出來；第 6 批 C-28）：不用匯，下個月記得跟他扣
+  List<_Vendor> owing = const [], lastOwing = const [];
 }
 
 class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
@@ -205,6 +220,17 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       else
         Future.value(null),
       _readTicks(repo, checkMember, m),
+      repo.monthLocks(sid).then<Map<DateTime, MonthLock>?>((v) => v, onError: (_) => null),
+      if (AppConfig.selfSignup && checkMember != null) ...[
+        repo.staffAdvances(sid).then<List<StaffAdvance>?>((v) => v, onError: (_) => null),
+        repo.pettyCash(sid).then<PettyCash?>((v) => v, onError: (_) => null),
+        // 上個月退貨比進貨多的廠商：這個月記得扣
+        repo.monthPurchases(sid, DateTime(m.year, m.month - 1)).then<List<Purchase>>((v) => v, onError: (_) => const <Purchase>[]),
+      ] else ...[
+        Future.value(null),
+        Future.value(null),
+        Future.value(const <Purchase>[]),
+      ],
     ]);
     // 類別名稱、舊類別合併（0048）、廠商名稱設定（0166）：跟「進貨與庫存」同一套
     final costCats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
@@ -213,6 +239,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     d.confirms = r[0] as Set<String>?;
     d.payroll = r[1] as PayrollReport?;
     d.payrollHidden = !payrollOk;
+    d.locks = r[5] as Map<DateTime, MonthLock>?;
+    d.advances = r[6] as List<StaffAdvance>?;
+    d.petty = r[7] as PettyCash?;
     d.categoryNames = {for (final c in costCats) c.code: c.name};
     d.displayAs = {for (final c in costCats) if (c.displayAs != null) c.code: c.displayAs!};
     final byCat = <String, _VendorCat>{};
@@ -243,6 +272,10 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       for (final v in c.vendors.values) {
         net[v.name] = (net[v.name] ?? 0) + v.total;
       }
+    }
+    if (AppConfig.selfSignup) {
+      d.owing = _owing(net);
+      d.lastOwing = _owing(_netOf(r[8] as List<Purchase>, rules));
     }
     for (final c in byCat.values) {
       c.vendors.removeWhere((name, v) {
@@ -275,6 +308,23 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   }
 
   bool _firstLoad = true;
+
+  /// 月結廠商各家扣完是多少
+  static Map<String, double> _netOf(List<Purchase> rows, VendorRules rules) {
+    final net = <String, double>{};
+    for (final p in rows) {
+      if (p.paidBy == 'petty_cash' || !p.counted) continue;
+      final name = vendorGroupName(p, rules);
+      net[name] = (net[name] ?? 0) + p.amount;
+    }
+    return net;
+  }
+
+  /// 扣完是負的（退貨比進貨多）：多的在前面
+  static List<_Vendor> _owing(Map<String, double> net) => [
+        for (final e in net.entries)
+          if (e.value < 0 && e.key != '未填廠商') _Vendor(e.key)..total = e.value,
+      ]..sort((a, b) => a.total.compareTo(b.total));
 
   void _shift(int n) {
     final next = DateTime(_month.year, _month.month + n);
@@ -443,6 +493,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
                   _monthBar(),
+                  if (d != null && d.locked) _lockedStrip(d),
                   if (d == null)
                     const Padding(
                         padding: EdgeInsets.all(32),
@@ -456,6 +507,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                     _payrollCard(d),
                     const SizedBox(height: 12),
                     _vendorCard(d),
+                    ..._cashCards(d),
                     if (_owner) ...[
                       const SizedBox(height: 12),
                       _payablesCard(d, updating: updating),
@@ -472,6 +524,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                         ),
                       ),
                     ],
+                    if (_canLock(d)) ...[const SizedBox(height: 12), _lockCard(d)],
+                    if (d.petty != null && !d.petty!.used) _pettyStart(),
                   ])),
                 ]),
           );
@@ -508,6 +562,212 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       ]),
     );
   }
+
+  // ---------------- 這個月做完了，鎖起來（第 6 批 C-15，ops 0366） ----------------
+  bool _locking = false;
+  bool _canLock(_LedgerData d) => d.locks != null && !d.locked && d.month.isBefore(bizMonth()) && _m.isManager;
+
+  /// 店裡真正的老闆才能解鎖（打開「帳務」的店長在這一頁看起來像老闆）
+  bool get _realOwner => AppScope.of(context).memberships.any((m) => m.storeId == _sid && m.role == Role.owner);
+
+  Widget _lockedStrip(_LedgerData d) => MonthLockStrip(
+        '${d.month.month} 月的帳已經鎖起來',
+        sub: [
+          d.locks![d.month]!.who,
+          if (!_realOwner) '要改請老闆解鎖',
+        ].join('・'),
+        action: !_realOwner
+            ? null
+            : ReadOnlyGate(
+                label: '解鎖',
+                child: TextButton(key: const Key('ledger-unlock'), onPressed: _locking ? null : () => _unlock(d), child: const Text('解鎖'))),
+      );
+
+  Widget _lockCard(_LedgerData d) => Card(
+        key: const Key('ledger-lock-card'),
+        margin: _cardMargin,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(children: [
+            const Icon(Icons.lock_open_outlined, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${d.month.month} 月的帳做完了？', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text('鎖起來，舊的數字就不會再被改到。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            ReadOnlyGate(
+              label: '鎖起來',
+              child: OutlinedButton(
+                  key: const Key('ledger-lock'), onPressed: _locking ? null : () => _lock(d), child: Text(_locking ? '看一下…' : '鎖起來')),
+            ),
+          ]),
+        ),
+      );
+
+  /// 鎖之前先看還有什麼沒做完：哪幾天沒記營收、差額待核對的，按下去才讀
+  Future<List<String>> _lockTodo(_LedgerData d) async {
+    final repo = _repo, sid = _sid, m = d.month, end = DateTime(m.year, m.month + 1, 0);
+    Future<T> safe<T>(Future<T> f, T or) => f.then<T>((v) => v, onError: (_) => or);
+    final r = await Future.wait<dynamic>([
+      safe(repo.dailyRevenueBetween(sid, m, end), const <DailyRevenue>[]),
+      safe<List<int>>(repo.storeHours(sid).then((h) => h?.closed ?? const <int>[]), const <int>[]),
+      safe(repo.specialDays(sid, m, end), const <ReservationSpecialDay>[]),
+      AppConfig.selfSignup ? safe(repo.revenueGapPendingDays(sid), const <DateTime>[]) : Future.value(const <DateTime>[]),
+    ]);
+    return monthLockTodo(
+      m,
+      payrollVisible: !d.payrollHidden && d.payroll != null,
+      payrollStatus: d.payroll?.status,
+      vendorsOpen: d.ticks?.rows.where((v) => !_ticked(v)).length ?? 0,
+      noRevenue: daysWithoutRevenue(m,
+          recorded: [for (final x in r[0] as List<DailyRevenue>) x.date],
+          weeklyOff: r[1] as List<int>,
+          closed: [for (final x in r[2] as List<ReservationSpecialDay>) if (x.closed) x.day]),
+      gapDays: (r[3] as List<DateTime>).where((x) => x.year == m.year && x.month == m.month).length,
+    );
+  }
+
+  Future<void> _lock(_LedgerData d) async {
+    setState(() => _locking = true);
+    final todo = await _lockTodo(d);
+    if (!mounted) return;
+    setState(() => _locking = false);
+    if (d.month != _month || d.access != _access) return;
+    final m = d.month.month, muted = TextStyle(color: AppColors.muted, height: 1.5);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        title: Text('把 $m 月鎖起來？'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$m 月的營收、進貨、支出、薪資都不能再改，只有老闆能解鎖。待匯款照樣可以勾「已匯款」。', style: const TextStyle(height: 1.5)),
+          if (!AppConfig.selfSignup) ...[
+            const SizedBox(height: 10),
+            Text('鎖了之後，日報表再改 $m 月，App 也不會跟著更新。', style: const TextStyle(height: 1.5)),
+          ],
+          const SizedBox(height: 16),
+          if (todo.isEmpty)
+            Text('該做的都做完了。', key: const Key('lock-ready'), style: TextStyle(color: AppColors.good, height: 1.5))
+          else ...[
+            Text('鎖之前先看一下', style: TextStyle(color: AppColors.warn, fontWeight: FontWeight.w600)),
+            for (final t in todo) Padding(padding: const EdgeInsets.only(top: 6), child: Text(t, style: muted)),
+          ],
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
+          FilledButton(key: const Key('ledger-lock-go'), onPressed: () => Navigator.pop(c, true), child: const Text('鎖起來')),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await _setLock(d.month, true);
+  }
+
+  Future<void> _unlock(_LedgerData d) async {
+    final m = d.month.month;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('解鎖 $m 月？'),
+        content: Text('解鎖之後，$m 月的營收、進貨、支出、薪資又可以改。改完記得再鎖起來。', style: const TextStyle(height: 1.5)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
+          FilledButton(key: const Key('ledger-unlock-go'), onPressed: () => Navigator.pop(c, true), child: const Text('解鎖')),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await _setLock(d.month, false);
+  }
+
+  Future<void> _setLock(DateTime month, bool on) async {
+    if (_locking) return;
+    final sid = _sid;
+    setState(() => _locking = true);
+    try {
+      await _repo.setMonthLock(sid, month, on);
+      monthLocksChanged.value++;
+      if (mounted) showMessage(context, on ? '${month.month} 月鎖起來了' : '${month.month} 月解鎖了', top: true);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) {
+        _locking = false;
+        if (_sid == sid) _reload();
+      }
+    }
+  }
+
+  // ---------------- 員工代墊、零用金（第 6 批 C-24，ops 0366，只有公版） ----------------
+  Widget _cashCard({required Key key, required IconData icon, required String title, required String line, String? value, required Widget Function() page}) =>
+      Card(
+        key: key,
+        margin: _cardMargin,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page()));
+            if (mounted) _reload();
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+            child: Row(children: [
+              Icon(icon, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  Text(line, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ]),
+              ),
+              if (value != null) Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+              const Icon(Icons.chevron_right),
+            ]),
+          ),
+        ),
+      );
+
+  /// 有人先墊過、記過零用金才放；沒用到的店不會多出東西
+  List<Widget> _cashCards(_LedgerData d) {
+    final open = advancesOpen(d.advances ?? const []);
+    return [
+      if ((d.advances ?? const []).isNotEmpty) ...[
+        const SizedBox(height: 12),
+        _cashCard(
+            key: const Key('ledger-advances'),
+            icon: Icons.volunteer_activism_outlined,
+            title: '員工代墊',
+            line: open.isEmpty ? '都還清了' : '還沒還：${open.map((p) => '${p.person} ${ntd(p.total)}').join('、')}',
+            page: () => StaffAdvancesScreen(membership: _m, pettyUsed: d.petty?.used ?? false)),
+      ],
+      if (d.petty?.used ?? false) ...[
+        const SizedBox(height: 12),
+        _cashCard(
+            key: const Key('ledger-petty'),
+            icon: Icons.savings_outlined,
+            title: '零用金',
+            line: d.petty!.balance < 0 ? '花的比放進去的多，看看是不是漏記' : '現在應該剩',
+            value: ntd(d.petty!.balance),
+            page: () => PettyCashScreen(membership: _m)),
+      ],
+    ];
+  }
+
+  Widget _pettyStart() => Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: TextButton.icon(
+              key: const Key('ledger-petty-start'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PettyCashScreen(membership: _m)));
+                if (mounted) _reload();
+              },
+              icon: const Icon(Icons.savings_outlined, size: 18),
+              label: const Text('店裡有放零用金？從這裡開始記')),
+        ),
+      );
 
   /// 公版：卡片跟別頁左右對齊（Card 預設內縮 4；驗收 2026-12-22）；兩家店照舊
   static const EdgeInsets? _cardMargin = AppConfig.selfSignup ? EdgeInsets.zero : null;
@@ -615,7 +875,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w600)),
           ]),
           if (empty)
-            Text('${_month.month} 月沒有月結的進貨', style: muted)
+            Text('${_month.month} 月沒有月結的進貨', style: muted) // 只有退貨的寫在最下面
           else if (member == null)
             Text('要勾「已核對」，請用看得到進貨的老闆或店長帳號。', style: muted)
           else if (ticks == null)
@@ -671,10 +931,26 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             for (final v in loose)
               _vendorRow(d, v, name: v.vendor!, amount: v.cents / 100, open: 0, count: v.count, first: true, id: 'loose'),
           ],
+          ..._owingLines(d, muted),
         ]),
       ),
     );
   }
+
+  /// 退貨比進貨多的廠商：不用匯，但要讓店家知道、下個月記得扣（第 6 批 C-28；原本整家不見、也沒說）
+  List<Widget> _owingLines(_LedgerData d, TextStyle muted) => [
+        for (final v in d.owing)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('${v.name}退貨比進貨多 ${ntd(-v.total)}，這個月不用匯，下個月記得跟他扣。', key: Key('ledger-owing-${v.name}'), style: muted),
+          ),
+        for (final v in d.lastOwing)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('${v.name}上個月退貨還多 ${ntd(-v.total)}，這個月對帳記得扣掉。',
+                key: Key('ledger-last-owing-${v.name}'), style: muted.copyWith(color: AppColors.warn)),
+          ),
+      ];
 
   static TextStyle get _caption => TextStyle(color: AppColors.muted, fontSize: AppType.caption);
 

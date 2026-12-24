@@ -24,6 +24,7 @@ import '../services/reservation_xlsx.dart' show reservationXlsxMime;
 import '../services/revenue_xlsx.dart';
 import 'revenue_import_screen.dart';
 import 'revenue_lines_screen.dart';
+import '../widgets/month_lock_bar.dart';
 import '../widgets/read_only.dart';
 
 /// 匯入的那一天（日報表 Excel、POS 報表檔案）：正職只能看
@@ -568,6 +569,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
               nav,
               // 固定佔一格：載入條出現、消失時，下面的卡片位置不變，品項累計才不會被重建、重查
               SizedBox(height: 2, child: loading ? const LinearProgressIndicator(minHeight: 2) : null),
+              MonthLockBar(storeId: widget.membership.storeId, month: _month),
               // 兩家店也有這個月的合計（老闆 2026-12-22）：沒有公版那排按鈕，直接放在月份下面
               if (!AppConfig.selfSignup && total != null) total,
               if (banner != null) banner,

@@ -21,26 +21,32 @@ import 'package:yincheng_ops/screens/revenue_lines_screen.dart';
 import 'package:yincheng_ops/screens/revenue_screen.dart';
 import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/common.dart' show SelectChip;
 
 const _store = 'demo-new';
 final _owner = Membership(storeId: _store, storeName: '測試店', role: Role.owner, displayName: '示範');
 
 class _Repo extends DemoRepository {
-  /// 存進貨時帶的「從收銀機拿的錢」（null＝沒帶）
-  final sent = <bool?>[];
+  /// 存進貨時帶的「這筆錢從哪裡來」（null＝沒帶）
+  final sent = <CashFrom?>[];
 
   /// 資料庫還沒更新到 ops 0361
   bool oldDatabase = false;
 
+  /// 資料庫只到 0361：只有收銀機，沒有零用金、員工先墊
+  bool drawerOnly = false;
   @override
-  Future<bool?> purchaseDrawerCash(String? purchaseId) async => oldDatabase ? null : await super.purchaseDrawerCash(purchaseId);
+  bool get cashSourcesReady => !drawerOnly;
+
+  @override
+  Future<CashSource?> purchaseCashSource(String? purchaseId) async => oldDatabase ? null : await super.purchaseCashSource(purchaseId);
 
   @override
   Future<String> savePurchaseWithItems(
-      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt, bool? drawer}) {
-    sent.add(drawer);
+      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt, CashSource? cash}) {
+    sent.add(cash?.from);
     return super.savePurchaseWithItems(
-        purchaseId: purchaseId, purchase: purchase, items: items, negate: negate, expectedUpdatedAt: expectedUpdatedAt, drawer: drawer);
+        purchaseId: purchaseId, purchase: purchase, items: items, negate: negate, expectedUpdatedAt: expectedUpdatedAt, cash: cash);
   }
 
   /// 點單早就有收刷卡、收款方式卻沒有「刷卡」的店（這一版之前開好的）
@@ -101,8 +107,8 @@ String _id(RevenueLineSet s, String name) => s.all.firstWhere((l) => l.name == n
 
 void main() {
   group('公版', () {
-    testWidgets('新增進貨選現金：「從收銀機拿的錢」預設打勾；月結的沒有這一格', (tester) async {
-      await _open(tester, 'bar', PurchaseFormScreen(membership: _owner));
+    testWidgets('資料庫只到 0361：照舊只問是不是從收銀機拿的，預設打勾；月結的沒有這一格', (tester) async {
+      await _open(tester, 'bar', PurchaseFormScreen(membership: _owner), before: (repo) async => repo.drawerOnly = true);
       final box = find.byKey(const Key('from-drawer'));
       Finder pay(String t) => find.descendant(of: find.byType(SegmentedButton<String>).first, matching: find.text(t));
       expect(box, findsNothing);
@@ -119,7 +125,7 @@ void main() {
       await _close(tester);
     });
 
-    testWidgets('修改進貨：勾跟進貨一次存；改成月結就把勾拿掉（Codex P1）', (tester) async {
+    testWidgets('修改進貨：來源跟進貨一次存；改成月結就拿掉（Codex P1）', (tester) async {
       final day = DateTime(2026, 4, 3);
       final repo = await _open(tester, 'bar', const Scaffold(body: Text('首頁')));
       late String id;
@@ -147,21 +153,23 @@ void main() {
         await tester.runAsync(read);
       }
 
-      final box = find.byKey(const Key('from-drawer'));
+      final box = find.byKey(const Key('cash-source')), drawer = find.byKey(const Key('cash-drawer'));
+      Future<CashFrom> from() async => (await tester.runAsync(() => repo.purchaseCashSource(id)))!.from;
+      bool on(String key) => tester.widget<SelectChip>(find.byKey(Key('cash-$key'))).selected;
       repo.sent.clear();
       await edit(() async {
-        expect(tester.widget<CheckboxListTile>(box).value, isFalse, reason: '原本沒勾，照原本的');
-        await tester.tap(box);
+        expect((on('other'), on('drawer')), (true, false), reason: '原本沒選，照原本的');
+        await tester.tap(drawer);
       });
-      expect(repo.sent, [true]);
-      expect(await tester.runAsync(() => repo.purchaseDrawerCash(id)), isTrue);
+      expect(repo.sent, [CashFrom.drawer]);
+      expect(await from(), CashFrom.drawer);
       await edit(() async {
-        expect(tester.widget<CheckboxListTile>(box).value, isTrue);
+        expect(on('drawer'), isTrue);
         await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>).first, matching: find.text('月結廠商')));
       });
-      expect(repo.sent, [true, false]);
+      expect(repo.sent, [CashFrom.drawer, CashFrom.other]);
       expect(row.paidBy, 'vendor');
-      expect(await tester.runAsync(() => repo.purchaseDrawerCash(id)), isFalse);
+      expect(await from(), CashFrom.other);
       // 資料庫還沒更新：沒有這一格，現金進貨照原本的存（Codex P1）
       repo.oldDatabase = true;
       await edit(() async {
@@ -169,7 +177,7 @@ void main() {
         await _settle(tester, 2);
         expect(box, findsNothing);
       });
-      expect(repo.sent, [true, false, null]);
+      expect(repo.sent, [CashFrom.drawer, CashFrom.other, null]);
       expect(row.paidBy, 'petty_cash');
       await _close(tester);
     });
@@ -189,7 +197,7 @@ void main() {
             purchase: NewPurchase(
                 storeId: _store, purchaseDate: day, categoryCode: cat, vendorName: '測試菜行', amount: 1500, paidBy: 'petty_cash',
                 clientRequestId: 'r1', noReceipt: true),
-            drawer: true);
+            cash: const CashSource(CashFrom.drawer));
       }).then((repo) async {
         await tester.pumpWidget(AppScope(
             state: AppState(repo)
