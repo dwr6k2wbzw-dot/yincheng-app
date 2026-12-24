@@ -103,6 +103,10 @@ StaleWrite leaveHoursStale(double? now) => StaleWrite(now == null
     ? '剛剛有人改過這個時數，這次沒有存'
     : '剛剛有人改成一天 ${now == now.roundToDouble() ? now.toInt() : now} 小時，這次沒有存');
 
+/// 廠商資料打開之後，別支手機改過、刪掉了（結帳日也在這裡，蓋掉會讓貨款算錯月份；Codex P1）
+const vendorStaleText = '你打開之後，這家廠商的資料被改過了。為了不蓋掉，這次沒有存';
+const vendorGoneText = '你打開之後，這家廠商的資料被刪掉了，這次沒有存';
+
 /// 每月固定支出改金額時，那一筆剛被別台改過、刪掉
 const recurringStaleText = '這筆每月固定支出的金額剛剛被改過';
 const recurringGoneText = '這筆每月固定支出剛剛被刪掉了';
@@ -453,8 +457,9 @@ abstract class Repository {
 
   // 廠商資料（0076：只有老闆、店長；資料庫 RLS 也只允許這兩種角色）
   Future<List<VendorContact>> vendorContacts(String storeId);
-  Future<void> saveVendorContact(String storeId, VendorContact v);
-  Future<void> deleteVendorContact(String id);
+  /// 回存進去的那一份（編號、修改時間）。打開之後別支手機改過、刪掉了就不存，丟 [StaleWrite]
+  Future<VendorContact> saveVendorContact(String storeId, VendorContact v);
+  Future<void> deleteVendorContact(VendorContact v);
 
   // 廠商名稱設定（0166）：看得到進貨的人讀得到；只有老闆、店長能新增、修改、刪除（資料庫 RLS 也是這樣）
   Future<List<VendorRule>> vendorRules(String storeId);

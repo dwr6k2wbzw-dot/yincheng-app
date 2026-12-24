@@ -986,19 +986,35 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> saveVendorContact(String storeId, VendorContact v) async {
+  Future<VendorContact> saveVendorContact(String storeId, VendorContact v) async {
     if (v.id == null) {
-      await _db.from('vendor_contacts').insert({...v.toRow(), 'store_id': storeId});
-    } else {
-      final r = await _db.from('vendor_contacts').update(v.toRow()).eq('id', v.id!).select('id');
-      if (r.isEmpty) throw Exception('message: 沒有權限修改（只有老闆、店長可以）,');
+      final r = await _db.from('vendor_contacts').insert({...v.toRow(), 'store_id': storeId}).select();
+      return VendorContact.fromRow(r.first);
     }
+    var q = _db.from('vendor_contacts').update(v.toRow()).eq('id', v.id!);
+    if (v.updatedAt != null) q = q.eq('updated_at', v.updatedAt!);
+    final r = await q.select();
+    if (r.isNotEmpty) return VendorContact.fromRow(r.first);
+    if (!await _vendorSame(v)) throw const StaleWrite(vendorGoneText);
+    throw Exception('message: 沒有權限修改（只有老闆、店長可以）,');
+  }
+
+  /// 廠商資料改不到、刪不到：被別人改過了就丟 [StaleWrite]；已經不在了回 false
+  Future<bool> _vendorSame(VendorContact v) async {
+    if (v.updatedAt == null) return true;
+    final now = await _db.from('vendor_contacts').select('updated_at').eq('id', v.id!).maybeSingle();
+    if (now == null) return false;
+    if (!sameInstant(now['updated_at'] as String?, v.updatedAt!)) throw const StaleWrite(vendorStaleText);
+    return true;
   }
 
   @override
-  Future<void> deleteVendorContact(String id) async {
-    final r = await _db.from('vendor_contacts').delete().eq('id', id).select('id');
-    if (r.isEmpty) throw Exception('message: 沒有權限刪除（只有老闆、店長可以）,');
+  Future<void> deleteVendorContact(VendorContact v) async {
+    var q = _db.from('vendor_contacts').delete().eq('id', v.id!);
+    if (v.updatedAt != null) q = q.eq('updated_at', v.updatedAt!);
+    final r = await q.select('id');
+    if (r.isNotEmpty || !await _vendorSame(v)) return; // 別支手機已經刪掉了：一樣是刪掉
+    throw Exception('message: 沒有權限刪除（只有老闆、店長可以）,');
   }
 
   // ---------------- 0166 廠商名稱設定 ----------------
