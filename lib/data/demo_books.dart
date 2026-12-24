@@ -219,4 +219,12 @@ mixin DemoBooks {
     }
     _petty[storeId] = [...petty];
   }
+
+  /// 自己開的新店從空白開始
+  void clearBooks() {
+    _locks.clear();
+    demoCash.clear();
+    _repaid.clear();
+    _petty.clear();
+  }
 }

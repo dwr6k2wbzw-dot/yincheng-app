@@ -81,6 +81,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       _revenue['yc'] = _sampleCashAndDelivery(_revenue['yc']!, set);
       _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
       _seedCafe();
+      _seedBooks();
     } else {
       // 兩家店那一份：開關照以前寫死的（StoreFeatures.legacy 用店名查，開關本身用店的 id 記，ops 0291）
       StoreFeatures.remember('yc', _ycName, null);
@@ -514,6 +515,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _products.clear();
     _demoLast.clear();
     _purchases.clear();
+    clearBooks();
+    _inputInvoices.clear();
     _counts.clear();
     _lines.clear();
     _requestIds.clear();
@@ -3414,6 +3417,22 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   ({Purchase row, String storeId})? booksPurchase(String id) {
     final p = _purchases.where((x) => x.id == id).firstOrNull;
     return p == null ? null : (row: p, storeId: _cafePurchaseIds.contains(id) ? 'xc' : _bookStore);
+  }
+
+  /// 範例酒吧一打開就看得到員工代墊、零用金、進項發票長什麼樣子（第 6 批 C-24、C-25）：用原本就有的進貨，金額、成本都不變
+  void _seedBooks() {
+    final cash = [for (final p in booksPurchases('yc')) if (p.paidBy == 'petty_cash' && p.counted) p]
+      ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+    if (cash.length < 2) return;
+    final d = cash[1].purchaseDate;
+    seedBooks('yc', cash: [
+      (id: cash[0].id, cash: const CashSource(CashFrom.staff, personId: 'f1', person: '小安')),
+      (id: cash[1].id, cash: const CashSource(CashFrom.petty)),
+    ], petty: [
+      PettyRow(id: 'pm-demo', kind: 'in', day: DateTime(d.year, d.month, d.day - 1), amount: 5000, note: '從保險箱拿', by: '示範老闆'),
+    ]);
+    // 酒商、食材行都有開發票，月結的都勾了
+    _inputInvoices.addAll([for (final p in booksPurchases('yc')) if (p.paidBy == 'vendor' && p.counted) p.id]);
   }
 
   /// 除了範例咖啡館，進貨不分店（同一份清單）：鎖帳、代墊照正在看的那一家

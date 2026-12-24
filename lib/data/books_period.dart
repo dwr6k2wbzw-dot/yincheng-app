@@ -53,10 +53,16 @@ class PeriodStatement {
     return [for (final e in by.entries) if (e.value.any((v) => v != 0)) PeriodRow(e.key, e.value)];
   }
 
+  /// 有的月份短收、有的溢收，還有「未選科目：網路費」這種帶名字的：各月份併成同一列
+  static String _miscName(String name) => switch (name) {
+        '現金短收' || '現金溢收' => '現金短收（負的是溢收）',
+        _ when name.startsWith('未選科目') => '未選科目',
+        _ => name,
+      };
   static Iterable<(String, double)> _details(List<PlDetail> l) => [for (final x in l) (x.label, x.amount)];
   List<PeriodRow> get revenue => _rows((s) => _details(s.revenue));
   List<PeriodRow> get purchase => _rows((s) => _details(s.purchase));
-  List<PeriodRow> get misc => _rows((s) => [for (final a in s.misc) (a.name, a.amount)]);
+  List<PeriodRow> get misc => _rows((s) => [for (final a in s.misc) (_miscName(a.name), a.amount)]);
   List<PeriodRow> get rent => _rows((s) => _details(s.rent));
   List<PeriodRow> get payroll => _rows((s) => _details(s.payroll));
 
