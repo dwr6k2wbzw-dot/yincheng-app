@@ -1515,6 +1515,39 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
 
   @override
   Future<bool> payrollAccess(String storeId) async => !_staffAt(storeId);
+
+  /// 同資料庫 0363：自己新增的正職，到職滿半年、還沒調過特休的
+  @override
+  Future<List<SpecialLeaveHint>?> specialLeaveHints(String storeId) async {
+    if (_staffAt(storeId)) return const [];
+    final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+    final d = await shiftMonth(storeId, now);
+    return [
+      for (final p in d.people)
+        if (p.isFull && p.active && p.hireDate != null && _addedByUser(p.id) && !_leaveAdj.containsKey(p.id))
+          if (lsaSpecialGrants(p.hireDate!, years: 60).where((g) => !g.$1.isAfter(today)).lastOrNull case final g?)
+            SpecialLeaveHint(
+                personId: p.id,
+                name: p.label,
+                hireDate: p.hireDate!,
+                from: g.$1,
+                to: switch (lsaSpecialGrants(p.hireDate!, years: 60).firstWhere((x) => x.$1.isAfter(today)).$1) {
+                  final n => DateTime(n.year, n.month, n.day - 1)
+                },
+                days: g.$2.toDouble(),
+                marked: d.leaveDays(p.id).toInt()),
+    ];
+  }
+
+  @override
+  Future<double> beginSpecialLeave(String personId, double used, {required double days}) async {
+    _roGuard();
+    if (used > days) throw Exception('message: 已經用了幾天請填 0～${dayText(days)}，可以有半天（0.5）,');
+    final now = DateTime.now();
+    await setSpecialLeave(personId, days - used, month: DateTime(now.year, now.month));
+    return days - used;
+  }
+
   @override
   Future<void> setSpecialLeave(
     String personId,
@@ -2366,11 +2399,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
   @override
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
-      {String mode = 'new', String? personId}) async {
+      {String mode = 'new', String? personId, bool? managerPayroll}) async {
     _roGuard();
     if (mode == 'person' && (personId == null || storeIds.length != 1)) {
       throw Exception('message: 對到班表上已經有的人，一次只能邀一家店,');
     }
+    final perms = _invitePayroll(storeIds, role, managerPayroll);
     final code = await createInvite(storeIds, role, name);
     // 示範版沒有人真的用碼加入：只記在等待加入的那一張上，畫面看得到會怎麼對應
     final i = _demoInvites.first;
@@ -2382,9 +2416,20 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         expiresAt: i.expiresAt,
         invitedBy: currentUserId,
         shiftMode: mode,
-        shiftPersonId: personId);
+        shiftPersonId: personId,
+        perms: perms);
     return code;
   }
+
+  /// 邀請店長時選的「看得到大家的薪水」（同資料庫 0363 app.invite_payroll_set）：跟這家店的預設一樣就不另外記
+  Map<String, bool> _invitePayroll(List<String> storeIds, Role role, bool? on) {
+    if (on == null) return const {};
+    if (role != Role.manager) throw Exception('message: 「看得到大家的薪水」只有邀請店長時才能選,');
+    if (_isStaff || _email.contains('manager')) throw Exception('message: 店長看不看得到薪資，只有老闆能決定,');
+    return permsNormalize(role, {'payroll': on}, managerPayroll: _managerPayrollOf(storeIds.first));
+  }
+
+  bool _managerPayrollOf(String storeId) => _attSettings[storeId]?.managerPayroll ?? storeId != 'demo-new'; // 新開的店預設關（ops 0363）
 
   @override
   Future<StaffCreateResult> staffCreate(
@@ -2393,9 +2438,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       required List<String> stores,
       List<String> support = const [],
       Role? role,
-      bool pin = true}) async {
+      bool pin = true,
+      bool? managerPayroll}) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 只有老闆或店長可以新增員工,');
+    if (role != null) _invitePayroll(stores.isEmpty ? support : stores, role, managerPayroll); // 不能選的先擋，不建人
     final full = fullName.trim();
     if (full.isEmpty) throw Exception('message: 請填名字,');
     final all = [...stores, ...support.where((s) => !stores.contains(s))];
@@ -2429,7 +2476,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         if (thePin != null) _pins[id] = thePin;
       }
     }
-    final code = role == null ? null : await createInvite(all, role, full);
+    final code = role == null
+        ? null
+        : managerPayroll == null
+            ? await createInvite(all, role, full)
+            : await createStaffInvite(all, role, full, managerPayroll: managerPayroll);
     return StaffCreateResult(people: people, pin: thePin, code: code);
   }
 
@@ -2446,7 +2497,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
 
   @override
   Future<List<MemberInfo>> storeMembers(String storeId) async => [
-        for (final m in _demoMembers) m.withPerms(m.perms, permsEffective(m.role, m.perms, staffMoney: _staffMoneyOk(storeId)), m.label),
+        for (final m in _demoMembers) m.withPerms(m.perms, permsEffective(m.role, m.perms, staffMoney: _staffMoneyOk(storeId), managerPayroll: _managerPayrollOf(storeId)), m.label),
       ];
 
   @override
@@ -2463,8 +2514,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (m.role == Role.owner) throw Exception('message: 老闆的權限不能調整,');
     final lbl = (label ?? '').trim();
     if (lbl.length > 12) throw Exception('message: 稱呼最多 12 個字,');
-    final p = permsNormalize(m.role, perms, staffMoney: _staffMoneyOk(storeId));
-    final eff = permsEffective(m.role, p, staffMoney: _staffMoneyOk(storeId));
+    final p = permsNormalize(m.role, perms, staffMoney: _staffMoneyOk(storeId), managerPayroll: _managerPayrollOf(storeId));
+    final eff = permsEffective(m.role, p, staffMoney: _staffMoneyOk(storeId), managerPayroll: _managerPayrollOf(storeId));
     _demoMembers[i] = m.withPerms(p, eff, lbl.isEmpty ? null : lbl);
     return SavedMemberPerms(eff, p);
   }
@@ -2524,6 +2575,19 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       perms: changed || role == Role.owner ? const {} : m.perms,
       label: changed ? null : m.label,
     );
+  }
+
+  @override
+  Future<void> setMemberRole(String storeId, String userId, Role role, {bool? payroll, Role? expect}) async {
+    _roGuard();
+    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以修改成員的身分,');
+    final m = _demoMembers.where((m) => m.userId == userId).firstOrNull;
+    if (m == null) throw Exception('message: 找不到這位成員，請重新整理,');
+    if (expect != null && m.role != expect) throw Exception('message: 這位成員的身分剛剛被改過，請重新整理,');
+    if (m.role != role) await updateMember(storeId, userId, role: role);
+    if (payroll == null) return;
+    final now = _demoMembers.firstWhere((m) => m.userId == userId);
+    await setMemberPerms(storeId, userId, {...now.perms, 'payroll': payroll}, label: now.label);
   }
 
   @override
@@ -6140,7 +6204,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   final Map<String, AttendanceSettings> _attSettings = {};
   @override
   Future<AttendanceSettings> attendanceSettings(String storeId) async =>
-      _attSettings[storeId] ?? AttendanceSettings(enabled: storeId == 'yc', graceMin: 30, canEdit: !_isStaff && !_isManager);
+      _attSettings[storeId] ??
+      AttendanceSettings(
+          enabled: storeId == 'yc', graceMin: 30, canEdit: !_isStaff && !_isManager, managerPayroll: _managerPayrollOf(storeId));
   @override
   Future<void> saveAttendanceSettings(String storeId, Map<String, Object?> changes) async {
     _roGuard();
@@ -11917,7 +11983,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         final settings = PosSettings(
             enabled: true,
             publicKey: _storeKinds[storeId] == 'drink' ? 'demodrink00000000000000000000000' : 'demo0000000000000000000000000000',
-            followHours: true);
+            followHours: true,
+            autoDone: false);
         if (_posEmptyStart.contains(storeId)) return PosMenu(settings: settings);
         // 飲料店的範例＝手搖飲範本（大小杯、甜度冰塊；ops 0343），收款多一個外送平台
         if (_storeKinds[storeId] == 'drink') {
@@ -11965,7 +12032,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         PosItem(id: 'pi-soy', categoryId: 'pc-drink', name: '豆漿', price: 20, sortOrder: 2, groupIds: ['pg-size-soy', 'pg-ice']),
       ],
       groups: [add, milkSize, soySize, ice],
-      settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000', followHours: true),
+      settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000', followHours: true, autoDone: false),
     );
   }
 
@@ -12128,6 +12195,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       swipePay: v['swipe_pay'] as bool?,
       payMethods: methods,
       defaultDine: v['default_dine'] as String?,
+      autoDone: v['auto_done'] as bool?,
     )));
   }
 
@@ -12194,7 +12262,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   /// 飲料店的範例單：一張做到一半、一張公司訂的、一張外送平台、一張還沒收錢、一張拿走了
   List<PosOrder> _posSampleDrinks(String storeId) {
     final now = DateTime.now();
-    final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: beforeBizCutoff(now.hour * 60 + now.minute) ? 1 : 0));
+    final day = bizToday(); // 台北的營業日，跟結帳記的日子同一個（原本看裝置的時區，國外早上會差一天、取餐號從 1 重來）
     final m = _posMenuOf(storeId);
     PosDraftLine cup(String name, List<String> picks, [int qty = 1]) {
       final it = m.items.firstWhere((i) => i.name == name);
@@ -12228,7 +12296,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   /// 示範看板：一張在做、一張做好等取餐、一張出餐了還沒收錢
   List<PosOrder> _posSampleOrders(String storeId) {
     final now = DateTime.now();
-    final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: beforeBizCutoff(now.hour * 60 + now.minute) ? 1 : 0));
+    final day = bizToday(); // 台北的營業日，跟結帳記的日子同一個（原本看裝置的時區，國外早上會差一天、取餐號從 1 重來）
     PosOrderLine l(String id, String name, int price, int qty, [List<Map<String, dynamic>> opts = const []]) {
       final unit = price + opts.fold<int>(0, (s, o) => s + (o['price'] as int));
       return PosOrderLine(id: 'pl-${++_posSeq}', itemId: id, name: name, unitPrice: unit, qty: qty, options: opts, lineTotal: unit * qty,
@@ -12487,7 +12555,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   PosOrder _posCopy(PosOrder o,
           {String? status, String? make, String? pay, String? method, int? received, bool clearReceived = false,
           List<PosOrderLine>? lines, String? note, DateTime? editedAt, String? cancelReason, DateTime? paidDay,
-          DateTime? cancelledAt, int? total, int? discount, PosDiscount? Function()? rule, bool keepTotal = false}) {
+          DateTime? cancelledAt, int? total, int? discount, PosDiscount? Function()? rule, bool keepTotal = false, String? paidBy}) {
     if (cancelledAt != null) _posCancelledAt[o.id] = cancelledAt;
     return PosOrder(
         id: o.id, bizDate: o.bizDate, paidBizDate: paidDay ?? o.paidBizDate, number: o.number, source: o.source, dine: o.dine, tableName: o.tableName,
@@ -12504,6 +12572,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         lines: lines ?? o.lines,
         clientKey: o.clientKey,
         pickupAt: o.pickupAt,
+        paidBy: o.paidBy ?? paidBy,
       );
   }
 
@@ -12930,8 +12999,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         throw Exception('message: POS_PAY：收到的錢比應收的 ${o.total} 元少,');
       }
       _posCheckPayment(store, method, o.paidBizDate ?? bizToday());
+      // 收好錢就算完成（同資料庫 0363）：預訂晚點來拿的照樣留著
+      final auto = o.payStatus != 'paid' && o.pickupAt == null && (_posMenuOf(store).settings.autoDone ?? false);
       return _posCopy(o, pay: 'paid', method: method, received: method == 'cash' ? received : null, clearReceived: true,
-          status: o.status == 'pending' ? 'open' : null, paidDay: o.paidBizDate ?? bizToday());
+          status: o.status == 'pending' ? 'open' : null, paidDay: o.paidBizDate ?? bizToday(),
+          make: auto ? 'served' : null, paidBy: currentUserId);
     });
     final o = _posOrdersBy[store]![i];
     return (
@@ -12939,6 +13011,30 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       method: now ?? method,
       change: !already && method == 'cash' && received != null ? received - o.total : null,
     );
+  }
+
+  @override
+  Future<void> posChangePay(String orderId, String method, {required String? expect}) async {
+    _roGuard();
+    final (store, i) = _posFind(orderId);
+    final o = _posOrdersBy[store]![i];
+    if (!o.isPaid) throw Exception('message: POS_STATE：這張單${o.payStatus == 'refunded' ? '已經退款了' : '還沒收款'}，沒有付款方式可以改,');
+    if (o.payMethod == method) return;
+    if (o.payMethod != expect) throw Exception('message: POS_STATE：這張單的付款方式剛剛被別人改過了，請重新確認,');
+    await posPayOrder(orderId, method);
+  }
+
+  @override
+  Future<List<PosMade>> posMakeMany(String storeId, List<PosMakeItem> items) async {
+    _roGuard();
+    final done = <PosMade>[];
+    for (final x in items) {
+      final o = (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.id == x.id).firstOrNull;
+      if (o == null || o.status == 'pending' || o.status == 'cancelled' || o.makeStatus != x.from) continue;
+      await posMakeOrder(x.id, x.make);
+      done.add((id: x.id, at: null)); // 示範版只有一台，不用比版本
+    }
+    return done;
   }
 
   @override

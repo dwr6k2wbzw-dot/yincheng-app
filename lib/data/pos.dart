@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import '../config.dart';
 import '../services/clock.dart';
+import 'biz_cutoff.dart';
 import 'pos_discount.dart';
 
 export 'pos_discount.dart';
@@ -260,6 +261,9 @@ class PosSettings {
 
   /// 掃碼點餐照營業時間收單（ops 0345）；null＝資料庫還沒有這個開關，畫面不放
   final bool? followHours;
+
+  /// 收好錢就算完成（ops 0363，不看單的店）；null＝資料庫還沒有這個開關，畫面不放
+  final bool? autoDone;
   const PosSettings({
     this.enabled = false,
     this.publicKey = '',
@@ -275,6 +279,7 @@ class PosSettings {
     this.defaultDine = 'out',
     this.staffDiscount = true,
     this.followHours,
+    this.autoDone,
   });
 
   factory PosSettings.fromRow(Map<String, dynamic>? r) {
@@ -299,6 +304,7 @@ class PosSettings {
       defaultDine: r['default_dine'] == 'in' ? 'in' : 'out',
       staffDiscount: r['staff_discount'] as bool? ?? true,
       followHours: r['follow_hours'] as bool?,
+      autoDone: r['auto_done'] as bool?,
     );
   }
 
@@ -317,6 +323,7 @@ class PosSettings {
     String? defaultDine,
     bool? staffDiscount,
     bool? followHours,
+    bool? autoDone,
   }) =>
       PosSettings(
         enabled: enabled,
@@ -333,6 +340,7 @@ class PosSettings {
         defaultDine: defaultDine ?? this.defaultDine,
         staffDiscount: staffDiscount ?? this.staffDiscount,
         followHours: followHours ?? this.followHours,
+        autoDone: autoDone ?? this.autoDone,
       );
 }
 
@@ -877,6 +885,9 @@ class PosOrder {
   /// 折掉多少元、怎麼折（ops 0344）；[total] 是折完要收的
   final int discount;
   final PosDiscount? discountRule;
+
+  /// 誰收的款（帳號；ops 0363）：收錯付款方式，收的人 10 分鐘內自己可以改
+  final String? paidBy;
   const PosOrder({
     required this.id,
     required this.bizDate,
@@ -908,6 +919,7 @@ class PosOrder {
     this.pickupAt,
     this.discount = 0,
     this.discountRule,
+    this.paidBy,
   });
 
   factory PosOrder.fromRow(Map<String, dynamic> r) {
@@ -949,6 +961,7 @@ class PosOrder {
       pickupAt: ts('pickup_at'),
       discount: (r['discount'] as num?)?.toInt() ?? 0,
       discountRule: PosDiscount.fromJson(r['discount_rule']),
+      paidBy: r['paid_by'] as String?,
     );
   }
 
@@ -1016,7 +1029,7 @@ class PosOrder {
       status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: newTotal, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: version ?? updatedAtRaw, clientKey: clientKey,
-      pickupAt: pickupAt, discount: off, discountRule: rule);
+      pickupAt: pickupAt, discount: off, discountRule: rule, paidBy: paidBy);
 
   /// 有一樣做好、又點回來（看單上打勾）：先換畫面，不等資料庫
   PosOrder withLines(List<PosOrderLine> next) => PosOrder(
@@ -1024,7 +1037,7 @@ class PosOrder {
       status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: total, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: next, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
-      pickupAt: pickupAt, discount: discount, discountRule: discountRule);
+      pickupAt: pickupAt, discount: discount, discountRule: discountRule, paidBy: paidBy);
 
   /// 「9 折 −\$10」；沒打折是空字串
   String get discountText => discount <= 0 ? '' : '${discountRule?.label ?? '折扣'} −\$$discount';
@@ -1058,13 +1071,73 @@ extension PosBoardTabText on PosBoardTab {
       };
 }
 
-/// 掃碼進來、還沒接的單
-List<PosOrder> pendingOrders(List<PosOrder> all) =>
-    [for (final o in all) if (o.status == 'pending') o]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+/// 今天這個營業日從幾點開始（真正的時間點，不管手機在哪個時區）
+DateTime posDayStart(DateTime now) {
+  final t = now.toUtc().add(taipeiOffset).subtract(Duration(minutes: bizCutoffMinutes));
+  return DateTime.utc(t.year, t.month, t.day, 0, bizCutoffMinutes).subtract(taipeiOffset);
+}
 
-/// 這一格要列哪幾張（進行中、待收款舊的在前：先來的先做；今天新的在前）
-List<PosOrder> boardOrders(
-    List<PosOrder> all, PosBoardTab tab, DateTime bizToday) {
+/// 「這一輪」從什麼時候算起：今天營業日開始那一刻；剛換日的 2 小時內下的單還在做，不當成昨天留下來的
+/// （24 小時的店）。跟資料庫 app.pos_live_from 同一套（ops 0363）
+DateTime posLiveFrom(DateTime now) {
+  final start = posDayStart(now), soft = now.subtract(const Duration(hours: 2));
+  return start.isBefore(soft) ? start : soft;
+}
+
+/// 前一個營業日留下來的單（預訂照幾點來拿算：昨天先訂、今天來拿的是今天的）
+bool posIsOld(PosOrder o, DateTime now) => o.boardTime.isBefore(posLiveFrom(now));
+
+/// 昨天（或更早）還沒完成的：收成一條，不混在今天的單裡（測試報告 E-06、E-33）。舊的在前
+List<PosOrder> oldOpenOrders(List<PosOrder> all, DateTime now) =>
+    [for (final o in all) if (o.isOpen && o.makeStatus != 'served' && posIsOld(o, now)) o]
+      ..sort((a, b) => a.boardTime.compareTo(b.boardTime));
+
+/// 那一條的字：都是昨天的寫「昨天」，有更早的寫「之前」
+String oldOpenText(List<PosOrder> old, DateTime now) {
+  final yesterday = posDayStart(now).subtract(const Duration(days: 1));
+  return '${old.every((o) => !o.boardTime.isBefore(yesterday)) ? '昨天' : '之前'}還沒完成 ${old.length} 張';
+}
+
+/// 一次改好幾張的進度（ops 0363）：[from]＝畫面上看到的進度；[at]＝要比對的版本（復原時帶，之後又有人動過的就不改回去）
+typedef PosMakeItem = ({String id, String from, String make, String? at});
+
+/// 真的改到的那一張、改完的版本
+typedef PosMade = ({String id, String? at});
+
+/// 「全部完成」會動到哪幾張：接了單、還沒完成的；等接單的、晚一點才來拿的預訂不動
+List<PosOrder> posDoneAllTargets(List<PosOrder> list, DateTime now) => [
+      for (final o in list)
+        if (o.status == 'open' && o.makeStatus != 'served' && (o.pickupAt == null || !o.pickupAt!.isAfter(now))) o
+    ];
+
+/// 今天還在做（含等接單）的有幾張：到店家設的上限，掃碼點餐就先停。跟資料庫 app.pos_open_count 同一套（ops 0363）
+int posOpenCount(List<PosOrder> all, DateTime now) {
+  final from = posLiveFrom(now), to = posDayStart(now).add(const Duration(days: 1));
+  return all
+      .where((o) =>
+          o.isOpen &&
+          (o.makeStatus == 'todo' || o.makeStatus == 'doing') &&
+          !o.boardTime.isBefore(from) &&
+          o.boardTime.isBefore(to))
+      .length;
+}
+
+/// 單子滿了、掃碼自己先停收時要說的話；沒滿、沒開掃碼、正在暫停是 null（測試報告 E-06：原本店裡沒有任何提示）
+String? posBusyText(List<PosOrder> all, PosSettings s, DateTime now) {
+  if (!s.enabled || !s.acceptOnline || s.pausedAt(now)) return null;
+  final n = posOpenCount(all, now);
+  return n < s.maxOpenOrders ? null : '單子太多，掃碼先停了（$n／${s.maxOpenOrders}）';
+}
+
+/// 掃碼進來、還沒接的單。給了 [now]：昨天留下來的不算（在「昨天還沒完成」那一條裡）
+List<PosOrder> pendingOrders(List<PosOrder> all, {DateTime? now}) => [
+      for (final o in all)
+        if (o.status == 'pending' && (now == null || !posIsOld(o, now))) o
+    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+/// 這一格要列哪幾張（進行中、待收款舊的在前：先來的先做；今天新的在前）。
+/// 給了 [now]：進行中、合計只列今天的，昨天留下來的看 [oldOpenOrders]；待收款照樣全部列（錢還沒收）
+List<PosOrder> boardOrders(List<PosOrder> all, PosBoardTab tab, DateTime bizToday, {DateTime? now}) {
   bool sameDay(DateTime d) =>
       d.year == bizToday.year &&
       d.month == bizToday.month &&
@@ -1072,7 +1145,8 @@ List<PosOrder> boardOrders(
   final list = [
     for (final o in all)
       if (switch (tab) {
-        PosBoardTab.active || PosBoardTab.totals => o.isOpen && o.makeStatus != 'served',
+        PosBoardTab.active || PosBoardTab.totals =>
+          o.isOpen && o.makeStatus != 'served' && (now == null || !posIsOld(o, now)),
         PosBoardTab.unpaid => o.isUnpaid,
         PosBoardTab.today => sameDay(o.bizDate),
       })
@@ -1113,10 +1187,23 @@ const posPickupMinutes = [10, 15, 20, 30];
 /// [at] 是真實時間點，一律用台北時間寫（GPT CR-POS-26：手機時區不是台北時，原本寫的、送出的都差好幾小時）
 String posPickupText(DateTime at, {DateTime? now}) {
   final t = toTaipei(at), n = toTaipei(now ?? DateTime.now());
-  final days = calendarDaysBetween(n, t);
-  // 不是今天的寫清楚（自訂時間選到已經過了的＝明天；GPT 第四輪 P1-4）
-  final day = days == 1 ? '明天 ' : (days > 1 ? '${t.month}/${t.day} ' : '');
-  return '$day${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} 取';
+  return '${_dayWord(n, t)}${_clock(t)} 取';
+}
+
+/// 不是今天的寫清楚（自訂時間選到已經過了的＝明天；GPT 第四輪 P1-4。昨天的也要寫，不然像等一下就要來拿；測試報告 E-33）
+String _dayWord(DateTime n, DateTime t) => switch (calendarDaysBetween(n, t)) {
+      0 => '',
+      1 => '明天 ',
+      -1 => '昨天 ',
+      _ => '${t.month}/${t.day} ',
+    };
+String _clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// 什麼時候點的：今天的寫「3 分鐘前」，昨天留下來的寫「昨天 14:35 點的」（原本寫「1920 分鐘前」）
+String posAgoText(PosOrder o, DateTime now) {
+  if (!posIsOld(o, now)) return o.minutesSince(now) < 1 ? '剛剛' : '${o.minutesSince(now)} 分鐘前';
+  final t = toTaipei(o.createdAt);
+  return '${_dayWord(toTaipei(now), t)}${_clock(t)} 點的';
 }
 
 /// 幾分鐘後、對齊到 5 分鐘（09:12 的 10 分鐘後＝09:25，好記）
@@ -1229,6 +1316,19 @@ List<PosOrder> searchOrders(List<PosOrder> list, String q) {
 }
 
 const posPayMethods = ['cash', 'mobile', 'card', 'delivery', 'other'];
+
+/// 收款後多久內，收的人自己可以改付款方式（老闆、店長隨時可以；跟資料庫 0363 一樣）
+const posPayFixWindow = Duration(minutes: 10);
+
+/// 這張單收錯了、可以改成哪幾種（店裡有開的收款方式，不含現在這一種）；空的＝不能改。
+/// [manager] 老闆、店長；[me] 目前登入的人
+List<String> posPayFixChoices(PosOrder o, PosSettings s, {required bool manager, String? me, required DateTime now}) {
+  if (!o.isPaid || o.status == 'cancelled') return const [];
+  final mine = me != null && o.paidBy == me && o.paidAt != null && now.difference(o.paidAt!) < posPayFixWindow;
+  if (!manager && !mine) return const [];
+  return [for (final m in s.payMethods) if (m != o.payMethod) m];
+}
+
 String posPayText(String? m) => switch (m) {
       'cash' => '現金',
       'mobile' => '行動支付',

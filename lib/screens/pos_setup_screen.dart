@@ -291,6 +291,7 @@ Map<String, dynamic> posHabitsJson(PosSettings s) => {
       'pay_methods': s.payMethods,
       'default_dine': s.defaultDine,
       'staff_discount': s.staffDiscount,
+      if (s.autoDone != null) 'auto_done': s.autoDone, // ops 0363；資料庫還沒有這個開關就不送
     };
 
 /// 收錢習慣：先收後做或先做後收、外帶或內用、收哪些錢、一滑結帳（開店第 3 步、點單設定共用）
@@ -382,6 +383,17 @@ class PosHabitsForm extends StatelessWidget {
         subtitle: const Text('開啟後需往右滑到底才能結帳，避免誤按。'),
         onChanged: (x) => onChanged(v.copyWith(swipePay: x)),
       ),
+      if (v.autoDone case final auto?) ...[
+        title('做好了要按「完成」嗎？'),
+        SwitchListTile(
+          key: const Key('pos-habit-autodone'),
+          contentPadding: EdgeInsets.zero,
+          value: auto,
+          title: const Text('收好錢就算完成'),
+          subtitle: const Text('不看單的店打開：收了錢就不留在「看單」，也不用一張一張按完成。預訂晚點來拿的照樣留著。'),
+          onChanged: (x) => onChanged(v.copyWith(autoDone: x)),
+        ),
+      ],
     ]);
   }
 }

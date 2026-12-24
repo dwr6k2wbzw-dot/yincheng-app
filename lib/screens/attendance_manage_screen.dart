@@ -16,6 +16,7 @@ import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/special_leave_sheet.dart';
 import '../widgets/unsaved_guard.dart';
 import '../widgets/read_only.dart';
 import 'staff_leave.dart';
@@ -1249,6 +1250,10 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         await _repo.saveStaffIdentity(store, p, nationalId: _t(_nid), bankCode: _t(_bank), bankAccount: _t(_acct));
       }
       markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
+      // 剛填好到職日、已經滿半年：這一年的特休已經用了幾天（沒有人要問就直接過）
+      if (mounted && _canEditHire && _hire != null && _hire != e.hireDate) {
+        await askSpecialLeave(context, _repo, store, only: {p});
+      }
       if (mounted) {
         showMessage(context, '已儲存');
         Navigator.pop(context);

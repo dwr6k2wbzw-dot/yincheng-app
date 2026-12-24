@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'staff_leave.dart';
 import '../widgets/copy_button.dart';
+import '../widgets/perm_switches.dart' show ManagerPayrollSwitch;
 import '../widgets/scroll_hides_fab.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen, canViewStaffRate;
 import 'member_perms_screen.dart';
@@ -694,7 +695,10 @@ class _StaffScreenState extends State<StaffScreen> {
           : i.shiftMode == null
               ? await repo.createInvite([widget.membership.storeId], i.role, i.displayName)
               : await repo.createStaffInvite([widget.membership.storeId], i.role, i.displayName,
-                  mode: i.shiftMode!, personId: i.shiftPersonId);
+                  mode: i.shiftMode!,
+                  personId: i.shiftPersonId,
+                  // 原本那張選好的「看得到大家的薪水」照樣帶過去（ops 0363）
+                  managerPayroll: i.role == Role.manager ? i.perms['payroll'] : null);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
@@ -810,22 +814,27 @@ class _StaffScreenState extends State<StaffScreen> {
   Future<void> _editMember(MemberInfo m) async {
     final repo = AppScope.of(context).repo;
     final storeId = widget.membership.storeId;
-    final result = await showModalBottomSheet<(Role?, bool?)>(
+    // 公版：改成店長時當場決定看不看得到大家的薪水，預設關（測試報告 A-05）；本來就是店長的顯示現在的樣子
+    final seesPay = m.role == Role.manager && (m.effective?['payroll'] ?? false);
+    final askPay = AppConfig.selfSignup && m.effective != null;
+    final result = await showModalBottomSheet<(Role?, bool?, bool?)>(
       context: context,
       backgroundColor: AppColors.card,
       isScrollControlled: true,
       builder: (c) {
         var role = m.role;
+        var payroll = seesPay;
         return StatefulBuilder(
           builder: (c, setSheet) => SafeArea(
-            child: Padding(
+            // 可以捲：小手機、字調大時按鈕才按得到
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(m.displayName, style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w700)),
                 Text(m.email, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 const SizedBox(height: 12),
                 if (m.active) ...[
-                  for (final r in invitableRoles)
+                  for (final r in invitableRoles) ...[
                     RadioListTile<Role>(
                       value: r,
                       groupValue: role,
@@ -834,9 +843,19 @@ class _StaffScreenState extends State<StaffScreen> {
                       subtitle: Text(roleHint(r, pos: posStoreOf(context)), style: const TextStyle(fontSize: AppType.small)),
                       contentPadding: EdgeInsets.zero,
                     ),
+                    if (askPay && r == Role.manager && role == Role.manager)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 44),
+                        child: ManagerPayrollSwitch(
+                            keyPrefix: 'member', value: payroll, onChanged: (v) => setSheet(() => payroll = v)),
+                      ),
+                  ],
                   const SizedBox(height: 8),
                   FilledButton(
-                    onPressed: role == m.role ? null : () => Navigator.pop(c, (role, null)),
+                    key: const Key('member-role-save'),
+                    onPressed: role == m.role && (role != Role.manager || payroll == seesPay)
+                        ? null
+                        : () => Navigator.pop(c, (role, null, askPay && role == Role.manager ? payroll : null)),
                     child: const Text('儲存身分'),
                   ),
                   const SizedBox(height: 8),
@@ -852,12 +871,12 @@ class _StaffScreenState extends State<StaffScreen> {
                   const SizedBox(height: 8),
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(foregroundColor: AppColors.bad),
-                    onPressed: () => Navigator.pop(c, (null, false)),
+                    onPressed: () => Navigator.pop(c, (null, false, null)),
                     child: const Text('停權（不能再登入看這家店）'),
                   ),
                 ] else
                   FilledButton(
-                    onPressed: () => Navigator.pop(c, (null, true)),
+                    onPressed: () => Navigator.pop(c, (null, true, null)),
                     child: const Text('恢復權限'),
                   ),
               ]),
@@ -867,7 +886,7 @@ class _StaffScreenState extends State<StaffScreen> {
       },
     );
     if (result == null || !mounted) return;
-    final (role, active) = result;
+    final (role, active, payroll) = result;
     if (active == false) {
       final ok = await showDialog<bool>(
         context: context,
@@ -884,7 +903,11 @@ class _StaffScreenState extends State<StaffScreen> {
       if (ok != true) return;
     }
     try {
-      await repo.updateMember(storeId, m.userId, role: role, active: active);
+      if (role != null && askPay) {
+        await repo.setMemberRole(storeId, m.userId, role, payroll: payroll, expect: m.role);
+      } else {
+        await repo.updateMember(storeId, m.userId, role: role, active: active);
+      }
       markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算（停權、恢復）
       final person = _personOf(m.userId);
       final stillLeft = person != null && _departed(person);

@@ -1640,6 +1640,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         }
       }
     }
+    final nobody = marksNobodyCan(_planPeople(), markNeed, _codeTimes);
     final issuesOpen = _issuesOpen ?? (hard.isNotEmpty || rule.isNotEmpty);
 
     Widget nameCell(ShiftPerson p) => _cell(
@@ -1737,6 +1738,21 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                             : '$issueSummary。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
+                  // 整個月都沒有人能上的班別：排再多次也是 0 人，直接帶去設（測試報告 D-06）
+                  if (nobody.isNotEmpty)
+                    Padding(
+                      key: const Key('plan-nobody'),
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                          '目前沒有人可以上${nobody.map((c) => '「${labels[c] ?? '$c 班'}」').join()}：大家的排班條件都沒勾（沒設條件的，照上個月排的）。',
+                          style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600, height: 1.45)),
+                    ),
+                  if (nobody.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                          key: const Key('plan-nobody-go'), onPressed: _busy ? null : _openRules, child: const Text('去設定誰可以上')),
+                    ),
                   if (otherReminders > 0)
                     Text('還有 $otherReminders 項提醒，請在公布前確認。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

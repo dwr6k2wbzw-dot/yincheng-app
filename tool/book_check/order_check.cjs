@@ -418,6 +418,34 @@ async function page(b, url, routes) {
     await p.close();
   }
 
+  console.log('正式版：單子滿了先說、店家沒按完成的單（ops 0363）');
+  {
+    let busy = true, at = new Date().toISOString();
+    const { p } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => {
+      if (fn === 'pos_menu_public') return [200, Object.assign({}, MENU, busy ? { accepting: false, reason: 'busy', waiting: 40 } : { waiting: 3 })];
+      // 收好錢就算完成、換日自動完成的：已完成，但沒有做好的時間
+      return [200, { store: '測試早餐', number: 21, dine: 'out', table: null, status: 'closed', make_status: 'served', pay_status: 'paid', ahead: 0, total: 30, items: [], created_at: at, ready_at: null }];
+    });
+    await p.waitForSelector('[data-item]');
+    ok((await p.locator('.banner').first().textContent()).includes('單子太多'), '一打開就寫單子太多，不用選完才知道');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    await p.locator('#barGo').click();
+    ok(await p.locator('#send').isDisabled(), '滿的時候送不出去、點好的留著');
+    busy = false;
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await p.waitForFunction(() => !document.querySelector('#send').disabled);
+    ok(true, '有位子了：自己恢復，不用重新整理');
+    await p.goto(`http://localhost:${port}/order/?k=storekey&v=${'e'.repeat(32)}`);
+    await p.waitForSelector('.num');
+    const now = await p.locator('main').textContent();
+    ok(now.includes('店家收到了') && now.includes('叫號') && !now.includes('可以取餐') && !now.includes('請到櫃檯取餐'), '沒有做好的時間：寫店家收到了，不說做好了');
+    ok(!now.includes('快好了'), '也不寫快好了');
+    at = new Date(Date.now() - 20 * 3600e3).toISOString();
+    await p.reload(); await p.waitForSelector('.num');
+    ok((await p.locator('.state').textContent()) === '謝謝光臨', '昨天的單：謝謝光臨');
+    await p.close();
+  }
+
   await b.close();
   console.log(fail ? `失敗 ${fail} 項` : '全部通過');
   process.exit(fail ? 1 : 0);

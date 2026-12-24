@@ -169,6 +169,27 @@ String? markSlotOf(String mark, Map<String, String?> codeTimes) {
   return best;
 }
 
+/// 沒設排班條件、也沒有上個月的班可以參考的人，上班排哪些（公版；第一個優先）：店裡使用中的班別都能排。
+/// 兼職排時段；沒有時段對得到的班別直接排班別代碼。
+/// 測試報告 2026-12-23 D-06：原本正職只排前兩個班別、兼職只排第一個時段，午班整個月 0 人、兼職一個都沒排到
+/// [codes]、[ranges] 使用中的；[codeTimes] 跟排班用的同一份（含停用的班別）
+List<String> openPlanMarks(
+    {required bool full, required List<String> codes, required List<String> ranges, required Map<String, String?> codeTimes}) {
+  if (full) return codes;
+  final covered = {for (final r in ranges) markSlotOf(r, codeTimes)};
+  return [...ranges, for (final c in codes) if (!covered.contains(c)) c];
+}
+
+/// 整個月都沒有人能上的班別：有設人數，但每個人的排班條件（沒設就照上個月）都沒有它，怎麼排都是 0 人
+List<String> marksNobodyCan(List<PlanPerson> people, Map<int, Map<String, int>> markNeed, Map<String, String?> codeTimes) {
+  final can = <String?>{
+    for (final p in people)
+      for (final m in [...(p.marks.isEmpty ? const ['V'] : p.marks), ...p.weekdayMarks.values]) markSlotOf(m, codeTimes),
+  };
+  final need = {for (final d in markNeed.values) for (final e in d.entries) if (e.value > 0) e.key};
+  return [for (final c in codeTimes.keys) if (need.contains(c) && !can.contains(c)) c];
+}
+
 /// 總人數照各班別的比例分（特別日子只設了總人數時用；資料庫 0191 改總人數時也是這樣分）：
 /// 先照比例取整數，剩下的給小數部分大的（一樣大照班別順序）；原本都是 0 就平均分
 Map<String, int> scaleMarkNeed(Map<String, int> base, int total) {

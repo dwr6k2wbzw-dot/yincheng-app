@@ -37,7 +37,7 @@ class StockReceiveHistory {
       query = supplier != null
           ? query.eq('purchases.supplier_id', supplier)
           : query.isFilter('purchases.supplier_id', null).eq('purchases.vendor_name', vendor);
-      final rows = await query.order('item_id').range(offset, offset + page - 1);
+      final rows = await query.order('item_id', ascending: true).range(offset, offset + page - 1);
       for (final row in rows) {
         final related = row['purchase_items'];
         final item = related is List ? related.firstOrNull : related;

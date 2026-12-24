@@ -285,29 +285,49 @@ class SupabaseRepository implements Repository {
       required List<String> stores,
       List<String> support = const [],
       Role? role,
-      bool pin = true}) async {
-    final r = await _db.rpc('staff_create', params: {
-      'p_full_name': fullName,
-      'p_kind': kind,
-      'p_stores': stores,
-      'p_support': support,
-      'p_role': role?.name,
-      'p_pin': pin,
-    });
+      bool pin = true,
+      bool? managerPayroll}) async {
+    final r = await _withPayroll(
+        managerPayroll,
+        () => _db.rpc('staff_create', params: {
+              'p_full_name': fullName,
+              'p_kind': kind,
+              'p_stores': stores,
+              'p_support': support,
+              'p_role': role?.name,
+              'p_pin': pin,
+              if (managerPayroll != null) 'p_payroll': managerPayroll,
+            }));
     return StaffCreateResult.fromJson(Map<String, dynamic>.from(r as Map));
   }
 
+  /// 資料庫還沒有這個新函式（查不到）：不退回舊的做法——舊的不會比對「畫面上看到的版本」，會蓋掉別人剛改的；請他晚點再試
+  Future<T> _afterUpdate<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') throw Exception('message: 系統正在更新，請過幾分鐘再試一次,');
+      rethrow;
+    }
+  }
+
+  /// 帶了「看得到大家的薪水」（ops 0363）：資料庫還沒更新時不能當作沒選就送出去（他一加入就看光）
+  Future<T> _withPayroll<T>(bool? payroll, Future<T> Function() f) => payroll == null ? f() : _afterUpdate(f);
+
   @override
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
-      {String mode = 'new', String? personId}) async {
+      {String mode = 'new', String? personId, bool? managerPayroll}) async {
     try {
-      return await _db.rpc('create_staff_invite', params: {
-        'p_stores': storeIds,
-        'p_role': role.name,
-        'p_name': name,
-        'p_mode': mode,
-        'p_person': personId,
-      }) as String;
+      return await _withPayroll(
+          managerPayroll,
+          () async => await _db.rpc('create_staff_invite', params: {
+                'p_stores': storeIds,
+                'p_role': role.name,
+                'p_name': name,
+                'p_mode': mode,
+                'p_person': personId,
+                if (managerPayroll != null) 'p_payroll': managerPayroll,
+              }) as String);
     } on PostgrestException catch (e) {
       // 資料庫還沒更新（0204 之前）：不排班的照舊用原本的邀請；要動班表的不能假裝成功
       if ((e.code == 'PGRST202' || e.code == '42883') && mode == 'none') return createInvite(storeIds, role, name);
@@ -391,6 +411,24 @@ class SupabaseRepository implements Repository {
     if (rows.isEmpty) throw Exception('message: 沒有權限修改這位成員,');
   }
 
+  @override
+  Future<void> setMemberRole(String storeId, String userId, Role role, {bool? payroll, Role? expect}) async {
+    try {
+      await _withPayroll(
+          payroll,
+          () => _db.rpc('member_set_role', params: {
+                'p_store': storeId,
+                'p_user': userId,
+                'p_role': role.name,
+                'p_payroll': payroll,
+                'p_expect': expect?.name,
+              }));
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+      await updateMember(storeId, userId, role: role); // 資料庫還沒有 0363：只改身分，照舊
+    }
+  }
+
   // ---------------- 店家 ----------------
   @override
   bool get isPairedKioskAccount => _db.auth.currentUser?.appMetadata['zg_kiosk'] == true;
@@ -470,7 +508,7 @@ class SupabaseRepository implements Repository {
         .eq('store_id', storeId)
         .eq('kind', 'daily')
         .gte('biz_date', from)
-        .order('biz_date');
+        .order('biz_date', ascending: true);
     return rows.map(dailyFromRow).toList();
   }
 
@@ -483,7 +521,7 @@ class SupabaseRepository implements Repository {
         .eq('store_id', storeId);
     // 每月總額（ops 0016 的 revenue）是所有 kind 加總，withEvents 就不篩
     if (!withEvents) q = q.eq('kind', 'daily');
-    final rows = await q.gte('biz_date', _day.format(from)).lte('biz_date', _day.format(to)).order('biz_date');
+    final rows = await q.gte('biz_date', _day.format(from)).lte('biz_date', _day.format(to)).order('biz_date', ascending: true);
     return _remember(_ck(withEvents ? 'daily+ev' : 'daily', [storeId, _day.format(from), _day.format(to)]), rows,
         (raw) => _rows(raw).map(dailyFromRow).toList());
   }
@@ -563,7 +601,7 @@ class SupabaseRepository implements Repository {
         .select('biz_date')
         .eq('store_id', storeId)
         .eq('kind', 'daily')
-        .order('biz_date')
+        .order('biz_date', ascending: true)
         .limit(1)
         .maybeSingle();
     return r == null ? null : DateTime.parse(r['biz_date'] as String);
@@ -771,7 +809,7 @@ class SupabaseRepository implements Repository {
         .select(cols)
         .eq('store_id', storeId)
         .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
-        .order('created_at');
+        .order('created_at', ascending: true);
     // 資料庫還沒有 0263（匯款日）、0262（列入待匯款）、0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
     const layers = [
       'id, updated_at, name, category, amount, account_id, note, breakeven_kind, payable_kind, payable_day',
@@ -884,9 +922,9 @@ class SupabaseRepository implements Repository {
         .from('vendor_contacts')
         .select('id, kind, name, items, contact, bank, account, note, billing_day')
         .eq('store_id', storeId)
-        .order('kind')
-        .order('sort_order')
-        .order('name');
+        .order('kind', ascending: true)
+        .order('sort_order', ascending: true)
+        .order('name', ascending: true);
     return rows.map(VendorContact.fromRow).toList();
   }
 
@@ -913,8 +951,8 @@ class SupabaseRepository implements Repository {
         .from('vendor_name_rules')
         .select('id, kind, category_code, name, target, sort_order, created_by')
         .eq('store_id', storeId)
-        .order('kind')
-        .order('sort_order');
+        .order('kind', ascending: true)
+        .order('sort_order', ascending: true);
     return rows.map(VendorRule.fromRow).toList();
   }
 
@@ -1185,7 +1223,7 @@ class SupabaseRepository implements Repository {
           .from('pl_accounts')
           .select('id, name, category, auto_kind, sort_order, active')
           .eq('store_id', storeId)
-          .order('sort_order');
+          .order('sort_order', ascending: true);
       return rows.map(PlAccount.fromRow).toList();
     } on PostgrestException catch (e) {
       if (e.code == 'PGRST205' || e.code == '42P01') return const []; // 資料庫還沒有科目表（0142 之前）
@@ -1250,7 +1288,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<List<RecurringExpenseItem>> recurringExpenseItems(String storeId) async {
     Future<List<Map<String, dynamic>>> q(String cols) =>
-        _db.from('recurring_expense_items').select(cols).eq('store_id', storeId).eq('active', true).order('created_at');
+        _db.from('recurring_expense_items').select(cols).eq('store_id', storeId).eq('active', true).order('created_at', ascending: true);
     // 資料庫還沒有 0263（匯款日）、0262（列入待匯款）或 0142（科目、備註）：一層一層退回舊欄位
     const layers = [
       'id, name, category, amount, account_id, note, payable_kind, payable_months, payable_day, '
@@ -1386,10 +1424,10 @@ class SupabaseRepository implements Repository {
     List<Map<String, dynamic>> rows;
     try {
       // ops 0165：類別跟著店（多讀 store_id）；資料庫還沒更新時退回舊的欄位
-      rows = await _db.from('cost_categories').select('$cols, store_id').order('sort_order');
+      rows = await _db.from('cost_categories').select('$cols, store_id').order('sort_order', ascending: true);
     } on PostgrestException catch (e) {
       if (e.code != '42703' && !e.message.contains('store_id')) rethrow;
-      rows = await _db.from('cost_categories').select(cols).order('sort_order');
+      rows = await _db.from('cost_categories').select(cols).order('sort_order', ascending: true);
     }
     final list = rows
         .map((r) => CostCategory.full(r['code'] as String, r['name'] as String, r['store_name'] as String?,
@@ -1503,7 +1541,7 @@ class SupabaseRepository implements Repository {
     final to = DateTime(month.year, month.month + 1, 1);
     final m = _day.format(from);
     final r = await Future.wait<dynamic>([
-      _db.from('shift_people').select().eq('store_id', storeId).order('sort_order').order('name'),
+      _db.from('shift_people').select().eq('store_id', storeId).order('sort_order', ascending: true).order('name', ascending: true),
       _db
           .from('shift_entries')
           .select('person_id, work_date, mark')
@@ -1513,7 +1551,7 @@ class SupabaseRepository implements Repository {
           .limit(5000),
       _db.from('shift_day_notes').select('note_date, note').eq('store_id', storeId).gte('note_date', m).lt('note_date', _day.format(to)),
       _db.from('shift_month_stats').select('person_id, should_off, prev_unused_special, comp_unused, special_total').eq('store_id', storeId).eq('period_month', m),
-      _db.from('shift_month_files').select('id, photo_path, uploaded_at').eq('store_id', storeId).eq('period_month', m).order('uploaded_at'),
+      _db.from('shift_month_files').select('id, photo_path, uploaded_at').eq('store_id', storeId).eq('period_month', m).order('uploaded_at', ascending: true),
       // 照片辨識草稿（0070）：員工、兼職讀不到（RLS），會是空的
       _db
           .from('shift_photo_drafts')
@@ -1531,20 +1569,20 @@ class SupabaseRepository implements Repository {
           .from('shift_mark_options')
           .select('id, kind, mark, time_range, sort_order, hidden, label')
           .eq('store_id', storeId)
-          .order('sort_order')
-          .order('mark')
+          .order('sort_order', ascending: true)
+          .order('mark', ascending: true)
           .then<Object?>((v) => v, onError: (_) => _db
               .from('shift_mark_options')
               .select('id, kind, mark, time_range, sort_order, hidden')
               .eq('store_id', storeId)
-              .order('sort_order')
-              .order('mark')
+              .order('sort_order', ascending: true)
+              .order('mark', ascending: true)
               .then<Object?>((v) => v, onError: (_) => _db
                   .from('shift_mark_options')
                   .select('id, kind, mark, time_range, sort_order')
                   .eq('store_id', storeId)
-                  .order('sort_order')
-                  .order('mark'))),
+                  .order('sort_order', ascending: true)
+                  .order('mark', ascending: true))),
       // 離職日在這個月以前的人（員工離職）：老闆、店長讀得到全部，其他人只讀得到自己（RLS），讀不到就當沒有
       if (_scheduleOnly(storeId))
         _departedBefore(storeId, from).then<List>(
@@ -1697,69 +1735,8 @@ class SupabaseRepository implements Repository {
       }, onConflict: 'person_id,period_month');
 
   @override
-  Future<Map<String, double>> compLeaveCarry(String storeId, DateTime month) async {
-    final start = _day.format(DateTime(month.year, month.month));
-    const page = 1000; // API 一次最多回 1,000 筆，兩張表都分頁讀（Codex P2）
-    final byPerson = <String, List<Map<String, dynamic>>>{};
-    for (var i = 0;; i += page) {
-      final stats = await _db
-          .from('shift_month_stats')
-          .select('person_id, period_month, should_off, comp_unused')
-          .eq('store_id', storeId)
-          .lt('period_month', start)
-          .order('period_month')
-          .order('person_id')
-          .range(i, i + page - 1);
-      for (final s in stats) {
-        byPerson.putIfAbsent(s['person_id'] as String, () => []).add(s);
-      }
-      if (stats.length < page) break;
-    }
-    // 只有「最後一次手動填之後、有填應休」的月份要數已休（手動填的那個月以前都被蓋掉了）
-    final need = <String, Set<String>>{};
-    for (final e in byPerson.entries) {
-      final last = e.value.lastIndexWhere((s) => s['comp_unused'] != null);
-      for (final s in e.value.skip(last + 1)) {
-        if (s['should_off'] != null) need.putIfAbsent(e.key, () => {}).add(s['period_month'] as String);
-      }
-    }
-    final taken = <String, int>{}; // '人|月份1號' → 休＋指休
-    if (need.isNotEmpty) {
-      final from = need.values.expand((x) => x).reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
-      for (var i = 0;; i += page) {
-        final rows = await _db
-            .from('shift_entries')
-            .select('person_id, work_date')
-            .eq('store_id', storeId)
-            .inFilter('person_id', need.keys.toList())
-            .inFilter('mark', ['休', '指休'])
-            .gte('work_date', from)
-            .lt('work_date', start)
-            .order('work_date')
-            .order('person_id')
-            .range(i, i + page - 1);
-        for (final r in rows) {
-          final k = '${r['person_id']}|${(r['work_date'] as String).substring(0, 7)}-01';
-          taken[k] = (taken[k] ?? 0) + 1;
-        }
-        if (rows.length < page) break;
-      }
-    }
-    double? n(dynamic v) => v == null ? null : toDouble(v);
-    return {
-      for (final e in byPerson.entries)
-        if (compLeaveBalance([
-          for (final s in e.value)
-            (
-              manual: n(s['comp_unused']),
-              shouldOff: n(s['should_off']),
-              taken: taken['${e.key}|${s['period_month']}'] ?? 0,
-            ),
-        ])
-            case final b?)
-          e.key: b,
-    };
-  }
+  Future<Map<String, double>> compLeaveCarry(String storeId, DateTime month) =>
+      loadCompLeaveCarry(_db.rest, storeId, month);
 
   /// 照片剛傳上去、那一筆卻被資料庫明確擋下（沒有權限、只能看…）：把照片刪掉，不留沒人用的檔（GPT CR-DB-20）。
   /// 斷線、不知道有沒有存成的不刪：那一筆可能已經在用這張
@@ -2204,7 +2181,7 @@ class SupabaseRepository implements Repository {
       for (int start = 0; ; start += size) {
         final rows = await _db.from('shift_requests').select('person_id')
             .eq('store_id', storeId).eq('kind', 'on').gte('req_date', from).lt('req_date', to)
-            .order('person_id').order('req_date').range(start, start + size - 1);
+            .order('person_id', ascending: true).order('req_date', ascending: true).range(start, start + size - 1);
         ids.addAll(rows.map((r) => r['person_id'] as String));
         if (rows.length < size) return ids;
       }
@@ -2232,7 +2209,7 @@ class SupabaseRepository implements Repository {
       _db.from('shift_staffing_days').select('day, need').eq('store_id', storeId).gte('day', _day.format(from)).lt('day', _day.format(to)),
       _db.from('shift_settings').select().eq('store_id', storeId).maybeSingle(),
       _db.from('shift_rules').select().eq('store_id', storeId),
-      _db.from('shift_pair_rules').select('id, person_a, person_b, kind').eq('store_id', storeId).order('created_at'),
+      _db.from('shift_pair_rules').select('id, person_a, person_b, kind').eq('store_id', storeId).order('created_at', ascending: true),
       _db
           .from('shift_requests')
           .select('person_id, req_date, kind')
@@ -2341,6 +2318,22 @@ class SupabaseRepository implements Repository {
       return true;
     }
   }
+
+  @override
+  Future<List<SpecialLeaveHint>?> specialLeaveHints(String storeId) async {
+    try {
+      final rows = await _db.rpc('special_leave_hints', params: {'p_store': storeId}) as List;
+      return [for (final r in rows) SpecialLeaveHint.fromRow(Map<String, dynamic>.from(r as Map))];
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return null; // 資料庫還沒 0363
+      rethrow;
+    }
+  }
+
+  @override
+  Future<double> beginSpecialLeave(String personId, double used, {required double days}) async =>
+      (await _db.rpc('special_leave_begin', params: {'p_person': personId, 'p_used': used, 'p_expect_days': days}) as num)
+          .toDouble();
 
   @override
   Future<void> setSpecialLeave(String personId, double balance, {required DateTime month, String? note}) =>
@@ -2602,8 +2595,8 @@ class SupabaseRepository implements Repository {
         .from('shift_people')
         .select()
         .inFilter('store_id', others.map((m) => m.storeId).toList())
-        .order('sort_order')
-        .order('name');
+        .order('sort_order', ascending: true)
+        .order('name', ascending: true);
     return [
       for (final m in others)
         ShiftLinkStore(
@@ -2664,7 +2657,7 @@ class SupabaseRepository implements Repository {
         .select('id, name, default_category')
         .eq('store_id', storeId)
         .eq('active', true)
-        .order('name');
+        .order('name', ascending: true);
     return rows.map((r) => Supplier(r['id'] as String, r['name'] as String, r['default_category'] as String?)).toList();
   }
 
@@ -2710,7 +2703,7 @@ class SupabaseRepository implements Repository {
             .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
             .order('purchase_date', ascending: false)
             .order('created_at', ascending: false)
-            .order('id')
+            .order('id', ascending: true)
             .range(out.length, out.length + 499));
         out.addAll(page);
         if (page.length < 500) return out;
@@ -2740,7 +2733,7 @@ class SupabaseRepository implements Repository {
           .eq('store_id', storeId)
           .gte('period_month', _day.format(DateTime(fromMonth.year, fromMonth.month, 1)))
           .order('purchase_date', ascending: false)
-          .order('id')
+          .order('id', ascending: true)
           .range(offset, offset + 499));
       if (rows.isEmpty) break;
       out.addAll(rows);
@@ -2810,8 +2803,8 @@ class SupabaseRepository implements Repository {
             'vendor_slip_lines(line_no, item_code, item_name, qty, unit, unit_price, amount)')
         .eq('store_id', storeId)
         .eq('period_month', _day.format(from)) // 歸屬月份＝Dropbox「M月份」資料夾
-        .order('slip_date')
-        .order('slip_no')
+        .order('slip_date', ascending: true)
+        .order('slip_no', ascending: true)
         .limit(2000);
     final slips = rows.map(VendorSlip.fromRow).toList();
     // 類別、付款方式：照片路徑與當初那筆進貨相同，用它找回（老闆 2026-10-12）
@@ -2883,7 +2876,7 @@ class SupabaseRepository implements Repository {
         .select('file_name')
         .eq('store_id', storeId)
         .eq('status', 'failed')
-        .order('processed_at');
+        .order('processed_at', ascending: true);
     return rows.map((r) => r['file_name'] as String).toList();
   }
 
@@ -3025,7 +3018,7 @@ class SupabaseRepository implements Repository {
               'purchases!inner(store_id, purchase_date, created_at, category_code, vendor_name, suppliers!purchases_supplier_same_store(name))')
           .eq('purchases.store_id', storeId)
           .gte('purchases.purchase_date', _day.format(from))
-          .order('id')
+          .order('id', ascending: true)
           .range(start, start + page - 1);
       for (final r in rows) {
         final p = r['purchases'] as Map;
@@ -3108,8 +3101,8 @@ class SupabaseRepository implements Repository {
         .from('purchase_items')
         .select('item_name, qty, unit, unit_price, product_id, stock_qty, source')
         .eq('purchase_id', purchaseId)
-        .order('line_no', nullsFirst: false)
-        .order('item_name');
+        .order('line_no', ascending: true, nullsFirst: false)
+        .order('item_name', ascending: true);
     return rows.map(PurchaseItem.fromRow).toList();
   }
 
@@ -3149,7 +3142,7 @@ class SupabaseRepository implements Repository {
   Future<List<Product>> products(String storeId) async {
     // 只列出員工有權限的欄位（cost_price 員工不可讀，不能用 select *）
     Future<List<Map<String, dynamic>>> read(String cols) =>
-        _db.from('products').select(cols).eq('store_id', storeId).eq('active', true).order('category').order('name');
+        _db.from('products').select(cols).eq('store_id', storeId).eq('active', true).order('category', ascending: true).order('name', ascending: true);
     List<Map<String, dynamic>> rows;
     try {
       rows = await read('id, name, category, unit, par_level, count_cycle');
@@ -3175,8 +3168,8 @@ class SupabaseRepository implements Repository {
         .from('purchase_items')
         .select('id, item_name, qty, unit, stock_qty')
         .eq('purchase_id', purchaseId)
-        .order('line_no', nullsFirst: false)
-        .order('item_name');
+        .order('line_no', ascending: true, nullsFirst: false)
+        .order('item_name', ascending: true);
     final done = <String, Map<String, dynamic>>{};
     final rows = await _db.from('purchase_stock_lines').select('item_id, product_id, stock_qty').eq('purchase_id', purchaseId);
     for (final r in rows) {
@@ -3336,7 +3329,7 @@ class SupabaseRepository implements Repository {
           .eq('store_id', storeId)
           .inFilter('status', ['submitted', 'approved'])
           .order('counted_at', ascending: false)
-          .order('id')
+          .order('id', ascending: true)
           .range(from, from + page - 1);
       for (final c in rows) {
         final d = DateTime.parse(c['biz_date'] as String);
@@ -3743,7 +3736,7 @@ class SupabaseRepository implements Repository {
       List<Map<String, dynamic>> rows;
       try {
         rows = await _db.from('daily_revenue').select(select).eq('store_id', storeId).eq('kind', 'daily')
-            .order('biz_date').range(from, from + page - 1);
+            .order('biz_date', ascending: true).range(from, from + page - 1);
       } on PostgrestException catch (e) {
         if (from == 0 && select != _revCols && e.code == '42703') {
           select = _revCols;
@@ -3864,7 +3857,7 @@ class SupabaseRepository implements Repository {
       List<Map<String, dynamic>> rows;
       try {
         rows = await _db.from('reservations').select(select).eq('store_id', storeId)
-            .order('slot_date').order('slot_time').order('id').range(from, from + page - 1);
+            .order('slot_date', ascending: true).order('slot_time', ascending: true).order('id', ascending: true).range(from, from + page - 1);
       } on PostgrestException catch (e) {
         if (from == 0 && select != cols && e.code == '42703') {
           select = cols;
@@ -4237,9 +4230,9 @@ class SupabaseRepository implements Repository {
         .eq('store_id', storeId)
         .gte('slot_date', _day.format(from))
         .lte('slot_date', _day.format(to))
-        .order('slot_date')
-        .order('slot_time')
-        .order('created_at');
+        .order('slot_date', ascending: true)
+        .order('slot_time', ascending: true)
+        .order('created_at', ascending: true);
     // 「待確認」（ops 0244 noshow_check）、寄給客人的信（ops 0362）要一起讀；資料庫還沒有那幾欄就少帶一點再讀
     const tries = ['$cols, noshow_check, guest_mail, guest_mail_sent_at', '$cols, noshow_check', cols];
     for (final select in tries) {
@@ -4390,7 +4383,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<List<TableDayOff>> tableDaysOff(String storeId, DateTime from, DateTime to) async {
     final rows = await _db.from('reservation_table_days_off').select('table_id, off_date')
-        .eq('store_id', storeId).gte('off_date', _day.format(from)).lte('off_date', _day.format(to)).order('off_date');
+        .eq('store_id', storeId).gte('off_date', _day.format(from)).lte('off_date', _day.format(to)).order('off_date', ascending: true);
     return rows.map(TableDayOff.fromRow).toList();
   }
 
@@ -4444,7 +4437,7 @@ class SupabaseRepository implements Repository {
         .eq('store_id', storeId)
         .gte('day', _day.format(from))
         .lte('day', _day.format(to))
-        .order('day');
+        .order('day', ascending: true);
     return rows.map(ReservationSpecialDay.fromRow).toList();
   }
 
@@ -4551,7 +4544,7 @@ class SupabaseRepository implements Repository {
         .from('change_request_messages')
         .select('id, kind, author_name, body, created_at')
         .eq('request_id', requestId)
-        .order('id');
+        .order('id', ascending: true);
     // 附的照片（0071）；資料庫還沒更新時就當沒有照片
     final photos = <int, List<String>>{};
     try {
@@ -4559,7 +4552,7 @@ class SupabaseRepository implements Repository {
           .from('change_request_photos')
           .select('id, message_id')
           .eq('request_id', requestId)
-          .order('created_at');
+          .order('created_at', ascending: true);
       for (final p in _rows(ps)) {
         (photos[(p['message_id'] as num).toInt()] ??= []).add(p['id'] as String);
       }
@@ -5252,7 +5245,7 @@ class SupabaseRepository implements Repository {
   // ---------------- 信箱與雲端（ops 0225）----------------
   @override
   Future<List<CloudLink>> cloudLinks(String storeId) async {
-    final rows = await _db.from('cloud_links').select().eq('store_id', storeId).order('provider');
+    final rows = await _db.from('cloud_links').select().eq('store_id', storeId).order('provider', ascending: true);
     return [for (final r in rows) CloudLink.fromRow(r)];
   }
 
@@ -5283,7 +5276,7 @@ class SupabaseRepository implements Repository {
   // ---------------- 待匯款手動加的（ops 0226）----------------
   @override
   Future<List<PayableManual>> payableManuals(String storeId) async {
-    final rows = await _db.from('payable_manual').select().eq('store_id', storeId).order('created_at');
+    final rows = await _db.from('payable_manual').select().eq('store_id', storeId).order('created_at', ascending: true);
     return [for (final r in rows) PayableManual.fromRow(r)];
   }
 
@@ -5517,7 +5510,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<List<DocDate>> storeDocDates(String storeId) async {
     final rows = await _db.from('store_doc_dates').select('id, doc_id, label, due_date, remind_days, source, done_at')
-        .eq('store_id', storeId).order('due_date');
+        .eq('store_id', storeId).order('due_date', ascending: true);
     return [for (final r in rows) DocDate.fromJson(r)];
   }
 
@@ -5531,8 +5524,8 @@ class SupabaseRepository implements Repository {
           .from('store_doc_quote_items')
           .select('doc_id, item_name, unit, unit_price, note')
           .eq('store_id', storeId)
-          .order('doc_id')
-          .order('line_no')
+          .order('doc_id', ascending: true)
+          .order('line_no', ascending: true)
           .range(start, start + page - 1);
       out.addAll([for (final r in rows) DocQuoteItem.fromJson(r)]);
       if (rows.length < page) break;
@@ -5930,8 +5923,8 @@ class SupabaseRepository implements Repository {
           .select('*, pos_order_items(*)')
           .eq('store_id', storeId)
           .or('biz_date.eq.$d,paid_biz_date.eq.$d')
-          .order('created_at')
-          .order('id')
+          .order('created_at', ascending: true)
+          .order('id', ascending: true)
           .range(from, from + 499);
       out.addAll([for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))]);
       if (rows.length < 500) break;
@@ -5951,8 +5944,8 @@ class SupabaseRepository implements Repository {
           // 今天收款、今天退款的也讀（昨天下單今天才收的算今天的收款，GPT CR-POS-17；今天退昨天的從今天扣，ops 0361）
           .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)},paid_biz_date.eq.${_day.format(bizToday)}'
               ',refund_biz_date.eq.${_day.format(bizToday)}')
-          .order('created_at')
-          .order('id')
+          .order('created_at', ascending: true)
+          .order('id', ascending: true)
           .range(from, from + 499);
       out.addAll([for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))]);
       if (rows.length < 500) break;
@@ -5967,7 +5960,7 @@ class SupabaseRepository implements Repository {
         .select('*, pos_order_items(*)')
         .eq('store_id', storeId)
         .gt('updated_at', since.toUtc().toIso8601String())
-        .order('updated_at')
+        .order('updated_at', ascending: true)
         .limit(500);
     return [for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))];
   }
@@ -6096,6 +6089,25 @@ class SupabaseRepository implements Repository {
       _db.rpc('pos_order_make', params: {'p_order': orderId, 'p_make': make});
 
   @override
+  Future<List<PosMade>> posMakeMany(String storeId, List<PosMakeItem> items) async {
+    final done = <PosMade>[];
+    for (var i = 0; i < items.length; i += 500) {
+      final r = await _afterUpdate(() => _db.rpc('pos_orders_make_many', params: {
+            'p_store': storeId,
+            'p_items': [
+              for (final x in items.skip(i).take(500)) {'id': x.id, 'from': x.from, 'make': x.make, if (x.at != null) 'at': x.at}
+            ],
+          }));
+      done.addAll([for (final x in r as List) (id: x['id'] as String, at: x['at'] as String?)]);
+    }
+    return done;
+  }
+
+  @override
+  Future<void> posChangePay(String orderId, String method, {required String? expect}) =>
+      _afterUpdate(() => _db.rpc('pos_order_pay_change', params: {'p_order': orderId, 'p_method': method, 'p_expect_method': expect}));
+
+  @override
   Future<PosPayResult> posPayOrder(String orderId, String method,
       {int? received, int? expectedTotal, bool? expectUnpaid}) async {
     final r = await _db.rpc('pos_order_pay', params: {
@@ -6171,7 +6183,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<PosTable>> posTables(String storeId) async {
-    final rows = await _db.from('pos_tables').select().eq('store_id', storeId).order('sort_order').order('name');
+    final rows = await _db.from('pos_tables').select().eq('store_id', storeId).order('sort_order', ascending: true).order('name', ascending: true);
     return [for (final r in rows) PosTable.fromRow(Map<String, dynamic>.from(r))];
   }
 

@@ -13,6 +13,7 @@ import '../services/reservation_xlsx.dart' show reservationXlsxMime;
 import '../services/staff_xlsx.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/special_leave_sheet.dart';
 
 /// 員工名冊搬家（ops 0170，公版階段 7；老闆、店長；入口在班表人員，只有公版）：
 /// 舊系統的員工名單與起薪一次匯進來（先預覽、整批檢查、可以整批復原），以及匯出名冊。
@@ -165,6 +166,8 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
       _busy = true;
       _error = null;
     });
+    final hired = _rows.any((x) => x.hireDate.isNotEmpty);
+    var ask = false;
     try {
       final r = await _repo.importStaff(_store, _rows, _fileName, _requestId);
       if (!mounted) return;
@@ -182,11 +185,14 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
       });
       showMessage(context, r.repeat ? '這個檔案剛剛已經匯入過了' : '已匯入 ${r.inserted} 位員工');
       _loadBatches();
+      ask = hired;
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    // 名冊有到職日：已經滿半年的人，一次問完這一年的特休用了幾天（沒有人要問就直接過）
+    if (ask && mounted) await askSpecialLeave(context, _repo, _store);
   }
 
   Future<void> _undo(StaffImportBatch b) async {

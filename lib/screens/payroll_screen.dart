@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../data/data_changes.dart';
 import '../config.dart';
 import '../data/insurance.dart';
+import '../data/member_perms.dart' show revenueMoneyVisible;
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -788,6 +789,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final actual = AppScope.of(context).memberships.where((m) => m.storeId == _store).firstOrNull;
     final accounts = actual != null && actual.sees('accounts') && actual.sees('payroll')
         ? actual.inArea('accounts') : null;
+    // 「營收」關掉的人：營業額、成本率整個不列（測試報告 2026-12-23 A-04；資料庫 0363 也不給這兩個數字）
+    final seesRevenue = actual == null ||
+        revenueMoneyVisible(actual, staffMoney: AppScope.of(context).staffMoney, saas: AppConfig.selfSignup);
     final hidden = rows.any((x) => x.hidden);
     final missing = r.missingNames.isNotEmpty || r.missingRate > 0;
     final ready = AppConfig.selfSignup ? _newRates(d).map((e) => e.personId).toSet() : const <String>{};
@@ -834,8 +838,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
           // 一個要計薪的人都沒有：不是「待補齊」（實測 1210 #26）
           _figure('${month.month} 月薪資（扣款後實發）', r.total != null ? ntd(r.total!) : (hidden ? '—' : r.people == 0 && !missing ? '這個月沒有要計薪的人' : '待補齊薪資資料')),
           if (r.costTotal != null) _figure('人事成本', ntd(r.costTotal!)),
-          _figure('營業額', r.revenue != null ? ntd(r.revenue!) : '—'),
-          _figure('人事成本率', pct(r.costRate)),
+          if (seesRevenue) _figure('營業額', r.revenue != null ? ntd(r.revenue!) : '—'),
+          if (seesRevenue) _figure('人事成本率', pct(r.costRate)),
         ]),
         // 第四份報告 Q03（ops 0208）：成本率改用人事成本，寫清楚算了什麼、沒算什麼
         if (r.costTotal != null)
@@ -847,7 +851,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (hidden)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('不含你自己那一列，看不到總計和成本率；其他人合計 ${ntd(r.visibleTotal ?? 0)}',
+            child: Text('不含你自己那一列，看不到總計${seesRevenue ? '和成本率' : ''}；其他人合計 ${ntd(r.visibleTotal ?? 0)}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
         if (missing)

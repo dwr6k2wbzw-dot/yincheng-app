@@ -27,6 +27,7 @@ import 'shift_people_screen.dart';
 import 'staff_screen.dart';
 import '../data/saas_words.dart';
 import '../widgets/read_only.dart';
+import '../widgets/special_leave_sheet.dart';
 import '../data/schedule_publish.dart';
 
 /// 班表（隱城、小城外）：一週一張表；最下面是每天人力。
@@ -110,6 +111,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   ShiftMonth? _data;
   ShiftPlanSetup? _setup; // 每天要幾人、指休等（讀不到就是 null，不影響看班表）
   Map<String, SpecialLeave>? _leave; // 特休自動算（ops 0138；null＝資料庫還沒更新，照舊手動填）
+  // 還沒設定特休的正職（ops 0363）：到職滿半年、App 卻是後來才開始算的，月統計下面提醒
+  List<SpecialLeaveHint> _leaveHints = const [];
   // V／O 的時間（ops 0127「班的時間」）：用 V／O 記號的店（隱城），月統計的總時數照它算（老闆 2026-12-02）
   List<ShiftMarkTime> _markTimes = const [];
   // 營業時間（BIZ-1218 #10，只在公版）：班表標出營業時間內沒人上班的時段；讀不到就不標
@@ -323,6 +326,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ? Future.value(const <ShiftMarkTime>[])
         : _repo.shiftMarkTimes(_store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]);
     final comp = _repo.compLeaveCarry(_store, m).then<Map<String, double>?>((v) => v, onError: (_) => null);
+    final hints = _canEdit
+        ? _repo.specialLeaveHints(_store).then<List<SpecialLeaveHint>?>((v) => v, onError: (_) => null)
+        : Future<List<SpecialLeaveHint>?>.value();
     final r = await Future.wait<Object?>([
       _repo.shiftMonth(_store, m),
       // 排班設定只拿來判斷「排好了沒」和標出缺人的日子；讀不到不擋班表（2026-11-16 健檢）
@@ -343,7 +349,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final d = r[0] as ShiftMonth;
     final t = await times;
     final c = await comp;
+    final lh = await hints;
     if (mounted && m == _month) {
+      _leaveHints = lh ?? const [];
       _data = d;
       _setup = r[1] as ShiftPlanSetup?;
       _leave = r[2] as Map<String, SpecialLeave>?;
@@ -1009,6 +1017,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       if (auto && b != null && (b != lv?.balance || hireChanged)) {
         await _repo.setSpecialLeave(p.id, b, month: month, note: '${month.month} 月統計調整');
       }
+      // 剛填好到職日、已經滿半年：這一年的特休已經用了幾天（沒有人要問就直接過）
+      if (hireChanged && hire != null && mounted) await askSpecialLeave(context, _repo, store, only: {p.id});
       _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -2105,6 +2115,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               }(),
           ],
         ),
+        if (_leaveHints.isNotEmpty)
+          Row(children: [
+            Expanded(
+              child: Text(specialLeaveHintText(_leaveHints),
+                  key: const Key('leave-hint'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+            ),
+            TextButton(
+              key: const Key('leave-hint-set'),
+              onPressed: () async {
+                if (await showSpecialLeaveSheet(context, _repo, _leaveHints) && mounted) _reload();
+              },
+              child: const Text('設定'),
+            ),
+          ]),
         if (untimed.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),

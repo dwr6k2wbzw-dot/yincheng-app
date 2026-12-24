@@ -171,3 +171,23 @@ class CustomPermsEditor extends StatelessWidget {
         ]),
       );
 }
+
+/// 邀請店長、把人改成店長時的「看得到大家的薪水」：老闆當場決定，預設關
+/// （測試報告 2026-12-23 A-05：原本一加入就看得到大家的薪水，邀請時完全沒寫）
+class ManagerPayrollSwitch extends StatelessWidget {
+  const ManagerPayrollSwitch({super.key, required this.keyPrefix, required this.value, required this.onChanged});
+  final String keyPrefix;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        key: Key('$keyPrefix-payroll'),
+        contentPadding: EdgeInsets.zero,
+        value: value,
+        onChanged: onChanged,
+        title: const Text('看得到大家的薪水'),
+        subtitle: Text(value ? '他能看、能算別人的薪資；他自己的那一份看不到。' : '別人的薪資他看不到。之後點他的名字，在「權限」可以打開。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      );
+}
