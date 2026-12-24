@@ -165,8 +165,16 @@ mixin DemoBooks {
     ];
     final order = {for (final (i, x) in rows.indexed) x: i};
     rows.sort((a, b) => b.day.compareTo(a.day) != 0 ? b.day.compareTo(a.day) : order[b]!.compareTo(order[a]!));
-    return PettyCash(balance: rows.fold(0.0, (a, x) => a + x.amount), used: rows.isNotEmpty, rows: rows);
+    // 從最後一次數到的那個金額開始，之後放的、花的才加減：數過之後去改之前那筆進貨，數過的錢不會跟著跑（同資料庫 app.petty_balance）
+    final counted = last < 0 ? const <String>{} : _pettySeen[moves[last].id] ?? const <String>{};
+    final balance = (last < 0 ? 0.0 : moves[last].counted!) +
+        moves.skip(last + 1).fold(0.0, (a, x) => a + x.amount) +
+        spent.where((x) => !counted.contains('${x.kind}|${x.id}')).fold(0.0, (a, x) => a + x.amount);
+    return PettyCash(balance: balance, used: rows.isNotEmpty, rows: rows);
   }
+
+  /// 每一次「數一數」的時候，已經花掉的有哪幾筆
+  final _pettySeen = <String, Set<String>>{};
 
   Future<void> addPettyCash(String storeId, String requestId, DateTime day, double amount, {bool fromDrawer = false, String? note}) async {
     booksWritable();
@@ -184,8 +192,10 @@ mixin DemoBooks {
     if (_pettyRequests.contains(requestId)) return;
     if (now != expect) throw StaleWrite('零用金剛剛又有人記了一筆，現在應該剩 ${ntd(now)}，請看一下再存');
     _pettyRequests.add(requestId);
-    (_petty[storeId] ??= []).add(PettyRow(
-        id: 'pm${++_pettySeq}', kind: 'count', day: _today(), amount: counted - now, counted: counted, note: note, by: booksMe(storeId)));
+    final id = 'pm${++_pettySeq}';
+    _pettySeen[id] = {for (final x in _spent(storeId)) '${x.kind}|${x.id}'};
+    (_petty[storeId] ??= [])
+        .add(PettyRow(id: id, kind: 'count', day: _today(), amount: counted - now, counted: counted, note: note, by: booksMe(storeId)));
   }
 
   Future<void> deletePettyRow(String storeId, String id) async {

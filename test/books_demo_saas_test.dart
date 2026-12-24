@@ -105,6 +105,29 @@ void main() {
     expect(petty.balance, greaterThan(0));
   });
 
+  test('零用金：數過之後才去改之前買的，數過的錢不動；之後買的照扣（Codex P2）', () async {
+    final repo = DemoRepository();
+    await repo.signIn('owner@demo', 'demo');
+    final cat = (await repo.costCategories()).firstWhere((c) => c.selectable && c.belongsTo('yc', '示範酒吧')).code;
+    NewPurchase p(String key, double amount) => NewPurchase(
+        storeId: 'yc', purchaseDate: bizToday(), categoryCode: cat, vendorName: '測試菜行', amount: amount, paidBy: 'petty_cash', clientRequestId: key, noReceipt: true);
+    Future<double> left() async => (await repo.pettyCash('yc'))!.balance;
+    const petty = CashSource(CashFrom.petty);
+    final before = await repo.savePurchaseWithItems(purchase: p('petty-a', 100), cash: petty);
+    await repo.countPettyCash('yc', 'count-1', 900, await left());
+    expect(await left(), 900);
+    await repo.savePurchaseWithItems(purchaseId: before, purchase: p('petty-a', 200), cash: petty);
+    expect(await left(), 900, reason: '已經數過了，不跟著舊單跑');
+    final after = await repo.savePurchaseWithItems(purchase: p('petty-b', 50), cash: petty);
+    expect(await left(), 850);
+    await repo.savePurchaseWithItems(purchaseId: after, purchase: p('petty-b', 80), cash: petty);
+    expect(await left(), 820);
+    await repo.countPettyCash('yc', 'count-2', 820, 820);
+    final count = (await repo.pettyCash('yc'))!.rows.firstWhere((r) => r.kind == 'count' && r.counted == 820);
+    await repo.deletePettyRow('yc', count.id);
+    expect(await left(), 820, reason: '第二次數的刪掉：回到照第一次數的算');
+  });
+
   test('員工代墊：看的時候跟按的時候不一樣（換了人、別人剛記過），就不記，也不動別人記的', () async {
     final repo = DemoRepository();
     Future<StaffAdvance> now() async => (await repo.staffAdvances('yc'))!.single;
