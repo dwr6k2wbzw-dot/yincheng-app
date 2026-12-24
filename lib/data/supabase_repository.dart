@@ -1609,9 +1609,18 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> setRecurringInvoice(String storeId, String itemId, bool on, DateTime month) async {
-    await _db.rpc('recurring_invoice_set',
-        params: {'p_store': storeId, 'p_id': itemId, 'p_on': on, 'p_month': _day.format(DateTime(month.year, month.month))});
+  Future<void> setRecurringInvoice(String storeId, RecurringExpenseItem seen, bool on, DateTime month) async {
+    try {
+      await _db.rpc('recurring_invoice_set', params: {
+        'p_store': storeId,
+        'p_id': seen.id,
+        'p_on': on,
+        'p_month': _day.format(DateTime(month.year, month.month)),
+        'p_seen': seen.invoiceMonths?.toPg(),
+      });
+    } on PostgrestException catch (e) {
+      throw staleWriteOf(e) ?? e;
+    }
   }
 
   @override

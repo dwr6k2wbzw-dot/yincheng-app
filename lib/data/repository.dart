@@ -98,6 +98,7 @@ class StaleWrite implements Exception {
 /// 每月固定支出改金額時，那一筆剛被別台改過、刪掉
 const recurringStaleText = '這筆每月固定支出的金額剛剛被改過';
 const recurringGoneText = '這筆每月固定支出剛剛被刪掉了';
+const recurringInvoiceStaleText = '這筆每月固定支出的進項發票剛剛被改過';
 
 /// 資料庫擋下「打開之後被改過」的寫入：換成 [StaleWrite]；其他錯誤回 null
 StaleWrite? staleWriteOf(Object e) {
@@ -427,8 +428,9 @@ abstract class Repository {
   Future<void> setRecurringPayable(String storeId, String itemId, String? kind, DateTime month);
   /// ops 0263（只有老闆）：每月固定支出列入待匯款時每個月幾號匯；null＝照待匯款設定。新增時照 [RecurringExpenseItem.payableDay] 一起存
   Future<void> setRecurringPayableDay(String itemId, int? day);
-  /// 每月固定的那一筆從 [month] 起有（沒有）進項發票，以前的月份照舊（ops 0366，只有公版老闆）
-  Future<void> setRecurringInvoice(String storeId, String itemId, bool on, DateTime month) async {}
+  /// 每月固定的那一筆從 [month] 起有（沒有）進項發票，以前的月份照舊（ops 0366，只有公版老闆）。
+  /// [seen]＝畫面上看到的那一筆：別台剛改過它的發票月份就不存，丟 [StaleWrite]
+  Future<void> setRecurringInvoice(String storeId, RecurringExpenseItem seen, bool on, DateTime month) async {}
 
   // ---------------- 這個月做完了，鎖起來（ops 0366，第 6 批 C-15） ----------------
   /// 鎖起來的月份（key＝月初）；null＝資料庫還沒更新，或這個身分看不到帳：畫面上什麼都不放

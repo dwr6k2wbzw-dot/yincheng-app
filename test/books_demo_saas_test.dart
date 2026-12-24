@@ -102,4 +102,16 @@ void main() {
     await expectLater(repo.reopenAdvance(first), throwsA(isA<StaleWrite>()));
     expect((await now()).repaidFrom, CashFrom.other);
   });
+
+  test('每月固定的進項發票：別台剛改過就不存，不會把停掉的月份又打開（Codex P1）', () async {
+    final repo = DemoRepository();
+    await repo.saveRecurringExpenseItem('yc', RecurringExpenseItem(id: '', name: '測試網路費', category: 'misc', amount: 1050), isNew: true);
+    Future<RecurringExpenseItem> now() async => (await repo.recurringExpenseItems('yc')).firstWhere((e) => e.name == '測試網路費');
+    final opened = await now(), oct = DateTime(2026, 10), dec = DateTime(2026, 12);
+    await repo.setRecurringInvoice('yc', opened, true, oct);
+    await repo.setRecurringInvoice('yc', await now(), false, dec); // 另一支手機：12 月起沒有
+    await expectLater(repo.setRecurringInvoice('yc', opened, true, oct), throwsA(isA<StaleWrite>()));
+    final last = await now();
+    expect((last.invoiceIn(oct), last.invoiceIn(DateTime(2026, 11)), last.invoiceIn(dec)), (true, true, false));
+  });
 }

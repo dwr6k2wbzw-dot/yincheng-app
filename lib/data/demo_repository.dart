@@ -3467,14 +3467,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   bool get expenseInvoiceReady => true;
 
   @override
-  Future<void> setRecurringInvoice(String storeId, String itemId, bool on, DateTime month) async {
+  Future<void> setRecurringInvoice(String storeId, RecurringExpenseItem seen, bool on, DateTime month) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限,');
     final m = DateTime(month.year, month.month);
     for (final l in _recurring.values) {
-      final i = l.indexWhere((e) => e.id == itemId);
+      final i = l.indexWhere((e) => e.id == seen.id);
       if (i < 0) continue;
       final e = l[i], months = e.invoiceMonths ?? PayableMonths.none;
+      if (months != (seen.invoiceMonths ?? PayableMonths.none)) throw const StaleWrite(recurringInvoiceStaleText);
       l[i] = RecurringExpenseItem(
         id: e.id,
         name: e.name,

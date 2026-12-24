@@ -2604,7 +2604,7 @@ String _ratePct(double rate) {
         }
         if (dayShown && listed() && day != item.payableDay) await repo.setRecurringPayableDay(item.id, day);
         if (repo.expenseInvoiceReady && (invoiceShown() && invoice) != invoiceWas) {
-          await repo.setRecurringInvoice(widget.membership.storeId, item.id, invoiceShown() && invoice, d.month);
+          await repo.setRecurringInvoice(widget.membership.storeId, item, invoiceShown() && invoice, d.month);
         }
       }
       if (mounted) { showMessage(context, '已儲存'); _reload(); }
