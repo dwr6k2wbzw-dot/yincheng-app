@@ -1,4 +1,6 @@
 // 第 5 批「更好懂」（測試報告 2026-12-23）：示範資料庫照正式的規則走一遍（資料庫那邊是 ops tests/364_easier.sql）
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/community.dart';
@@ -31,9 +33,15 @@ class _OldDatabase extends DemoRepository {
 
 class _Offline extends DemoRepository {
   bool down = true;
+
+  /// 送出去了，一直沒有回音
+  bool hang = false;
   @override
-  Future<void> setStartTodoState(String storeId, Map<String, dynamic> patch) =>
-      down ? Future.error(Exception('沒有網路')) : super.setStartTodoState(storeId, patch);
+  Future<void> setStartTodoState(String storeId, Map<String, dynamic> patch) => hang
+      ? Completer<void>().future
+      : down
+          ? Future.error(Exception('沒有網路'))
+          : super.setStartTodoState(storeId, patch);
 }
 
 void main() {
@@ -180,6 +188,57 @@ void main() {
       await saveStartFocus(repo, _store, 'schedule');
       expect((await repo.startTodoState(_store))!.state['focus'], 'money');
       repo.down = false;
+      final prefs = await SharedPreferences.getInstance();
+      await syncStartState(repo, _store, prefs);
+      expect(prefs.getString(startFocusKey(_store)), 'schedule');
+      expect((await repo.startTodoState(_store))!.state['focus'], 'schedule');
+    });
+    test('沒網路時改了兩樣，連上線先做別的事：之前那兩樣一起補上去，不會不見（Codex P2）', () async {
+      final repo = _Offline();
+      await repo.signupCreateStore('巷口早餐', '阿闆', kind: 'other');
+      repo.down = false;
+      await saveStartFocus(repo, _store, 'money');
+      repo.down = true;
+      await saveStartFocus(repo, _store, 'schedule');
+      await saveStartSkip(repo, _store, 'purchases', true);
+      repo.down = false;
+      await saveStartHidden(repo, _store, true);
+      final s = (await repo.startTodoState(_store))!.state;
+      expect([s['focus'], s['skip'], s['hidden']], ['schedule', ['purchases'], true]);
+      final prefs = await SharedPreferences.getInstance();
+      await syncStartState(repo, _store, prefs);
+      expect([prefs.getString(startFocusKey(_store)), prefs.getStringList(startSkipKey(_store)), prefs.getBool(startHiddenKey(_store))],
+          ['schedule', ['purchases'], true]);
+
+      // 都補好了：之後在別台改的，照資料庫的
+      await repo.setStartTodoState(_store, {'focus': 'booking', 'hidden': false});
+      await syncStartState(repo, _store, prefs);
+      expect(prefs.getString(startFocusKey(_store)), 'booking');
+      expect(prefs.getBool(startHiddenKey(_store)) ?? false, isFalse);
+    });
+    test('沒網路時改了一樣，別台這時改了另一樣：各照各的', () async {
+      final repo = _Offline();
+      await repo.signupCreateStore('巷口早餐', '阿闆', kind: 'other');
+      repo.down = false;
+      await saveStartFocus(repo, _store, 'money');
+      repo.down = true;
+      await saveStartHidden(repo, _store, true);
+      repo.down = false;
+      await repo.setStartTodoState(_store, {'focus': 'schedule'}); // 別台改的
+      final prefs = await SharedPreferences.getInstance();
+      await syncStartState(repo, _store, prefs);
+      expect(prefs.getString(startFocusKey(_store)), 'schedule');
+      expect((await repo.startTodoState(_store))!.state['hidden'], isTrue);
+    });
+    test('存到一半就把 App 關掉：下次打開照手機的補上去，不會被舊的蓋回來', () async {
+      final repo = _Offline();
+      await repo.signupCreateStore('巷口早餐', '阿闆', kind: 'other');
+      repo.down = false;
+      await saveStartFocus(repo, _store, 'money');
+      repo.hang = true;
+      unawaited(saveStartFocus(repo, _store, 'schedule'));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      repo.hang = false; // 重新打開
       final prefs = await SharedPreferences.getInstance();
       await syncStartState(repo, _store, prefs);
       expect(prefs.getString(startFocusKey(_store)), 'schedule');
