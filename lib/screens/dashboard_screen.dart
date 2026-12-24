@@ -519,6 +519,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           payroll: m.payrollAuto && !est!.published && est.counted.isEmpty ? null : m.payrollBase,
           payrollPartial: m.payrollAutoNote != null,
           recurring: m.recurring.fold(0.0, (a, e) => a + e.amountFor(months[i])),
+          rentInItems: m.recurring.any((e) => isRentLike(e.category, e.name) && e.amountFor(months[i]) > 0) ||
+              m.items.any((e) => isRentLike(e.category, e.name)),
+          payrollInItems: m.recurring.any((e) => isPayrollLike(e.category, e.name) && e.amountFor(months[i]) > 0) ||
+              m.items.any((e) => isPayrollLike(e.category, e.name)),
           items: [for (final e in [...m.items, ...m.autoItems]) if (!isManualCardFee(e)) e],
         ));
       }
@@ -642,7 +646,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     String? beErr, tgErr;
     // 打平沒手填時跟自動算的比：目標比打平低先問一句，再按一次才存（第 5 批 C-30；自動算的只是估計，不硬擋）
     BreakevenAuto? autoNow = owner ? auto : null;
-    autoF?.then((v) => autoNow = v, onError: (_) {});
+    autoF?.then<void>((v) => autoNow = v, onError: (_) {}); // 要寫 void：不寫的話算不出來時會多丟一個錯誤
     double? lowAsked;
     // stored：只改目標已經存進資料庫（視窗不管怎麼關，總覽都要重新讀）
     var closing = false, saving = false, stored = false;

@@ -3026,7 +3026,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       ? DateTime.now().subtract(const Duration(minutes: 25))
       : null;
 
-  final _fixed = <String, double>{};
+  // 公版的範例店：4 個月前填過一次房租，之後的月份沿用（虛構）。沒有房租，打平算不出來、損益也少一大筆（第 5 批 C-18）
+  late final _fixed = <String, double>{
+    if (AppConfig.selfSignup)
+      if (DateTime(taipeiNow().year, taipeiNow().month - 4) case final m) 'yc-${m.year}-${m.month}-rent': 45000,
+  };
 
   @override
   Future<FixedCosts> fixedCosts(String storeId, DateTime month) async {

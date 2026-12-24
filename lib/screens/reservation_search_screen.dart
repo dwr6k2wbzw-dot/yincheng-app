@@ -138,29 +138,33 @@ class _ReservationSearchScreenState extends State<ReservationSearchScreen> {
         ),
         SectionCard(
           padding: EdgeInsets.zero,
-          child: Column(children: [
-            for (final r in list)
-              ListTile(
-                key: Key('res-found-${r.id}'),
-                onTap: () => Navigator.pop(context, r),
-                title: Text('${DateFormat(r.date.year == widget.today.year ? 'M/d（E）' : 'yyyy/M/d（E）', 'zh_TW').format(r.date)} ${slotChipText(r.time)}',
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: tabular)),
-                subtitle: Text(
-                    ['${r.name}・${r.party} 位', r.phone.isEmpty ? '沒留電話' : widget.phoneOf(r), if ((r.note ?? '').isNotEmpty) '備註：${r.note}'].join('・'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: AppType.small)),
-                trailing: Text(reservationStatusText(r),
-                    style: TextStyle(
-                        fontSize: AppType.small,
-                        color: switch (r.status) {
-                          'cancelled' => AppColors.muted,
-                          'no_show' => AppColors.bad,
-                          'arrived' => AppColors.good,
-                          _ => AppColors.primary,
-                        })),
-              ),
-          ]),
+          // 卡片有底色：墊一層透明的，點下去才看得到水波紋
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(children: [
+              for (final r in list)
+                ListTile(
+                  key: Key('res-found-${r.id}'),
+                  onTap: () => Navigator.pop(context, r),
+                  title: Text('${DateFormat(r.date.year == widget.today.year ? 'M/d（E）' : 'yyyy/M/d（E）', 'zh_TW').format(r.date)} ${slotChipText(r.time)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: tabular)),
+                  subtitle: Text(
+                      ['${r.name}・${r.party} 位', r.phone.isEmpty ? '沒留電話' : widget.phoneOf(r), if ((r.note ?? '').isNotEmpty) '備註：${r.note}'].join('・'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: AppType.small)),
+                  trailing: Text(reservationStatusText(r),
+                      style: TextStyle(
+                          fontSize: AppType.small,
+                          color: switch (r.status) {
+                            'cancelled' => AppColors.muted,
+                            'no_show' => AppColors.bad,
+                            'arrived' => AppColors.good,
+                            _ => AppColors.primary,
+                          })),
+                ),
+            ]),
+          ),
         ),
       ];
 }

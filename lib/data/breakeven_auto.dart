@@ -14,6 +14,8 @@ class BreakevenMonth {
   /// 人事用的是不完整的薪資預估（有人沒薪資資料算 0、班沒設時間…）：打平可能偏低
   final bool payrollPartial;
   final double recurring;
+  /// 房租、薪水不是填在租金基底、人事，而是記在每月固定支出或支出明細裡：也算有填（[isRentLike]、[isPayrollLike]）
+  final bool rentInItems, payrollInItems;
   /// 這個月的支出明細（照「打平怎麼算」分）
   final List<ExpenseItem> items;
   const BreakevenMonth({
@@ -27,9 +29,17 @@ class BreakevenMonth {
     this.payroll,
     this.payrollPartial = false,
     this.recurring = 0,
+    this.rentInItems = false,
+    this.payrollInItems = false,
     this.items = const [],
   });
 }
+
+/// 這筆支出是不是房租、薪水：看分類或名稱（只用來判斷「是不是完全沒填」）。
+/// 只記了勞健保、勞退、獎金不算有填薪水：少了薪水本身，打平會低很多
+bool isRentLike(String category, String name) => category == 'rent' || name.contains('租');
+bool isPayrollLike(String category, String name) =>
+    (category == 'payroll' || RegExp('薪|工資|人事').hasMatch(name)) && !RegExp('保|勞退|獎金').hasMatch(name);
 
 class BreakevenAuto {
   /// 打平營業額（元，四捨五入）
@@ -149,8 +159,8 @@ class BreakevenAutoUnavailable implements Exception {
 String? breakevenMissingBasics(List<BreakevenMonth> window, {double? fallbackRent, double? fallbackPayroll}) {
   final open = window.where((m) => m.revenue > 0).toList();
   if (open.isEmpty) return null;
-  final noRent = fallbackRent == null && open.every((m) => m.fixedRent == null && m.autoRent == 0);
-  final noPay = fallbackPayroll == null && open.every((m) => m.payroll == null);
+  final noRent = fallbackRent == null && open.every((m) => m.fixedRent == null && m.autoRent == 0 && !m.rentInItems);
+  final noPay = fallbackPayroll == null && open.every((m) => m.payroll == null && !m.payrollInItems);
   return noRent && noPay ? '房租和薪水' : noRent ? '房租' : noPay ? '薪水' : null;
 }
 

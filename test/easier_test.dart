@@ -1,6 +1,7 @@
 // 第 5 批「更好懂」（測試報告 2026-12-23）：算法、文字。畫面在 easier_screen_test、easier_saas_screen_test
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/attendance_models.dart';
+import 'package:yincheng_ops/data/biz_cutoff.dart';
 import 'package:yincheng_ops/data/booking_import.dart';
 import 'package:yincheng_ops/data/breakeven_auto.dart';
 import 'package:yincheng_ops/data/cutoff_split.dart';
@@ -42,6 +43,20 @@ void main() {
       expect((a.day.day, a.mark, a.range), (24, '晚', '18:00-03:00'), reason: '半夜一點還在上班');
       final b = nextShiftIn(m, 'p1', from: DateTime(2026, 12, 24), nowMinute: 27 * 60, rangeOf: range)!;
       expect((b.day.day, b.mark), (26, '早'));
+    });
+    test('過了半夜才開始的班（01:00-04:00）是當天晚上的，晚上看不會說已經下班了（Codex P2）', () {
+      String? late(String mark, DateTime day) => const {'夜': '01:00-04:00', '早': '05:00-13:00'}[mark];
+      final m = month({24: '夜', 26: '夜'});
+      int next(int now) => nextShiftIn(m, 'p1', from: DateTime(2026, 12, 24), nowMinute: now, rangeOf: late)!.day.day;
+      expect([next(9 * 60), next(20 * 60), next(24 * 60 + 30), next(27 * 60)], [24, 24, 24, 24], reason: '還沒開始、正在上班');
+      expect(next(28 * 60), 26, reason: '凌晨四點下班了');
+      expect((shiftAfterMidnight('01:00-04:00'), shiftAfterMidnight('18:00-03:00')), (true, false));
+      // 早餐店凌晨 3 點換日：05:00 開始的是那天早上
+      setBizCutoff(180);
+      addTearDown(() => setBizCutoff(null));
+      final b = month({24: '早', 25: '早'});
+      expect(nextShiftIn(b, 'p1', from: DateTime(2026, 12, 24), nowMinute: 13 * 60, rangeOf: late)!.day.day, 25);
+      expect(shiftAfterMidnight('05:00-13:00'), isFalse);
     });
     test('之後都沒有班、不在班表上：沒有', () {
       final m = month({3: '早'});
@@ -122,6 +137,11 @@ void main() {
       expect(breakevenAutoWhyNot([noRent]), '還沒填房租，算不出來（真的沒有就填 0）');
       expect(breakevenAutoWhyNot([nothing]), '還沒填房租和薪水，算不出來（真的沒有就填 0）');
       expect(breakevenMissingBasics([noRent], fallbackRent: 0), isNull, reason: '填 0 也算有填');
+      final inItems = BreakevenMonth(month: nov, revenue: 300000, purchaseCost: 90000, recurring: 125000, rentInItems: true, payrollInItems: true);
+      expect(breakevenAuto([inItems]), isNotNull, reason: '房租、薪水記在每月固定支出的：照樣算');
+      expect((isRentLike('rent', '店面'), isRentLike('misc', '11 月房租'), isRentLike('misc', '電費')), (true, true, false));
+      expect((isPayrollLike('payroll', '外場'), isPayrollLike('misc', '正職薪水'), isPayrollLike('payroll', '勞健保'), isPayrollLike('payroll', '獎金')), (true, true, false, false),
+          reason: '只記了勞健保、獎金：薪水本身還是沒填');
       expect(breakevenMissingBasics([BreakevenMonth(month: nov, revenue: 300000, autoRent: 45000, payroll: 80000)]), isNull, reason: '照營收抽的房租也算');
     });
     test('用白話說怎麼算的', () {

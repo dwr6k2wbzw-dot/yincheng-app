@@ -205,7 +205,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               Text('你的下一班', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 2),
               Text(
-                  '${nextShiftDay(x.day, bizToday())}　${x.range?.replaceFirst('-', '–') ?? ''}'
+                  '${nextShiftDay(x.day, bizToday())}${shiftAfterMidnight(x.range) ? '過了半夜' : ''}　${x.range?.replaceFirst('-', '–') ?? ''}'
                   '${name != null ? ' $name' : x.range == null ? '上班' : ''}',
                   style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading, fontFeatures: tabular)),
               if (x.unpublished)

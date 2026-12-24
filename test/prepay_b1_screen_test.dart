@@ -140,7 +140,7 @@ void main() {
           state: AppState(repo),
           child: MaterialApp(
               theme: buildTheme(StorePalette.gold),
-              home: Scaffold(body: ListView(children: [SupportStartCard(membership: _m(Role.owner))])))));
+              home: Scaffold(body: ListView(children: [SupportStartCard(key: UniqueKey(), membership: _m(Role.owner))])))));
       await tester.pumpAndSettle();
       return repo;
     }

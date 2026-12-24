@@ -31,6 +31,10 @@ class _Repo extends DemoRepository {
   final savedTargets = <double?>[];
   /// 設了：只改目標要等測試放行才寫進去（模擬回應很慢）
   Completer<void>? slowSave;
+  /// 每個月都填了這些租金、人事；null＝照示範資料（沒填）
+  FixedCosts? fixed;
+  @override
+  Future<FixedCosts> fixedCosts(String storeId, DateTime month) async => fixed ?? await super.fixedCosts(storeId, month);
   /// 資料庫有沒有 0207（打平怎麼算）
   bool kindReady = true;
   @override
@@ -258,7 +262,7 @@ void main() {
   });
 
   testWidgets('老闆、打平留白：用近幾個月自動算，線旁寫「自動」；設定視窗有自動算的說明，「改用自動」清掉手填', (tester) async {
-    final repo = _Repo();
+    final repo = _Repo()..fixed = const FixedCosts(rent: 40000, payroll: 90000);
     final state = await _open(tester, confirmed: true, repo: repo, lines: (breakeven: null, target: 480000));
     expect(find.textContaining('打平（自動）'), findsOneWidget);
     expect(find.textContaining('打平（手動）'), findsNothing);
@@ -276,6 +280,12 @@ void main() {
     expect(repo.peekBreakevenLines(state.current!.storeId)?.breakeven, isNull);
     expect(find.textContaining('打平（自動）'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('房租、薪水都還沒填：不畫一條低到沒意義的線，圖下面說缺什麼（第 5 批 C-18）', (tester) async {
+    await _open(tester, confirmed: true, lines: (breakeven: null, target: 480000));
+    expect(find.textContaining('打平（'), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const Key('breakeven-why-not'))).data, startsWith('打平：還沒填'));
   });
 
   testWidgets('資料庫還沒有 0207：打平留白不畫線，設定視窗寫原因', (tester) async {
