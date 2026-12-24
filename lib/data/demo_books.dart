@@ -50,7 +50,7 @@ mixin DemoBooks {
   int _repaidSeq = 0;
   bool get cashSourcesReady => true;
   Future<CashSource?> purchaseCashSource(String? purchaseId) async => demoCash[purchaseId] ?? const CashSource(CashFrom.other);
-  Future<Map<String, CashSource>> purchaseCashSources(String storeId, List<String> purchaseIds) async => {
+  Future<Map<String, CashSource>?> purchaseCashSources(String storeId, List<String> purchaseIds) async => {
         for (final id in purchaseIds)
           if (demoCash[id] case final c? when c.from == CashFrom.petty || c.from == CashFrom.staff) id: c,
       };

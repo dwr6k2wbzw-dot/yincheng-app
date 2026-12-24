@@ -366,8 +366,8 @@ abstract class Repository {
   /// 資料庫有沒有零用金、員工先墊（ops 0366）；沒有就只能選收銀機、其他。讀過 [purchaseCashSource] 才準
   bool get cashSourcesReady => false;
 
-  /// 這幾筆現金進貨是零用金、還是員工先墊的（清單上寫在後面）；讀不到＝空的
-  Future<Map<String, CashSource>> purchaseCashSources(String storeId, List<String> purchaseIds) async => const {};
+  /// 這幾筆現金進貨是零用金、還是員工先墊的（清單上寫在後面；都不是的不列）。null＝讀不到，原本寫的先留著
+  Future<Map<String, CashSource>?> purchaseCashSources(String storeId, List<String> purchaseIds) async => const {};
 
   /// 員工代墊（老闆、店長）：還沒還的全部，加上最近兩個月還過的。null＝資料庫還沒更新、兩家店
   Future<List<StaffAdvance>?> staffAdvances(String storeId) async => null;

@@ -75,6 +75,10 @@ class AdvancePerson {
   double get total => rows.fold(0.0, (a, x) => a + x.amount);
 }
 
+/// 清單上寫的「零用金」「小美先墊」：這次查過的以新的為準（改成收銀機、其他的要拿掉），別的月份讀過的留著（Codex P2）
+Map<String, CashSource> mergeCashTags(Map<String, CashSource> old, Set<String> asked, Map<String, CashSource> now) =>
+    {for (final e in old.entries) if (!asked.contains(e.key)) e.key: e.value, ...now};
+
 /// 還沒還的照人分開：欠最多的在前面，每個人舊的在前面
 List<AdvancePerson> advancesOpen(List<StaffAdvance> rows) {
   final by = <String, List<StaffAdvance>>{};

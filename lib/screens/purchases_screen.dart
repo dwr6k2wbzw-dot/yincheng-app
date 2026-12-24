@@ -163,6 +163,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   /// 上個月進貨、成本算到這個月的合計（ops 0187）
   double _shiftedIn = 0;
+  int _tagsSeq = 0; // 現金從哪裡來的那一小段：第幾次讀
 
   // 切月份時舊月份還在讀：每次讀記下是哪個月，畫面只用「現在這個月」讀回來的（GPT63U #01：
   // 切到 12 月先閃 11 月的 0 筆 0 元；改完金額回來還看到舊金額）
@@ -191,9 +192,11 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       last = await repo.lastExcelSync(id);
     // 現金進貨是零用金、還是員工先墊的：背景讀，清單上寫在後面
     if (AppConfig.selfSignup) {
-      unawaited(repo
-          .purchaseCashSources(id, [for (final p in r[0] as List<Purchase>) if (p.paidBy == 'petty_cash') p.id])
-          .then((v) => purchaseCashTags.value = {...purchaseCashTags.value, ...v}, onError: (_) => purchaseCashTags.value));
+      final rows = r[0] as List<Purchase>, seq = ++_tagsSeq;
+      unawaited(repo.purchaseCashSources(id, [for (final p in rows) if (p.paidBy == 'petty_cash') p.id]).then((v) {
+        // 讀不到、或後來又讀過一次（慢回來的是舊的）：不動
+        if (v != null && seq == _tagsSeq) purchaseCashTags.value = mergeCashTags(purchaseCashTags.value, {for (final p in rows) p.id}, v);
+      }, onError: (_) {}));
     }
     // 比較晚回來的舊月份不能蓋掉現在這個月的數字
     if (m == _month) {

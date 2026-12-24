@@ -1174,7 +1174,7 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<Map<String, CashSource>> purchaseCashSources(String storeId, List<String> purchaseIds) async {
+  Future<Map<String, CashSource>?> purchaseCashSources(String storeId, List<String> purchaseIds) async {
     if (!AppConfig.selfSignup || purchaseIds.isEmpty) return const {};
     final out = <String, CashSource>{};
     try {
@@ -1189,7 +1189,9 @@ class SupabaseRepository implements Repository {
           out[r['purchase_id'] as String] = _cashSourceOf(r);
         }
       }
-    } catch (_) {} // 只是清單上的小字，讀不到不擋
+    } catch (_) {
+      return null; // 只是清單上的小字，讀不到不擋
+    }
     return out;
   }
 

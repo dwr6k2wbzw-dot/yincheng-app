@@ -2,6 +2,7 @@
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/books_period.dart';
+import 'package:yincheng_ops/data/cash_source.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/pl_statement.dart';
 import 'package:yincheng_ops/services/period_xlsx.dart';
@@ -177,5 +178,12 @@ void main() {
       expect(cell(x['沒勾進項發票的進貨'], 5, 1), '999');
       expect(taxXlsxName('示範店', p), '示範店_營業稅_2026年11-12月.xlsx');
     });
+  });
+
+  test('清單上寫錢從哪裡來：改成收銀機的拿掉、換人的換掉、別的月份讀過的留著', () {
+    const petty = CashSource(CashFrom.petty), may = CashSource(CashFrom.staff, person: '小美'), de = CashSource(CashFrom.staff, person: '阿德');
+    final now = mergeCashTags({'改成收銀機': may, '換人': may, '上個月的': petty}, {'改成收銀機', '換人', '新的', '月結'}, {'換人': de, '新的': petty});
+    expect(now, {'上個月的': petty, '換人': de, '新的': petty});
+    expect(mergeCashTags(now, {'新的'}, const {}), {'上個月的': petty, '換人': de});
   });
 }
