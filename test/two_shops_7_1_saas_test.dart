@@ -91,6 +91,23 @@ void main() {
       expect({for (final p in all) p.amount: p.billMonth}, {1000.0: null, 2000.0: next});
       expect(all.every((p) => p.costMonth == from), isTrue);
     });
+    test('兩支手機都打開同一家：一支改了結帳日，另一支只改備註不會把結帳日蓋回去（Codex P1）', () async {
+      final repo = DemoRepository();
+      VendorContact edit(VendorContact v, {int? day, String note = ''}) => VendorContact(
+          id: v.id, updatedAt: v.updatedAt, kind: v.kind, name: v.name, note: note,
+          closeDay: day, closeFrom: day == null ? null : DateTime(month.year, month.month), closeSupported: true);
+      final opened = await repo.saveVendorContact('yc', const VendorContact(kind: 'monthly', name: '兩支手機酒商'));
+      final now = await repo.saveVendorContact('yc', edit(opened, day: 20));
+      await expectLater(repo.saveVendorContact('yc', edit(opened, day: 25, note: '改備註')), throwsA(isA<StaleWrite>()));
+      await expectLater(repo.deleteVendorContact(opened), throwsA(isA<StaleWrite>()));
+      Future<VendorContact?> read() async => (await repo.vendorContacts('yc')).where((v) => v.id == opened.id).firstOrNull;
+      expect(((await read())!.closeDay, (await read())!.note), (20, ''));
+      await repo.saveVendorContact('yc', edit((await read())!, day: 20, note: '改備註'));
+      expect(((await read())!.closeDay, (await read())!.note), (20, '改備註'));
+      expect(now.updatedAt, isNotNull);
+      await repo.deleteVendorContact((await read())!);
+      await expectLater(repo.saveVendorContact('yc', edit(now, day: 20)), throwsA(isA<StaleWrite>()), reason: '別支手機刪掉了');
+    });
   });
 
   group('C-26 客人先付的訂金', () {

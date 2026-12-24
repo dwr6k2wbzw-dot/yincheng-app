@@ -164,6 +164,18 @@ void main() {
     await _tap(tester, find.widgetWithText(FilledButton, '儲存'));
     final now = (await tester.runAsync(() => repo.vendorContacts('yc')))!.firstWhere((x) => x.name == v.name);
     expect((now.closeDay, now.closeFrom), (25, bizMonth()));
+
+    // 打開之後別支手機改過：不蓋掉、講清楚，關掉重新打開（Codex P1）
+    await _tap(tester, find.textContaining(v.name));
+    await tester.enterText(find.widgetWithText(TextField, '備註'), '週五送');
+    await tester.runAsync(() => repo.saveVendorContact('yc', VendorContact(
+        id: now.id, updatedAt: now.updatedAt, kind: now.kind, name: now.name, billingDay: '每月 20 號', closeDay: 20, closeFrom: now.closeFrom, closeSupported: true)));
+    await _tap(tester, find.widgetWithText(FilledButton, '儲存'));
+    expect(find.byKey(const Key('stale-write')), findsOneWidget);
+    await _tap(tester, find.byKey(const Key('stale-write-reload')));
+    expect(find.text('修改廠商'), findsNothing);
+    final kept = (await tester.runAsync(() => repo.vendorContacts('yc')))!.firstWhere((x) => x.name == v.name);
+    expect((kept.closeDay, kept.note), (20, ''));
     await _close(tester);
   });
 

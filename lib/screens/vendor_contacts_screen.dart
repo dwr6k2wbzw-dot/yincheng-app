@@ -13,6 +13,7 @@ import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
 import '../widgets/settings_path.dart';
+import '../widgets/stale_dialog.dart';
 import '../widgets/unsaved_guard.dart';
 
 /// 廠商資料（0076，老闆 2026-10-29）：進貨分頁的廠商通訊錄。
@@ -309,6 +310,8 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   }
   late final _note = TextEditingController(text: widget.vendor?.note ?? '');
   bool _saving = false;
+  // 現在資料庫裡的那一份：廠商存好了、「也叫做」沒存進去再按一次時，拿剛存的（不然會說被別人改過、已經有同名的）
+  late VendorContact? _at = widget.vendor;
 
   // 結帳日之後的貨算下個月的帳（C-20，公版、ops 0370）
   late bool _nextBill = widget.vendor?.closeDay != null;
@@ -409,10 +412,11 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
     }
     setState(() => _saving = true);
     try {
-      await AppScope.of(context).repo.saveVendorContact(
+      _at = await AppScope.of(context).repo.saveVendorContact(
             widget.membership.storeId,
             VendorContact(
-              id: widget.vendor?.id,
+              id: _at?.id,
+              updatedAt: _at?.updatedAt,
               kind: _kind,
               name: _name.text,
               items: _items.text,
@@ -437,6 +441,9 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
       if (!mounted) return;
       showMessage(context, '已儲存');
       Navigator.pop(context, true);
+    } on StaleWrite catch (st) {
+      if (mounted) setState(() => _saving = false);
+      if (mounted && await showStaleDialog(context, st, reloadLabel: '關掉重新打開') && mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       final msg = friendlyError(e);
@@ -459,10 +466,12 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
     );
     if (ok != true || !mounted) return;
     try {
-      await AppScope.of(context).repo.deleteVendorContact(widget.vendor!.id!);
+      await AppScope.of(context).repo.deleteVendorContact(_at!);
       if (!mounted) return;
       showMessage(context, '已刪除');
       Navigator.pop(context, true);
+    } on StaleWrite catch (st) {
+      if (mounted && await showStaleDialog(context, st, reloadLabel: '關掉重新打開') && mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }

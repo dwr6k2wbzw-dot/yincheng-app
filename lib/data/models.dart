@@ -2325,6 +2325,7 @@ class VendorContact {
   final int? closeDay;
   final DateTime? closeFrom;
   final bool closeSupported; // 資料庫已經更新到 0370
+  final String? updatedAt; // 讀到時的修改時間：存的時候帶上，打開之後別人改過就不存
   const VendorContact({
     this.id,
     required this.kind,
@@ -2338,6 +2339,7 @@ class VendorContact {
     this.closeDay,
     this.closeFrom,
     this.closeSupported = false,
+    this.updatedAt,
   });
 
   static const kinds = {'monthly': '月結廠商', 'other': '其他廠商'};
@@ -2358,6 +2360,7 @@ class VendorContact {
       closeDay: (r['close_day'] as num?)?.toInt(),
       closeFrom: _date(r['close_from']),
       closeSupported: r.containsKey('close_from'),
+      updatedAt: r['updated_at'] as String?,
     );
   }
 

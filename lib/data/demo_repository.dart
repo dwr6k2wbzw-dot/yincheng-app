@@ -3154,15 +3154,20 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             ? v
             : VendorContact(
                 id: v.id, kind: v.kind, name: v.name, items: v.items, contact: v.contact, bank: v.bank, account: v.account,
-                note: v.note, billingDay: v.billingDay, closeSupported: true),
+                note: v.note, billingDay: v.billingDay, closeSupported: true, updatedAt: v.updatedAt),
     ];
   }
 
   @override
-  Future<void> saveVendorContact(String storeId, VendorContact v) async {
+  Future<VendorContact> saveVendorContact(String storeId, VendorContact v) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限修改（只有老闆、店長可以）,');
     final list = _vendors[storeId] ??= [];
+    if (v.id != null) {
+      final cur = list.where((x) => x.id == v.id).firstOrNull;
+      if (cur == null) throw const StaleWrite(vendorGoneText);
+      if (cur.updatedAt != v.updatedAt) throw const StaleWrite(vendorStaleText);
+    }
     if (list.any((x) => x.name == v.name.trim() && x.id != v.id))
       throw Exception('message: 已經有同名的廠商,');
     final saved = VendorContact(
@@ -3178,6 +3183,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       closeDay: v.closeDay,
       closeFrom: v.closeFrom,
       closeSupported: true,
+      updatedAt: 'demo-${++_seq}',
     );
     final last = bizMonth();
     if (v.closeFrom != null && v.closeFrom!.isBefore(DateTime(last.year, last.month - 1)) &&
@@ -3186,6 +3192,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     list.removeWhere((x) => x.id == saved.id);
     list.add(saved);
+    return saved;
   }
 
   // ---------------- 0166 廠商名稱設定（示範） ----------------
@@ -3243,11 +3250,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<void> deleteVendorContact(String id) async {
+  Future<void> deleteVendorContact(VendorContact v) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限刪除（只有老闆、店長可以）,');
     for (final l in _vendors.values) {
-      l.removeWhere((x) => x.id == id);
+      if (l.any((x) => x.id == v.id && x.updatedAt != v.updatedAt)) throw const StaleWrite(vendorStaleText);
+      l.removeWhere((x) => x.id == v.id);
     }
   }
 
