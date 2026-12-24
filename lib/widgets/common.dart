@@ -193,6 +193,21 @@ class _InfoLineState extends State<InfoLine> {
   }
 }
 
+/// 紅色的小數字（小鈴鐺、「等你核准」）：0 不放。公版朱紅白字，兩家店照舊
+class CountBadge extends StatelessWidget {
+  const CountBadge(this.n, {super.key, this.child});
+  final int n;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => Badge(
+      isLabelVisible: n > 0,
+      backgroundColor: AppConfig.selfSignup ? AppColors.seal : AppColors.bad,
+      textColor: AppConfig.selfSignup ? Colors.white : null,
+      label: Text(n > 9 ? '9+' : '$n'),
+      child: child);
+}
+
 /// 篩選／選擇用的小按鈕（2026-10-29 取代 Flutter 內建 ChoiceChip／FilterChip）。
 /// 內建元件在網頁版會把中文字寬量錯、字被切掉，所以自己畫；參數名稱跟內建的一樣，方便替換。
 class SelectChip extends StatelessWidget {

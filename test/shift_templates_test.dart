@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/shift_span.dart';
 import 'package:yincheng_ops/data/shift_templates.dart';
 import 'package:yincheng_ops/screens/shift_template_picker.dart';
 
@@ -22,7 +23,8 @@ void main() {
         for (final c in t.codes) {
           expect(code.hasMatch(c.$1) && !['V', 'O'].contains(c.$1), isTrue,
               reason: c.$1);
-          expect(range.hasMatch(c.$2), isTrue, reason: c.$2);
+          final s = ShiftSpan.parse(c.$2)!;
+          expect(range.hasMatch(s.range) && s.code == c.$2, isTrue, reason: c.$2);
         }
         for (final r in t.ranges) {
           expect(range.hasMatch(r), isTrue, reason: r);
@@ -41,7 +43,7 @@ void main() {
       // 班別有中文名稱（ops 0196，修改清單 #26）就寫在時間前面
       expect(s('bar'), '平日 2 人・週五六 4 人・兩種班 晚班 18:00–01:00、晚班到收 19:00–02:00');
       expect(s('cafe'), '平日 2 人・週六日 3 人・兩種班 早班 08:00–16:00、午班 12:00–20:00');
-      expect(s('restaurant'), '平日 4 人・週五六日 5 人・三種班 午班 10:30–15:00、晚班 16:30–22:00、全天 11:00–21:00');
+      expect(s('restaurant'), '平日 4 人・週五六日 5 人・三種班 午班 10:30–15:00、晚班 16:30–22:00、全天 11:00–14:00＋17:00–21:00'); // 0367：全天是兩頭班
       expect(s('other'), '每天 早班 05:30–10:30 2 人、午班 10:30–14:00 1 人'); // 0272 起叫早餐店、小吃店：寫各班幾人
       expect(s('drink'), '平日 4 人・週五六日 5 人・兩種班 早班 10:00–16:00、晚班 16:00–22:00');
       for (final t in shiftTemplates) {

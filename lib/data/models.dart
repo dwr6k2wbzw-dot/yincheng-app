@@ -8,6 +8,8 @@ import 'member_perms.dart';
 export 'member_perms.dart';
 import 'cash_source.dart';
 export 'cash_source.dart';
+import 'shift_span.dart';
+export 'shift_span.dart';
 import 'dart:typed_data';
 
 /// 資料模型（欄位名稱對應資料庫）
@@ -1598,9 +1600,22 @@ class ShiftMarkOption {
   final int sortOrder;
   final bool hidden; // 0113：停用（排過的班別不能刪、不能改時段；選單不出現，舊格子時數照算）
   final String? label; // ops 0196：中文名稱（例「午班」；公版畫面有就顯示名稱，代碼照舊）
+  final int breakMinutes; // ops 0367：中間休息幾分鐘，不算工時
+  final String? breakStart; // ops 0367：兩頭班從幾點開始空班（例 14:00）；null＝幾點休看現場
   const ShiftMarkOption(
-      {this.id = '', required this.kind, required this.mark, this.timeRange, this.sortOrder = 0, this.hidden = false, this.label});
+      {this.id = '',
+      required this.kind,
+      required this.mark,
+      this.timeRange,
+      this.sortOrder = 0,
+      this.hidden = false,
+      this.label,
+      this.breakMinutes = 0,
+      this.breakStart});
   bool get isCode => kind == 'code';
+
+  /// 時段連休息寫成一個字串（[ShiftSpan]）：算時數、顯示都用這個；[timeRange] 只有起訖
+  String? get span => timeRange == null ? null : shiftSpanCode(timeRange!, breakMinutes, breakStart);
   factory ShiftMarkOption.fromRow(Map<String, dynamic> r) => ShiftMarkOption(
         id: r['id'] as String,
         kind: r['kind'] as String,
@@ -1609,6 +1624,8 @@ class ShiftMarkOption {
         sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
         hidden: r['hidden'] == true,
         label: (r['label'] as String?)?.trim().isEmpty == true ? null : r['label'] as String?,
+        breakMinutes: (r['break_minutes'] as num?)?.toInt() ?? 0,
+        breakStart: r['break_start'] as String?,
       );
 }
 
@@ -1800,27 +1817,17 @@ class ShiftMonth {
   /// 月休（休＋指休）；特休另計、不算月休（老闆紙本班表的算法，0072）
   static bool isOff(String? m) => m == '休' || m == '指休';
   static bool isLeave(String? m) => m == '特休';
-  /// 當天沒上班（休、指休、特休）
-  static bool isAway(String? m) => isOff(m) || isLeave(m);
-  /// 有排班（V、O、班別代碼、時段）＝上班；休、指休、特休、空白＝沒上班
+  /// 請假（病假、事假；[absenceMarks]）
+  static bool isAbsence(String? m) => absenceMarks.contains(m);
+  /// 當天沒上班（休、指休、特休、病假、事假）
+  static bool isAway(String? m) => awayMarks.contains(m);
+  /// 有排班（V、O、班別代碼、時段）＝上班；休假、請假、空白＝沒上班
   static bool isOn(String? m) => m != null && m.isNotEmpty && !isAway(m);
   static bool isRange(String? m) => m != null && m.contains(':') && m.contains('-');
 
-  /// 一格的時數：時段照實際（過午夜算隔天）；班別代碼查表；其他 0
-  static double hoursOf(String? m, Map<String, double> codeHours) {
-    if (m == null) return 0;
-    if (isRange(m)) {
-      final p = m.split('-');
-      double t(String s) {
-        final x = s.split(':');
-        return int.parse(x[0]) + int.parse(x[1]) / 60;
-      }
-      var a = t(p[0]), b = t(p[1]);
-      if (b <= a) b += 24;
-      return b - a;
-    }
-    return codeHours[m] ?? 0;
-  }
+  /// 一格的時數：時段照實際（過午夜算隔天，扣掉中間的休息；[ShiftSpan]）；班別代碼查表；其他 0
+  static double hoursOf(String? m, Map<String, double> codeHours) =>
+      m == null ? 0 : isRange(m) ? ShiftSpan.parse(m)?.hours ?? 0 : codeHours[m] ?? 0;
 
   double hours(String personId, Map<String, double> codeHours, {int? throughDay}) => (marks[personId] ?? {})
       .entries

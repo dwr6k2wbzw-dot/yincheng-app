@@ -18,7 +18,9 @@ import '../data/repository.dart';
 import '../config.dart';
 import 'add_branch_screen.dart';
 import 'attendance_hub_screen.dart';
+import 'attendance_manage_screen.dart' show AttendanceInboxScreen;
 import 'payables_screen.dart';
+import 'payroll_screen.dart' show MyPayslipsScreen;
 import 'cloud_links_screen.dart';
 import 'community_screen.dart';
 import '../services/home_icon.dart';
@@ -137,6 +139,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       page = CommunityScreen(membership: m, push: what.split(':').skip(1).firstOrNull ?? '');
     } else if (what == 'docs') {
       page = StoreDocsScreen(membership: m);
+    } else if (what == 'payslip') {
+      page = MyPayslipsScreen(membership: m);
+    } else if (what == 'attendance' && (m.inArea('attendance')?.isManager ?? false)) {
+      page = AttendanceInboxScreen(membership: m);
     } else if (what.startsWith('reservations')) {
       final day = DateTime.tryParse(what.split(':').skip(1).firstOrNull ?? '');
       page = ReservationsScreen(membership: m, initialDay: day);

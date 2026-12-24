@@ -4,6 +4,7 @@
 import '../services/clock.dart';
 import 'person_names.dart';
 import 'biz_cutoff.dart';
+import 'shift_span.dart';
 
 DateTime _ts(dynamic v) => DateTime.parse(v as String).toLocal();
 DateTime? _tsOrNull(dynamic v) => v == null ? null : _ts(v);
@@ -639,12 +640,9 @@ DateTime amendInstant(DateTime bizDate, String punchType, int hour, int minute,
 /// 班表那格的上下班時間（補登「從班表帶入」）：時段 18:00-00:30 或班別代碼（照班別時段）；V、休假這類沒時間的回 null
 ({int inH, int inM, int outH, int outM})? scheduleTimes(String? mark, Map<String, String> codeTimes) {
   if (mark == null) return null;
-  final range = mark.contains(':') ? mark : codeTimes[mark];
-  final m = RegExp(r'^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$').firstMatch(range ?? '');
-  if (m == null) return null;
-  final v = [for (var i = 1; i <= 4; i++) int.parse(m.group(i)!)];
-  if (v[0] > 23 || v[2] > 23 || v[1] > 59 || v[3] > 59) return null;
-  return (inH: v[0], inM: v[1], outH: v[2], outM: v[3]);
+  final s = ShiftSpan.parse(mark.contains(':') ? mark : codeTimes[mark]);
+  if (s == null) return null;
+  return (inH: s.start ~/ 60, inM: s.start % 60, outH: s.end ~/ 60 % 24, outM: s.end % 60);
 }
 
 /// 漏打下班（老闆 2026-11-18：漏打下班的紀錄不能顯示「正常」）：上班卡之後 14 小時內沒有同一個人的下班卡
@@ -1003,15 +1001,34 @@ class ShiftMarkTime {
   final String mark;
   final int weekday;
   final String timeRange;
-  const ShiftMarkTime({required this.mark, this.weekday = 0, required this.timeRange});
-  factory ShiftMarkTime.fromRow(Map<String, dynamic> r) =>
-      ShiftMarkTime(mark: r['mark'] as String, weekday: (r['weekday'] as num?)?.toInt() ?? 0, timeRange: r['time_range'] as String);
+  final int breakMinutes; // ops 0367：中間休息（同 ShiftMarkOption）
+  final String? breakStart;
+  const ShiftMarkTime({required this.mark, this.weekday = 0, required this.timeRange, this.breakMinutes = 0, this.breakStart});
+  factory ShiftMarkTime.fromRow(Map<String, dynamic> r) => ShiftMarkTime(
+      mark: r['mark'] as String,
+      weekday: (r['weekday'] as num?)?.toInt() ?? 0,
+      timeRange: r['time_range'] as String,
+      breakMinutes: (r['break_minutes'] as num?)?.toInt() ?? 0,
+      breakStart: r['break_start'] as String?);
+
+  /// 時段連休息寫成一個字串（ShiftSpan）
+  String get span => shiftSpanCode(timeRange, breakMinutes, breakStart);
 }
 
 const weekdayLabels = ['平常', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 
-/// 某一天 V／O 的時間：那個星期另設的優先，沒有就用平常的
+/// 某一天 V／O 的時間（連休息，ShiftSpan 的寫法）：那個星期另設的優先，沒有就用平常的
 String? markTimeOn(List<ShiftMarkTime> times, String mark, DateTime day) =>
     (times.where((t) => t.mark == mark && t.weekday == day.weekday).firstOrNull ??
             times.where((t) => t.mark == mark && t.weekday == 0).firstOrNull)
-        ?.timeRange;
+        ?.span;
+
+/// 等我核准的補登、加班各幾筆（ops 0367 attendance_pending）
+class AttendancePending {
+  const AttendancePending(this.amendments, this.overtime);
+  final int amendments, overtime;
+  int get total => amendments + overtime;
+
+  /// 「補登 2 筆、加班 1 筆」
+  String get text => [if (amendments > 0) '補登 $amendments 筆', if (overtime > 0) '加班 $overtime 筆'].join('、');
+}

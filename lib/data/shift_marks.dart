@@ -9,19 +9,18 @@ import 'models.dart';
 
 // 「O」是兩家店班表上自己的記號（意思只有店裡知道）；公版只用 V（試用報告 2026-12-02：圖例的 O 沒有說明）
 const _workMarks = AppConfig.selfSignup ? ['V'] : ['V', 'O'];
-const _awayMarks = ['休', '指休', '特休'];
 
 /// 點格子時可選的記號：上班類（V、O、班別）在前，休假類在後
 List<String> storeMarks(String storeId, ShiftOptions? o) => [
       if (!StoreFeatures.ofStore(storeId).shiftCodes) ..._workMarks,
       if (o != null) ...o.codes.map((c) => c.mark),
-      ..._awayMarks,
+      ...awayMarks,
     ];
 
-/// 班別 → 時段（說明用；停用的班別也查得到）
+/// 班別 → 時段（連休息，ShiftSpan 的寫法；顯示用 shiftSpanText；停用的班別也查得到）
 Map<String, String> storeCodeTimes(String storeId, ShiftOptions? o) => {
       if (o != null)
-        for (final c in o.allCodes) c.mark: c.timeRange ?? '',
+        for (final c in o.allCodes) c.mark: c.span ?? '',
     };
 
 /// 以時數統計的店家（開了 shiftCodes）：班別 → 時數（照班別的時段算）；看天數的店 → null
@@ -30,7 +29,7 @@ Map<String, double>? storeCodeHours(String storeId, ShiftOptions? o) {
   return {
     if (o != null)
       for (final c in o.allCodes)
-        if (c.timeRange != null) c.mark: ShiftMonth.hoursOf(c.timeRange, const {}),
+        if (c.span != null) c.mark: ShiftMonth.hoursOf(c.span, const {}),
   };
 }
 

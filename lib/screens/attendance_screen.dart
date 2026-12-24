@@ -104,6 +104,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
   Future<AttendanceMe?>? _future;
   PinStatus? _myPin; // 自己的打卡密碼設了沒（看不到密碼本身）
   bool _payrollOk = true; // ops 0139：小城外的店長看不到薪資頁
+  AttendancePending? _pending; // 等我核准的補登、加班（ops 0367）
   // 班表頁第二批：打卡卡片預設收起來，班表往上移；按標題展開，記在這支手機（讀寫不到就照預設）
   static const _openKey = 'attendance_card_open';
   bool _openPref = false;
@@ -141,6 +142,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
     super.didUpdateWidget(old);
     if (old.membership.storeId != widget.membership.storeId) {
       _myPin = null;
+      _pending = null;
       _future = _load();
     }
   }
@@ -151,6 +153,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
     try {
       final me = await repo.attendanceMe(store);
       if (me != null && me.enabled && me.personId != null && !me.bindingPending) _loadPin(repo, store);
+      if (me != null && me.enabled && me.canManage) _loadPending(repo, store);
       if (me != null && me.canManage && widget.membership.role == Role.manager) {
         // 讀不到就當作看不到（不要讓店長誤進一個打不開的頁面）
         final ok = await repo.payrollAccess(store).catchError((_) => false);
@@ -163,6 +166,46 @@ class _AttendanceCardState extends State<AttendanceCard> {
       return null; // 打卡讀不到不影響班表
     }
   }
+
+  Future<void> _loadPending(Repository repo, String store) async {
+    try {
+      final p = await repo.attendancePending(store);
+      if (mounted && store == widget.membership.storeId) setState(() => _pending = p);
+    } catch (_) {} // 讀不到就不放數字
+  }
+
+  /// 出勤管理。[tab]＝先看哪一頁（0 異常、2 加班）；回來時重讀等核准的數字和班表名單
+  void _openManage([int tab = 0]) => Navigator.of(context)
+          .push(MaterialPageRoute(
+              builder: (_) => AttendanceManageScreen(
+                  membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes, initialTab: tab)))
+          .then((_) {
+        if (mounted) _loadPending(AppScope.of(context).repo, widget.membership.storeId);
+        widget.onPeopleChanged?.call();
+      });
+
+  /// 「等你核准：補登 2 筆、加班 1 筆」：卡片收起來也看得到，點了直接到那一頁（ops 0367）
+  Widget _pendingRow(AttendancePending p) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Semantics(
+          container: true,
+          button: true,
+          child: InkWell(
+            key: const Key('attendance-pending'),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: () => _openManage(p.amendments == 0 ? 2 : 0),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                ExcludeSemantics(child: CountBadge(p.total)),
+                const SizedBox(width: 8),
+                Expanded(child: Text('等你核准：${p.text}', style: const TextStyle(fontWeight: AppFont.label))),
+                Icon(Icons.chevron_right, color: AppColors.muted),
+              ]),
+            ),
+          ),
+        ),
+      );
 
   Future<void> _loadPin(Repository repo, String store) async {
     try {
@@ -354,6 +397,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(hint, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                     ),
+                if (_pending case final p? when me.canManage && p.total > 0) _pendingRow(p),
                 if (_open) const SizedBox(height: 10),
                 if (_open)
                   Wrap(spacing: 8, runSpacing: 8, children: [
@@ -370,14 +414,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                       child: const Text('我的出勤・補登'),
                     ),
                   if (me.canManage)
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context)
-                          .push(MaterialPageRoute(
-                              builder: (_) => AttendanceManageScreen(
-                                  membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes)))
-                          .then((_) => widget.onPeopleChanged?.call()),
-                      child: const Text('出勤管理'),
-                    ),
+                    OutlinedButton(onPressed: _openManage, child: const Text('出勤管理')),
                   // 員工資料（老闆 2026-12-16「把打卡頁的員工資料並到員工裡」）：只在右上角 ⋯ →「員工」，打卡卡片不再放
                   ..._payrollButtons(me),
                 ]),

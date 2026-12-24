@@ -985,6 +985,9 @@ abstract class Repository {
   /// 核准（可以改時數）或退回（要寫原因）
   Future<void> decideOvertime(String id, bool approve, {double? hours, String? note});
   Future<void> cancelOvertime(String id);
+  /// 還有幾筆補登、加班等我核准（ops 0367；店長不能核准自己的，不算）。[month] 有給＝只看那個月的。
+  /// null＝資料庫還沒更新，或這個身分不能核准
+  Future<AttendancePending?> attendancePending(String storeId, {DateTime? month}) async => null;
   /// 隱城 V、O 的時間（平常＋照星期另設）；資料庫還沒更新回空的
   Future<List<ShiftMarkTime>> shiftMarkTimes(String storeId);
   Future<void> saveShiftMarkTime(String storeId, ShiftMarkTime t);

@@ -447,7 +447,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   }
 
   /// 班別代碼 → 時段（兼職的時段算進最像的班別；停用的班別也放，舊格子照樣算得出來）
-  Map<String, String?> get _codeTimes => {for (final c in _cur?.options?.allCodes ?? const <ShiftMarkOption>[]) c.mark: c.timeRange};
+  Map<String, String?> get _codeTimes => {for (final c in _cur?.options?.allCodes ?? const <ShiftMarkOption>[]) c.mark: c.span};
 
   /// 公版：班別的中文名稱（ops 0196）。問題清單寫名稱，跟草稿格子一樣（兩家店是空的，照舊寫代碼）
   Map<String, String> get _markLabels => storeCodeLabels(_cur?.options);
@@ -488,8 +488,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         continue;
       }
       final row = <int, String>{};
-      if (_keep) {
-        row.addAll(_cur!.marks[p.id] ?? const {});
+      for (final e in (_cur!.marks[p.id] ?? const <int, String>{}).entries) {
+        // 已經請好的病假、事假（ops 0367）：沒開「保留」也不能排班
+        if (_keep || ShiftMonth.isAbsence(e.value)) row[e.key] = e.value;
       }
       // 過去的日子照現在的班表、不能改（空白＝留空白）
       for (var d = 1; d <= _pastDays; d++) {
@@ -755,10 +756,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       if (!AppConfig.selfSignup || mark != 'V') return label;
       // V 是這一天店裡的班別時間。個人另排的時段是另一個選項，不套在 V 上。
       final range = _codeHours == null ? markTimeOn(_markTimes, mark, date) : _codeTimes[mark];
-      final parsed = manualShiftRange(range ?? '');
-      if (parsed == null) return '$label・未設定時間';
-      final from = parsed.value.substring(0, 5), to = parsed.value.substring(6);
-      return '$label・$from–${from.compareTo(to) >= 0 ? '隔日 ' : ''}$to';
+      final parsed = ShiftSpan.parse(range);
+      return parsed == null ? '$label・未設定時間' : '$label・${parsed.text(nextDay: true)}';
     }
     final probs = [
       for (final i in _check?.issues ?? const <PlanIssue>[])
@@ -1556,7 +1555,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         hours += ShiftMonth.hoursOf(time, const {});
       }
       final label = labels[mark] ?? (mark == 'V' ? '上班' : mark);
-      shifts.add('${_m.month}/$d　$label${time == null || time.isEmpty ? '（缺時間）' : time == mark ? '' : '　$time'}');
+      shifts.add('${_m.month}/$d　$label${time == null || time.isEmpty ? '（缺時間）' : time == mark ? '' : '　${shiftSpanText(time, dash: '-')}'}');
     }
     await showDialog<void>(
       context: context,
@@ -1567,7 +1566,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           children: [
             Text('上班 ${shifts.length} 天，共 ${_n(hours)} 小時', style: const TextStyle(fontWeight: FontWeight.w700)),
             if (untimed > 0) Text('有 $untimed 班缺時間，未計入時數'),
-            Text('休 ${row.values.where(ShiftMonth.isOff).length} 天，特休 ${row.values.where(ShiftMonth.isLeave).length} 天'),
+            Text([
+              '休 ${row.values.where(ShiftMonth.isOff).length} 天',
+              '特休 ${row.values.where(ShiftMonth.isLeave).length} 天',
+              for (final m in const ['病假', '事假'])
+                if (row.containsValue(m)) '$m ${row.values.where((x) => x == m).length} 天',
+            ].join('，')),
             if (shifts.isNotEmpty) ...[const Divider(), Text(shifts.join('\n'))],
           ],
         )),
@@ -1658,7 +1662,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       final target = c.targets[p.id];
       final offWant = target == null
           ? null
-          : _days - target - row.values.where((m) => m == '特休').length;
+          : _days - target - leaveDaysIn(row);
       return Row(
         children: [
           for (var d = 1; d <= _days; d++)

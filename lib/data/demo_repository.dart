@@ -929,6 +929,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         kind: o.kind,
         mark: o.mark,
         timeRange: o.timeRange,
+        breakMinutes: o.breakMinutes,
+        breakStart: o.breakStart,
         label: o.label,
       ),
     );
@@ -951,6 +953,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       kind: o.kind,
       mark: o.mark,
       timeRange: o.timeRange,
+      breakMinutes: o.breakMinutes,
+      breakStart: o.breakStart,
       sortOrder: o.sortOrder,
       hidden: hidden,
       label: o.label,
@@ -2388,7 +2392,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     var n = 0;
     for (final c in t.codes) {
       n++;
-      _markOpts.add(ShiftMarkOption(id: 'tpl$n', kind: 'code', mark: c.$1, timeRange: c.$2, sortOrder: n, label: t.labels[c.$1]));
+      final s = ShiftSpan.parse(c.$2)!; // 兩頭班的空班跟著帶（ops 0367）
+      _markOpts.add(ShiftMarkOption(
+          id: 'tpl$n', kind: 'code', mark: c.$1, timeRange: s.range, breakMinutes: s.rest, breakStart: s.restStart, sortOrder: n, label: t.labels[c.$1]));
     }
     for (final r in t.ranges) {
       n++;
@@ -6371,8 +6377,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final owner = _myUid == 'demo-user';
     final mgr = owner || _myUid == 'u2';
     final kinds = [
-      'published', 'changed', 'reminder',
-      if (mgr) ...['digest', 'document', 'booking', 'noshow'],
+      'published', 'changed', 'reminder', 'payslip',
+      if (mgr) ...['attendance', 'digest', 'document', 'booking', 'noshow'],
       if (owner) ...['payables', 'trial'],
     ];
     return [for (final k in kinds) PushPref(k, _pushPrefs[k] ?? true)];
@@ -9068,7 +9074,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       if (mark == null) return null;
       if (RegExp(r'^\d\d:\d\d-\d\d:\d\d$').hasMatch(mark)) return mark;
       if (mark == 'V' || mark == 'O') {
-        return markTimeOn(_markTimes[storeId] ?? const [], mark, _daysAgo(ago));
+        return ShiftSpan.parse(markTimeOn(_markTimes[storeId] ?? const [], mark, _daysAgo(ago)))?.range;
       }
       return _optsOf(storeId).where((o) => o.mark == mark).firstOrNull?.timeRange;
     }
@@ -9289,6 +9295,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           pensionOverride: r.pensionOverride,
           holidays: r.holidays,
           payDays: r.payDays,
+          leave: r.leave,
         ),
       );
     }
@@ -9300,6 +9307,20 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<void> cancelOvertime(String id) async {
     _roGuard();
     return _otSet(id, 'cancelled');
+  }
+
+  @override
+  Future<AttendancePending?> attendancePending(String storeId, {DateTime? month}) async {
+    if (_isStaff || _isKiosk || storeId != _otStore) return null;
+    // 店長自己送的不能自己核准，不算（同 ops 0367）
+    bool mine(String? person) => _isManager && person == _mePid;
+    bool inMonth(DateTime d) => month == null || (d.year == month.year && d.month == month.month);
+    final from = DateTime(2000), to = DateTime(2999);
+    return AttendancePending(
+        (await attendanceAnomalies(storeId, from, to))
+            .where((a) => a.kind == 'amendment' && !mine(a.personId) && inMonth(a.businessDate!))
+            .length,
+        (await overtimeList(storeId, from, to)).where((o) => o.pending && !mine(o.personId) && inMonth(o.businessDate)).length);
   }
 
   @override
@@ -9511,7 +9532,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       hasTime: codes ? opts.any((o) => o.isCode && !o.hidden) : timed.contains('V'),
       untimed: [
         for (final mk in used)
-          if (!const {'休', '指休', '特休'}.contains(mk) && !hasRange(mk)) mk,
+          if (ShiftMonth.isOn(mk) && !hasRange(mk)) mk,
       ],
       lastPinPunch: _pinPunches.isEmpty ? null : _pinPunches.map((r) => r.punchedAt).reduce((a, b) => a.isAfter(b) ? a : b),
     );
@@ -10103,6 +10124,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   PayrollRow _payCalc(PayrollRow r, {String? status}) {
     final days = r.daysOverride ?? r.autoDays,
         hours = r.hoursOverride ?? r.autoHours;
+    final lv = LeaveCut.of(r.payType, r.baseAmount,
+        sick: r.leave.sick, personal: r.leave.personal, empDays: r.employedDays, override: r.leave.override);
     final g = payrollTotal(
       payType: r.payType,
       base: r.baseAmount,
@@ -10119,6 +10142,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       lsa: r.lsa,
       empDays: r.employedDays,
       pensionSelf: r.pensionSelf,
+      leaveCut: lv.amount,
     );
     return PayrollRow(
       personId: r.personId,
@@ -10157,6 +10181,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       pensionOverride: r.pensionOverride,
       holidays: r.holidays,
       payDays: r.payDays,
+      leave: lv,
       gross: g?.toDouble(),
       editable: (status ?? r.status) == 'draft',
       missingRate: r.baseAmount == null,
@@ -10245,7 +10270,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   /// 一個人的計薪來源（同資料庫 app.payroll_prepare_inputs）：班表＋核准的加班；最後工作日之後的班不算
-  Future<({List<PayDay> days, int work, int leave, double hours, double ot, ({double? days}) emp})> _payInput(
+  Future<({List<PayDay> days, int work, int leave, double sick, double personal, double hours, double ot, ({double? days}) emp})> _payInput(
       String storeId, DateTime month, ShiftMonth sm, String personId) async {
     final first = DateTime(month.year, month.month), last = DateTime(month.year, month.month + 1, 0);
     final by = await _schedByDayWithLead(storeId, month, sm, personId);
@@ -10272,10 +10297,17 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final to = gone != null && gone.isBefore(last) ? gone : last;
     int dayNo(DateTime d) => DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
     final n = to.isBefore(from) ? 0 : dayNo(to) - dayNo(from) + 1;
+    double absent(String m) => (sm.marks[personId] ?? const <int, String>{})
+        .entries
+        .where((e) => e.value == m && on(DateTime(month.year, month.month, e.key)))
+        .length
+        .toDouble();
     return (
       days: days,
       work: mine.where((d) => d.sched).length,
       leave: sm.leaveDays(personId),
+      sick: absent('病假'),
+      personal: absent('事假'),
       hours: mine.fold<int>(0, (a, d) => a + (d.hours * 60).round()) / 60,
       ot: mine.fold<double>(0, (a, d) => a + d.ot),
       emp: (days: n >= last.day ? null : n.toDouble()),
@@ -10304,7 +10336,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   /// 一個人的薪資草稿（同資料庫 app.payroll_write_draft）
   PayrollRow _payDraft(String storeId, DateTime month, int i, ShiftPerson p, PayrollRow? old,
-      ({List<PayDay> days, int work, int leave, double hours, double ot, ({double? days}) emp}) src) {
+      ({List<PayDay> days, int work, int leave, double sick, double personal, double hours, double ot, ({double? days}) emp}) src) {
     // 自己開的新店沒填薪率就維持缺薪率，只有範例店會補示範金額。
     final rate = _rateFor(p.id, month);
     final type = rate?.payType ?? (!_fresh && i == 0 ? 'daily' : (p.kind == 'part' ? 'hourly' : 'monthly'));
@@ -10387,6 +10419,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         pensionOverride: type == 'daily' ? null : old?.pensionOverride,
         holidays: hols,
         payDays: la == null ? const [] : src.days,
+        // 請假天數沒變才留著手動改過的扣薪（同 ops 0367）；金額在 _payCalc 算
+        leave: LeaveCut(
+            sick: src.sick,
+            personal: src.personal,
+            override: old != null && old.leave.sick == src.sick && old.leave.personal == src.personal ? old.leave.override : null),
       ),
       status: 'draft',
     );
@@ -10396,7 +10433,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Map<DateTime, double> _schedByDay(String storeId, ShiftMonth sm, String personId) {
     final codeHours = {
       for (final c in sm.options?.allCodes ?? const <ShiftMarkOption>[])
-        if (c.timeRange != null) c.mark: ShiftMonth.hoursOf(c.timeRange, const {}),
+        if (c.span != null) c.mark: ShiftMonth.hoursOf(c.span, const {}),
     };
     final byDay = <DateTime, double>{};
     for (final e in (sm.marks[personId] ?? const <int, String>{}).entries) {
@@ -10550,12 +10587,13 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
                 : 0.0;
             final sl = _estLsa(month, p.id, type, src.days);
             final emp = type == 'daily' ? null : row?.empDaysOverride ?? src.emp.days;
+            final lv = _estLeave(type, base, src.sick, src.personal, emp, row, pub);
             final lsaExtra = roundYuan(sl?.extra(payType: type, base: base, otMode: _payOt.otMode) ?? 0).toDouble();
             final est =
                 switch (type) {
                   'daily' => base * (days + leave) + (_payOt.otMode == 'fixed' ? src.ot * _payOt.otRate : 0),
                   'hourly' => base * hours,
-                  _ => base - payrollPartCut(type, base, emp),
+                  _ => base - payrollPartCut(type, base, emp) - lv.amount,
                 } +
                 extra +
                 lsaExtra;
@@ -10579,6 +10617,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
               hidden: hide,
               schedLsa: hide || type == 'monthly' ? null : sl,
               lsaExtra: hide || sl == null ? null : lsaExtra,
+              leave: hide ? const LeaveCut() : lv,
             );
           }(),
       // 新來的（示範）不在班表名單：示範上當作這個月排了 3 班，沒薪率＝none、標了不計薪＝exempt（同 ops 0172）
@@ -10592,6 +10631,13 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             published: pub),
     ]);
   }
+
+  /// 預估用的請假扣薪（ops 0367）：發布了照薪資列；還沒發布照班表現在劃的，天數一樣才用手動改過的
+  LeaveCut _estLeave(String type, double? base, double sick, double personal, double? emp, PayrollRow? row, bool pub) => pub && row != null
+      ? row.leave
+      : LeaveCut.of(type, base,
+          sick: sick, personal: personal, empDays: emp,
+          override: row != null && row.leave.sick == sick && row.leave.personal == personal ? row.leave.override : null);
 
   /// 預估用的分類：月薪只有國定假日（ops 0360）
   LsaHours? _estLsa(DateTime month, String personId, String type, List<PayDay> days) => _payOt.otMode != 'lsa'
@@ -10645,6 +10691,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final emp = typ == 'daily' ? null : pub ? draft?.employedDays : draft?.empDaysOverride ?? src.emp.days;
       final useDays = typ != 'daily' ? emp : basis == 'payroll' ? (peDays ?? 0) : (days + leave).toDouble();
       final useHours = basis == 'payroll' ? (peHours ?? 0) : (typ == 'hourly' ? hours : null);
+      final lv = _estLeave(typ, amt, src.sick, src.personal, emp, draft, pub);
       // 應發：只算收入（勞健保、所得稅、扣項不扣）
       final income = PayExtras(
         attendanceBonus: draft?.extras.attendanceBonus ?? 0,
@@ -10671,6 +10718,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             bonus: draft?.bonus ?? 0,
             extras: income,
             lsa: sl ?? const LsaHours(),
+            leaveCut: lv.amount,
           );
       rows.add(PayrollEstimateRow(
         personId: p.id,
@@ -10684,12 +10732,13 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         schedPaidDays: (days + leave).toDouble(),
         schedHours: hours,
         untimed: untimed,
-        extra: ((gross(0, 0) ?? 0) - (typ == 'monthly' ? roundYuan(amt - payrollPartCut(typ, amt, emp)) : 0)).toDouble(),
+        extra: ((gross(0, 0) ?? 0) - (typ == 'monthly' ? roundYuan(amt - payrollPartCut(typ, amt, emp) - lv.amount) : 0)).toDouble(),
         estimate: gross(useDays, useHours)?.toDouble(),
         actual: pub && draft != null ? draft.laborCost : null, // 已發布：人事成本（同資料庫 0208：實際入帳＋代扣）
         published: pub,
         schedLsa: basis == 'schedule' && typ != 'monthly' ? sl : null,
         lsaExtra: lsaExtra,
+        leave: lv,
       ));
     }
     return PayrollEstimate(rows);
@@ -10836,6 +10885,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final v = adjust.pension;
       self = v == null || v == payrollPensionDue(r.payType, month: penMonth, empDays: emp ?? empAuto) ? null : v;
     }
+    var cut = r.leave.override;
+    if (adjust != null && adjust.setLeaveCut) {
+      final v = adjust.leaveCut;
+      if (v != null && v != 0 && (r.payType != 'monthly' || !r.leave.any)) {
+        throw Exception('message: 請假扣薪只有月薪、這個月有劃病假或事假的人才能填,');
+      }
+      cut = v == null || v == LeaveCut.of(r.payType, r.baseAmount, sick: r.leave.sick, personal: r.leave.personal, empDays: emp ?? empAuto).amount ? null : v;
+    }
     final n = _payCalc(
       PayrollRow(
         personId: r.personId,
@@ -10878,6 +10935,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         pensionOverride: self,
         holidays: hols,
         payDays: r.payDays,
+        leave: LeaveCut(sick: r.leave.sick, personal: r.leave.personal, override: cut),
       ),
     );
     if (ex.cashPaid > (n.gross ?? 0)) {
@@ -12010,7 +12068,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         final month = months[d.year * 12 + d.month]!;
         final names = [
           for (final p in month.people)
-            if (!const ['休', '指休', '特休', ''].contains(month.mark(p.id, d.day) ?? '')) p.fullName ?? p.name,
+            if (ShiftMonth.isOn(month.mark(p.id, d.day))) p.fullName ?? p.name,
         ];
         return names.isEmpty ? null : '${md(d)}（${wd[d.weekday]}）${names.length} 人：${names.join('、')}';
       }

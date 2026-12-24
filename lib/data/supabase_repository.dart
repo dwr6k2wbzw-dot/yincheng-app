@@ -1772,6 +1772,23 @@ class SupabaseRepository implements Repository {
   }
 
   // ---------------- 班表 ----------------
+  /// 班別清單。後來才加的欄位（hidden 0113、label 0196、休息 0367）資料庫可能還沒有，一段一段退回舊的
+  Future<List> _shiftMarkOptions(String storeId) async {
+    const cols = ['id, kind, mark, time_range, sort_order', ', hidden', ', label', ', break_minutes, break_start'];
+    for (var n = cols.length;; n--) {
+      try {
+        return await _db
+            .from('shift_mark_options')
+            .select(cols.take(n).join())
+            .eq('store_id', storeId)
+            .order('sort_order', ascending: true)
+            .order('mark', ascending: true);
+      } on PostgrestException catch (e) {
+        if (n == 1 || !_noPlColumns(e)) rethrow;
+      }
+    }
+  }
+
   @override
   Future<ShiftMonth> shiftMonth(String storeId, DateTime month) async {
     final from = DateTime(month.year, month.month, 1);
@@ -1800,26 +1817,7 @@ class SupabaseRepository implements Repository {
           .limit(1)
           .then((v) => v, onError: (_) => <Map<String, dynamic>>[]),
       // 班別與上班時間清單（0075）：班別時數只看這份清單（App 不再內建），讀不到就整個報錯重試，不拿空的清單算時數
-      // 0113 多 hidden；資料庫還沒更新時退回舊欄位
-      // 0196 多 label（班別中文名稱）；資料庫還沒更新時退回舊欄位
-      _db
-          .from('shift_mark_options')
-          .select('id, kind, mark, time_range, sort_order, hidden, label')
-          .eq('store_id', storeId)
-          .order('sort_order', ascending: true)
-          .order('mark', ascending: true)
-          .then<Object?>((v) => v, onError: (_) => _db
-              .from('shift_mark_options')
-              .select('id, kind, mark, time_range, sort_order, hidden')
-              .eq('store_id', storeId)
-              .order('sort_order', ascending: true)
-              .order('mark', ascending: true)
-              .then<Object?>((v) => v, onError: (_) => _db
-                  .from('shift_mark_options')
-                  .select('id, kind, mark, time_range, sort_order')
-                  .eq('store_id', storeId)
-                  .order('sort_order', ascending: true)
-                  .order('mark', ascending: true))),
+      _shiftMarkOptions(storeId),
       // 離職日在這個月以前的人（員工離職）：老闆、店長讀得到全部，其他人只讀得到自己（RLS），讀不到就當沒有
       if (_scheduleOnly(storeId))
         _departedBefore(storeId, from).then<List>(
@@ -2774,11 +2772,25 @@ class SupabaseRepository implements Repository {
       // 中文名稱（ops 0196）只在公版畫面改；兩家店不送，不動資料庫裡的
       if (AppConfig.selfSignup && o.kind == 'code') 'label': o.label,
     };
-    if (o.id.isEmpty) {
-      await _db.from('shift_mark_options').insert({...v, 'store_id': storeId});
-    } else {
-      final rows = await _db.from('shift_mark_options').update(v).eq('id', o.id).select('id');
-      if (rows.isEmpty) throw Exception('message: 沒有權限修改班別與上班時間,');
+    await _saveWithBreak(o.kind == 'code', o.breakMinutes, o.breakStart, (rest) async {
+      if (o.id.isEmpty) {
+        await _db.from('shift_mark_options').insert({...v, ...rest, 'store_id': storeId});
+      } else {
+        final rows = await _db.from('shift_mark_options').update({...v, ...rest}).eq('id', o.id).select('id');
+        if (rows.isEmpty) throw Exception('message: 沒有權限修改班別與上班時間,');
+      }
+    });
+  }
+
+  /// 連中間休息一起存（ops 0367）。資料庫還沒有這兩欄：沒設休息的照舊存，有設的說清楚、不要默默少存
+  Future<void> _saveWithBreak(bool on, int minutes, String? start, Future<void> Function(Map<String, dynamic>) save) async {
+    if (!on) return save(const {});
+    try {
+      await save({'break_minutes': minutes, 'break_start': start});
+    } on PostgrestException catch (e) {
+      if (!_noPlColumns(e)) rethrow;
+      if (minutes > 0) throw Exception('message: 系統更新中，兩段班、中間休息請過幾分鐘再存,');
+      await save(const {});
     }
   }
 
@@ -5107,20 +5119,37 @@ class SupabaseRepository implements Repository {
   Future<void> cancelOvertime(String id) => _db.rpc('attendance_overtime_cancel', params: {'p_id': id});
 
   @override
-  Future<List<ShiftMarkTime>> shiftMarkTimes(String storeId) async {
+  Future<AttendancePending?> attendancePending(String storeId, {DateTime? month}) async {
     try {
-      final rows = await _db.from('shift_mark_times').select('mark, weekday, time_range').eq('store_id', storeId);
-      return [for (final r in rows) ShiftMarkTime.fromRow(r)];
+      final r = _rpcRows(await _db.rpc('attendance_pending', params: {
+        'p_store': storeId,
+        if (month != null) 'p_month': _day.format(DateTime(month.year, month.month)),
+      })).firstOrNull;
+      return r == null ? null : AttendancePending((r['amendments'] as num).toInt(), (r['overtime'] as num).toInt());
     } on PostgrestException catch (e) {
-      if (e.code == '42P01' || e.code == 'PGRST205') return const []; // 資料庫還沒更新
+      if (_missingFn(e) || e.code == '42501') return null; // 資料庫還沒更新，或不能核准
       rethrow;
     }
   }
 
   @override
-  Future<void> saveShiftMarkTime(String storeId, ShiftMarkTime t) => _db
-      .from('shift_mark_times')
-      .upsert({'store_id': storeId, 'mark': t.mark, 'weekday': t.weekday, 'time_range': t.timeRange}, onConflict: 'store_id,mark,weekday');
+  Future<List<ShiftMarkTime>> shiftMarkTimes(String storeId) async {
+    Future<List<ShiftMarkTime>> read(String cols) async =>
+        [for (final r in await _db.from('shift_mark_times').select(cols).eq('store_id', storeId)) ShiftMarkTime.fromRow(r)];
+    try {
+      return await read('mark, weekday, time_range, break_minutes, break_start');
+    } on PostgrestException catch (e) {
+      if (e.code == '42P01' || e.code == 'PGRST205') return const []; // 資料庫還沒更新
+      if (_noPlColumns(e)) return read('mark, weekday, time_range'); // 還沒有休息（0367 之前）
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> saveShiftMarkTime(String storeId, ShiftMarkTime t) =>
+      _saveWithBreak(true, t.breakMinutes, t.breakStart, (rest) => _db.from('shift_mark_times').upsert(
+          {'store_id': storeId, 'mark': t.mark, 'weekday': t.weekday, 'time_range': t.timeRange, ...rest},
+          onConflict: 'store_id,mark,weekday'));
 
   @override
   Future<void> deleteShiftMarkTime(String storeId, String mark, int weekday) =>

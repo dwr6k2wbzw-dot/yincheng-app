@@ -9,6 +9,7 @@ import '../data/data_changes.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/shift_marks.dart' show storeCodeTimes;
 import '../data/staff_order.dart';
 import '../services/attendance_csv.dart';
 import '../services/clock.dart';
@@ -33,10 +34,13 @@ import '../data/biz_cutoff.dart';
 /// 還沒開放打卡的店（小城外）老闆照樣能在這裡確認帳號綁定，員工才能到隱城掃碼支援。
 class AttendanceManageScreen extends StatefulWidget {
   const AttendanceManageScreen(
-      {super.key, required this.membership, required this.data, required this.codeTimes});
+      {super.key, required this.membership, required this.data, required this.codeTimes, this.initialTab = 0});
   final Membership membership;
   final ShiftMonth data;
   final Map<String, String> codeTimes;
+
+  /// 0 異常（補登在這裡核准）、2 加班
+  final int initialTab;
 
   @override
   State<AttendanceManageScreen> createState() => _AttendanceManageScreenState();
@@ -45,6 +49,30 @@ class AttendanceManageScreen extends StatefulWidget {
 class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
   /// 審核、補登成功就加一；異常、出勤、原始紀錄分頁聽這個重新讀取，切回來不會看到舊的合計
   final _changed = ValueNotifier<int>(0);
+  AttendancePending? _pending; // 等我核准的，分頁上面放數字（ops 0367）
+
+  @override
+  void initState() {
+    super.initState();
+    _changed.addListener(_loadPending);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_pending == null) _loadPending();
+  }
+
+  Future<void> _loadPending() async {
+    try {
+      final p = await AppScope.of(context).repo.attendancePending(widget.membership.storeId);
+      if (mounted) setState(() => _pending = p);
+    } catch (_) {} // 讀不到就不放數字
+  }
+
+  /// 分頁名稱右上角的紅色數字；0＝不放
+  Widget _tab(String text, [int n = 0]) =>
+      Tab(child: CountBadge(n, child: Padding(padding: EdgeInsets.only(right: n > 0 ? 10 : 0), child: Text(text)))); // 數字不要蓋到字
 
   @override
   void dispose() {
@@ -58,12 +86,14 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
     // 員工資料不放在出勤管理的分頁（老闆 2026-12-06）：在「員工」名單點人（修改清單 #30）
     return DefaultTabController(
       length: 6,
+      initialIndex: widget.initialTab,
       child: Scaffold(
         appBar: AppBar(
           title: Text(pageTitle('出勤管理', m.storeName)),
           // 手機 390 寬六個分頁要排得下（重測 12/10：「打卡機」被切到右邊只剩一角）
-          bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, labelPadding: EdgeInsets.symmetric(horizontal: 10), tabs: [
-            Tab(text: '異常'), Tab(text: '比對班表'), Tab(text: '加班'), Tab(text: '出勤'), Tab(text: '原始紀錄'), Tab(text: '打卡機')
+          bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, labelPadding: const EdgeInsets.symmetric(horizontal: 10), tabs: [
+            _tab('異常', _pending?.amendments ?? 0), const Tab(text: '比對班表'), _tab('加班', _pending?.overtime ?? 0),
+            const Tab(text: '出勤'), const Tab(text: '原始紀錄'), const Tab(text: '打卡機')
           ]),
         ),
         body: TabBarView(children: [
@@ -77,6 +107,43 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
       ),
     );
   }
+}
+
+/// 從通知打開（補登、加班等你核准；ops 0367）：沒有經過班表頁，先讀這個月的班表再打開出勤管理
+class AttendanceInboxScreen extends StatefulWidget {
+  const AttendanceInboxScreen({super.key, required this.membership, this.overtime});
+  final Membership membership;
+
+  /// 先看哪一頁：true 加班、false 補登；null＝看現在等核准的是哪一種
+  final bool? overtime;
+  @override
+  State<AttendanceInboxScreen> createState() => _AttendanceInboxScreenState();
+}
+
+class _AttendanceInboxScreenState extends State<AttendanceInboxScreen> {
+  late final Membership _m = widget.membership.inArea('attendance') ?? widget.membership;
+  late Future<({ShiftMonth data, int tab})> _future = _load();
+
+  Future<({ShiftMonth data, int tab})> _load() async {
+    final repo = AppScope.of(context).repo;
+    final data = await repo.shiftMonth(_m.storeId, bizMonth());
+    final p = widget.overtime == null ? await repo.attendancePending(_m.storeId).catchError((_) => null) : null;
+    return (data: data, tab: widget.overtime ?? (p != null && p.amendments == 0 && p.overtime > 0) ? 2 : 0);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: _future,
+        builder: (context, snap) => switch (snap.data) {
+          final d? => AttendanceManageScreen(
+              membership: _m, data: d.data, codeTimes: storeCodeTimes(_m.storeId, d.data.options), initialTab: d.tab),
+          _ => Scaffold(
+              appBar: AppBar(title: Text(pageTitle('出勤管理', _m.storeName))),
+              body: snap.hasError
+                  ? ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load()))
+                  : const Center(child: CircularProgressIndicator())),
+        },
+      );
 }
 
 /// 異常、出勤、原始紀錄分頁：切走也保留（選的期間不會跳回「今天」），
@@ -215,11 +282,11 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
     if (!inMonth) {
       text = '班表：請到班表頁切到 ${day.month} 月對照';
     } else if (mark == null || !ShiftMonth.isOn(mark)) {
-      text = '班表：這天${mark == null ? '沒排班' : '排$mark'}';
+      text = '班表：這天${mark == null ? '沒排班' : '${ShiftMonth.isAbsence(mark) ? '請' : '排'}$mark'}';
     } else if (range == null) {
       text = '班表：$mark（沒設時間）';
     } else {
-      final t = range.replaceFirst('-', '–');
+      final t = shiftSpanText(range);
       text = diff == null
           ? '班表 $t'
           : '班表 $t・${diff == 0 ? '跟班表一樣' : '比班表${diff > 0 ? '晚' : '早'} ${durationLabel(diff.abs())}'}';
@@ -442,7 +509,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                     Text('有排班沒打卡・${noPunch.length}', style: TextStyle(color: AppColors.bad, fontWeight: AppFont.label)),
                     const SizedBox(height: 2),
                     // 怎麼處理寫一次就好，不要每一張卡片都寫一遍
-                    Text('有來上班就補打卡；沒來的話，到班表把這天改成休，薪水才不會照班表算',
+                    Text('有來上班就補打卡；沒來的話，到班表把這天改成休、病假或事假，薪水才不會照班表算',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
                   ]),
                 ),
