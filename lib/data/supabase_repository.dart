@@ -6602,13 +6602,14 @@ class SupabaseRepository implements Repository {
     if (!AppConfig.selfSignup) return null;
     try {
       final r = await Future.wait<dynamic>([
-        _db.from('pos_settings').select('cash_float, enabled').eq('store_id', storeId).maybeSingle(),
-        _db.from('daily_revenue').select('cash_float').eq('store_id', storeId).eq('kind', 'daily').eq('biz_date', _day.format(day)).maybeSingle(),
+        // 不用 maybeSingle：出錯時它把代碼換成 400，就認不出「還沒有這一欄」
+        _db.from('pos_settings').select('cash_float, enabled').eq('store_id', storeId).limit(1),
+        _db.from('daily_revenue').select('cash_float').eq('store_id', storeId).eq('kind', 'daily').eq('biz_date', _day.format(day)).limit(1),
         posCashCounts(storeId, day),
       ]);
-      final s = r[0] as Map?;
+      final s = (r[0] as List).firstOrNull as Map?, was = (r[1] as List).firstOrNull as Map?;
       if (s == null || s['enabled'] != true) return null;
-      return (cashFloat: toDouble((r[1] as Map?)?['cash_float'] ?? s['cash_float']), taken: posTakenSum(r[2] as List<PosCashCount>));
+      return (cashFloat: toDouble(was?['cash_float'] ?? s['cash_float']), taken: posTakenSum(r[2] as List<PosCashCount>));
     } on PostgrestException catch (e) {
       if (e.code == '42703') return null; // 資料庫還沒 0368
       rethrow;
