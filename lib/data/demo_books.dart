@@ -25,7 +25,9 @@ mixin DemoBooks {
   final _locks = <String, Map<DateTime, MonthLock>>{};
   bool monthLocked(String storeId, DateTime d) => _locks[storeId]?.containsKey(_m(d)) ?? false;
   void lockGuard(String storeId, Iterable<DateTime?> days) {
-    if (days.any((d) => d != null && monthLocked(storeId, d))) throw _err('該月已月結鎖帳，不能新增、修改或刪除');
+    for (final d in days.nonNulls) {
+      if (monthLocked(storeId, d)) throw _err('${d.year}-${d.month.toString().padLeft(2, '0')} 已月結鎖帳，不能新增、修改或刪除');
+    }
   }
 
   Future<Map<DateTime, MonthLock>?> monthLocks(String storeId) async => peekMonthLocks(storeId);

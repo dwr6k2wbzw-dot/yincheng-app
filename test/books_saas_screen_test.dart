@@ -96,7 +96,7 @@ void main() {
       final repo = await _open(tester, (_) => const Scaffold(body: Text('首頁')));
       late Purchase row;
       await tester.runAsync(() async {
-        final cat = (await repo.costCategories()).firstWhere((c) => c.storeId == _store && c.selectable).code;
+        final cat = (await repo.costCategories()).firstWhere((c) => c.selectable && c.belongsTo(_store, _name)).code;
         final id = await repo.savePurchaseWithItems(
             purchase: NewPurchase(
                 storeId: _store, purchaseDate: bizToday(), categoryCode: cat, vendorName: '測試菜行', amount: 480, paidBy: 'petty_cash', clientRequestId: 'c1', noReceipt: true));

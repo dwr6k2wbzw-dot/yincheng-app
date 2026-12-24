@@ -180,7 +180,7 @@ void main() {
         })));
     late Purchase row;
     await tester.runAsync(() async {
-      final cat = (await repo.costCategories()).firstWhere((c) => c.selectable && c.storeName == '隱城').code;
+      final cat = (await repo.costCategories()).firstWhere((c) => c.selectable && c.belongsTo('yc', '隱城')).code;
       final id = await repo.savePurchaseWithItems(
           purchase: NewPurchase(
               storeId: 'yc', purchaseDate: bizToday(), categoryCode: cat, vendorName: '測試菜行', amount: 500, paidBy: 'petty_cash', clientRequestId: 'photo', noReceipt: true));
