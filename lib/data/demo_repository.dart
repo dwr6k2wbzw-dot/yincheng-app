@@ -10048,8 +10048,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<int> stopDepartedAccounts(String storeId) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 只有老闆或店長能處理離職員工的帳號,');
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = bizToday(); // 台灣的營業日：用裝置自己的日期，時區不同的時候會差一天
     final gone = {
       for (final e in await staffDirectory(storeId))
         if (e.userId != null && e.leaveDate != null && e.leaveDate!.isBefore(today)) e.userId!
