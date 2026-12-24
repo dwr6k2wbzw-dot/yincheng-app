@@ -19,6 +19,7 @@ Future<StaffLeaveTodo> showStaffLeaveTodo(BuildContext context, StaffLeaveTodo t
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    enableDrag: false, // 往下拖不經過「還在存」的判斷
     backgroundColor: AppColors.card,
     builder: (c) => StatefulBuilder(builder: (c, set) {
       Future<void> toggle(String item) async {
@@ -54,8 +55,11 @@ Future<StaffLeaveTodo> showStaffLeaveTodo(BuildContext context, StaffLeaveTodo t
         );
       }
 
-      return SafeArea(
-        child: SingleChildScrollView(
+      // 還在存的時候先不能關：存失敗要在這裡說、把勾拿掉，不能讓員工頁先當成做完了（Codex P2）
+      return PopScope(
+        canPop: busy.isEmpty,
+        child: SafeArea(
+         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SheetTitle('${t.name} 離職，還有這幾件事'),
@@ -87,8 +91,12 @@ Future<StaffLeaveTodo> showStaffLeaveTodo(BuildContext context, StaffLeaveTodo t
               _ => '$m還沒開始算',
             }),
             const SizedBox(height: 12),
-            FilledButton(key: const Key('leave-todo-close'), onPressed: () => Navigator.pop(c), child: const Text('好')),
+            FilledButton(
+                key: const Key('leave-todo-close'),
+                onPressed: busy.isEmpty ? () => Navigator.pop(c) : null,
+                child: Text(busy.isEmpty ? '好' : '儲存中…')),
           ]),
+         ),
         ),
       );
     }),

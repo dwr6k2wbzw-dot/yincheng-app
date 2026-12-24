@@ -60,7 +60,7 @@ void main() {
       expect(helpShows(t, pos: false), isFalse, reason: t);
     }
     final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
-    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 26, reason: '點單的說明有幾篇，名單就要幾個');
+    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 30, reason: '點單的說明有幾篇，名單就要幾個');
     expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 14);
   });
 
