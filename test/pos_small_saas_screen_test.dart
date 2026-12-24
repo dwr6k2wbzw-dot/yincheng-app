@@ -27,9 +27,10 @@ import 'package:yincheng_ops/widgets/format.dart';
 
 const _store = 'demo-new';
 
-/// 剛開好的店；[down]＝店裡斷網
+/// 剛開好的店；[down]＝店裡斷網；[lost]＝單送到了，可是沒有回應（之後也讀不到單）
 class _Repo extends DemoRepository {
-  bool down = false;
+  bool down = false, lost = false;
+  final sentKeys = <String>[];
   T _net<T>(T Function() f) => down ? throw Exception('ClientException: Failed to fetch') : f();
 
   @override
@@ -37,16 +38,24 @@ class _Repo extends DemoRepository {
   @override
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async => _net(() => super.posOrders(storeId, bizToday));
   @override
-  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async => _net(() => super.posOrdersChanged(storeId, since));
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async =>
+      lost ? throw Exception('ClientException: Failed to fetch') : _net(() => super.posOrdersChanged(storeId, since));
   @override
   Future<PosOrder?> posOrderByClientKey(String storeId, String clientKey) async => _net(() => super.posOrderByClientKey(storeId, clientKey));
   @override
   Future<PosCheckoutResult> posCheckout(String storeId,
           {required String clientKey, required String dine, required List<PosDraftLine> lines, String? pay, int? received, String source = 'counter',
           String? note, String? guestName, String? phoneTail, DateTime? pickupAt, String? tableId, int? expectedTotal, PosDiscount? discount,
-          List<PosPart> pays = const []}) async =>
-      _net(() => super.posCheckout(storeId, clientKey: clientKey, dine: dine, lines: lines, pay: pay, received: received, source: source, note: note,
-          guestName: guestName, phoneTail: phoneTail, pickupAt: pickupAt, tableId: tableId, expectedTotal: expectedTotal, discount: discount, pays: pays));
+          List<PosPart> pays = const []}) async {
+    sentKeys.add(clientKey);
+    final r = await _net(() => super.posCheckout(storeId, clientKey: clientKey, dine: dine, lines: lines, pay: pay, received: received, source: source, note: note,
+        guestName: guestName, phoneTail: phoneTail, pickupAt: pickupAt, tableId: tableId, expectedTotal: expectedTotal, discount: discount, pays: pays));
+    if (lost) {
+      down = true; // 送到了，回應沒回來；接著查也查不到
+      throw Exception('ClientException: Failed to fetch');
+    }
+    return r;
+  }
 
   @override
   Future<List<Membership>> myMemberships() async => [Membership(storeId: _store, storeName: '轉角茶飲', role: Role.owner, displayName: '阿茶')];
@@ -276,6 +285,69 @@ void main() {
     expect(find.byKey(const Key('pos-wait-strip')), findsNothing);
     final list = await _orders(tester, app);
     expect([for (final o in list) '${o.lines.single.name} ${o.isPaid}'], unorderedEquals(['珍珠奶茶 true', '紅茶 true']));
+    await _end(tester);
+  });
+
+  testWidgets('先記著的客人說不要了：沒送過的直接拿掉；送過的先標起來，網路好了確認過才拿掉，晚到的也不會成立（Codex P1）', (tester) async {
+    final app = await _pump(tester);
+    app.repo.down = true;
+    await _addCup(tester, app.menu, '珍珠奶茶');
+    await _key(tester, 'pos-checkout', 6); // 送過、沒有回應
+    await _key(tester, 'pos-wait-keep', 3);
+    await _addCup(tester, app.menu, '紅茶');
+    await _key(tester, 'pos-checkout', 4); // 已經知道沒網路：沒送
+    expect(app.repo.sentKeys, hasLength(1));
+    await _board(tester);
+    Future<void> drop(int no) async {
+      await _key(tester, 'pos-wait-strip', 3);
+      await _key(tester, 'pos-wait-drop-$no', 3);
+      await _key(tester, 'pos-wait-drop-go', 4);
+    }
+
+    await drop(2);
+    expect(find.text('離線 2 號不要了'), findsOneWidget);
+    await drop(1);
+    expect(find.textContaining('離線 1 號不會再送了'), findsOneWidget);
+    expect(find.text('1 張不要了的，網路好了會確認剛剛有沒有送到'), findsOneWidget);
+    app.repo.down = false;
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
+    await tester.pump(const Duration(seconds: 11));
+    await _settle(tester, 8);
+    expect(find.byKey(const Key('pos-wait-strip')), findsNothing);
+    expect(app.repo.sentKeys, hasLength(1), reason: '沒有再送');
+    final late = await tester.runAsync(() async {
+      try {
+        await app.repo.posCheckout(_store, clientKey: app.repo.sentKeys.first, dine: 'out', lines: [_cup(app.menu, '紅茶')], pay: 'cash');
+        return 'ok';
+      } catch (e) {
+        return '$e';
+      }
+    });
+    expect(late, contains('POS_VOID'));
+    expect(await _orders(tester, app), isEmpty);
+    await _end(tester);
+  });
+
+  testWidgets('先記著的其實送到了：按不要了會打開那張單讓店員退款，不會只刪掉這台的紀錄（Codex P1）', (tester) async {
+    final app = await _pump(tester);
+    app.repo.lost = true;
+    await _addCup(tester, app.menu, '珍珠奶茶');
+    await _key(tester, 'pos-checkout', 6);
+    await _key(tester, 'pos-wait-keep', 3);
+    app.repo.down = false; // 網路好了（這台還沒讀到新的單）
+    await _board(tester);
+    await _key(tester, 'pos-wait-strip', 3);
+    await _key(tester, 'pos-wait-drop-1', 3);
+    await _key(tester, 'pos-wait-drop-go', 6);
+    expect(find.text('離線 1 號其實送到了'), findsOneWidget);
+    expect(find.textContaining('取餐號 1。客人不要了的話，打開那張單退款'), findsOneWidget);
+    app.repo.lost = false;
+    expect((await _orders(tester, app)).single.isPaid, isTrue, reason: '錢還算著，要退款才會扣掉');
+    await tester.tap(find.byKey(const Key('pos-more-1')).last);
+    await _settle(tester);
+    expect(find.text('退款（老闆、店長）'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await _settle(tester);
     await _end(tester);
   });
 

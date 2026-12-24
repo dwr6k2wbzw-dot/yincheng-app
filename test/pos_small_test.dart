@@ -1,5 +1,7 @@
 // 第 7 批之 2「公版點單剩下的 10 件」的規則（ops 0371；測試報告 2026-12-23）：
 // 改單照原本的價錢（E-05）、套餐各做各的（E-32）、斷網先記著（E-16）、哪一天來拿（E-21）、套餐飲料每次都問（E-18）、換範本（E-01）。
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -149,6 +151,24 @@ void main() {
       expect(back.due(day), isEmpty, reason: '被擋下來的不自動重送');
       expect(posWaitFrom('{').list, isEmpty);
       expect(posWaitFrom(null).list, isEmpty);
+    });
+    test('客人不要了：送過的不能直接拿掉，先標起來等確認；一次都沒送過的記得出來（Codex P1）', () {
+      var b = const PosWaitBox().add(cart('k1'), now: at, bizDay: day).add(cart('k2'), now: at, bizDay: day, fresh: true);
+      b = posWaitFrom(posWaitJson(b));
+      expect([for (final w in b.list) w.fresh], [false, true]);
+      expect(b.tried('k2').list.last.fresh, isFalse, reason: '送出去的那一刻起，沒回應也可能其實成立了');
+      expect(posWaitFrom('{"day":"2026-12-25","last":1,"list":[{"no":1,"at":"2026-12-25T00:15:00Z","day":"2026-12-25","cart":${jsonEncode(cart('old'))}}]}').list.single.fresh,
+          isFalse, reason: '沒寫的當作送過');
+      b = posWaitFrom(posWaitJson(b.withError('k1', '賣完了').drop('k1')));
+      expect((b.list.first.dropped, b.list.first.error), (true, null));
+      expect([for (final w in b.due(day)) w.key], ['k2'], reason: '不要了的不會再送');
+      expect([for (final w in b.unsure) w.key], ['k1']);
+      expect([for (final w in b.wanted) w.key], ['k2']);
+      expect(b.stuck(day), isEmpty);
+      expect(b.stuck(DateTime(2026, 12, 26)).map((w) => w.key), ['k2'], reason: '隔天也一樣自己確認，不用店員處理');
+      b = b.withError('k1', '這張其實已經送到了');
+      expect([for (final w in b.stuck(day)) w.key], ['k1']);
+      expect(b.unsure, isEmpty);
     });
     test('送出去的備註寫離線幾號、幾點點的；一共不超過 100 字', () {
       PosWaiting w(String note) => const PosWaitBox().add(cart('k', note: note), now: at, bizDay: day).list.single;

@@ -2052,10 +2052,12 @@ String posComboGroupName(List<PosOptionGroup> groups, [String title = '套餐飲
   }
 }
 
-/// 已經有一組一模一樣的套餐飲料（連到同樣的餐點、加價一樣、一定選一個）就沿用，不重複建
+/// 已經有一組一模一樣的套餐飲料（連到同樣的餐點、加價一樣、一定選一個、每次都會問）就沿用，不重複建。
+/// 不會問的那種（先幫忙選好第一杯）不能沿用，不然新套餐又會忘了問（Codex P2）
 PosOptionGroup? posComboSameGroup(List<PosOptionGroup> groups, Map<String, int> deltas) => groups
     .where((g) =>
         g.active &&
+        g.mustAsk &&
         g.min == 1 &&
         g.max == 1 &&
         g.options.length == deltas.length &&

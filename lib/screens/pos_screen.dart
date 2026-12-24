@@ -824,7 +824,7 @@ class _PosScreenState extends State<PosScreen>
       _sent = true; // 存的那一份要帶怎麼收錢
     });
     final cart = _cartMap();
-    final ok = await _changeWaiting((b) => b.add(cart, now: DateTime.now(), bizDay: bizToday()));
+    final ok = await _changeWaiting((b) => b.add(cart, now: DateTime.now(), bizDay: bizToday(), fresh: !was));
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -851,14 +851,26 @@ class _PosScreenState extends State<PosScreen>
   Future<void> _sendWaiting({PosWaiting? only}) async {
     if (_sendingWait || !mounted) return;
     final list = only == null ? _waiting.due(bizToday()) : [only];
-    if (list.isEmpty) return;
+    final unsure = only == null ? _waiting.unsure : const <PosWaiting>[];
+    if (list.isEmpty && unsure.isEmpty) return;
     _sendingWait = true;
     final repo = _repo, store = _store, box = _waitKey;
     final sent = <({PosWaiting w, int number, String id})>[];
     Object? cut;
     try {
+      // 客人不要了的：先問剛剛到底有沒有送到。有送到的留著、寫清楚，要打開那張單取消或退款
+      for (final w in unsure) {
+        try {
+          final made = await repo.posVoidKey(store, w.key).timeout(_sendWait);
+          await _changeWaiting((b) => made == null || made.status == 'cancelled' ? b.without(w.key) : b.withError(w.key, _reachedText(made)), key: box);
+        } catch (e) {
+          if (!posWaitRejected(e)) return; // 又斷了：下次再來
+          await _changeWaiting((b) => b.withError(w.key, friendlyError(e)), key: box);
+        }
+      }
       for (final w in list) {
         try {
+          if (w.fresh) await _changeWaiting((b) => b.tried(w.key), key: box); // 從這一刻起，沒回應也可能其實成立了
           final r = await repo
               .posCheckout(store,
                   clientKey: w.key,
@@ -913,6 +925,7 @@ class _PosScreenState extends State<PosScreen>
     final r = await showPosWaitSheet(context, _waiting, bizDay: bizToday(), offline: _offline);
     if (r == null || !mounted) return;
     final w = r.item;
+    if (_sendingWait) return _say('正在送先記著的單，等一下再看', color: AppColors.warn, icon: Icons.info_outline);
     switch (r.what) {
       case PosWaitDo.send:
         await _changeWaiting((b) => b.withError(w.key, null));
@@ -934,10 +947,53 @@ class _PosScreenState extends State<PosScreen>
                         child: const Text('不要了')),
                   ],
                 ));
-        if (ok == true && await _changeWaiting((b) => b.without(w.key)) && mounted) {
-          _say('離線 ${w.no} 號不要了', color: AppColors.warn, icon: Icons.info_outline);
-        }
+        if (ok == true && mounted) await _dropWaiting(w);
+      case PosWaitDo.open:
+        await _dropWaiting(w);
     }
+  }
+
+  String _reachedText(PosOrder o) => '這張其實已經送到了，取餐號 ${o.noText}。客人不要了的話，打開那張單${o.isPaid ? '退款' : '取消'}';
+
+  /// 從先記著的拿掉。先問這張到底成立了沒：成立了回那張單；沒有就把代號作廢，路上晚到的那一次也不會成立（ops 0371，Codex P1）；
+  /// 一次都沒送過的不用問。問不到就丟出去、紀錄留著。從頭到尾不讓背景送單，不會一邊送一邊拿掉
+  Future<PosOrder?> _removeWaiting(PosWaiting w) async {
+    setState(() => _busy = true);
+    _sendingWait = true;
+    try {
+      final made = w.fresh ? null : await _repo.posVoidKey(_store, w.key).timeout(_sendWait);
+      if (!await _changeWaiting((b) => b.without(w.key))) throw Exception('message: 裝置沒存下來，請再試一次,');
+      return made;
+    } finally {
+      _sendingWait = false;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 客人不要了：不能只把這台的紀錄刪掉，剛剛可能其實有送到（錢也算進去了）。
+  /// 送到了就打開那張單，照一般的取消、退款走；連不上先標「不要了」，網路好了自己確認
+  Future<void> _dropWaiting(PosWaiting was) async {
+    final w = _waiting.list.where((x) => x.key == was.key).firstOrNull;
+    if (w == null || _sendingWait) {
+      return _say('離線 ${was.no} 號${w == null ? '剛剛送出去了' : '正在送出'}，要取消請到「看單」按那張單', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
+    }
+    final PosOrder? made;
+    try {
+      made = await _removeWaiting(w);
+    } catch (e) {
+      if (!mounted) return;
+      if (!posNoNetwork(e)) return _fail(e);
+      if (await _changeWaiting((b) => b.drop(w.key)) && mounted) {
+        _say('離線 ${w.no} 號不會再送了。剛剛可能已經送到，網路好了會自己確認', color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (made == null || made.status == 'cancelled') return _say('離線 ${w.no} 號不要了', color: AppColors.warn, icon: Icons.info_outline);
+    markPosRevenueChanged();
+    autoRefresh().ignore();
+    _say(_reachedText(made), color: AppColors.warn, icon: Icons.info_outline, seconds: 10);
+    await _openOrder(made, title: '離線 ${w.no} 號其實送到了');
   }
 
   /// 送不出去的放回點單改（換掉賣完的、照新價錢）。先查它到底成立了沒：斷線前可能其實有送到，不能再送成兩張
@@ -945,20 +1001,14 @@ class _PosScreenState extends State<PosScreen>
     if (_lines.isNotEmpty || _unsure || _editing != null || _parent != null) {
       return _say('先把點到一半的這張送出或先放著，再把離線 ${w.no} 號放回來', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
     }
-    setState(() => _busy = true);
-    PosOrder? made;
+    final PosOrder? made;
     try {
-      made = await _repo.posOrderByClientKey(_store, w.key).timeout(_sendWait);
+      made = await _removeWaiting(w);
     } catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        _fail(e);
-      }
+      if (mounted) _fail(e);
       return;
     }
     if (!mounted) return;
-    setState(() => _busy = false);
-    if (!await _changeWaiting((b) => b.without(w.key)) || !mounted) return;
     if (made != null) return _showRecovered(made);
     final cart = {...w.cart}..removeWhere((k, _) => const ['sent', 'pay', 'received', 'pays'].contains(k));
     _setView(true);
@@ -972,7 +1022,7 @@ class _PosScreenState extends State<PosScreen>
 
   /// 看單上面那一條：這台還有幾張等網路，點開看要做什麼
   Widget _waitStrip({bool big = false}) {
-    final stuck = _waiting.stuck(bizToday()).length, n = _waiting.list.length;
+    final stuck = _waiting.stuck(bizToday()).length, wanted = _waiting.wanted, n = wanted.length;
     final color = stuck > 0 ? AppColors.bad : AppColors.warn;
     return Padding(
       padding: big ? const EdgeInsets.fromLTRB(12, 10, 12, 0) : const EdgeInsets.fromLTRB(8, 6, 8, 8),
@@ -992,7 +1042,9 @@ class _PosScreenState extends State<PosScreen>
                   child: Text(
                       stuck > 0
                           ? '$stuck 張離線的單沒送出去，點這裡處理'
-                          : '$n 張等網路：離線 ${[for (final w in _waiting.list.take(6)) w.no].join('、')}${n > 6 ? '…' : ''} 號，點開看要做什麼',
+                          : n == 0
+                              ? '${_waiting.list.length} 張不要了的，網路好了會確認剛剛有沒有送到'
+                              : '$n 張等網路：離線 ${[for (final w in wanted.take(6)) w.no].join('、')}${n > 6 ? '…' : ''} 號，點開看要做什麼',
                       style: TextStyle(color: color, fontWeight: AppFont.heading, fontSize: big ? AppType.title : null))),
               Icon(Icons.chevron_right, color: color),
             ]),
@@ -2024,7 +2076,7 @@ class _PosScreenState extends State<PosScreen>
 
   /// 今天收了多少：在裡面退過款，回來馬上重讀，不用等下一次自動更新
   Future<void> _openDay(Membership m) async {
-    await showPosDaySheet(context, m, cashFloat: _settings.cashFloat, waiting: _waiting.list.length);
+    await showPosDaySheet(context, m, cashFloat: _settings.cashFloat, waiting: _waiting.wanted.length);
     if (mounted) await refreshNow();
   }
 
@@ -2219,7 +2271,7 @@ class _PosScreenState extends State<PosScreen>
     var big = false;
     final f = _flash;
     // 等網路的單：看單那邊自己有一條（[_waitStrip]），這裡只在點單那邊寫
-    final wait = board ? 0 : _waiting.list.length, stuck = board ? 0 : _waiting.stuck(bizToday()).length;
+    final wait = board ? 0 : _waiting.wanted.length, stuck = board ? 0 : _waiting.stuck(bizToday()).length;
     final showLast = !_offline && f == null && pending.isEmpty && busy == null && wait == 0 && l != null;
     // 手機的看單：連不上、掃碼新單、單子太多，最上面那一條已經寫了，這裡不用再寫一次
     final said = board && !widget.full;
@@ -2399,7 +2451,7 @@ class _PosScreenState extends State<PosScreen>
     );
   }
 
-  Future<void> _openOrder(PosOrder o) => showModalBottomSheet<void>(
+  Future<void> _openOrder(PosOrder o, {String title = '上一單'}) => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -2410,7 +2462,7 @@ class _PosScreenState extends State<PosScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SheetTitle('上一單'),
+                SheetTitle(title),
                 _orderCard(o, inSheet: true),
               ]),
         ),

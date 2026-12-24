@@ -12715,6 +12715,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.clientKey == clientKey).firstOrNull;
 
   @override
+  Future<PosOrder?> posVoidKey(String storeId, String clientKey) async {
+    final made = await posOrderByClientKey(storeId, clientKey);
+    if (made == null) _posVoided.add((storeId, clientKey));
+    return made;
+  }
+
+  final _posVoided = <(String, String)>{}; // 同資料庫 app.pos_void_keys
+
+  @override
   Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date) async => [
         for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[])
           if (_day(o.bizDate) == _day(date) || (o.paidBizDate != null && _day(o.paidBizDate!) == _day(date))) o
@@ -13337,6 +13346,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       int? expectedTotal,
       PosDiscount? discount}) async {
     _roGuard();
+    if (_posVoided.contains((storeId, clientKey))) throw Exception('message: POS_VOID：這張剛剛按了「不要了」，沒有成立,');
     final priced = _posPrice(storeId, lines);
     final sum = priced.fold<int>(0, (s, l) => s + l.lineTotal);
     final due = sum - (discount?.amountOf(sum) ?? 0);

@@ -1374,6 +1374,10 @@ abstract class Repository {
   /// 用櫃檯送出時的訂單代號找那張單（斷線重開時先查有沒有送到；找不到回 null）
   Future<PosOrder?> posOrderByClientKey(String storeId, String clientKey);
 
+  /// 斷網時先記著的單不要了、放回去改（ops 0371）：已經成立的回那張單；還沒成立就把代號作廢，
+  /// 路上晚到的那一次不會變成一張沒人要的單。資料庫還沒更新＝只查有沒有成立
+  Future<PosOrder?> posVoidKey(String storeId, String clientKey);
+
   /// 某一天的單（建單那天或收款那天是這一天），日結「看這天的訂單」用（跨日退款；GPT CR-POS-16）
   Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date);
 
