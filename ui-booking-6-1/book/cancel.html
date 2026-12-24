@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-daEdpEyAJIa8b2VkCqSKcw8PaExcB6Qro80XNes/sHA=&#x27; &#x27;sha256-XHy2duB5W7ui3AGQov54w1FNz2uldDZg6qoOwfwbwUc=&#x27; &#x27;sha256-cC8/0rNUjgGfYG6d40OMSLGVDGBuJU6ZxFeomfsmdvc=&#x27; &#x27;sha256-ejrLp4sck+76XMCXvXalNpy2KljWZd0kQiWxlqz0UVE=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-daEdpEyAJIa8b2VkCqSKcw8PaExcB6Qro80XNes/sHA=&#x27; &#x27;sha256-XHy2duB5W7ui3AGQov54w1FNz2uldDZg6qoOwfwbwUc=&#x27; &#x27;sha256-cC8/0rNUjgGfYG6d40OMSLGVDGBuJU6ZxFeomfsmdvc=&#x27; &#x27;sha256-97/u2/3mjb8hdwgj4hG9DLm1iICxNVWEyI94BJePkB0=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>我的訂位</title>
@@ -14,7 +14,7 @@
 <meta name="robots" content="noindex"><script>window.YC_SAAS=1;</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5aac9692">
+<link rel="stylesheet" href="style.css?v=9df3d35d">
 </head>
 <body>
 <main>
@@ -26,9 +26,9 @@
   <p class="powered" id="powered" hidden></p>
   <script>if (window.YC_SAAS) { var pw = document.getElementById('powered'); pw.setAttribute('data-i18n', 'powered'); pw.hidden = false; }</script>
 </main>
-<script src="common.js?v=5aac9692"></script>
-<script src="i18n.js?v=5aac9692"></script>
-<script src="demo.js?v=5aac9692"></script>
+<script src="common.js?v=9df3d35d"></script>
+<script src="i18n.js?v=9df3d35d"></script>
+<script src="demo.js?v=9df3d35d"></script>
 <script>
 (async function () {
   const t = new URLSearchParams(location.search).get('t') || '';
@@ -204,7 +204,7 @@
         const ln = late(s.time), now = same(day, s.time);
         const head = ln && !split ? '<p class="after">' + T('afterMidnight', new Date(YC.arrival(day, s.time, cut) + 'T00:00:00')) + '</p>' : '';
         if (ln) split = true;
-        return head + '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (now || s.left === 0 ? ' disabled' : '') + '>' + s.time +
+        return head + '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (now ? ' disabled style="text-decoration:none"' : s.left === 0 ? ' disabled' : '') + '>' + s.time +
           (now ? '<small>' + T('moveNow') + '</small>' : s.left === 0 ? '<small>' + T('slotFull') + '</small>' : '') + '</button>';
       }).join('');
       mv.innerHTML = '<p class="dsel">' + T('dsel', new Date(day + 'T00:00:00')) + '</p><div class="cal" id="mcal">' + c + '</div></div><div class="grid" id="mslots" style="margin-top:16px">' + slots + '</div>' +
