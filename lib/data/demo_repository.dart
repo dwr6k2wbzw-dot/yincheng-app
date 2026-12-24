@@ -12493,14 +12493,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<int> posMenuTemplate(String storeId, String template, {bool replace = false}) async {
+  Future<int> posMenuTemplate(String storeId, String template, {PosMenu? replacing}) async {
     _roGuard();
     if (!posTemplateJson.containsKey(template)) throw Exception('message: POS_MENU：沒有這個範本,');
     var m = _posMenuOf(storeId);
     if (m.items.isNotEmpty) {
-      if (!replace) throw Exception('message: POS_MENU：菜單已經有餐點了，範本只能用在空的菜單,');
-      // 選錯範本整份換掉（同資料庫 0371）：點過單的不行
+      if (replacing == null) throw Exception('message: POS_MENU：菜單已經有餐點了，範本只能用在空的菜單,');
+      // 選錯範本整份換掉（同資料庫 0371）：點過單的不行；別台剛改過菜單也不行
       if (_posOrdersOf(storeId).isNotEmpty) throw Exception('message: POS_MENU：已經點過單了，菜單不能整份換掉。請到「菜單」一樣一樣改,');
+      if (jsonEncode(posMenuSeen(replacing)) != jsonEncode(posMenuSeen(m))) throw const StaleWrite('菜單剛剛被改過，這次沒有換');
       m = PosMenu(settings: m.settings);
     }
     m = m.copyWith(settings: m.settings.copyWith(setupStep: 1));

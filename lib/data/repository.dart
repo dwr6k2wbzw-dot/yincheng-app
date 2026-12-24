@@ -1328,7 +1328,8 @@ abstract class Repository {
 
   /// 開店範本菜單（western／chinese／noodle／bento／tea／juice；空菜單才能套），回放了幾樣。
   /// [replace]＝選錯範本，現在的菜單整份換掉（還沒點過單才行；ops 0371）
-  Future<int> posMenuTemplate(String storeId, String template, {bool replace = false});
+  /// [replacing]＝畫面上看到的菜單：整份換掉。別台剛改過就不換，丟 [StaleWrite]
+  Future<int> posMenuTemplate(String storeId, String template, {PosMenu? replacing});
 
   /// 一頁改價：[{id, name?, price?, active?, featured?, sizes?: [[名稱, 價錢]…], was?: 打開時看到的（[posQuickWas]）}]。
   /// 有一樣別台先改過就整次都不存，丟 [StaleWrite]（POS_MENU_STALE）
