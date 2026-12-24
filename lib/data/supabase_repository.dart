@@ -615,8 +615,10 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<DateTime?> firstBooksMonth(String storeId) async {
-    Future<DateTime?> first(String table, String col) async {
-      final r = await _db.from(table).select(col).eq('store_id', storeId).order(col, ascending: true).limit(1);
+    Future<DateTime?> first(String table, String col, {String? above0}) async {
+      var q = _db.from(table).select(col).eq('store_id', storeId);
+      if (above0 != null) q = q.gt(above0, 0);
+      final r = await q.order(col, ascending: true).limit(1);
       return r.isEmpty ? null : toDate(r.first[col]);
     }
 
@@ -625,6 +627,7 @@ class SupabaseRepository implements Repository {
       first('purchases', 'purchase_date'),
       first('expense_items', 'period_month'),
       first('expenses', 'period_month'),
+      first('payroll_entries', 'month', above0: 'gross'), // 開店前就發的薪水（Codex P2）；只是打開看過、都是 0 的不算
       recurringExpenseItems(storeId).then(RecurringExpenseItem.firstMonthOf), // 開店前就在付的房租、網路費（有寫從哪個月起的；Codex P2）
     ])).nonNulls.toList()
       ..sort();

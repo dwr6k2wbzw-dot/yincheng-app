@@ -2829,6 +2829,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           booksPurchases(storeId).any((p) => same(p.purchaseDate, m)) ||
           f.rent != null ||
           f.payroll != null ||
+          (_payRows[_payKey(storeId, m)] ?? const {}).isNotEmpty ||
           (await expenseItems(storeId, m)).isNotEmpty) return m;
     }
     return null;

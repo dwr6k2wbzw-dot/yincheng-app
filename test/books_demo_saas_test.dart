@@ -60,6 +60,8 @@ void main() {
     expect(first.isAfter(DateTime(revenue.year, revenue.month)), isFalse);
     await repo.saveFixedCost('yc', DateTime(first.year, first.month - 2), 'rent', 60000);
     expect(await repo.firstBooksMonth('yc'), DateTime(first.year, first.month - 2), reason: '開店前先付的房租也是帳');
+    await repo.preparePayroll('yc', DateTime(first.year, first.month - 3));
+    expect(await repo.firstBooksMonth('yc'), DateTime(first.year, first.month - 3), reason: '開店前就發的薪水也是帳（Codex P2）');
     final early = DateTime(first.year, first.month - 5);
     await repo.saveRecurringExpenseItem('yc', RecurringExpenseItem(id: '', name: '場地租金', category: 'rent', amount: 30000), isNew: true, fromMonth: early);
     expect(await repo.firstBooksMonth('yc'), early, reason: '每月固定支出寫了從哪個月起，也從那個月開始列');
