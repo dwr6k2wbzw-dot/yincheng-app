@@ -6,9 +6,11 @@ import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/books_period.dart';
 import 'package:yincheng_ops/data/cash_source.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/employer_ins.dart' show EmployerInsMonth;
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/month_books.dart';
 import 'package:yincheng_ops/data/month_lock.dart';
+import 'package:yincheng_ops/data/payroll.dart' show PayrollEstimate;
 import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
 import 'package:yincheng_ops/data/sales_tax.dart';
 import 'package:yincheng_ops/data/tax_period_load.dart';
@@ -17,6 +19,19 @@ import 'package:yincheng_ops/data/tax_period_load.dart';
 class _NoSettings extends DemoRepository {
   @override
   Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async => null;
+}
+
+class _NoInsurance extends DemoRepository {
+  @override
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month) async => null;
+}
+
+/// 薪資預估讀到一半：[error] 斷線要往上丟，資料庫說沒有權限的當作沒有
+class _PayrollFails extends DemoRepository {
+  _PayrollFails(this.error);
+  final Object error;
+  @override
+  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) => Future.error(error);
 }
 
 void main() {
@@ -73,6 +88,13 @@ void main() {
     await repo.addPurchasePhoto('yc', now, photo);
     expect((await read()).photoPath, isNotNull);
     await expectLater(repo.addPurchasePhoto('yc', now, photo), throwsA(isA<StaleWrite>()), reason: '兩支手機同時拍，後到的不蓋掉');
+  });
+
+  test('年度報表：讀不到一塊就整個不出來，不拿現在的費率、課稅方式代替（Codex P2）', () async {
+    await expectLater(loadMonthBooks(_NoSettings(), 'yc', months), throwsA(predicate((e) => '$e'.contains('讀不到每個月的刷卡費率'))));
+    await expectLater(loadMonthBooks(_NoInsurance(), 'yc', months), throwsA(predicate((e) => '$e'.contains('讀不到勞健保公司負擔'))));
+    await expectLater(loadMonthBooks(_PayrollFails(Exception('Connection closed')), 'yc', months), throwsA(predicate((e) => '$e'.contains('Connection closed'))));
+    expect((await loadMonthBooks(_PayrollFails(Exception('PostgrestException(message: 沒有權限, code: 42501, details: , hint: null)')), 'yc', months)).length, 3);
   });
 
   test('讀到第幾個月有回報', () async {
