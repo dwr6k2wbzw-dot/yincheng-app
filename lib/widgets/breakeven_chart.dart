@@ -162,6 +162,9 @@ class BreakevenChart extends StatelessWidget {
       _Scale s, int? cross, int? reach, TextStyle style, TextStyle mark, TextScaler scaler) {
     final w = s.size.width;
     final placed = <({String text, TextStyle style, Rect rect})>[];
+    // 字會不會被線劃過：金色的累計線，或另一條虛線（兩條線只差一行字高時，打平的字放在線上方會被目標線劃過）
+    final dashes = [if (target != null) s.y(target!), if (breakeven != null) s.y(breakeven!)];
+    bool struck(Rect r) => s.crosses(cumulative, r) || dashes.any((y) => y > r.top - 1 && y < r.bottom + 1);
     Size measure(String t, TextStyle st) =>
         (TextPainter(text: TextSpan(text: t, style: st), textDirection: TextDirection.ltr, textScaler: scaler)..layout()).size;
     // 候選位置：(x 錨點, 字在錨點左邊?, 字在線上方?)
@@ -179,12 +182,12 @@ class BreakevenChart extends StatelessWidget {
         for (final row in [0, 1])
           [for (final p in spots) at(p, row)].where((r) => r.top >= 0 && r.bottom <= s.baseline).toList(),
       ];
-      // 先挑金線沒有穿過去的位置（第 5 批：「打平 226,884」的數字被累計線劃過）。
+      // 先挑沒有線穿過去的位置（第 5 批：「打平 226,884」的數字被累計線劃過）。
       // 線的名稱要貼著自己那條線，所以同一行優先；過線那天的字離遠一行也看得懂，先求不被劃過
       final free = [
         for (final rects in inside) rects.where((r) => !placed.any((o) => o.rect.inflate(2).overlaps(r))).toList(),
       ];
-      Rect? clear(int row) => free[row].where((r) => !s.crosses(cumulative, r)).firstOrNull;
+      Rect? clear(int row) => free[row].where((r) => !struck(r)).firstOrNull;
       final pick = (isMark
               ? clear(0) ?? clear(1) ?? free[0].firstOrNull ?? free[1].firstOrNull
               : clear(0) ?? free[0].firstOrNull ?? clear(1) ?? free[1].firstOrNull) ??

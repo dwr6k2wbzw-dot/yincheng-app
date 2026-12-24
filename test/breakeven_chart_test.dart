@@ -118,6 +118,16 @@ void main() {
     expect(t.getRect(find.text('打平（手動）560,000')).left, closeTo(box.left, 0.5));
   });
 
+  testWidgets('兩條線只差一行字高：打平的字不會被營業額目標那條虛線劃過', (t) async {
+    for (final be in [370000.0, 393000.0, 410000.0]) {
+      await t.pumpWidget(chart(breakeven: be, target: 480000, onTapTarget: () {}));
+      final line = t.getRect(find.byKey(const Key('target-line'))).center.dy; // 上下各 12，正中間就是線
+      final text = t.getRect(find.textContaining('打平（手動）'));
+      expect(line < text.top || line > text.bottom, isTrue, reason: '$be：線在 $line、字在 ${text.top}～${text.bottom}');
+      expect(text.overlaps(t.getRect(find.text('營業額目標 480,000'))), isFalse);
+    }
+  });
+
   testWidgets('沒設打平、目標：只有累計線，不寫字', (t) async {
     await t.pumpWidget(chart());
     expect(find.textContaining('打平'), findsNothing);
