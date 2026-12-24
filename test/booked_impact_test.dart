@@ -156,10 +156,11 @@ void main() {
       expect([for (final p in a.passed) (p.line, p.text)], [(2, '12/24 00:30 已經過了')]);
     });
 
-    test('匯出最後一欄寫實際到店日期；自己匯出的檔案匯回來不用再問是哪一晚', () {
+    test('匯出有一欄寫實際到店日期；自己匯出的檔案匯回來不用再問是哪一晚', () {
       final cells = readXlsxCells(buildReservationsXlsx('示範酒吧', [_r('半夜', _mon, '00:30'), _r('八點', _mon, '20:00')])).cells;
-      expect(cells.first.last, '實際到店日期');
-      expect({for (final r in cells.skip(1)) r[3]: (r[0], r.last)}, {'八點': ('2026-12-28', '2026-12-28'), '半夜': ('2026-12-28', '2026-12-29')});
+      final at = cells.first.indexOf('實際到店日期');
+      expect(at, 11);
+      expect({for (final r in cells.skip(1)) r[3]: (r[0], r[at])}, {'八點': ('2026-12-28', '2026-12-28'), '半夜': ('2026-12-28', '2026-12-29')});
       final t = readImportTable(cells);
       expect(t.bizDates, isTrue);
       expect(t.rows.length, 2);

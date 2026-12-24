@@ -47,20 +47,22 @@ Future<BookedChoice?> askBookedImpact(BuildContext context, Repository repo, Str
   return askBooked(context, hit, what: what, dayOff: dayOff);
 }
 
-/// 這幾天要設成不開放：那幾天已經訂好的全部都算。[why]＝「不開放訂位」「公休」
-Future<BookedChoice?> askBookedDays(BuildContext context, Repository repo, String storeId, List<DateTime> days, {String why = '不開放訂位'}) async {
-  String what() => '${dayRunsText(days)}$why';
+/// 這幾天要設成不開放：那幾天已經訂好的全部都算。[why]＝「不開放訂位」「公休」。
+/// 只關幾個時段的（第 6 批 B-26）：[text]＝整句話，[only]＝哪幾筆才算，[dayOff]＝有沒有整天不開放的
+Future<BookedChoice?> askBookedDays(BuildContext context, Repository repo, String storeId, List<DateTime> days,
+    {String why = '不開放訂位', String? text, bool Function(Reservation)? only, bool dayOff = true}) async {
+  String what() => text ?? '${dayRunsText(days)}$why';
   final List<Reservation> hit;
   try {
     final r = await Future.wait([for (final d in days) repo.reservations(storeId, d, d)]);
-    hit = comingBookings(r.expand((x) => x), taipeiNow());
+    hit = [for (final x in comingBookings(r.expand((x) => x), taipeiNow())) if (only == null || only(x)) x];
   } catch (_) {
     if (!context.mounted) return null;
     return await askUnknownBookings(context, what: what()) ? const BookedChoice() : null;
   }
   if (hit.isEmpty) return const BookedChoice();
   if (!context.mounted) return null;
-  return askBooked(context, hit, what: what(), dayOff: true);
+  return askBooked(context, hit, what: what(), dayOff: dayOff);
 }
 
 /// 套用 AI 建議的訂位設定（小燈、兩家店「用講的改」）：要設成不開放的那幾天已經有客人訂了，先問怎麼處理。

@@ -90,7 +90,7 @@ void main() {
     test('應有現金扣掉，點到的對得上就不是短收', () {
       final e = _day(3, 5600, counted: 4100);
       expect(e.cashDiff, -1500, reason: '沒扣的話會變成短收 1,500');
-      final d = e.withDrawer((amount: 1500, count: 2));
+      final d = e.withDrawer((amount: 1500, count: 2, parts: const []));
       expect(d.cashDue, 4100);
       expect(d.cashDiff, 0);
       expect(cashDueText(d), r'應有現金 $4,100＝現金 $5,600 − 現金進貨 $1,500（2 筆）');
@@ -99,13 +99,13 @@ void main() {
       expect(d.gapValues().containsKey('drawer_out'), isFalse, reason: '不會存回每日營收');
     });
     test('退給客人的現金一起寫；沒有就不用寫；退貨收回來是加的', () {
-      final d = _day(3, 5600, refund: 300, refundCash: 300).withDrawer((amount: 1500, count: 1));
+      final d = _day(3, 5600, refund: 300, refundCash: 300).withDrawer((amount: 1500, count: 1, parts: const []));
       expect(cashDueText(d), r'應有現金 $3,800＝現金 $5,600 − 退給客人 $300 − 現金進貨 $1,500（1 筆）');
       expect(cashDueText(_day(3, 5600)), isNull);
-      expect(cashDueText(_day(3, 5600).withDrawer((amount: -200, count: 1))), r'應有現金 $5,800＝現金 $5,600 ＋ 退貨收回 $200（1 筆）');
+      expect(cashDueText(_day(3, 5600).withDrawer((amount: -200, count: 1, parts: const []))), r'應有現金 $5,800＝現金 $5,600 ＋ 退貨收回 $200（1 筆）');
     });
     test('資料庫擋下來的話，不會把內部代碼給人看', () {
-      expect(friendlyError(Exception('message: DRAWER_CASH：2030-04 已月結鎖帳，不能修改, code: 42501')), '2030-04 已月結鎖帳，不能修改');
+      expect(friendlyError(Exception('message: DRAWER_CASH：2030-04 已月結鎖帳，不能修改, code: 42501')), '4 月的帳已經鎖起來，不能改。要改請老闆到「帳務」解鎖。');
       const locked = '這筆（1500 元）是 2030-04-30 從收銀機拿的現金，那個月已經月結鎖帳，不能修改或刪除；要改請先解鎖那個月';
       expect(friendlyError(Exception('message: $locked, code: 42501')), locked);
     });

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/pos.dart';
+import '../data/pos_park.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'number_field.dart';
@@ -83,6 +84,142 @@ Future<String?> askPosText(BuildContext context,
     }),
   );
 }
+
+/// 收銀機平常放多少找零金；null＝不改，空白＝0
+Future<int?> askPosFloat(BuildContext context, int now) {
+  final ctl = TextEditingController(text: now == 0 ? '' : '$now');
+  return showDialog<int>(
+    context: context,
+    builder: (c) {
+      void ok() => Navigator.pop(c, int.tryParse(ctl.text.replaceAll(',', '').trim()) ?? 0);
+      return AlertDialog(
+        title: const Text('找零金'),
+        content: NumberField(
+          key: const Key('pos-float-input'),
+          controller: ctl,
+          autofocus: true,
+          selectAllOnFocus: true,
+          maxDigits: 6,
+          decoration: const InputDecoration(prefixText: '\$ ', hintText: '例如 3,000'),
+          onSubmitted: (_) => ok(),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+          FilledButton(key: const Key('pos-float-ok'), onPressed: ok, child: const Text('儲存')),
+        ],
+      );
+    },
+  );
+}
+
+/// 菜單沒有的東西（ops 0368，測試報告 E-29）：直接打名稱、多少錢、幾份；null＝不加
+Future<PosDraftLine?> askPosCustom(BuildContext context) {
+  final name = TextEditingController(), price = TextEditingController(), qty = TextEditingController(text: '1');
+  String? nameErr, priceErr;
+  return showDialog<PosDraftLine>(
+    context: context,
+    builder: (c) => StatefulBuilder(builder: (c, set) {
+      void go() {
+        final n = name.text.trim(), p = int.tryParse(price.text.trim()) ?? 0, q = int.tryParse(qty.text.trim()) ?? 1;
+        if (n.isEmpty || p < 1) {
+          return set(() {
+            nameErr = n.isEmpty ? '請填名稱' : null;
+            priceErr = p < 1 ? '請填多少錢' : null;
+          });
+        }
+        Navigator.pop(c, PosDraftLine.custom(name: n, unitPrice: p, qty: q.clamp(1, 99)));
+      }
+
+      return AlertDialog(
+        scrollable: true,
+        title: const Text('菜單沒有的'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(
+            key: const Key('pos-custom-name'),
+            controller: name,
+            autofocus: true,
+            maxLength: 30,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(labelText: '名稱', hintText: '例如 外送費、加購醬料', errorText: nameErr, counterText: ''),
+            onChanged: (_) => nameErr == null ? null : set(() => nameErr = null),
+          ),
+          const SizedBox(height: 10),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              flex: 3,
+              child: NumberField(
+                key: const Key('pos-custom-price'),
+                controller: price,
+                grouping: false,
+                maxDigits: 5,
+                decoration: InputDecoration(labelText: '一份多少錢', prefixText: '\$ ', errorText: priceErr),
+                onChanged: (_) => priceErr == null ? null : set(() => priceErr = null),
+                onSubmitted: (_) => go(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: NumberField(
+                key: const Key('pos-custom-qty'),
+                controller: qty,
+                grouping: false,
+                maxDigits: 2,
+                selectAllOnFocus: true,
+                decoration: const InputDecoration(labelText: '幾份'),
+                onSubmitted: (_) => go(),
+              ),
+            ),
+          ]),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+          FilledButton(key: const Key('pos-custom-ok'), onPressed: go, child: const Text('加進來')),
+        ],
+      );
+    }),
+  );
+}
+
+/// 先放著的單：選一張拿回來，或整張不要了
+typedef PosParkedPick = ({PosParked parked, bool drop});
+Future<PosParkedPick?> showPosParkedSheet(BuildContext context, List<PosParked> list, {bool swap = false}) => showModalBottomSheet<PosParkedPick>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 8, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          const SheetTitle('先放著的單'),
+          Text(swap ? '選一張拿回來，現在點到一半的會換過去放著。' : '選一張拿回來繼續點。只有這台看得到。', style: TextStyle(color: AppColors.muted)),
+          const SizedBox(height: 6),
+          for (final (i, p) in list.indexed)
+            Row(children: [
+              Expanded(
+                child: InkWell(
+                  key: Key('pos-parked-$i'),
+                  onTap: () => Navigator.pop(c, (parked: p, drop: false)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(p.title, style: const TextStyle(fontWeight: AppFont.heading)),
+                          Text('${posWhenText(p.at)}・${[for (final l in p.lines) l.qty > 1 ? '${l.name} ×${l.qty}' : l.name].join('、')}',
+                              maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                        ]),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(ntd(p.total), style: const TextStyle(fontWeight: AppFont.figure, fontFeatures: tabular)),
+                    ]),
+                  ),
+                ),
+              ),
+              IconButton(key: Key('pos-parked-drop-$i'), tooltip: '不要了', onPressed: () => Navigator.pop(c, (parked: p, drop: true)), icon: const Icon(Icons.delete_outline)),
+            ]),
+        ]),
+      ),
+    );
 
 /// 折扣那一排：常用的幾種一下就選好，其他的自己打。再按一次選著的＝不打折
 class PosDiscountRow extends StatelessWidget {

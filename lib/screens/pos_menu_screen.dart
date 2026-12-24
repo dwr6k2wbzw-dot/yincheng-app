@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../services/brand_image.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/pos_menu_copy.dart';
 import '../widgets/read_only.dart';
 import 'pos_setup_screen.dart';
 
@@ -35,8 +36,14 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_asked) {
+      _asked = true;
+      askPosMenuCopySources(context, widget.membership);
+    }
     if (_menu == null && _err == null) _load();
   }
+
+  bool _asked = false;
 
   Future<void> _load() async {
     try {
@@ -190,6 +197,22 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
             subtitle: const Text('例如漢堡＋一杯飲料特價；飲料賣完，套餐裡也會跟著選不到'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _editCombo(menu),
+          ),
+        ),
+      // 好幾家店：照另一家的菜單（ops 0368，測試報告 E-03）
+      if (_canEdit && menu.settings.hasMoneyTools && posMenuCopySources(context, widget.membership).isNotEmpty)
+        ReadOnlyGate(
+          label: '照另一家店的菜單',
+          child: ListTile(
+            key: const Key('pos-menu-copy'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.copy_all_outlined),
+            title: const Text('照另一家店的菜單'),
+            subtitle: const Text('餐點、價錢、大小、選項一次改成一樣；先看會改什麼再決定'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              if (await copyPosMenu(context, widget.membership) && mounted) await _load();
+            },
           ),
         ),
     ];

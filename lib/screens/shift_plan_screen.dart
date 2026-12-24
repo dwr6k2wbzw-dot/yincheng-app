@@ -24,9 +24,9 @@ import '../data/saas_words.dart';
 import '../data/start_todo.dart' show markStaffingConfirmed;
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
-import '../widgets/time_picker24.dart';
 import '../data/shift_code_auto.dart';
 import '../widgets/settings_path.dart';
+import '../widgets/shift_time_fields.dart';
 
 part 'shift_auto_plan_screen.dart';
 
@@ -75,13 +75,7 @@ Map<String, int> _markNeedOf(StaffingNeed? s, List<String> codes) => scheduleMar
 bool _planFull(ShiftPerson p, ShiftPlanSetup? s) =>
     p.isFull && !(s?.rules[p.id]?.planAsPart ?? false);
 
-String _displayTime(String value) {
-  final parts = value.split('-');
-  if (AppConfig.selfSignup && parts.length == 2 && parts.last.compareTo(parts.first) <= 0) {
-    return '${parts.first}～隔日 ${parts.last}';
-  }
-  return value.replaceFirst('-', '～');
-}
+String _displayTime(String value) => shiftSpanText(value, dash: '～', nextDay: AppConfig.selfSignup);
 
 /// 這家店沒設排班條件時，上班用的記號。公版：使用中的班別都能排（[openPlanMarks]）；兩家店：正職前兩個班別、兼職第一個時段
 /// 班別清單讀得到、但班別（或時段）全部停用了 → 回空的，自動排班會先擋下來請店長處理，
@@ -94,7 +88,7 @@ List<String> _defaultMarks(String storeId, bool full, ShiftOptions? o) {
         full: full,
         codes: [for (final c in o.codes) c.mark],
         ranges: o.ranges,
-        codeTimes: {for (final c in o.allCodes) c.mark: c.timeRange});
+        codeTimes: {for (final c in o.allCodes) c.mark: c.span});
   }
   if (full) return [for (final c in o.codes.take(2)) c.mark];
   return o.ranges.isNotEmpty ? [o.ranges.first] : const [];
@@ -1611,7 +1605,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
         // 班別代碼是幾點到幾點（新店家看不懂代號；試用報告 2026-12-02）
         if (codes.any((c) => c.timeRange != null))
           Text(
-            [for (final c in codes) if (c.timeRange != null) '${lab[c.mark]} ${_displayTime(c.timeRange!)}'].join('・'),
+            [for (final c in codes) if (c.timeRange != null) '${lab[c.mark]} ${_displayTime(c.span!)}'].join('・'),
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
           ),
         if (unsaved)
@@ -1685,7 +1679,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(o.label ?? o.mark, style: const TextStyle(fontWeight: FontWeight.w600)),
                         if (o.timeRange != null)
-                          Text(AppConfig.selfSignup ? _displayTime(o.timeRange!) : o.timeRange!.replaceAll('-', '–'),
+                          Text(AppConfig.selfSignup ? _displayTime(o.span!) : shiftSpanText(o.span),
                               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                       ]),
                     ),
@@ -2392,16 +2386,16 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
 
   Future<void> _edit({required bool code, ShiftMarkOption? cur}) async {
     final m = TextEditingController(text: cur?.mark ?? '');
-    final t = TextEditingController(text: cur?.timeRange ?? '');
+    final t = ShiftTimeInput(ShiftSpan.parse(cur?.span)); // 起訖、兩頭班、中間休息（ops 0367）
     final lb = TextEditingController(text: cur?.label ?? ''); // ops 0196：中文名稱（只在公版）
     String? errM, errT, errL;
-    final init = '${m.text}|${t.text}|${lb.text}';
+    final init = '${m.text}|${t.state}|${lb.text}';
     final saved = await showDialog<ShiftMarkOption>(
       context: context,
       builder: (c) => StatefulBuilder(
         // 打了字按取消、點外面：先問要不要放棄（實測 1210 #15）
         builder: (c, set) => UnsavedGuard(
-          dirty: () => '${m.text}|${t.text}|${lb.text}' != init,
+          dirty: () => '${m.text}|${t.state}|${lb.text}' != init,
           child: AlertDialog(
           title: Text(cur == null
               ? (code ? '新增班別' : '新增時段')
@@ -2423,47 +2417,37 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                     helperMaxLines: 2,
                     errorText: errM),
               ),
-            TextField(
-              controller: code ? t : m,
-              onChanged: (_) => set(() => errT = null),
-              autofocus: !code && cur == null,
-              decoration: InputDecoration(
-                  labelText: '時段',
-                  hintText: '例：18:00-00:30（過午夜照寫）',
-                  errorText: errT,
-                  helperText: manualShiftRange((code ? t : m).text)?.preview,
-                  helperMaxLines: 2,
-                  // 跟別的地方一樣用 24 小時的選時間（實測 1210 #19）；也可以直接打
-                  suffixIcon: IconButton(
-                    key: const Key('mark-pick-time'),
-                    tooltip: '選時間',
-                    icon: const Icon(Icons.schedule),
-                    onPressed: () async {
-                      final ctl = code ? t : m;
-                      final parts = _norm(ctl.text).split('-');
-                      // 打錯的時間（25:00、18:60）不拿來當起點，改用預設（Codex P2，#414 補審）
-                      TimeOfDay at(String v, int h) {
-                        final x = v.split(':');
-                        final hh = x.length == 2 ? int.tryParse(x[0]) : null;
-                        final mm = x.length == 2 ? int.tryParse(x[1]) : null;
-                        if (hh == null || mm == null || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
-                          return TimeOfDay(hour: h, minute: 0);
-                        }
-                        return TimeOfDay(hour: hh, minute: mm);
-                      }
-                      String hm(TimeOfDay x) => '${x.hour.toString().padLeft(2, '0')}:${x.minute.toString().padLeft(2, '0')}';
-                      final a = await pickTime24(c, at(parts.first, 18), help: '幾點上班');
-                      if (a == null || !c.mounted) return;
-                      final b = await pickTime24(c, at(parts.length > 1 ? parts[1] : '', 0), help: '幾點下班（比上班早＝隔天）');
-                      if (b == null) return;
-                      set(() {
-                        ctl.text = '${hm(a)}-${hm(b)}';
-                        errT = null;
-                      });
-                    },
-                  )),
-            ),
-            if (code && AppConfig.selfSignup)
+            if (code) ...[
+              const SizedBox(height: 10),
+              ShiftTimeFields(input: t),
+            ] else
+              TextField(
+                controller: m,
+                onChanged: (_) => set(() => errT = null),
+                autofocus: cur == null,
+                decoration: InputDecoration(
+                    labelText: '時段',
+                    hintText: '例：18:00-00:30（過午夜照寫）',
+                    errorText: errT,
+                    helperText: manualShiftRange(m.text)?.preview,
+                    helperMaxLines: 2,
+                    // 跟別的地方一樣用 24 小時的選時間（實測 1210 #19）；也可以直接打
+                    suffixIcon: IconButton(
+                      key: const Key('mark-pick-time'),
+                      tooltip: '選時間',
+                      icon: const Icon(Icons.schedule),
+                      onPressed: () async {
+                        final x = await pickShiftTime(c, m.text);
+                        if (x == null) return;
+                        set(() {
+                          m.text = x;
+                          errT = null;
+                        });
+                      },
+                    )),
+              ),
+            if (code && AppConfig.selfSignup) ...[
+              const SizedBox(height: 10),
               TextField(
                 controller: lb,
                 maxLength: 8,
@@ -2471,20 +2455,22 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                     labelText: '名稱（選填）',
                     hintText: '例：午班、晚班',
                     helperText: '班表上顯示名稱；代碼照樣用在排班和照片辨識',
+                    helperMaxLines: 2,
                     errorText: errL),
               ),
+            ],
           ]),
           actions: [
             TextButton(
                 onPressed: () => Navigator.maybePop(c), child: const Text('取消')),
             FilledButton(
               onPressed: () async {
-                final tr = code ? _norm(t.text) : null;
+                final span = code ? t.read() : null, tr = span?.range;
                 // 新增班別沒填代碼：照上班時間自動取一個，不撞已有的（實測 1210 #21）
                 final typed = m.text.trim().toUpperCase();
                 final mk = code
                     ? (typed.isEmpty && cur == null
-                        ? autoShiftCode([for (final x in _o?.items ?? const <ShiftMarkOption>[]) x.mark], tr!)
+                        ? autoShiftCode([for (final x in _o?.items ?? const <ShiftMarkOption>[]) x.mark], tr ?? '')
                         : typed)
                     : _norm(m.text);
                 errM = null;
@@ -2494,13 +2480,12 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                 if (label.length > 8) errL = '名稱最多 8 個字';
                 if (code && (!_codeRe.hasMatch(mk) || mk == 'V' || mk == 'O'))
                   errM = '大寫英文開頭、最多 4 碼（可加 + 或 -），不能用 V、O';
-                if (code ? !_rangeRe.hasMatch(tr!) : !_rangeRe.hasMatch(mk))
-                  errT = '格式：開始-結束，例 18:00-00:30';
-                if (errM != null || errT != null || errL != null) {
+                if (!code && !_rangeRe.hasMatch(mk)) errT = '格式：開始-結束，例 18:00-00:30';
+                if (errM != null || errT != null || errL != null || (code && span == null)) {
                   set(() {});
                   return;
                 }
-                if (!await confirmDayRange(c, tr ?? mk) || !c.mounted) return;
+                if (!await confirmDayRange(c, span?.code ?? mk) || !c.mounted) return;
                 Navigator.pop(
                     c,
                     ShiftMarkOption(
@@ -2508,6 +2493,8 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                         kind: code ? 'code' : 'range',
                         mark: mk,
                         timeRange: tr,
+                        breakMinutes: span?.rest ?? 0,
+                        breakStart: span?.restStart,
                         label: code && label.isNotEmpty ? label : null,
                         sortOrder: cur?.sortOrder ??
                             ((_o?.items.length ?? 0) + 1) * 10));
@@ -2587,6 +2574,9 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
     }
   }
 
+  bool _named(ShiftMarkOption x) => AppConfig.selfSignup && x.isCode && x.label != null;
+  String _hours(ShiftMarkOption x) => shiftDuration(ShiftSpan.parse(x.isCode ? x.span : x.mark)?.minutes ?? 0);
+
   Widget _section(String title, String hint, List<ShiftMarkOption> items,
           {required bool code}) =>
       SectionCard(
@@ -2614,14 +2604,11 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
-              title: Text(
-                  code
-                      // 公版：有中文名稱寫在時段前面（ops 0196）
-                      ? '${AppConfig.selfSignup && x.label != null ? '${x.label}　' : ''}${_displayTime(x.timeRange ?? '')}'
-                      : _displayTime(x.mark),
+              // 公版：有中文名稱的寫名稱（ops 0196），幾點到幾點放下一行（兩頭班的時間長，擠在一起會從中間斷開）
+              title: Text(_named(x) ? '${x.label}・${_hours(x)}' : _displayTime(code ? x.span ?? '' : x.mark),
                   style: TextStyle(color: x.hidden ? AppColors.muted : null)),
               subtitle: Text(
-                  '${x.hidden ? '已停用・' : ''}${_num(ShiftMonth.hoursOf(code ? x.timeRange : x.mark, const {}))} 小時',
+                  '${x.hidden ? '已停用・' : ''}${_named(x) ? _displayTime(x.span ?? '') : _hours(x)}',
                   style: const TextStyle(fontSize: AppType.small)),
               onTap: x.hidden ? null : () => _edit(code: code, cur: x),
               trailing: x.hidden
@@ -2639,9 +2626,6 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
               label: Text(code ? '新增班別' : '新增時段')),
         ]),
       );
-
-  String _num(double v) =>
-      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
   @override
   Widget build(BuildContext context) {

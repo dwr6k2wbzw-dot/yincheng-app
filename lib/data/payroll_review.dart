@@ -83,7 +83,8 @@ PayrollChange? _monthlyChange(PayrollRow r, PayrollEstimateRow s, PayrollSetting
   final hol = (next - now).abs() >= 0.5;
   final empDays = emp ? s.days : r.employedDays;
   final self = payrollPensionDue(r.payType, month: pension, override: r.pensionOverride, empDays: empDays);
-  if (!emp && !hol && self == r.pensionSelf) return null;
+  final leave = !r.leave.sameDays(s.leave); // 班表上的病假、事假變了（ops 0367）
+  if (!emp && !hol && !leave && self == r.pensionSelf) return null;
   final lsa = hol ? LsaHours(holDays: (next * 30 / r.baseAmount!).roundToDouble()) : r.lsa;
   return (
     row: r,
@@ -93,10 +94,11 @@ PayrollChange? _monthlyChange(PayrollRow r, PayrollEstimateRow s, PayrollSetting
     projected: payrollTotal(
         payType: r.payType, base: r.baseAmount, bonus: r.bonus, otMode: r.otMode, otRate: r.otRate,
         otHours: r.otHours, otHours2: r.otHours2, insurance: r.insurance, deduction: r.deduction, extras: r.extras,
-        lsa: lsa, empDays: empDays, pensionSelf: self),
+        lsa: lsa, empDays: empDays, pensionSelf: self, leaveCut: s.leave.amount),
     extrasChanged: false,
     text: [
       if (emp) '在職 ${days(r.empDays)} → ${days(s.days)}',
+      if (leave) '請假 ${r.leave.any ? r.leave.days : '沒有'} → ${s.leave.any ? s.leave.days : '沒有'}',
       if (hol) '國定假日加發 ${_yuan(now)} → ${_yuan(next)}',
       if (self != r.pensionSelf) '勞退自提 ${_yuan(r.pensionSelf)} → ${_yuan(self)}',
     ].join('，'),

@@ -13,7 +13,7 @@ import '../services/clock.dart';
 import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../widgets/time_picker24.dart';
+import '../widgets/shift_time_fields.dart';
 
 /// 打卡跟班表比對、加班申請（ops 0127，老闆 2026-11-17 六點需求的第 5、6 點）。
 /// ⑤ 比班表早到、晚走、遲到、早退超過 30 分鐘，沒排班有打卡、有排班沒打卡都列異常，可以匯出成報表
@@ -177,12 +177,11 @@ class _ScheduleCheckTabState extends State<ScheduleCheckTab> with AutomaticKeepA
   }
 
   Widget _rowCard(ScheduleCheckRow r) {
-    const offMarks = {'休', '指休', '特休'};
     final times = '${_hm(r.planStart)}–${_hm(r.planEnd)}';
     final plan = r.mark == null
         ? '沒排班'
-        : offMarks.contains(r.mark)
-        ? '排${r.mark}'
+        : ShiftMonth.isAway(r.mark)
+        ? (ShiftMonth.isAbsence(r.mark) ? '請${r.mark}' : '排${r.mark}')
         : r.planStart == null
         ? '班 ${r.mark}（沒設時間）'
         : r.mark!.contains(':')
@@ -899,28 +898,13 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
 
   Future<List<ShiftMarkTime>> _load() => AppScope.of(context).repo.shiftMarkTimes(widget.storeId);
 
-  Future<String?> _pickRange(String? current) async {
-    TimeOfDay parse(String s) => TimeOfDay(hour: int.parse(s.substring(0, 2)), minute: int.parse(s.substring(3, 5)));
-    final parts = current?.split('-');
-    final start = await pickTime24(context, parts == null ? const TimeOfDay(hour: 18, minute: 0) : parse(parts[0]), help: '上班時間');
-    if (start == null || !mounted) return null;
-    final end = await pickTime24(context, parts == null ? const TimeOfDay(hour: 0, minute: 30) : parse(parts[1]),
-        help: '下班時間（過午夜照填，例如 00:30）');
-    if (end == null) return null;
-    String f(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-    if (f(start) == f(end)) {
-      if (mounted) setState(() => _error = '上班、下班不能同一個時間，沒有存。請再點一次重選');
-      return null;
-    }
-    return '${f(start)}-${f(end)}';
-  }
-
   Future<void> _edit(String mark, int weekday, String? current) async {
     if (mounted) setState(() => _error = null);
-    final r = await _pickRange(current);
+    final r = await editShiftTime(context, title: '${_markName(mark).trim()}：${weekdayLabels[weekday]}幾點到幾點', current: current);
     if (r == null || !mounted) return;
     try {
-      await AppScope.of(context).repo.saveShiftMarkTime(widget.storeId, ShiftMarkTime(mark: mark, weekday: weekday, timeRange: r));
+      await AppScope.of(context).repo.saveShiftMarkTime(
+          widget.storeId, ShiftMarkTime(mark: mark, weekday: weekday, timeRange: r.range, breakMinutes: r.rest, breakStart: r.restStart));
       markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) {
         setState(() {
@@ -980,7 +964,8 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
       padding: const EdgeInsets.only(bottom: 12),
       child: SectionCard(
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-        child: Column(
+        // 卡片有底色，隔一層才看得到按下去的樣子
+        child: Material(type: MaterialType.transparency, child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -995,10 +980,10 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
               contentPadding: EdgeInsets.zero,
               title: const Text('平常'),
               trailing: Text(
-                base?.timeRange.replaceAll('-', '–') ?? '還沒設',
+                base == null ? '還沒設' : shiftSpanText(base.span),
                 style: TextStyle(color: base == null ? AppColors.warn : AppColors.text, fontFeatures: tabular),
               ),
-              onTap: () => _edit(mark, 0, base?.timeRange),
+              onTap: () => _edit(mark, 0, base?.span),
             ),
             for (final t in extra)
               ListTile(
@@ -1008,11 +993,11 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(t.timeRange.replaceAll('-', '–'), style: const TextStyle(fontFeatures: tabular)),
+                    Flexible(child: Text(shiftSpanText(t.span), textAlign: TextAlign.right, style: const TextStyle(fontFeatures: tabular))),
                     IconButton(tooltip: '拿掉，改回平常的', onPressed: () => _delete(mark, t.weekday), icon: const Icon(Icons.close)),
                   ],
                 ),
-                onTap: () => _edit(mark, t.weekday, t.timeRange),
+                onTap: () => _edit(mark, t.weekday, t.span),
               ),
             if (base != null)
               TextButton.icon(
@@ -1021,7 +1006,7 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
                 label: const Text('某一天的時間不一樣'),
               ),
           ],
-        ),
+        )),
       ),
     );
   }

@@ -181,6 +181,11 @@
   - 排菜單順序（`sortPosMenu`）帶 `seen`＝打開時看到的先後，別台剛排過就擋（`menuOrderMoved`；還沒排過、順序一樣大的不算）。
   - 一次存好幾天（公休、特殊日期）存到一半斷線：走 `cancelBookedPartly`，已經存好的那幾天照樣取消、通知客人。
   - 訂位頁改完多跑一支 `node tool/book_check/easier_check.cjs`。
+- 第 6 批之 1「訂位」（老闆 2026-12-24 選的，ops 0365；全部在 ops `docs/handover/功能紀錄.md`「訂位再好用一點」），之後會踩到的：
+  - 新功能看 `ReservationSettings.selfServiceSupported`（＝資料庫有 `web_notice_minutes`）：沒有就不顯示店長的「今天先不收」、「只關幾個時段」、「至少要多久前訂」。
+  - 特殊日期一律走 `planSpecialDays`（`lib/data/special_day_plan.dart`）：一次好幾天時，公休、已經不開放的那幾天不動，存下去反而會打開。改特殊日期的地方（營業時間的公休也是）要把 `closedSlots` 原樣帶回去，不帶就會把店家關掉的時段打開。
+  - 客人改時間的畫面在 `tool/book/cancel.html` 的 `openMove`，錯誤訊息的翻譯在 `i18n.js` 的 ERR：資料庫改了句子要一起改。改完跑 `node tool/book_check/move_check.cjs`；這支和其他訂位頁的檢查 PR 的 `page-security` 會跑。示範版的規則在 `tool/book_demo/demo.js`（`demo_session_check.cjs`）。
+  - 印訂位表 `lib/data/reservation_sheet.dart`：前台公用帳號（`_maskPhone`）不能把整支電話放進網頁。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

@@ -6,6 +6,10 @@ import 'revenue_lines.dart';
 export 'revenue_lines.dart';
 import 'member_perms.dart';
 export 'member_perms.dart';
+import 'cash_source.dart';
+export 'cash_source.dart';
+import 'shift_span.dart';
+export 'shift_span.dart';
 import 'dart:typed_data';
 
 /// 資料模型（欄位名稱對應資料庫）
@@ -709,8 +713,9 @@ bool sameInstant(String? a, String? b) {
   return x != null && y != null && x.isAtSameMomentAs(y);
 }
 
-/// 那天從收銀機拿現金付的貨款（ops 0361）：合計、幾筆
-typedef DrawerOut = ({double amount, int count});
+/// 那天從收銀機拿走的現金（ops 0361）：合計、幾筆；[parts]＝分幾種（ops 0366：買東西、還員工代墊、放進零用金；
+/// 資料庫還沒更新是空的，全部當作買東西）
+typedef DrawerOut = ({double amount, int count, List<DrawerPart> parts});
 
 /// 一天的營收（對應 daily_revenue 的一列，kind = daily）
 class RevenueEntry {
@@ -740,6 +745,8 @@ class RevenueEntry {
   final bool gapPending;
   /// 打烊實點現金（ops 0237，只有公版；null＝沒填）
   final double? cashCounted;
+  /// 點現金時扣掉的找零金（ops 0368，只有點單的店存檔時送；[cashCounted] 已經扣過）
+  final double? cashFloat;
   /// 應有現金（「現金」那一個收款方式的金額，資料庫算；只讀）、這天外送平台的抽成（資料庫照當時的抽成 % 算；只讀）
   final double? cashExpected;
   final double? deliveryFee;
@@ -753,6 +760,7 @@ class RevenueEntry {
   /// 那天從收銀機拿現金付的貨款（ops 0361，只有公版；另外讀，不會存回去）：應有現金扣掉它，不然會變成短收、損益扣兩次
   final double drawerOut;
   final int drawerCount;
+  final List<DrawerPart> drawerParts;
   /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
   /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
   final String? updatedAt;
@@ -777,6 +785,7 @@ class RevenueEntry {
     this.gapReason,
     this.gapPending = false,
     this.cashCounted,
+    this.cashFloat,
     this.cashExpected,
     this.deliveryFee,
     this.refund = 0,
@@ -785,6 +794,7 @@ class RevenueEntry {
     this.refundCash = 0,
     this.drawerOut = 0,
     this.drawerCount = 0,
+    this.drawerParts = const [],
     this.updatedAt,
   });
 
@@ -810,6 +820,7 @@ class RevenueEntry {
     String? gapReason,
     bool gapPending = false,
     double? cashCounted,
+    double? cashFloat,
     double refund = 0,
     double posRefund = 0,
     double posRefundCash = 0,
@@ -834,6 +845,7 @@ class RevenueEntry {
       gapReason: gapReason,
       gapPending: gapPending,
       cashCounted: cashCounted,
+      cashFloat: cashFloat,
       // 應有現金跟資料庫一樣扣掉從收銀機退的現金：點單跨日退（ops 0288）＋手記退（ops 0295）
       cashExpected: set.cashExpected(lines) - posRefundCash - refundCash,
       deliveryFee: set.deliveryFee(lines),
@@ -843,16 +855,17 @@ class RevenueEntry {
       refundCash: refundCash,
       drawerOut: drawer?.amount ?? 0,
       drawerCount: drawer?.count ?? 0,
+      drawerParts: drawer?.parts ?? const [],
       updatedAt: updatedAt,
     );
   }
 
   /// 換掉差額原因、待核對（其他照舊；存檔時沒有差額就清掉）
   RevenueEntry withGap({String? reason, bool pending = false}) =>
-      _with((reason?.trim().isEmpty ?? true) ? null : reason!.trim(), pending, (amount: drawerOut, count: drawerCount));
+      _with((reason?.trim().isEmpty ?? true) ? null : reason!.trim(), pending, (amount: drawerOut, count: drawerCount, parts: drawerParts));
 
-  /// 加上那天從收銀機拿現金付的貨款（沒有＝null）
-  RevenueEntry withDrawer(DrawerOut? o) => _with(gapReason, gapPending, o ?? (amount: 0, count: 0));
+  /// 加上那天從收銀機拿走的現金（沒有＝null）
+  RevenueEntry withDrawer(DrawerOut? o) => _with(gapReason, gapPending, o ?? (amount: 0, count: 0, parts: const []));
 
   RevenueEntry _with(String? gapReason, bool gapPending, DrawerOut drawer) => RevenueEntry(
         id: id,
@@ -875,6 +888,7 @@ class RevenueEntry {
         gapReason: gapReason,
         gapPending: gapPending,
         cashCounted: cashCounted,
+        cashFloat: cashFloat,
         cashExpected: cashExpected,
         deliveryFee: deliveryFee,
         refund: refund,
@@ -883,6 +897,7 @@ class RevenueEntry {
         refundCash: refundCash,
         drawerOut: drawer.amount,
         drawerCount: drawer.count,
+        drawerParts: drawer.parts,
         updatedAt: updatedAt,
       );
 
@@ -891,6 +906,7 @@ class RevenueEntry {
         'gap_reason': gapReason,
         'gap_pending': gapPending,
         'cash_counted': cashCounted,
+        if (cashFloat != null) 'cash_float': cashFloat,
         'refund': refund,
         'refund_cash': refundCash > refund ? refund : refundCash,
       };
@@ -999,6 +1015,8 @@ class ExpenseItem {
   final int? payableDay;
   /// 同一個月就要付（ops 0364，第 5 批 C-22）：11 月 15 日要繳的營業稅。false＝照舊下個月付
   final bool payableThisMonth;
+  /// 有進項發票（ops 0366，第 6 批 C-23；公版一般營業人）：算進這個月的進項稅額
+  final bool inputInvoice;
   /// 讀到時的修改時間（改的時候帶著比，打開之後被改過就不存；GPT CR-AC-04）
   final String? updatedAt;
   ExpenseItem(
@@ -1012,7 +1030,8 @@ class ExpenseItem {
       this.breakevenKind = 'normal',
       this.payableKind,
       this.payableDay,
-      this.payableThisMonth = false});
+      this.payableThisMonth = false,
+      this.inputInvoice = false});
   factory ExpenseItem.fromRow(Map<String, dynamic> r) => ExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -1024,6 +1043,7 @@ class ExpenseItem {
         payableKind: payableKindOf(r['payable_kind']),
         payableDay: payableDayOf(r['payable_day']),
         payableThisMonth: r['payable_this_month'] as bool? ?? false,
+        inputInvoice: r['input_invoice'] as bool? ?? false,
         updatedAt: r['updated_at'] as String?,
       );
   /// 匯款日（ops 0263）：1–31 才算，其他當沒填
@@ -1175,6 +1195,8 @@ class RecurringExpenseItem {
   final PayableMonths? payableMonths;
   /// 列入待匯款時每個月幾號匯（ops 0263）；null＝照待匯款設定的租金日／雜項日
   final int? payableDay;
+  /// 哪幾個月有進項發票（ops 0366）：從打勾的那個月起；null＝沒有
+  final PayableMonths? invoiceMonths;
   RecurringExpenseItem(
       {required this.id,
       required this.name,
@@ -1185,7 +1207,8 @@ class RecurringExpenseItem {
       this.note,
       this.payableKind,
       this.payableMonths,
-      this.payableDay});
+      this.payableDay,
+      this.invoiceMonths});
   factory RecurringExpenseItem.fromRow(Map<String, dynamic> r) => RecurringExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -1200,7 +1223,11 @@ class RecurringExpenseItem {
         payableKind: ExpenseItem.payableKindOf(r['payable_kind']),
         payableMonths: PayableMonths.parse(r['payable_months']),
         payableDay: ExpenseItem.payableDayOf(r['payable_day']),
+        invoiceMonths: PayableMonths.parse(r['input_invoice_months']),
       );
+
+  /// 這個月有沒有進項發票（ops 0366）
+  bool invoiceIn(DateTime month) => invoiceMonths?.contains(month) ?? false;
 
   /// 這個月的帳有沒有列進待匯款（ops 0262）：回租金／雜項，沒列回 null
   String? payableIn(DateTime month) {
@@ -1225,6 +1252,17 @@ class RecurringExpenseItem {
     if (amount != 0 || amountsFrom.isEmpty) return false;
     final m = DateTime(month.year, month.month);
     return amountsFrom.keys.every((k) => k.isAfter(m));
+  }
+
+  /// 這幾項最早寫了「從哪個月起」的那個月（有金額的才算）；沒寫的每個月都算、看不出從哪時候開始，不列入
+  static DateTime? firstMonthOf(Iterable<RecurringExpenseItem> items) {
+    DateTime? first;
+    for (final x in items) {
+      for (final MapEntry(key: m, value: amount) in x.amountsFrom.entries) {
+        if (amount != 0 && (first == null || m.isBefore(first))) first = m;
+      }
+    }
+    return first;
   }
 
   /// 某個月的金額＝那個月（含）以前最近一次改的金額；都沒改過就用原本的金額
@@ -1569,9 +1607,22 @@ class ShiftMarkOption {
   final int sortOrder;
   final bool hidden; // 0113：停用（排過的班別不能刪、不能改時段；選單不出現，舊格子時數照算）
   final String? label; // ops 0196：中文名稱（例「午班」；公版畫面有就顯示名稱，代碼照舊）
+  final int breakMinutes; // ops 0367：中間休息幾分鐘，不算工時
+  final String? breakStart; // ops 0367：兩頭班從幾點開始空班（例 14:00）；null＝幾點休看現場
   const ShiftMarkOption(
-      {this.id = '', required this.kind, required this.mark, this.timeRange, this.sortOrder = 0, this.hidden = false, this.label});
+      {this.id = '',
+      required this.kind,
+      required this.mark,
+      this.timeRange,
+      this.sortOrder = 0,
+      this.hidden = false,
+      this.label,
+      this.breakMinutes = 0,
+      this.breakStart});
   bool get isCode => kind == 'code';
+
+  /// 時段連休息寫成一個字串（[ShiftSpan]）：算時數、顯示都用這個；[timeRange] 只有起訖
+  String? get span => timeRange == null ? null : shiftSpanCode(timeRange!, breakMinutes, breakStart);
   factory ShiftMarkOption.fromRow(Map<String, dynamic> r) => ShiftMarkOption(
         id: r['id'] as String,
         kind: r['kind'] as String,
@@ -1580,6 +1631,8 @@ class ShiftMarkOption {
         sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
         hidden: r['hidden'] == true,
         label: (r['label'] as String?)?.trim().isEmpty == true ? null : r['label'] as String?,
+        breakMinutes: (r['break_minutes'] as num?)?.toInt() ?? 0,
+        breakStart: r['break_start'] as String?,
       );
 }
 
@@ -1771,27 +1824,17 @@ class ShiftMonth {
   /// 月休（休＋指休）；特休另計、不算月休（老闆紙本班表的算法，0072）
   static bool isOff(String? m) => m == '休' || m == '指休';
   static bool isLeave(String? m) => m == '特休';
-  /// 當天沒上班（休、指休、特休）
-  static bool isAway(String? m) => isOff(m) || isLeave(m);
-  /// 有排班（V、O、班別代碼、時段）＝上班；休、指休、特休、空白＝沒上班
+  /// 請假（病假、事假；[absenceMarks]）
+  static bool isAbsence(String? m) => absenceMarks.contains(m);
+  /// 當天沒上班（休、指休、特休、病假、事假）
+  static bool isAway(String? m) => awayMarks.contains(m);
+  /// 有排班（V、O、班別代碼、時段）＝上班；休假、請假、空白＝沒上班
   static bool isOn(String? m) => m != null && m.isNotEmpty && !isAway(m);
   static bool isRange(String? m) => m != null && m.contains(':') && m.contains('-');
 
-  /// 一格的時數：時段照實際（過午夜算隔天）；班別代碼查表；其他 0
-  static double hoursOf(String? m, Map<String, double> codeHours) {
-    if (m == null) return 0;
-    if (isRange(m)) {
-      final p = m.split('-');
-      double t(String s) {
-        final x = s.split(':');
-        return int.parse(x[0]) + int.parse(x[1]) / 60;
-      }
-      var a = t(p[0]), b = t(p[1]);
-      if (b <= a) b += 24;
-      return b - a;
-    }
-    return codeHours[m] ?? 0;
-  }
+  /// 一格的時數：時段照實際（過午夜算隔天，扣掉中間的休息；[ShiftSpan]）；班別代碼查表；其他 0
+  static double hoursOf(String? m, Map<String, double> codeHours) =>
+      m == null ? 0 : isRange(m) ? ShiftSpan.parse(m)?.hours ?? 0 : codeHours[m] ?? 0;
 
   double hours(String personId, Map<String, double> codeHours, {int? throughDay}) => (marks[personId] ?? {})
       .entries

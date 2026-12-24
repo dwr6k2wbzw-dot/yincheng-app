@@ -305,14 +305,12 @@ List<String> uncoveredTimes(String? open, String? close, Iterable<String> shifts
   // 每個人的時段攤到營業那段時間上（過半夜的、隔天凌晨的都對得上）
   final cover = <(int, int)>[];
   for (final s in shifts) {
-    final p = s.split(RegExp(r'\s*[-~–]\s*'));
-    if (p.length != 2) continue;
-    final a = min(p[0]), b0 = min(p[1]);
-    if (a == null || b0 == null) continue;
-    final b = b0 <= a ? b0 + 1440 : b0;
-    for (final k in const [-1440, 0, 1440]) {
-      final lo = a + k < o ? o : a + k, hi = b + k > c ? c : b + k;
-      if (hi > lo) cover.add((lo, hi));
+    // 兩頭班：中間空班那段不算有人（ops 0367）
+    for (final (a, b) in ShiftSpan.parse(s)?.parts ?? const <(int, int)>[]) {
+      for (final k in const [-1440, 0, 1440]) {
+        final lo = a + k < o ? o : a + k, hi = b + k > c ? c : b + k;
+        if (hi > lo) cover.add((lo, hi));
+      }
     }
   }
   cover.sort((x, y) => x.$1.compareTo(y.$1));
@@ -330,14 +328,28 @@ List<String> uncoveredTimes(String? open, String? close, Iterable<String> shifts
 /// 兩個輸入入口與班表同一套跨夜規則。保留分鐘，不把 23:59 誤顯示成 24 小時。
 final _manualRange = RegExp(r'^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$');
 ({String value, String preview, bool fullDay})? manualShiftRange(String raw) {
-  final v = raw.trim().replaceAll('：', ':').replaceAll(RegExp(r'\s'), '').replaceAll(RegExp('[~～－—–]'), '-');
+  final v = normShiftTime(raw);
+  final rest = v.contains('|') ? ShiftSpan.parse(v) : null; // 班別有中間休息的（ops 0367）
+  if (rest != null) return (value: v, preview: '${rest.text(nextDay: true)}，共 ${shiftDuration(rest.minutes)}', fullDay: false);
   if (!_manualRange.hasMatch(v)) return null;
   final a = v.substring(0, 5), b = v.substring(6);
   final minutes = (ShiftMonth.hoursOf(v, const {}) * 60).round();
-  final duration = minutes % 30 == 0
-      ? '${minutes % 60 == 0 ? minutes ~/ 60 : minutes / 60} 小時'
-      : '${minutes >= 60 ? '${minutes ~/ 60} 小時 ' : ''}${minutes % 60} 分鐘';
-  return (value: v, preview: '$a → ${a.compareTo(b) >= 0 ? '隔日 ' : ''}$b，共 $duration', fullDay: a == b);
+  return (value: v, preview: '$a → ${a.compareTo(b) >= 0 ? '隔日 ' : ''}$b，共 ${shiftDuration(minutes)}', fullDay: a == b);
+}
+
+/// 全形冒號、～、空白都收
+String normShiftTime(String raw) =>
+    raw.trim().replaceAll('：', ':').replaceAll(RegExp(r'\s'), '').replaceAll(RegExp('[~～－—–]'), '-');
+
+/// 「7 小時」「8.5 小時」「7 小時 15 分鐘」
+String shiftDuration(int minutes) => minutes % 30 == 0
+    ? '${minutes % 60 == 0 ? minutes ~/ 60 : minutes / 60} 小時'
+    : '${minutes >= 60 ? '${minutes ~/ 60} 小時 ' : ''}${minutes % 60} 分鐘';
+
+/// 打了兩段（11:00-14:00、17:00-21:00）：格子只放得下一段，要用班別（ops 0367）
+bool twoPartRange(String raw) {
+  final p = [for (final x in raw.split(RegExp(r'[、,，;；/＋+]')).map(normShiftTime)) if (x.isNotEmpty) x];
+  return p.length > 1 && p.every(_manualRange.hasMatch);
 }
 
 /// 排班設定、自動排班及手動週表共用。停用班別不再分配人力。
@@ -363,7 +375,7 @@ Map<String, int> scheduleMarkNeed(StaffingNeed? s, List<String> codes) {
   final minFull = (spec?.minFull ?? 0).clamp(0, need);
   final notes = <String>[];
   if (byMark.isNotEmpty) {
-    final times = {for (final c in data.options!.allCodes) c.mark: c.timeRange};
+    final times = {for (final c in data.options!.allCodes) c.mark: c.span};
     final count = <String, int>{};
     for (final p in people) {
       final slot = markSlotOf(data.mark(p.id, day)!, times);

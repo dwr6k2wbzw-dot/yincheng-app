@@ -7,13 +7,24 @@ import '../data/booking_import.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
+import '../data/store_hours.dart' show dayRunsText;
 import '../services/clock.dart';
 import '../services/file_pick.dart';
 import '../services/pl_export.dart' as pl;
 import '../services/reservation_xlsx.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/day_range_picker.dart';
 import '../widgets/settings_path.dart';
+
+/// 匯出的 Excel 要寫桌號：桌的 id → 名字（刪掉的桌也有）；讀不到就不寫，照樣匯出
+Future<Map<String, String>> reservationTableNames(Repository repo, String storeId) async {
+  try {
+    return {for (final t in await repo.reservationTables(storeId)) t.id: t.name};
+  } catch (_) {
+    return const {};
+  }
+}
 
 /// 訂位搬家（ops 0148，公版階段 2 第 6 步；老闆、店長）：
 /// 舊系統的未來訂位一次匯進來（先預覽、整批檢查、可以整批復原），以及匯出全部訂位。
@@ -280,10 +291,16 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
   Future<void> _export() async {
     setState(() => _exporting = true);
     try {
-      final rows = await _repo.allReservations(_store);
-      final name = reservationsXlsxName(widget.membership.storeName);
+      final range = _range;
+      final all = await _repo.allReservations(_store);
+      final rows = range == null ? all : [for (final r in all) if (!r.date.isBefore(range.start) && !r.date.isAfter(range.end)) r];
+      if (rows.isEmpty) {
+        if (mounted) showMessage(context, range == null ? '還沒有訂位可以匯出' : '${_rangeText(range)}沒有訂位');
+        return;
+      }
+      final name = reservationsXlsxName(widget.membership.storeName, from: range?.start, to: range?.end);
       final r = await pl.saveFile(
-          buildReservationsXlsx(widget.membership.storeName, rows),
+          buildReservationsXlsx(widget.membership.storeName, rows, tables: await reservationTableNames(_repo, _store)),
           name,
           reservationXlsxMime);
       if (mounted && r == 'downloaded') {
@@ -687,13 +704,24 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
     );
   }
 
+  // 要匯出哪天到哪天（第 6 批 B-29）；null＝全部
+  DateTimeRange? _range;
+
+  static String _rangeText(DateTimeRange r) => sameDay(r.start, r.end) ? dayRunsText([r.start]) : '${dayRunsText([r.start])}～${dayRunsText([r.end])}';
+
+  Future<void> _pickRange() async {
+    final t = bizToday();
+    final r = await pickDayRange(context, first: DateTime(2020), last: DateTime(t.year + 1, t.month, t.day), help: '匯出哪天到哪天');
+    if (r != null && mounted) setState(() => _range = r);
+  }
+
   Widget _exportCard() => SectionCard(
         child: Row(children: [
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('匯出全部訂位',
-                  style: TextStyle(
+              Text(_range == null ? '匯出全部訂位' : '匯出 ${_rangeText(_range!)} 的訂位',
+                  style: const TextStyle(
                       fontSize: AppType.title, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
               Text('Excel 檔，含已取消的；客人電話、Email 都在裡面，請小心保管。',
@@ -701,6 +729,11 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
                       color: AppColors.muted,
                       fontSize: AppType.small,
                       height: 1.45)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                SelectChip(key: const Key('export-all'), label: const Text('全部'), selected: _range == null, onSelected: (_) => setState(() => _range = null)),
+                SelectChip(key: const Key('export-range'), label: const Text('選日期'), selected: _range != null, onSelected: (_) => _pickRange()),
+              ]),
             ]),
           ),
           const SizedBox(width: 12),

@@ -9,8 +9,10 @@ import '../config.dart';
 import '../services/clock.dart';
 import 'biz_cutoff.dart';
 import 'pos_discount.dart';
+import 'pos_money.dart';
 
 export 'pos_discount.dart';
+export 'pos_money.dart';
 
 /// 菜單分類
 class PosCategory {
@@ -264,6 +266,12 @@ class PosSettings {
 
   /// 收好錢就算完成（ops 0363，不看單的店）；null＝資料庫還沒有這個開關，畫面不放
   final bool? autoDone;
+
+  /// 收銀機平常放多少找零金（ops 0368）；null＝資料庫還沒 0368
+  final int? cashFloat;
+
+  /// 資料庫有 0368 了：分開付、只退幾樣、交班點錢、其他金額…這些才放出來
+  bool get hasMoneyTools => cashFloat != null;
   const PosSettings({
     this.enabled = false,
     this.publicKey = '',
@@ -280,6 +288,7 @@ class PosSettings {
     this.staffDiscount = true,
     this.followHours,
     this.autoDone,
+    this.cashFloat,
   });
 
   factory PosSettings.fromRow(Map<String, dynamic>? r) {
@@ -305,6 +314,7 @@ class PosSettings {
       staffDiscount: r['staff_discount'] as bool? ?? true,
       followHours: r['follow_hours'] as bool?,
       autoDone: r['auto_done'] as bool?,
+      cashFloat: (r['cash_float'] as num?)?.toInt(),
     );
   }
 
@@ -324,6 +334,7 @@ class PosSettings {
     bool? staffDiscount,
     bool? followHours,
     bool? autoDone,
+    int? cashFloat,
   }) =>
       PosSettings(
         enabled: enabled,
@@ -341,6 +352,7 @@ class PosSettings {
         staffDiscount: staffDiscount ?? this.staffDiscount,
         followHours: followHours ?? this.followHours,
         autoDone: autoDone ?? this.autoDone,
+        cashFloat: cashFloat ?? this.cashFloat,
       );
 }
 
@@ -495,11 +507,18 @@ class PosDraftLine {
     this.note,
   });
 
+  /// 其他金額（ops 0368）：菜單沒有的東西，直接打名稱和多少錢；沒有品項代號
+  const PosDraftLine.custom({required this.name, required this.unitPrice, this.qty = 1, this.note})
+      : itemId = '',
+        optionIds = const [],
+        optionNames = const [];
+  bool get isCustom => itemId.isEmpty;
+
   int get total => unitPrice * qty;
 
-  /// 同一個品項、同樣的選項和備註＝同一行（再點一次就 +1）
+  /// 同一個品項、同樣的選項和備註＝同一行（再點一次就 +1）；其他金額看名稱和價錢
   bool sameAs(PosDraftLine o) =>
-      itemId == o.itemId && note == o.note && _sameSet(optionIds, o.optionIds);
+      itemId == o.itemId && note == o.note && _sameSet(optionIds, o.optionIds) && (!isCustom || (name == o.name && unitPrice == o.unitPrice));
 
   PosDraftLine withQty(int q) => PosDraftLine(
       itemId: itemId,
@@ -511,9 +530,9 @@ class PosDraftLine {
       note: note);
 
   Map<String, dynamic> toJson() => {
-        'item': itemId,
+        if (isCustom) ...{'custom': true, 'name': name, 'price': unitPrice} else 'item': itemId,
         'qty': qty,
-        'options': optionIds,
+        if (!isCustom) 'options': optionIds,
         if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
       };
 
@@ -551,7 +570,9 @@ class PosDraftLine {
 /// 不重算的話畫面寫舊價錢，送出後伺服器照新價錢算，「現金收訖」會把沒收到的錢記成收了（Codex P2）。
 List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
       for (final l in lines)
-        if (menu.items.where((i) => i.id == l.itemId && i.active).firstOrNull case final it?)
+        if (l.isCustom)
+          l
+        else if (menu.items.where((i) => i.id == l.itemId && i.active).firstOrNull case final it?)
           () {
             final opts = [
               for (final g in menu.groupsOf(it))
@@ -793,6 +814,12 @@ class PosOrderLine {
 
   /// 分攤到的折扣（ops 0344）
   final int discount;
+
+  /// 退了幾份、退了多少（ops 0368）
+  final int refundQty, refundAmount;
+
+  /// 其他金額（ops 0368）：直接打名稱和多少錢的，不是菜單上的（菜單刪掉的品項另有代號，不算）
+  final bool custom;
   const PosOrderLine({
     required this.id,
     this.itemId,
@@ -805,7 +832,20 @@ class PosOrderLine {
     this.done = false,
     this.categoryId,
     this.discount = 0,
+    this.refundQty = 0,
+    this.refundAmount = 0,
+    this.custom = false,
   });
+
+  /// 這一行實際收多少（扣掉折扣，退款前）
+  int get net => lineTotal - discount;
+
+  /// 還算數的份數：扣掉退掉的
+  int get leftQty => qty - refundQty;
+
+  PosOrderLine withRefund(int qty, int amount) => PosOrderLine(
+      id: id, itemId: itemId, name: name, unitPrice: unitPrice, qty: this.qty, options: options, lineTotal: lineTotal, note: note, done: done,
+      categoryId: categoryId, discount: discount, custom: custom, refundQty: refundQty + qty, refundAmount: refundAmount + amount);
 
   PosOrderLine withDone(bool v) => PosOrderLine(
       id: id,
@@ -818,7 +858,10 @@ class PosOrderLine {
       note: note,
       done: v,
       categoryId: categoryId,
-      discount: discount);
+      discount: discount,
+      refundQty: refundQty,
+      refundAmount: refundAmount,
+      custom: custom);
 
   factory PosOrderLine.fromRow(Map<String, dynamic> r) => PosOrderLine(
         id: r['id'] as String,
@@ -835,6 +878,9 @@ class PosOrderLine {
         done: r['done'] as bool? ?? false,
         categoryId: r['category_id'] as String?,
         discount: (r['discount'] as num?)?.toInt() ?? 0,
+        refundQty: (r['refund_qty'] as num?)?.toInt() ?? 0,
+        refundAmount: (r['refund_amount'] as num?)?.toInt() ?? 0,
+        custom: r['item_id'] == null && r['item_ref'] == null,
       );
 
   String get optionText => [for (final o in options) o['name']].join('、');
@@ -888,6 +934,13 @@ class PosOrder {
 
   /// 誰收的款（帳號；ops 0363）：收錯付款方式，收的人 10 分鐘內自己可以改
   final String? paidBy;
+
+  /// 分開付款的每一筆（ops 0368）；一種付款方式的是空的，看 [payMethod]
+  final List<PosPart> pays;
+
+  /// 退掉多少（只退其中幾樣的也算）；[refundedDay]＝最後一次退款那天一共退了多少（ops 0368）
+  final int refunded, refundedDay;
+  final String? tableId;
   const PosOrder({
     required this.id,
     required this.bizDate,
@@ -920,6 +973,10 @@ class PosOrder {
     this.discount = 0,
     this.discountRule,
     this.paidBy,
+    this.pays = const [],
+    this.refunded = 0,
+    this.refundedDay = 0,
+    this.tableId,
   });
 
   factory PosOrder.fromRow(Map<String, dynamic> r) {
@@ -962,8 +1019,18 @@ class PosOrder {
       discount: (r['discount'] as num?)?.toInt() ?? 0,
       discountRule: PosDiscount.fromJson(r['discount_rule']),
       paidBy: r['paid_by'] as String?,
+      pays: posPartsFrom(r['pays']),
+      refunded: (r['refunded'] as num?)?.toInt() ?? 0,
+      refundedDay: (r['refunded_day'] as num?)?.toInt() ?? 0,
+      tableId: r['table_id'] as String?,
     );
   }
+
+  /// 退過其中幾樣、其他的還算數
+  bool get partRefunded => isPaid && refunded > 0;
+
+  /// 扣掉退款之後，這張單實際收了多少
+  int get kept => payStatus == 'refunded' ? 0 : total - refunded;
 
   bool get isOpen => status == 'pending' || status == 'open';
   bool get isPaid => payStatus == 'paid';
@@ -1005,7 +1072,7 @@ class PosOrder {
 
   /// 付款那一格：已取消的不寫「還沒收錢」（GPT 第二輪 P1-08）
   String get payText => switch (payStatus) {
-        'paid' => '已收 ${posPayText(payMethod)}',
+        'paid' => '已收 ${pays.isEmpty ? posPayText(payMethod) : [for (final p in posPartsByMethod(pays)) '${posPayText(p.method)} ${p.amount}'].join('＋')}',
         'refunded' => '已退款',
         _ when status == 'cancelled' => '已取消・不用收',
         _ when servedUnpaid => '已完成、還沒收錢',
@@ -1029,7 +1096,7 @@ class PosOrder {
       status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: newTotal, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: version ?? updatedAtRaw, clientKey: clientKey,
-      pickupAt: pickupAt, discount: off, discountRule: rule, paidBy: paidBy);
+      pickupAt: pickupAt, discount: off, discountRule: rule, paidBy: paidBy, pays: pays, refunded: refunded, refundedDay: refundedDay, tableId: tableId);
 
   /// 剛收的錢按錯了：回到還沒收錢（ops 0364 的復原，示範版用）
   PosOrder asUnpaid({required String make}) => PosOrder(
@@ -1037,7 +1104,7 @@ class PosOrder {
       status: status == 'closed' ? 'open' : status, makeStatus: make, total: total, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
-      pickupAt: pickupAt, discount: discount, discountRule: discountRule);
+      pickupAt: pickupAt, discount: discount, discountRule: discountRule, tableId: tableId);
 
   /// 有一樣做好、又點回來（看單上打勾）：先換畫面，不等資料庫
   PosOrder withLines(List<PosOrderLine> next) => PosOrder(
@@ -1045,7 +1112,7 @@ class PosOrder {
       status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: total, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: next, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
-      pickupAt: pickupAt, discount: discount, discountRule: discountRule, paidBy: paidBy);
+      pickupAt: pickupAt, discount: discount, discountRule: discountRule, paidBy: paidBy, pays: pays, refunded: refunded, refundedDay: refundedDay, tableId: tableId);
 
   /// 「9 折 −\$10」；沒打折是空字串
   String get discountText => discount <= 0 ? '' : '${discountRule?.label ?? '折扣'} −\$$discount';
@@ -1339,9 +1406,13 @@ String _dayWord(DateTime n, DateTime t) => switch (calendarDaysBetween(n, t)) {
     };
 String _clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+/// 「14:35」「昨天 14:35」
+String posWhenText(DateTime at, {DateTime? now}) => '${_dayWord(toTaipei(now ?? DateTime.now()), toTaipei(at))}${_clock(toTaipei(at))}';
+
 /// 什麼時候點的：今天的寫「3 分鐘前」，昨天留下來的寫「昨天 14:35 點的」（原本寫「1920 分鐘前」）
 String posAgoText(PosOrder o, DateTime now) {
-  if (!posIsOld(o, now)) return o.minutesSince(now) < 1 ? '剛剛' : '${o.minutesSince(now)} 分鐘前';
+  final mins = o.minutesSince(now);
+  if (!posIsOld(o, now) && mins < 180) return mins < 1 ? '剛剛' : '$mins 分鐘前'; // 昨天先訂、今天來拿的也寫幾點點的，不寫「1950 分鐘前」
   final t = toTaipei(o.createdAt);
   return '${_dayWord(toTaipei(now), t)}${_clock(t)} 點的';
 }
@@ -1371,6 +1442,8 @@ typedef PosPayResult = ({bool already, String? method, int? change});
   if (saved['sent'] != true) return null;
   final method = saved['pay'];
   final given = saved['received'];
+  // 分開付的（ops 0368）：每一筆存在 pays（[posPartsFrom]）；讀不出來就當成稍後收，不猜
+  if (method == 'split' && posPartsFrom(saved['pays']).length >= 2) return (method: 'split', given: given is int ? given : null);
   if (method is! String || !posPayMethods.contains(method)) return (method: 'later', given: null);
   return (method: method, given: method == 'cash' && given is int ? given : null);
 }
@@ -1407,11 +1480,14 @@ int todayPaidTotal(List<PosOrder> all, DateTime bizToday) {
   bool today(DateTime? d) => d != null && d.year == bizToday.year && d.month == bizToday.month && d.day == bizToday.day;
   var sum = 0;
   for (final o in all) {
+    // 退過幾樣的（ops 0368）：只扣今天退的那幾樣；舊資料庫沒有這一欄，整張退的照總額扣
+    final back = today(o.refundBizDate) ? (o.refundedDay > 0 ? o.refundedDay : o.payStatus == 'refunded' ? o.total : 0) : 0;
     if (o.isPaid) {
       if (today(o.paidBizDate ?? o.bizDate)) sum += o.total;
+      sum -= back;
     } else if (o.payStatus == 'refunded' && o.refundBizDate != null) {
       if (today(o.paidBizDate ?? o.bizDate)) sum += o.total;
-      if (today(o.refundBizDate)) sum -= o.total;
+      sum -= back;
     }
   }
   return sum;
@@ -1463,10 +1539,11 @@ const posPayFixWindow = Duration(minutes: 10);
 /// 這張單收錯了、可以改成哪幾種（店裡有開的收款方式，不含現在這一種）；空的＝不能改。
 /// [manager] 老闆、店長；[me] 目前登入的人
 List<String> posPayFixChoices(PosOrder o, PosSettings s, {required bool manager, String? me, required DateTime now}) {
-  if (!o.isPaid || o.status == 'cancelled') return const [];
+  if (!o.isPaid || o.status == 'cancelled' || o.refunded > 0) return const []; // 退過其中幾樣的不能改（ops 0368）
   final mine = me != null && o.paidBy == me && o.paidAt != null && now.difference(o.paidAt!) < posPayFixWindow;
   if (!manager && !mine) return const [];
-  return [for (final m in s.payMethods) if (m != o.payMethod) m];
+  // 分開付（ops 0368）：分錯了可以重分，一種付的也可以改成分開付
+  return [for (final m in s.payMethods) if (m != o.payMethod) m, if (s.hasMoneyTools && o.total > 1) 'split'];
 }
 
 String posPayText(String? m) => switch (m) {
@@ -1475,6 +1552,7 @@ String posPayText(String? m) => switch (m) {
       'card' => '刷卡',
       'delivery' => '外送平台',
       'other' => '其他',
+      'split' => '分開付',
       _ => '',
     };
 
@@ -1682,18 +1760,29 @@ class PosSalesReport {
 
 enum PosSalesRange { today, week, month }
 
-/// 銷售分析的範圍（ops 0285）：第一天、最後一天（最後一天都是今天的營業日）
-(DateTime, DateTime) posSalesRange(PosSalesRange r, DateTime today) {
-  final t = DateTime(today.year, today.month, today.day);
+/// 銷售分析的範圍（ops 0285）：第一天、最後一天。[anchor]＝看哪一段（不給就是現在這一段；第 6 批可以往前看，測試報告 E-27）：
+/// 一天＝那天、7 天＝到那天為止、一個月＝那天的那個月；都不會超過今天的營業日
+(DateTime, DateTime) posSalesRange(PosSalesRange r, DateTime today, {DateTime? anchor}) {
+  DateTime day(DateTime x) => DateTime(x.year, x.month, x.day);
+  final t = day(today), a = anchor == null || day(anchor).isAfter(t) ? t : day(anchor);
+  final monthEnd = DateTime(a.year, a.month + 1, 0);
   return switch (r) {
-    PosSalesRange.today => (t, t),
-    PosSalesRange.week => (t.subtract(const Duration(days: 6)), t),
-    PosSalesRange.month => (DateTime(t.year, t.month, 1), t),
+    PosSalesRange.today => (a, a),
+    PosSalesRange.week => (DateTime(a.year, a.month, a.day - 6), a),
+    PosSalesRange.month => (DateTime(a.year, a.month), monthEnd.isAfter(t) ? t : monthEnd),
   };
 }
 
+/// 往前一段（[by] −1）、往後一段（1）要看的那天
+DateTime posSalesStep(PosSalesRange r, DateTime anchor, int by) => switch (r) {
+      PosSalesRange.today => DateTime(anchor.year, anchor.month, anchor.day + by),
+      PosSalesRange.week => DateTime(anchor.year, anchor.month, anchor.day + 7 * by),
+      PosSalesRange.month => DateTime(anchor.year, anchor.month + by),
+    };
+
 /// 銷售分析：從訂單算（示範版用；跟 ops pos_sales_report 同一套規則：收到錢、沒退款、收款那天在範圍裡）
-PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to, {DateTime Function(PosOrder o)? paidDay}) {
+/// [most]＝排行最多列幾樣（匯出時全部列）
+PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to, {DateTime Function(PosOrder o)? paidDay, int most = 60}) {
   DateTime d(DateTime x) => DateTime(x.year, x.month, x.day);
   final f = d(from), t = d(to);
   final orders = [
@@ -1709,21 +1798,22 @@ PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to
   for (final o in orders) {
     final h = toTaipei(o.createdAt).hour;
     final ho = hours[h] ?? (0, 0);
-    hours[h] = (ho.$1 + 1, ho.$2 + o.total);
+    hours[h] = (ho.$1 + 1, ho.$2 + o.kept);
     for (final l in o.lines) {
-      qty += l.qty;
+      if (l.leftQty <= 0) continue; // 退掉的不算（ops 0368）
+      qty += l.leftQty;
       final k = l.itemId ?? 'n:${l.name}';
       final a = alone[k] ?? (l.itemId, l.name, 0, 0);
-      alone[k] = (a.$1, a.$2, a.$3 + l.qty, a.$4 + l.lineTotal - l.discount);
+      alone[k] = (a.$1, a.$2, a.$3 + l.leftQty, a.$4 + l.net - l.refundAmount);
       for (final x in l.options) {
         final item = x['item'] as String?;
         if (item != null) {
           final c = combo[item] ?? ((x['name'] as String?) ?? '', 0);
-          combo[item] = (c.$1, c.$2 + l.qty);
+          combo[item] = (c.$1, c.$2 + l.leftQty);
         } else {
           final key = '${x['group']}|${x['name']}';
           final c = opts[key] ?? ((x['group'] as String?) ?? '', (x['name'] as String?) ?? '', 0);
-          opts[key] = (c.$1, c.$2, c.$3 + l.qty);
+          opts[key] = (c.$1, c.$2, c.$3 + l.leftQty);
         }
       }
     }
@@ -1738,11 +1828,11 @@ PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to
     from: f,
     to: t,
     orders: orders.length,
-    amount: orders.fold(0, (s, o) => s + o.total),
+    amount: orders.fold(0, (s, o) => s + o.kept),
     qty: qty,
     discount: orders.fold(0, (s, o) => s + o.discount),
     discountOrders: orders.where((o) => o.discount > 0).length,
-    items: items.take(60).toList(),
+    items: items.take(most).toList(),
     options: ([for (final v in opts.values) PosSalesOption(group: v.$1, name: v.$2, qty: v.$3)]
           ..sort((a, b) => b.qty.compareTo(a.qty)))
         .take(40)
@@ -1766,6 +1856,7 @@ class PosCategoryAmount {
 
 /// 改單：把已送出的一行換回草稿（品項被刪掉的回 null，改單時要重點）
 PosDraftLine? draftFromLine(PosOrderLine l) {
+  if (l.custom) return PosDraftLine.custom(name: l.name, unitPrice: l.unitPrice, qty: l.qty, note: l.note);
   if (l.itemId == null) return null;
   return PosDraftLine(
     itemId: l.itemId!,

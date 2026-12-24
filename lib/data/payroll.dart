@@ -26,6 +26,7 @@ int roundYuan(double v) => v >= 0 ? (v + 0.5 + 1e-9).floor() : -((-v) + 0.5 + 1e
 /// 其他薪資項目（ops 0126，[PayExtras]）：收入的加進獎金那一格、支出的加進扣項那一格再算；領現不影響實發
 /// ops 0360：[empDays] 月薪沒做滿的在職天數（null＝整個月）、[pensionSelf] 代扣的勞退自提；
 /// 日薪在固定加班費的店，核准的加班（[otHours]）照固定時薪算
+/// ops 0367：[leaveCut] 請病假、事假少給的（[LeaveCut.amount]）
 int? payrollTotal({
   required String payType,
   required double? base,
@@ -42,10 +43,11 @@ int? payrollTotal({
   LsaHours lsa = const LsaHours(),
   double? empDays,
   double pensionSelf = 0,
+  double leaveCut = 0,
 }) {
   if (base == null) return null;
   bonus += extras.income + lsa.extra(payType: payType, base: base, otMode: otMode) + _dailyOt(payType, otMode, otRate, otHours);
-  deduction += extras.deduction + pensionSelf + payrollPartCut(payType, base, empDays);
+  deduction += extras.deduction + pensionSelf + payrollPartCut(payType, base, empDays) + leaveCut;
   return switch (payType) {
     'daily' => roundYuan(base * (days ?? 0) + bonus - deduction),
     'hourly' => roundYuan(base * (hours ?? 0) + bonus - insurance - deduction),
@@ -60,6 +62,38 @@ int? payrollTotal({
 /// 月薪沒做滿整個月：少給多少（月薪 − 月薪÷30×在職天數；同資料庫 app.payroll_part_cut）
 double payrollPartCut(String payType, double base, double? empDays) =>
     payType == 'monthly' && empDays != null && empDays < 30 ? base - base * empDays / 30 : 0;
+
+/// 這個月班表上的病假、事假，和月薪的人因此少給多少（ops 0367；同資料庫 app.payroll_leave_cut）：
+/// 月薪照 30 天算一天，事假扣一天、病假扣半天，最多扣到底薪為止。時薪、日薪請假那天本來就沒有算，不另外扣
+class LeaveCut {
+  final double sick, personal;
+  final double amount;
+  /// 手動改過的金額（null＝自動算）
+  final double? override;
+  const LeaveCut({this.sick = 0, this.personal = 0, this.amount = 0, this.override});
+
+  factory LeaveCut.of(String payType, double? base, {required double sick, required double personal, double? empDays, double? override}) {
+    final monthly = payType == 'monthly' && base != null && sick + personal > 0;
+    return LeaveCut(
+        sick: sick, personal: personal, override: monthly ? override : null,
+        amount: !monthly ? 0 : override ?? auto(base, sick: sick, personal: personal, empDays: empDays));
+  }
+  factory LeaveCut.fromRow(Map<String, dynamic> r) => LeaveCut(
+      sick: _num(r['sick_days']), personal: _num(r['personal_days']), amount: _num(r['leave_cut']), override: _numOrNull(r['leave_cut_override']));
+
+  /// 月薪自動扣多少
+  static double auto(double base, {required double sick, required double personal, double? empDays}) {
+    final cut = base * (personal + sick / 2) / 30, left = base - payrollPartCut('monthly', base, empDays);
+    return roundYuan(cut < left ? cut : left).toDouble();
+  }
+
+  bool get any => sick + personal > 0;
+  bool sameDays(LeaveCut o) => sick == o.sick && personal == o.personal;
+
+  /// 「病假 1 天、事假 2 天」；沒請假是空的
+  String get days => [if (sick > 0) '病假 ${_day(sick)} 天', if (personal > 0) '事假 ${_day(personal)} 天'].join('、');
+  static String _day(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toString();
+}
 
 /// 日薪、固定加班費的店：核准的加班照固定時薪（同資料庫 app.payroll_daily_ot）
 double _dailyOt(String payType, String otMode, double otRate, double hours) =>
@@ -345,11 +379,17 @@ class PayrollAdjust {
   final double? pension;
   /// 只放改過的那幾天
   final List<HolidayPay> holidays;
-  const PayrollAdjust({this.setEmpDays = false, this.empDays, this.setPension = false, this.pension, this.holidays = const []});
-  bool get isEmpty => !setEmpDays && !setPension && holidays.isEmpty;
+  /// 請假扣薪（ops 0367）；[leaveCut]＝null 是改回自動算的
+  final bool setLeaveCut;
+  final double? leaveCut;
+  const PayrollAdjust(
+      {this.setEmpDays = false, this.empDays, this.setPension = false, this.pension, this.holidays = const [],
+      this.setLeaveCut = false, this.leaveCut});
+  bool get isEmpty => !setEmpDays && !setPension && holidays.isEmpty && !setLeaveCut;
   Map<String, dynamic> toJson() => {
         if (setEmpDays) 'emp_days': empDays,
         if (setPension) 'pension_self': pension,
+        if (setLeaveCut) 'leave_cut': leaveCut,
         if (holidays.isNotEmpty) 'holidays': [for (final h in holidays) h.toJson()],
       };
 }
@@ -570,6 +610,8 @@ class PayrollRow {
   final List<HolidayPay> holidays;
   /// 這筆草稿帶入時每天的時數：改國定假日怎麼算的時候用同一份重新分類
   final List<PayDay> payDays;
+  /// 病假、事假和扣多少（ops 0367）
+  final LeaveCut leave;
   /// 時薪、日薪：算進來的核准加班時數
   double get approvedOt => payType == 'monthly' ? 0 : autoOtHours ?? 0;
   /// 這個人會算勞基法的加班、休息日、國定假日（依勞基法的店、時薪或日薪）
@@ -618,6 +660,7 @@ class PayrollRow {
     this.pensionOverride,
     this.holidays = const [],
     this.payDays = const [],
+    this.leave = const LeaveCut(),
   }) : slipName = slipName ?? name;
   factory PayrollRow.fromRow(Map<String, dynamic> r) => PayrollRow(
         personId: r['person_id'] as String,
@@ -663,6 +706,7 @@ class PayrollRow {
         pensionOverride: _numOrNull(r['pension_self_override']),
         holidays: HolidayPay.listFrom(r['lsa_auto']),
         payDays: payDaysFrom(r['lsa_auto']),
+        leave: LeaveCut.fromRow(r),
       );
 
   bool get published => status == 'published';
@@ -759,6 +803,8 @@ class PayrollSlip {
   final double? empDays;
   final double pensionSelf;
   final List<HolidayPay> holidays;
+  /// 病假、事假和扣多少（ops 0367）
+  final LeaveCut leave;
   /// 公司登記全名（薪資單抬頭）；沒設就用店名
   final String? companyName;
   final String? note;
@@ -786,6 +832,7 @@ class PayrollSlip {
     this.empDays,
     this.pensionSelf = 0,
     this.holidays = const [],
+    this.leave = const LeaveCut(),
     this.companyName,
     this.note,
     this.gross,
@@ -815,6 +862,7 @@ class PayrollSlip {
           for (final x in (r['holidays'] as List? ?? const []))
             HolidayPay(day: _date((x as Map)['d']), name: x['n'] as String? ?? '國定假日', choice: 'double')
         ],
+        leave: LeaveCut.fromRow(r),
         companyName: r['company_name'] as String?,
         note: r['note'] as String?,
         gross: _numOrNull(r['gross']),
@@ -842,6 +890,7 @@ class PayrollSlip {
         empDays: r.employedDays,
         pensionSelf: r.pensionSelf,
         holidays: r.lsaManual ? const [] : [for (final h in r.holidays) if (h.choice == 'double') h],
+        leave: r.leave,
         companyName: companyName,
         note: r.note,
         gross: r.gross,
@@ -927,8 +976,19 @@ class PayrollSlip {
     ];
   }
 
-  /// 支出那一欄：勞保、健保、眷屬健保、所得稅、（舊的）勞健保自付額、扣項、自訂支出。有金額才列；金額都是正的
+  /// 請假扣薪怎麼算的：自動算的寫出算式，手動改過、扣到底薪為止的只寫天數
+  String get _leaveDetail {
+    final b = baseAmount ?? 0, n = leave.personal + leave.sick / 2;
+    if (leave.amount != roundYuan(b * n / 30)) return leave.days;
+    return '${_n(b)}÷30 × ${_n(n)} 天（${[
+      if (leave.personal > 0) '事假 ${_n(leave.personal)} 天',
+      if (leave.sick > 0) '病假 ${_n(leave.sick)} 天算一半',
+    ].join('、')}）';
+  }
+
+  /// 支出那一欄：請假扣薪、勞保、健保、眷屬健保、所得稅、（舊的）勞健保自付額、扣項、自訂支出。有金額才列；金額都是正的
   List<SlipLine> deductionLines() => [
+        if (leave.amount != 0) (label: '請假扣薪', detail: _leaveDetail, amount: _r(leave.amount)),
         // 老闆 2026-11-18：勞保、健保、眷屬健保前面加「代扣」
         if (extras.laborIns != 0) (label: '代扣勞保費', detail: '', amount: _r(extras.laborIns)),
         if (extras.healthIns != 0) (label: '代扣健保費', detail: '', amount: _r(extras.healthIns)),
@@ -1000,6 +1060,8 @@ class PayrollEstimateRow {
   final double? schedPaidDays;
   /// 算進預估的勞基法加成（平日加班、休息日、國定假日；沒有＝null 或 0）
   final double? lsaExtra;
+  /// 班表上的病假、事假，和預估裡扣掉多少（ops 0367；發布了照薪資列）
+  final LeaveCut leave;
   const PayrollEstimateRow({
     required this.personId,
     required this.name,
@@ -1019,6 +1081,7 @@ class PayrollEstimateRow {
     this.schedLsa,
     this.schedPaidDays,
     this.lsaExtra,
+    this.leave = const LeaveCut(),
   });
   factory PayrollEstimateRow.fromRow(Map<String, dynamic> r) => PayrollEstimateRow(
         personId: r['person_id'] as String,
@@ -1039,6 +1102,7 @@ class PayrollEstimateRow {
         schedLsa: _scheduleLsa(r['sched_lsa']),
         schedPaidDays: _numOrNull(r['sched_paid_days']),
         lsaExtra: _numOrNull(r['lsa_extra']),
+        leave: LeaveCut.fromRow(r),
       );
 
   /// 一行說明怎麼算的，例如「時薪 200 × 29.5 小時（班表）」
@@ -1055,7 +1119,7 @@ class PayrollEstimateRow {
       _ when basis == 'none' => '沒有薪資資料',
       _ when basis == 'exempt' => '不計薪',
       // ops 0360：沒做滿的月份才有天數
-      'monthly' => '月薪$r${days == null || days! >= 30 ? '' : '，在職 ${n(days!)} 天'}$lsa',
+      'monthly' => '月薪$r${days == null || days! >= 30 ? '' : '，在職 ${n(days!)} 天'}${leave.amount > 0 ? '，請假扣 ${g(leave.amount)}' : ''}$lsa',
       'daily' => '日薪$r × ${n(days ?? 0)} 天$lsa（$src）',
       'hourly' => '時薪$r × ${n(hours ?? 0)} 小時$lsa（$src）',
       _ => '',
@@ -1168,9 +1232,15 @@ List<({PayrollRow row, ScheduleFill fill})> batchScheduleFills(List<PayrollRow> 
 }
 
 /// 發布薪資前要提醒的事（實測 12/9：12/9 就能發布 12 月薪資；兼職 0 小時、$0，班表有 108 小時也沒提醒）。
-/// 只提醒、不擋：月份還沒過完；時薪、日薪的人帶入的時數或天數是 0，但班表上有班。
-List<String> payrollPublishWarnings(DateTime month, DateTime today, List<PayrollRow> rows, PayrollEstimate? est) {
+/// 只提醒、不擋：月份還沒過完；時薪、日薪的人帶入的時數或天數是 0，但班表上有班；
+/// 這個月還有補登、加班沒核准（ops 0367；[amendments]、[overtime] 各幾筆）。
+List<String> payrollPublishWarnings(DateTime month, DateTime today, List<PayrollRow> rows, PayrollEstimate? est,
+    {int amendments = 0, int overtime = 0}) {
   final out = <String>[];
+  if (amendments + overtime > 0) {
+    out.add('${month.month} 月還有${[if (amendments > 0) '補登 $amendments 筆', if (overtime > 0) '加班 $overtime 筆'].join('、')}等你核准'
+        '${overtime > 0 ? '。發布以後才核准的加班，不會算進這個月' : ''}');
+  }
   if (today.year < month.year || (today.year == month.year && today.month <= month.month)) {
     out.add('${month.month} 月還沒過完（今天 ${today.month}/${today.day}），發布後再改班表，薪資不會跟著變');
   }

@@ -1,6 +1,7 @@
 // 點單「今天收款」（ops 0278 pos_day_summary；老闆、店長、正職）：各付款方式、退款、還沒收的、各分類。
 // 收款自動寫進每日營收（老闆 2026-12-16 選「完全自動」，資料庫收一筆、退一筆就更新那天）。
 // 打烊點現金從這裡進去（老闆 2026-12-22）：應有現金已經算好，填抽屜裡點到多少就知道差多少。
+// ops 0368（老闆 2026-12-24 選「點單」）：交班點錢列在這裡；打折、退款、取消那三行點進去看是誰按的（老闆、店長）；退款可以只退幾樣。
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -11,22 +12,27 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/pos_format.dart';
+import '../widgets/pos_refund_sheet.dart';
 import '../widgets/read_only.dart';
+import 'pos_cash_count.dart';
+import 'pos_day_events_screen.dart';
 import 'pos_sales_screen.dart';
 import 'revenue_screen.dart' show RevenueFormScreen;
 import 'pos_screen.dart' show showPosCancelSheet;
 
-Future<void> showPosDaySheet(BuildContext context, Membership m) =>
+/// [cashFloat]＝點單設定的找零金；null＝資料庫還沒 0368，交班點錢、誰按的都不放
+Future<void> showPosDaySheet(BuildContext context, Membership m, {int? cashFloat}) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _PosDaySheet(membership: m),
+      builder: (_) => _PosDaySheet(membership: m, cashFloat: cashFloat),
     );
 
 class _PosDaySheet extends StatefulWidget {
-  const _PosDaySheet({required this.membership});
+  const _PosDaySheet({required this.membership, this.cashFloat});
   final Membership membership;
+  final int? cashFloat;
   @override
   State<_PosDaySheet> createState() => _PosDaySheetState();
 }
@@ -36,6 +42,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
   late DateTime _day = bizToday();
   PosDaySummary? _s;
   RevenueEntry? _rev; // 這天記好的營收（點過現金了沒）
+  List<PosCashCount> _counts = const []; // 這天交班點過幾次錢（ops 0368）
   Object? _err;
 
   @override
@@ -54,6 +61,11 @@ class _PosDaySheetState extends State<_PosDaySheet> {
     } catch (e) {
       if (mounted && day == _day) setState(() => _err = e);
       return;
+    }
+    if (widget.cashFloat != null) {
+      _repo.posCashCounts(widget.membership.storeId, day).then((v) {
+        if (mounted && day == _day) setState(() => _counts = v);
+      }).ignore(); // 讀不到就不列
     }
     if (!mounted || !_canCount(day)) return;
     try {
@@ -82,6 +94,27 @@ class _PosDaySheetState extends State<_PosDaySheet> {
     if (mounted) _load();
   }
 
+  Future<void> _shiftCount() async {
+    if (await showPosCashCount(context, widget.membership, cashFloat: widget.cashFloat!) && mounted) _load();
+  }
+
+  Future<void> _voidCount(PosCashCount c) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    try {
+      await _repo.posCashCountVoid(c.id);
+      if (mounted) showMessage(context, '${timeText(c.at)} 點的那一次作廢了', top: true);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+    if (mounted) _load();
+  }
+
+  /// 誰打折、誰退款、誰取消（老闆、店長）
+  VoidCallback? get _events => widget.cashFloat == null || !widget.membership.isManager
+      ? null
+      : () => Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => PosDayEventsScreen(membership: widget.membership, day: _day)));
+
   /// 「打烊點現金」那一顆：點過了寫對不對得上
   String get _countText {
     final d = _rev?.cashDiff;
@@ -94,6 +127,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
       _day = _day.add(Duration(days: d));
       _s = null;
       _rev = null;
+      _counts = const [];
     });
     _load();
   }
@@ -167,21 +201,25 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                 ],
               if (s.discountCount > 0)
                 _row('打折、招待 ${s.discountCount} 張（已從上面扣掉）', ntd(s.discount),
-                    muted: true, key: const Key('pos-day-discount')),
+                    muted: true, key: const Key('pos-day-discount'), onTap: _events),
               if (s.refundCount > 0)
                 // 退款已經從上面扣掉了，不要寫成 −$X 讓人以為還要再扣一次
                 _row('退款 ${s.refundCount} 張（已從上面扣掉）', ntd(s.refunded),
-                    color: AppColors.muted, key: const Key('pos-day-refund')),
+                    color: AppColors.muted, key: const Key('pos-day-refund'), onTap: _events),
               if (s.unpaidCount > 0)
                 _row('還沒收 ${s.unpaidCount} 張', ntd(s.unpaid),
                     color: AppColors.warn),
               // 沒收錢就取消的，照取消那天算（GPT CR-POS-23）
               if (posDayCancelled(s) > 0)
-                _row('取消 ${posDayCancelled(s)} 張（沒收錢）', '', muted: true, key: const Key('pos-day-cancelled')),
+                _row('取消 ${posDayCancelled(s)} 張（沒收錢）', '', muted: true, key: const Key('pos-day-cancelled'), onTap: _events),
               if (s.byCategory.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text('各分類（已收的）', style: TextStyle(color: AppColors.muted)),
                 for (final c in s.byCategory) _row(c.name, ntd(c.amount)),
+              ],
+              if (_counts.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                PosCashCountList(counts: _counts, onVoid: _voidCount),
               ],
               const SizedBox(height: 8),
               if (s.paidCount > 0 && _canCount(_day)) ...[
@@ -193,12 +231,22 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                 ),
                 const SizedBox(height: 8),
               ],
+              // 早班、晚班各點一次，每一班差多少各自看得到（測試報告 E-25）
+              if (widget.cashFloat != null && isToday) ...[
+                OutlinedButton.icon(
+                  key: const Key('pos-shift-count'),
+                  onPressed: _shiftCount,
+                  icon: const Icon(Icons.swap_horiz),
+                  label: const Text('交班點錢'),
+                ),
+                const SizedBox(height: 8),
+              ],
               // 這天的每一張單：隔天才要退款的單從這裡找（GPT CR-POS-16：結案的單過了一天就不在出單畫面）
               OutlinedButton.icon(
                 key: const Key('pos-day-orders'),
                 onPressed: () async {
                   await Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => PosDayOrdersScreen(membership: widget.membership, day: _day)));
+                      builder: (_) => PosDayOrdersScreen(membership: widget.membership, day: _day, partRefund: widget.cashFloat != null)));
                   // 在裡面退過款：回來重讀這天的數字（Codex P2）
                   if (mounted) _load();
                 },
@@ -219,28 +267,34 @@ class _PosDaySheetState extends State<_PosDaySheet> {
     );
   }
 
-  Widget _row(String label, String value, {Color? color, bool muted = false, Key? key}) =>
-      Padding(
-        key: key,
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(children: [
-          Expanded(
-              child: Text(label,
-                  style: TextStyle(color: muted ? AppColors.muted : color))),
-          Text(value,
-              style: TextStyle(
-                  color: muted ? AppColors.muted : color,
-                  fontWeight: AppFont.label)),
-        ]),
-      );
+  Widget _row(String label, String value, {Color? color, bool muted = false, Key? key, VoidCallback? onTap}) {
+    final row = Padding(
+      key: key,
+      padding: EdgeInsets.symmetric(vertical: onTap == null ? 3 : 7),
+      child: Row(children: [
+        Expanded(
+            child: Text(label,
+                style: TextStyle(color: muted ? AppColors.muted : color))),
+        Text(value,
+            style: TextStyle(
+                color: muted ? AppColors.muted : color,
+                fontWeight: AppFont.label)),
+        if (onTap != null) Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
+      ]),
+    );
+    return onTap == null ? row : InkWell(onTap: onTap, child: row);
+  }
 }
 
 /// 某一天的每一張單（建單那天或收款那天是這一天）：隔天才要退款的單從這裡退（GPT CR-POS-16）。
 /// 退款只有老闆、店長（資料庫也擋）；帶「打開時是已收款」，中間被別台退過就照實說
 class PosDayOrdersScreen extends StatefulWidget {
-  const PosDayOrdersScreen({super.key, required this.membership, required this.day});
+  const PosDayOrdersScreen({super.key, required this.membership, required this.day, this.partRefund = false});
   final Membership membership;
   final DateTime day;
+
+  /// 可以只退幾樣（ops 0368）；false＝資料庫還沒更新，照舊整張退
+  final bool partRefund;
   @override
   State<PosDayOrdersScreen> createState() => _PosDayOrdersScreenState();
 }
@@ -270,17 +324,26 @@ class _PosDayOrdersScreenState extends State<PosDayOrdersScreen> {
   Future<void> _refund(PosOrder o) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     if (_busy) return;
-    final reason = await showPosCancelSheet(context, o, addOns: addOnsOf(_list ?? const [], o.id));
-    if (reason == null || !mounted) return;
+    final addOns = addOnsOf(_list ?? const [], o.id);
+    PosRefundPick? pick;
+    String? reason;
+    if (widget.partRefund) {
+      pick = await showPosRefundSheet(context, o, addOns: addOns);
+    } else {
+      reason = await showPosCancelSheet(context, o, addOns: addOns);
+    }
+    if ((pick == null && reason == null) || !mounted) return;
     setState(() => _busy = true);
     try {
-      final already = await _repo.posCancelOrder(o.id, reason, expectPaid: true);
-      markPosRevenueChanged();
-      if (mounted) {
-        showMessage(context,
-            already ? '第 ${o.number} 號剛剛已經有人退款了，這次沒有再退' : '第 ${o.number} 號退款了（記在今天）',
-            error: already);
+      final ({String text, bool already}) r;
+      if (pick != null) {
+        r = await refundPosOrder(_repo, o, pick);
+      } else {
+        final already = await _repo.posCancelOrder(o.id, reason!, expectPaid: true);
+        r = (text: already ? '第 ${o.number} 號剛剛已經有人退款了，這次沒有再退' : '第 ${o.number} 號退款了（記在今天）', already: already);
       }
+      markPosRevenueChanged();
+      if (mounted) showMessage(context, r.text, error: r.already);
       await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -291,7 +354,7 @@ class _PosDayOrdersScreenState extends State<PosDayOrdersScreen> {
 
   String _state(PosOrder o) => switch (o.payStatus) {
         'refunded' => '已退款',
-        'paid' => '已收・${posPayText(o.payMethod)}',
+        'paid' => '已收・${o.pays.isEmpty ? posPayText(o.payMethod) : posPartsText(o.pays)}${o.refunded > 0 ? '，退了 ${ntd(o.refunded)}' : ''}',
         _ => o.status == 'cancelled' ? '取消了' : '還沒收',
       };
 

@@ -76,7 +76,11 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           _kv('日期', DateFormat('yyyy/M/d（E）', 'zh_TW').format(p.purchaseDate)),
           _kv('類別', categoryName),
           if (p.vendorSlipNo != null) _kv('銷貨單號', p.vendorSlipNo!),
-          _kv(AppConfig.selfSignup ? '付款方式' : '付款', p.paidBy == 'petty_cash' ? '現金' : (AppConfig.selfSignup ? '月結' : '月結廠商')),
+          _kv(
+              AppConfig.selfSignup ? '付款方式' : '付款',
+              p.paidBy == 'petty_cash'
+                  ? ['現金', if (purchaseCashTags.value[p.id]?.tag case final t?) t].join('・')
+                  : (AppConfig.selfSignup ? '月結' : '月結廠商')),
           if (!p.fromExcel && (p.memo ?? '').trim().isNotEmpty) _kv('填表人', p.memo!.trim()),
           if (p.fromExcel && p.supplierName != null && (p.memo ?? '').trim().isNotEmpty) _kv('摘要', p.memo!.trim()),
           _kv('單據', p.photoPath != null ? '有照片' : (p.noReceipt ? (AppConfig.selfSignup ? '沒有單據' : '缺憑（沒有單據）') : '沒有照片'),
@@ -110,6 +114,18 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
                 onPressed: () => Navigator.pop(c, 'shift'),
                 icon: Icon(p.nextMonth ? Icons.undo : Icons.east, size: 18),
                 label: Text(p.nextMonth ? '成本改回算在 ${book.month} 月' : '成本算到 ${next.month} 月（下個月才用）'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              ),
+            ),
+          // 存的時候沒拍、後來才拿到單據（第 6 批 C-27）：原本只有新增能拍
+          if (allowed && !locked && p.photoPath == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OutlinedButton.icon(
+                key: const Key('purchase-add-photo'),
+                onPressed: () => Navigator.pop(c, 'photo'),
+                icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                label: const Text('補拍單據'),
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               ),
             ),
@@ -150,6 +166,7 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
       return null;
     }
   }
+  if (act == 'photo') return _addPhoto(context, membership, p);
   if (act == 'edit') {
     final saved = await Navigator.push<bool>(
         context, MaterialPageRoute(builder: (_) => PurchaseFormScreen(membership: membership, editing: p)));
@@ -182,6 +199,38 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
     return null;
   }
 }
+
+/// 補拍單據：拍好直接掛到這一筆，不重讀金額、品項（要改內容按「修改」）
+Future<String?> _addPhoto(BuildContext context, Membership membership, Purchase p) async {
+  if (storeReadOnly(context)) {
+    showReadOnlyNotice(context);
+    return null;
+  }
+  final repo = AppScope.of(context).repo;
+  String? url;
+  try {
+    url = await (purchasePhotoPicker ?? pickSlipImage)();
+  } catch (_) {
+    if (context.mounted) showMessage(context, '讀不到照片，請重拍一次。', error: true);
+    return null;
+  }
+  if (url == null || !context.mounted) return null;
+  try {
+    await repo.addPurchasePhoto(membership.storeId, p, dataUrlBytes(url),
+        slipDraft: StoreFeatures.ofStore(membership.storeId).vendorSlips);
+    if (context.mounted) showMessage(context, '單據照片存好了');
+    return 'edited';
+  } on StaleWrite catch (e) {
+    if (context.mounted) showMessage(context, e.message, error: true);
+    return 'edited'; // 清單重讀，看得到別台改成什麼
+  } catch (e) {
+    if (context.mounted) showMessage(context, friendlyError(e), error: true);
+    return null;
+  }
+}
+
+/// 測試時換掉相機
+Future<String?> Function()? purchasePhotoPicker;
 
 /// 進貨頁最上面的「待確認」卡片（只有老闆、店長、而且有東西要看的時候才出現）
 class _PendingCard extends StatelessWidget {

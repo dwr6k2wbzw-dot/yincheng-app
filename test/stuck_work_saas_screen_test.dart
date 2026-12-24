@@ -62,7 +62,8 @@ class _Repo extends DemoRepository {
   }
 
   @override
-  Future<void> posChangePay(String orderId, String method, {required String? expect}) async {
+  Future<void> posChangePay(String orderId, String method,
+      {required String? expect, List<PosPart> pays = const [], List<PosPart> expectPays = const []}) async {
     paid.add((orderId, method, expect));
     fixed = [for (final o in fixed!) o.id == orderId ? _like(o, method: method) : o];
   }

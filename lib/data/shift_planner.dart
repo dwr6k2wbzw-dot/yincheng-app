@@ -14,6 +14,8 @@
 
 import 'dart:math';
 
+import 'shift_span.dart';
+
 int? _int(Object? v) => v == null ? null : int.tryParse('$v'.split('.').first);
 
 /// 每個人的排班條件（shift_rules）
@@ -125,14 +127,8 @@ StaffingNeed staffingNeedFromRow(Map<String, dynamic> r) {
 
 /// "HH:MM-HH:MM" → (開始, 結束) 的分鐘；結束比開始早＝過午夜（+24 小時）。看不懂回 null
 (int, int)? _rangeMin(String? s) {
-  if (s == null) return null;
-  final m = RegExp(r'^\s*(\d{1,2}):(\d{2})\s*[-~–]\s*(\d{1,2}):(\d{2})\s*$').firstMatch(s);
-  if (m == null) return null;
-  final a = int.parse(m[1]!) * 60 + int.parse(m[2]!);
-  var b = int.parse(m[3]!) * 60 + int.parse(m[4]!);
-  if (a > 1440 || b > 1440) return null;
-  if (b <= a) b += 1440;
-  return (a, b);
+  final x = ShiftSpan.parse(s); // 兩頭班照整段算（ops 0367）
+  return x == null ? null : (x.start, x.end);
 }
 
 /// 兩段時間重疊幾分鐘（過午夜的也算得到）
@@ -658,16 +654,17 @@ class PlanResult {
   const PlanResult(this.entries, this.staffed, this.need, this.workDays, this.warnings, {this.check, this.tries = 1});
 }
 
-const _away = {'休', '指休', '特休'};
-bool _isWork(String? m) => m != null && m.isNotEmpty && !_away.contains(m);
+bool _isWork(String? m) => m != null && m.isNotEmpty && !awayMarks.contains(m);
 
-/// 是不是上班的記號（休、指休、特休、空白以外都算）
+/// 是不是上班的記號（休、指休、特休、病假、事假、空白以外都算）
 bool isWorkMark(String? m) => _isWork(m);
 
 const _wdName = '一二三四五六日';
 
-int _fullTarget(PlanPerson p, int days, Map<int, String> row) =>
-    max(0, days - p.offTarget.round() - row.values.where((m) => m == '特休').length);
+int _fullTarget(PlanPerson p, int days, Map<int, String> row) => max(0, days - p.offTarget.round() - leaveDaysIn(row));
+
+/// 特休、病假、事假一共幾天：不算在應休裡，那幾天也不會再排班
+int leaveDaysIn(Map<int, String> row) => row.values.where((m) => m == '特休' || absenceMarks.contains(m)).length;
 
 /// 把連續的日子寫成 3～5、8、10～11
 String _dayList(int month, List<int> ds) {

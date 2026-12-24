@@ -22,6 +22,7 @@ import 'comp_leave.dart';
 import 'help_topics.dart' show searchFaq;
 import 'insurance.dart' show calcInsurance, calcEmployerInsurance, pensionSelfMonth;
 import 'line_notify_events.dart';
+import 'demo_books.dart';
 import 'models.dart';
 import 'push_open.dart' show PushPref;
 import 'staff_add.dart';
@@ -30,6 +31,7 @@ import 'pl_template.dart';
 import 'onboarding.dart';
 import 'product_import.dart';
 import 'person_names.dart';
+import 'purchase_export.dart';
 import 'purchase_items_math.dart';
 import 'stock_receive_history.dart';
 import 'rent_base.dart';
@@ -57,7 +59,7 @@ import 'invite_link.dart' show normalizeInviteCode;
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
-class DemoRepository implements Repository, VendorPayableDemoSource {
+class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSource {
   DemoRepository() {
     if (AppConfig.selfSignup) {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
@@ -79,6 +81,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       _revenue['yc'] = _sampleCashAndDelivery(_revenue['yc']!, set);
       _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
       _seedCafe();
+      _seedBooks();
     } else {
       // 兩家店那一份：開關照以前寫死的（StoreFeatures.legacy 用店名查，開關本身用店的 id 記，ops 0291）
       StoreFeatures.remember('yc', _ycName, null);
@@ -512,6 +515,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     _products.clear();
     _demoLast.clear();
     _purchases.clear();
+    clearBooks();
+    _inputInvoices.clear();
     _counts.clear();
     _lines.clear();
     _requestIds.clear();
@@ -924,6 +929,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         kind: o.kind,
         mark: o.mark,
         timeRange: o.timeRange,
+        breakMinutes: o.breakMinutes,
+        breakStart: o.breakStart,
         label: o.label,
       ),
     );
@@ -946,6 +953,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       kind: o.kind,
       mark: o.mark,
       timeRange: o.timeRange,
+      breakMinutes: o.breakMinutes,
+      breakStart: o.breakStart,
       sortOrder: o.sortOrder,
       hidden: hidden,
       label: o.label,
@@ -2383,7 +2392,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     var n = 0;
     for (final c in t.codes) {
       n++;
-      _markOpts.add(ShiftMarkOption(id: 'tpl$n', kind: 'code', mark: c.$1, timeRange: c.$2, sortOrder: n, label: t.labels[c.$1]));
+      final s = ShiftSpan.parse(c.$2)!; // 兩頭班的空班跟著帶（ops 0367）
+      _markOpts.add(ShiftMarkOption(
+          id: 'tpl$n', kind: 'code', mark: c.$1, timeRange: s.range, breakMinutes: s.rest, breakStart: s.restStart, sortOrder: n, label: t.labels[c.$1]));
     }
     for (final r in t.ranges) {
       n++;
@@ -2814,6 +2825,23 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           .fold<DateTime?>(null, (a, d) => a == null || d.isBefore(a) ? d : a);
 
   @override
+  Future<DateTime?> firstBooksMonth(String storeId) async {
+    bool same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month;
+    final recurring = RecurringExpenseItem.firstMonthOf(await recurringExpenseItems(storeId));
+    for (var m = DateTime(bizMonth().year - 3, bizMonth().month); !m.isAfter(bizMonth()); m = DateTime(m.year, m.month + 1)) {
+      final f = await fixedCosts(storeId, m);
+      if (recurring != null && !m.isBefore(recurring) ||
+          _revList(storeId).any((e) => same(e.bizDate, m)) ||
+          booksPurchases(storeId).any((p) => same(p.purchaseDate, m)) ||
+          f.rent != null ||
+          f.payroll != null ||
+          (_payRows[_payKey(storeId, m)] ?? const {}).isNotEmpty ||
+          (await expenseItems(storeId, m)).isNotEmpty) return m;
+    }
+    return null;
+  }
+
+  @override
   Future<RevenueEntry?> revenueEntryFor(
     String storeId,
     DateTime bizDate,
@@ -2837,6 +2865,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (e == null || (_isStaff && e.source != 'app')) {
       throw Exception('message: 沒有權限刪除這一天的營收（匯入的只有老闆、店長能刪）,');
     }
+    lockGuard(storeId, [e.bizDate]);
     list.remove(e);
   }
 
@@ -2847,6 +2876,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     // 0038：正職只能動自己手動登記的（source=app），不能改 Excel 匯入的那筆
     if (_isStaff && e.source == 'import')
       throw Exception('message: 沒有權限執行這個動作。,');
+    lockGuard(storeId, [e.bizDate, if (e.id != null) _revList(storeId).where((x) => x.id == e.id).firstOrNull?.bizDate]);
     // 同資料庫（收費前報告 資料準確性 8）：帶著打開時的修改時間，打開之後被改過、刪掉就不存
     if (e.id != null && e.updatedAt != null) {
       final cur = _revList(storeId).where((x) => x.id == e.id).firstOrNull;
@@ -3241,9 +3271,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     bool withKind = true,
     bool withPayable = false,
     bool withPayableDay = false,
+    bool withInvoice = false,
   }) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限,');
+    lockGuard(storeId, [month]);
     final list = _expItems.putIfAbsent(_ek(storeId, month), () => []);
     final old = list.where((e) => e.id == item.id).firstOrNull;
     list.removeWhere((e) => e.id == item.id);
@@ -3259,6 +3291,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         payableKind: withPayable ? item.payableKind : old?.payableKind,
         payableDay: withPayableDay ? (item.payableKind == null ? null : item.payableDay) : old?.payableDay,
         payableThisMonth: withPayableDay ? (item.payableKind != null && item.payableThisMonth) : old?.payableThisMonth ?? false,
+        inputInvoice: withInvoice ? item.inputInvoice : old?.inputInvoice ?? false,
       ),
     );
     // 同正式版（ops 0262、0364）：改成不列入、換了付款的月份，待匯款勾過的已匯款一起清掉
@@ -3291,6 +3324,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         // _ek 是「店-年-月」，店 id 本身可能有 -：去掉最後兩段
         final k = e.key;
         final store = k.substring(0, k.lastIndexOf('-', k.lastIndexOf('-') - 1));
+        final ym = k.substring(store.length + 1).split('-');
+        lockGuard(store, [DateTime(int.parse(ym[0]), int.parse(ym[1]))]);
         _clearPayableMarks(store, 'exp:$itemId');
         _payablePayees.remove('$store|exp:$itemId');
       }
@@ -3340,6 +3375,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       var amt = 0.0;
       for (final p in await monthPurchases(storeId, m)) {
         if (_inputInvoices.contains(p.id)) amt += p.amount;
+      }
+      // 支出勾了「有進項發票」的也算（ops 0366）
+      for (final e in await expenseItems(storeId, m)) {
+        if (e.inputInvoice) amt += e.amount;
+      }
+      for (final e in await recurringExpenseItems(storeId)) {
+        if (e.invoiceIn(m)) amt += e.amountFor(m);
       }
       out[m] = PlMonthSettings(
         month: m,
@@ -3391,21 +3433,73 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     on ? _inputInvoices.add(purchaseId) : _inputInvoices.remove(purchaseId);
   }
 
-  // ops 0361：從收銀機拿現金付的貨款（同資料庫 purchase_drawer_cash）
-  final _drawerCash = <String>{};
+  // ops 0361、0366：現金進貨的錢從哪裡來、員工代墊、零用金、月份鎖起來（規則在 demo_books.dart）
+  @override
+  Iterable<Purchase> booksPurchases(String storeId) => _purchases.where((p) => _purchaseIn(p, storeId));
+  @override
+  ({Purchase row, String storeId})? booksPurchase(String id) {
+    final p = _purchases.where((x) => x.id == id).firstOrNull;
+    return p == null ? null : (row: p, storeId: _cafePurchaseIds.contains(id) ? 'xc' : _bookStore);
+  }
+
+  /// 範例酒吧一打開就看得到員工代墊、零用金、進項發票長什麼樣子（第 6 批 C-24、C-25）：用原本就有的進貨，金額、成本都不變
+  void _seedBooks() {
+    final cash = [for (final p in booksPurchases('yc')) if (p.paidBy == 'petty_cash' && p.counted) p]
+      ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+    if (cash.length < 2) return;
+    final d = cash[1].purchaseDate;
+    seedBooks('yc', cash: [
+      (id: cash[0].id, cash: const CashSource(CashFrom.staff, personId: 'f1', person: '小安')),
+      (id: cash[1].id, cash: const CashSource(CashFrom.petty)),
+    ], petty: [
+      PettyRow(id: 'pm-demo', kind: 'in', day: DateTime(d.year, d.month, d.day - 1), amount: 5000, note: '從保險箱拿', by: '示範老闆'),
+    ]);
+    // 酒商、食材行都有開發票，月結的都勾了
+    _inputInvoices.addAll([for (final p in booksPurchases('yc')) if (p.paidBy == 'vendor' && p.counted) p.id]);
+  }
+
+  /// 除了範例咖啡館，進貨不分店（同一份清單）：鎖帳、代墊照正在看的那一家
+  String get _bookStore => _fresh ? _demoNewStoreId : 'yc';
+  @override
+  void booksWritable() => _roGuard();
+  @override
+  bool booksOwner(String storeId) => !_isStaff && !_isManager;
+  @override
+  bool booksManager(String storeId) => !_isStaff;
+  @override
+  String booksMe(String storeId) => _isManager ? '示範店長' : '示範老闆';
+  @override
+  Future<List<ShiftPerson>> booksPeople(String storeId) async => (await shiftMonth(storeId, bizMonth())).people;
+  @override
+  bool get expenseInvoiceReady => true;
 
   @override
-  Future<bool?> purchaseDrawerCash(String? purchaseId) async => _drawerCash.contains(purchaseId);
-
-  DrawerOut? _drawerOn(String storeId, DateTime day) {
-    final list = [
-      for (final p in _purchases)
-        if (_drawerCash.contains(p.id) && p.paidBy == 'petty_cash' && p.counted && _purchaseIn(p, storeId) &&
-            p.purchaseDate.year == day.year && p.purchaseDate.month == day.month && p.purchaseDate.day == day.day)
-          p.amount,
-    ];
-    return list.isEmpty ? null : (amount: list.fold(0.0, (a, b) => a + b), count: list.length);
+  Future<void> setRecurringInvoice(String storeId, RecurringExpenseItem seen, bool on, DateTime month) async {
+    _roGuard();
+    if (_isStaff) throw Exception('message: 沒有權限,');
+    final m = DateTime(month.year, month.month);
+    for (final l in _recurring.values) {
+      final i = l.indexWhere((e) => e.id == seen.id);
+      if (i < 0) continue;
+      final e = l[i], months = e.invoiceMonths ?? PayableMonths.none;
+      if (months != (seen.invoiceMonths ?? PayableMonths.none)) throw const StaleWrite(recurringInvoiceStaleText);
+      l[i] = RecurringExpenseItem(
+        id: e.id,
+        name: e.name,
+        category: e.category,
+        amount: e.amount,
+        amountsFrom: e.amountsFrom,
+        accountId: e.accountId,
+        note: e.note,
+        payableKind: e.payableKind,
+        payableMonths: e.payableMonths,
+        payableDay: e.payableDay,
+        invoiceMonths: on ? months.addFrom(m) : months.removeFrom(m),
+      );
+    }
   }
+
+  DrawerOut? _drawerOn(String storeId, DateTime day) => drawerOn(storeId, day);
 
   @override
   Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async => {
@@ -3583,6 +3677,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
                     : PayableMonths([(DateTime(fromMonth.year, fromMonth.month), null)]))
             : old?.payableMonths,
         payableDay: isNew ? (item.payableKind == null ? null : item.payableDay) : old?.payableDay,
+        invoiceMonths: isNew ? item.invoiceMonths : old?.invoiceMonths,
       ),
     );
   }
@@ -3618,6 +3713,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         payableKind: e.payableKind,
         payableMonths: e.payableMonths,
         payableDay: e.payableDay,
+        invoiceMonths: e.invoiceMonths,
       );
     }
   }
@@ -3642,6 +3738,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         payableKind: e.payableKind,
         payableMonths: e.payableMonths,
         payableDay: day,
+        invoiceMonths: e.invoiceMonths,
       );
     }
   }
@@ -3672,6 +3769,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           payableKind: k,
           payableMonths: months,
           payableDay: e.payableDay,
+          invoiceMonths: e.invoiceMonths,
         );
     if (kind != null) {
       if (on) {
@@ -4024,6 +4122,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         throw Exception('message: REVENUE_LINES_AMOUNT：「${l.name}」要是 0～1 億、最多兩位小數');
       }
     }
+    if (e.cashFloat case final f?) _posFloatUsed['$storeId|${_day(e.bizDate)}'] = f;
     return RevenueEntry.withLines(
       id: e.id ?? 'rev${++_seq}',
       bizDate: e.bizDate,
@@ -4242,13 +4341,14 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           .toList();
 
   @override
-  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth) async {
-    final now = DateTime.now();
-    final out = <Purchase>[];
-    for (var m = DateTime(fromMonth.year, fromMonth.month); !m.isAfter(DateTime(now.year, now.month)); m = DateTime(m.year, m.month + 1)) {
-      out.addAll(await monthPurchases(storeId, m));
-    }
-    return out;
+  Future<PurchaseExport> purchaseExport(String storeId, DateTime from, {DateTime? to}) async {
+    final rows = [
+      for (final p in _purchases)
+        if (_purchaseSeen(p, storeId) && !p.purchaseDate.isBefore(from) && (to == null || !p.purchaseDate.isAfter(to))) p,
+    ]..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+    return PurchaseExport(rows,
+        invoices: {for (final p in rows) if (_inputInvoices.contains(p.id)) p.id},
+        cash: {for (final p in rows) if (demoCash[p.id] case final c? when p.paidBy == 'petty_cash') p.id: c});
   }
 
   @override
@@ -4448,14 +4548,15 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     List<PurchaseItem>? items,
     bool negate = false,
     String? expectedUpdatedAt,
-    bool? drawer,
+    CashSource? cash,
   }) async {
     _roGuard();
     final p = purchase;
     final slip = p.vendorSlipNo?.trim();
     final number = (slip == null || slip.isEmpty) ? null : slip;
-    // 從收銀機拿的錢（同 ops 0361 save_purchase_with_drawer）：勾不能存，進貨也不存
-    if (drawer == true && p.paidBy != 'petty_cash') throw Exception('message: DRAWER_CASH：付款方式選「現金」的進貨才能勾');
+    lockGuard(p.storeId, [p.purchaseDate, if (purchaseId != null) _purchases.where((x) => x.id == purchaseId).firstOrNull?.purchaseDate]);
+    // 這筆錢從哪裡來（同 ops 0366 save_purchase_with_source）：來源不能存，進貨也不存
+    final source = cash == null ? null : await checkCash(p.storeId, purchaseId, cash, paidBy: p.paidBy, amount: p.amount);
     String id;
     if (purchaseId != null) {
       final i = _purchases.indexWhere((x) => x.id == purchaseId);
@@ -4541,13 +4642,34 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       ];
       _itemNegate[id] = negate;
     }
-    if (drawer != null) drawer ? _drawerCash.add(id) : _drawerCash.remove(id);
+    if (source != null) source.from == CashFrom.other ? demoCash.remove(id) : demoCash[id] = source;
     return id;
+  }
+
+  @override
+  Future<void> addPurchasePhoto(String storeId, Purchase seen, Uint8List jpeg, {bool slipDraft = false}) async {
+    _roGuard();
+    lockGuard(storeId, [booksPurchase(seen.id)?.row.purchaseDate]);
+    final i = _purchases.indexWhere((x) => x.id == seen.id);
+    if (i < 0) throw const StaleWrite(purchasePhotoStaleText);
+    final o = _purchases[i];
+    if (o.photoPath != null ||
+        (o.amount, o.purchaseDate, o.supplierName, o.memo, o.categoryCode, o.paidBy, o.noReceipt) !=
+            (seen.amount, seen.purchaseDate, seen.supplierName, seen.memo, seen.categoryCode, seen.paidBy, seen.noReceipt)) {
+      throw const StaleWrite(purchasePhotoStaleText);
+    }
+    _purchases[i] = Purchase(
+        id: o.id, purchaseDate: o.purchaseDate, categoryCode: o.categoryCode, supplierName: o.supplierName, vendorSlipNo: o.vendorSlipNo,
+        memo: o.memo, amount: o.amount, paidBy: o.paidBy, reconciled: o.reconciled, source: o.source, supersededBy: o.supersededBy,
+        excelCovered: o.excelCovered, createdBy: o.createdBy, photoPath: 'demo-slip.jpg', periodMonth: o.periodMonth, nextMonth: o.nextMonth);
   }
 
   @override
   Future<void> deletePurchase(String purchaseId) async {
     _roGuard();
+    if (booksPurchase(purchaseId) case final x?) lockGuard(x.storeId, [x.row.purchaseDate]);
+    repaidGuard(purchaseId);
+    demoCash.remove(purchaseId);
     return _purchases.removeWhere((x) => x.id == purchaseId);
   }
 
@@ -5025,6 +5147,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           'max_groups_per_slot': null,
           'auto_noshow_minutes': AppConfig.selfSignup ? 15 : null,
           'web_off_on': null, // ops 0364：今天先不收網路訂位
+          'web_notice_minutes': null, // ops 0365：線上訂位至少幾分鐘前
           if (storeId == _demoNewStoreId) ...{
             'first_slot': '18:00',
             'last_slot': '21:00',
@@ -5092,6 +5215,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           'days_ahead', 'same_day_cutoff', 'large_party_size', 'max_large_groups_per_day',
           'max_groups_per_slot', 'auto_noshow_minutes', // ops 0219
           'web_off_on', // ops 0364
+          'web_notice_minutes', // ops 0365
         ])
           if (row[k] != null) k: row[k],
       };
@@ -5116,6 +5240,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             'max_groups': d.maxGroups,
             'max_guests': d.maxGuests,
             'max_large': d.maxLarge,
+            'closed_slots': d.closed ? const <String>[] : d.closedSlots, // ops 0365：只關幾個時段
+            'note': d.note,
           },
       };
       // App 這邊的訂位（電話訂位、範例店的）也佔線上名額；現場客、匯入的不算，網路訂位訂位頁自己有（同資料庫 reservation_day_usage；Codex 審查）
@@ -5140,7 +5266,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   final _webEvents = <String, List<AppNotification>>{};
   // 每筆網路訂位上次讀進來時客人那邊的樣子：一樣＝客人沒有新動作，不動 App 這邊（Codex 審查）
   final _webSeen = <String, String>{};
-  static String _webSig(Map b) => '${b['status']}|${b['party']}|${b['requested_party']}|${b['party_request_status']}';
+  static String _webSig(Map b) =>
+      '${b['status']}|${b['party']}|${b['requested_party']}|${b['party_request_status']}|${b['moves'] ?? 0}';
   Future<void> _pullWebBookings(String storeId) async {
     final slug = _resRow(storeId)?['slug'] as String?;
     if (slug == null) return;
@@ -5175,10 +5302,24 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         final i = res.indexWhere((x) => x.id == id);
         if (i >= 0) {
           if (_webSeen[id] == sig) continue; // 客人沒有新動作
+          final moved = _webSeen[id]?.split('|').last != '${b['moves'] ?? 0}'; // 客人自己改了日期、時間（ops 0365）
           _webSeen[id] = sig;
           // 客人在「我的訂位」取消、申請或撤回改人數：只改那幾欄（店家在 App 排的桌、備註、處理結果都留著）
           var cur = res[i];
           if (r.status == 'cancelled' && cur.status == 'confirmed') cur = cur.copyWith(status: 'cancelled');
+          if (moved && cur.status == 'confirmed') {
+            String when(Reservation x) => '${x.date.month}/${x.date.day} ${x.time}';
+            _webEvents.putIfAbsent(storeId, () => []).add(AppNotification(
+              id: 1950 + (_webEvents[storeId]?.length ?? 0),
+              kind: 'reservation',
+              title: '客人改時間',
+              body: '${cur.name}・${when(cur)} → ${when(r)}・${cur.party} 位${cur.tableIds.isEmpty ? '' : '，原本排的桌要重新排'}',
+              actorName: '客人',
+              refMonth: r.date,
+              createdAt: DateTime.now(),
+            ));
+            cur = cur.copyWith(date: r.date, time: r.time, tableIds: const []);
+          }
           if (r.partyRequestStatus == 'pending' && r.requestedParty != null) {
             cur = cur.copyWith(requestedParty: r.requestedParty, partyRequestStatus: 'pending');
           } else if (r.partyRequestStatus == null && cur.partyRequestStatus == 'pending') {
@@ -5212,8 +5353,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
-  Future<void> setTodayWebOff(String storeId, bool off) =>
-      saveReservationSettings(storeId, {'web_off_on': off ? bizToday().toIso8601String().substring(0, 10) : null});
+  Future<int> setTodayWebOff(String storeId, bool off) async {
+    await saveReservationSettings(storeId, {'web_off_on': off ? bizToday().toIso8601String().substring(0, 10) : null});
+    return 0; // 示範版不傳通知
+  }
 
   @override
   Future<List<Reservation>> searchReservations(String storeId, String query) async {
@@ -5712,7 +5855,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
               note: x.note,
               breakevenKind: x.breakevenKind,
               payableKind: x.payableKind,
-              payableDay: x.payableDay));
+              payableDay: x.payableDay,
+              payableThisMonth: x.payableThisMonth,
+              inputInvoice: x.inputInvoice));
         case ('item_category', 'recurring_expense_items'):
           final list = _recurring[storeId] ?? [];
           final i = list.indexWhere((r) => r.id == id);
@@ -6233,8 +6378,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final owner = _myUid == 'demo-user';
     final mgr = owner || _myUid == 'u2';
     final kinds = [
-      'published', 'changed', 'reminder',
-      if (mgr) ...['digest', 'document', 'booking', 'noshow'],
+      'published', 'changed', 'reminder', 'payslip',
+      if (mgr) ...['attendance', 'digest', 'document', 'booking', 'noshow'],
       if (owner) ...['payables', 'trial'],
     ];
     return [for (final k in kinds) PushPref(k, _pushPrefs[k] ?? true)];
@@ -7720,7 +7865,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   Future<void> saveSpecialDay(String storeId, ReservationSpecialDay d) async {
     _roGuard();
-    (_demoSpecial[storeId] ??= {})[d.day.toIso8601String().substring(0, 10)] = d;
+    (_demoSpecial[storeId] ??= {})[d.day.toIso8601String().substring(0, 10)] = d; // 關掉的時段（ops 0365）也在裡面
     await _republishBooking(storeId);
   }
   @override
@@ -8930,7 +9075,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       if (mark == null) return null;
       if (RegExp(r'^\d\d:\d\d-\d\d:\d\d$').hasMatch(mark)) return mark;
       if (mark == 'V' || mark == 'O') {
-        return markTimeOn(_markTimes[storeId] ?? const [], mark, _daysAgo(ago));
+        return ShiftSpan.parse(markTimeOn(_markTimes[storeId] ?? const [], mark, _daysAgo(ago)))?.range;
       }
       return _optsOf(storeId).where((o) => o.mark == mark).firstOrNull?.timeRange;
     }
@@ -9151,6 +9296,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           pensionOverride: r.pensionOverride,
           holidays: r.holidays,
           payDays: r.payDays,
+          leave: r.leave,
         ),
       );
     }
@@ -9162,6 +9308,20 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<void> cancelOvertime(String id) async {
     _roGuard();
     return _otSet(id, 'cancelled');
+  }
+
+  @override
+  Future<AttendancePending?> attendancePending(String storeId, {DateTime? month}) async {
+    if (_isStaff || _isKiosk || storeId != _otStore) return null;
+    // 店長自己送的不能自己核准，不算（同 ops 0367）
+    bool mine(String? person) => _isManager && person == _mePid;
+    bool inMonth(DateTime d) => month == null || (d.year == month.year && d.month == month.month);
+    final from = DateTime(2000), to = DateTime(2999);
+    return AttendancePending(
+        (await attendanceAnomalies(storeId, from, to))
+            .where((a) => a.kind == 'amendment' && !mine(a.personId) && inMonth(a.businessDate!))
+            .length,
+        (await overtimeList(storeId, from, to)).where((o) => o.pending && !mine(o.personId) && inMonth(o.businessDate)).length);
   }
 
   @override
@@ -9373,7 +9533,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       hasTime: codes ? opts.any((o) => o.isCode && !o.hidden) : timed.contains('V'),
       untimed: [
         for (final mk in used)
-          if (!const {'休', '指休', '特休'}.contains(mk) && !hasRange(mk)) mk,
+          if (ShiftMonth.isOn(mk) && !hasRange(mk)) mk,
       ],
       lastPinPunch: _pinPunches.isEmpty ? null : _pinPunches.map((r) => r.punchedAt).reduce((a, b) => a.isAfter(b) ? a : b),
     );
@@ -9965,6 +10125,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   PayrollRow _payCalc(PayrollRow r, {String? status}) {
     final days = r.daysOverride ?? r.autoDays,
         hours = r.hoursOverride ?? r.autoHours;
+    final lv = LeaveCut.of(r.payType, r.baseAmount,
+        sick: r.leave.sick, personal: r.leave.personal, empDays: r.employedDays, override: r.leave.override);
     final g = payrollTotal(
       payType: r.payType,
       base: r.baseAmount,
@@ -9981,6 +10143,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       lsa: r.lsa,
       empDays: r.employedDays,
       pensionSelf: r.pensionSelf,
+      leaveCut: lv.amount,
     );
     return PayrollRow(
       personId: r.personId,
@@ -10019,6 +10182,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       pensionOverride: r.pensionOverride,
       holidays: r.holidays,
       payDays: r.payDays,
+      leave: lv,
       gross: g?.toDouble(),
       editable: (status ?? r.status) == 'draft',
       missingRate: r.baseAmount == null,
@@ -10066,10 +10230,16 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         otMode: _payOt.otMode, otRate: _payOt.otRate, companyName: _payOt.companyName, holMonthly: monthly, holHourly: hourly);
   }
 
+  /// 鎖起來的月份薪資也不能改（同 ops 0366）
+  void _payLock(String storeId, DateTime month) {
+    if (monthLocked(storeId, month)) throw Exception('message: ${month.year}-${month.month.toString().padLeft(2, '0')} 已月結鎖帳，薪資不能改,');
+  }
+
   @override
   Future<int> preparePayroll(String storeId, DateTime month) async {
     _roGuard();
     _payNeedManager();
+    _payLock(storeId, month);
     final k = _payKey(storeId, month);
     if (_payStatus[k] == 'published')
       throw Exception('message: 這個月已經發布，要先由老闆重新開啟,');
@@ -10101,7 +10271,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   /// 一個人的計薪來源（同資料庫 app.payroll_prepare_inputs）：班表＋核准的加班；最後工作日之後的班不算
-  Future<({List<PayDay> days, int work, int leave, double hours, double ot, ({double? days}) emp})> _payInput(
+  Future<({List<PayDay> days, int work, int leave, double sick, double personal, double hours, double ot, ({double? days}) emp})> _payInput(
       String storeId, DateTime month, ShiftMonth sm, String personId) async {
     final first = DateTime(month.year, month.month), last = DateTime(month.year, month.month + 1, 0);
     final by = await _schedByDayWithLead(storeId, month, sm, personId);
@@ -10128,10 +10298,17 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final to = gone != null && gone.isBefore(last) ? gone : last;
     int dayNo(DateTime d) => DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
     final n = to.isBefore(from) ? 0 : dayNo(to) - dayNo(from) + 1;
+    double absent(String m) => (sm.marks[personId] ?? const <int, String>{})
+        .entries
+        .where((e) => e.value == m && on(DateTime(month.year, month.month, e.key)))
+        .length
+        .toDouble();
     return (
       days: days,
       work: mine.where((d) => d.sched).length,
       leave: sm.leaveDays(personId),
+      sick: absent('病假'),
+      personal: absent('事假'),
       hours: mine.fold<int>(0, (a, d) => a + (d.hours * 60).round()) / 60,
       ot: mine.fold<double>(0, (a, d) => a + d.ot),
       emp: (days: n >= last.day ? null : n.toDouble()),
@@ -10160,7 +10337,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
 
   /// 一個人的薪資草稿（同資料庫 app.payroll_write_draft）
   PayrollRow _payDraft(String storeId, DateTime month, int i, ShiftPerson p, PayrollRow? old,
-      ({List<PayDay> days, int work, int leave, double hours, double ot, ({double? days}) emp}) src) {
+      ({List<PayDay> days, int work, int leave, double sick, double personal, double hours, double ot, ({double? days}) emp}) src) {
     // 自己開的新店沒填薪率就維持缺薪率，只有範例店會補示範金額。
     final rate = _rateFor(p.id, month);
     final type = rate?.payType ?? (!_fresh && i == 0 ? 'daily' : (p.kind == 'part' ? 'hourly' : 'monthly'));
@@ -10243,6 +10420,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         pensionOverride: type == 'daily' ? null : old?.pensionOverride,
         holidays: hols,
         payDays: la == null ? const [] : src.days,
+        // 請假天數沒變才留著手動改過的扣薪（同 ops 0367）；金額在 _payCalc 算
+        leave: LeaveCut(
+            sick: src.sick,
+            personal: src.personal,
+            override: old != null && old.leave.sick == src.sick && old.leave.personal == src.personal ? old.leave.override : null),
       ),
       status: 'draft',
     );
@@ -10252,7 +10434,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Map<DateTime, double> _schedByDay(String storeId, ShiftMonth sm, String personId) {
     final codeHours = {
       for (final c in sm.options?.allCodes ?? const <ShiftMarkOption>[])
-        if (c.timeRange != null) c.mark: ShiftMonth.hoursOf(c.timeRange, const {}),
+        if (c.span != null) c.mark: ShiftMonth.hoursOf(c.span, const {}),
     };
     final byDay = <DateTime, double>{};
     for (final e in (sm.marks[personId] ?? const <int, String>{}).entries) {
@@ -10406,12 +10588,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
                 : 0.0;
             final sl = _estLsa(month, p.id, type, src.days);
             final emp = type == 'daily' ? null : row?.empDaysOverride ?? src.emp.days;
+            final lv = _estLeave(type, base, src.sick, src.personal, emp, row, pub);
             final lsaExtra = roundYuan(sl?.extra(payType: type, base: base, otMode: _payOt.otMode) ?? 0).toDouble();
             final est =
                 switch (type) {
                   'daily' => base * (days + leave) + (_payOt.otMode == 'fixed' ? src.ot * _payOt.otRate : 0),
                   'hourly' => base * hours,
-                  _ => base - payrollPartCut(type, base, emp),
+                  _ => base - payrollPartCut(type, base, emp) - lv.amount,
                 } +
                 extra +
                 lsaExtra;
@@ -10435,6 +10618,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
               hidden: hide,
               schedLsa: hide || type == 'monthly' ? null : sl,
               lsaExtra: hide || sl == null ? null : lsaExtra,
+              leave: hide ? const LeaveCut() : lv,
             );
           }(),
       // 新來的（示範）不在班表名單：示範上當作這個月排了 3 班，沒薪率＝none、標了不計薪＝exempt（同 ops 0172）
@@ -10448,6 +10632,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             published: pub),
     ]);
   }
+
+  /// 預估用的請假扣薪（ops 0367）：發布了照薪資列；還沒發布照班表現在劃的，天數一樣才用手動改過的
+  LeaveCut _estLeave(String type, double? base, double sick, double personal, double? emp, PayrollRow? row, bool pub) => pub && row != null
+      ? row.leave
+      : LeaveCut.of(type, base,
+          sick: sick, personal: personal, empDays: emp,
+          override: row != null && row.leave.sick == sick && row.leave.personal == personal ? row.leave.override : null);
 
   /// 預估用的分類：月薪只有國定假日（ops 0360）
   LsaHours? _estLsa(DateTime month, String personId, String type, List<PayDay> days) => _payOt.otMode != 'lsa'
@@ -10501,6 +10692,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       final emp = typ == 'daily' ? null : pub ? draft?.employedDays : draft?.empDaysOverride ?? src.emp.days;
       final useDays = typ != 'daily' ? emp : basis == 'payroll' ? (peDays ?? 0) : (days + leave).toDouble();
       final useHours = basis == 'payroll' ? (peHours ?? 0) : (typ == 'hourly' ? hours : null);
+      final lv = _estLeave(typ, amt, src.sick, src.personal, emp, draft, pub);
       // 應發：只算收入（勞健保、所得稅、扣項不扣）
       final income = PayExtras(
         attendanceBonus: draft?.extras.attendanceBonus ?? 0,
@@ -10527,6 +10719,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             bonus: draft?.bonus ?? 0,
             extras: income,
             lsa: sl ?? const LsaHours(),
+            leaveCut: lv.amount,
           );
       rows.add(PayrollEstimateRow(
         personId: p.id,
@@ -10540,12 +10733,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         schedPaidDays: (days + leave).toDouble(),
         schedHours: hours,
         untimed: untimed,
-        extra: ((gross(0, 0) ?? 0) - (typ == 'monthly' ? roundYuan(amt - payrollPartCut(typ, amt, emp)) : 0)).toDouble(),
+        extra: ((gross(0, 0) ?? 0) - (typ == 'monthly' ? roundYuan(amt - payrollPartCut(typ, amt, emp) - lv.amount) : 0)).toDouble(),
         estimate: gross(useDays, useHours)?.toDouble(),
         actual: pub && draft != null ? draft.laborCost : null, // 已發布：人事成本（同資料庫 0208：實際入帳＋代扣）
         published: pub,
         schedLsa: basis == 'schedule' && typ != 'monthly' ? sl : null,
         lsaExtra: lsaExtra,
+        leave: lv,
       ));
     }
     return PayrollEstimate(rows);
@@ -10611,6 +10805,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }) async {
     _roGuard();
     _payNeedManager();
+    _payLock(storeId, month);
     final k = _payKey(storeId, month), r = _payRows[k]?[personId];
     if (r == null) throw Exception('message: 這個人這個月還沒有薪資，請先帶入,');
     if (personId == _paySelf(k)) throw Exception('message: 你自己的薪資由老闆處理,');
@@ -10691,6 +10886,14 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       final v = adjust.pension;
       self = v == null || v == payrollPensionDue(r.payType, month: penMonth, empDays: emp ?? empAuto) ? null : v;
     }
+    var cut = r.leave.override;
+    if (adjust != null && adjust.setLeaveCut) {
+      final v = adjust.leaveCut;
+      if (v != null && v != 0 && (r.payType != 'monthly' || !r.leave.any)) {
+        throw Exception('message: 請假扣薪只有月薪、這個月有劃病假或事假的人才能填,');
+      }
+      cut = v == null || v == LeaveCut.of(r.payType, r.baseAmount, sick: r.leave.sick, personal: r.leave.personal, empDays: emp ?? empAuto).amount ? null : v;
+    }
     final n = _payCalc(
       PayrollRow(
         personId: r.personId,
@@ -10733,6 +10936,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         pensionOverride: self,
         holidays: hols,
         payDays: r.payDays,
+        leave: LeaveCut(sick: r.leave.sick, personal: r.leave.personal, override: cut),
       ),
     );
     if (ex.cashPaid > (n.gross ?? 0)) {
@@ -10761,6 +10965,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<void> publishPayroll(String storeId, DateTime month, {PayrollReport? seen}) async {
     _roGuard();
     _payNeedManager();
+    _payLock(storeId, month);
     final k = _payKey(storeId, month), rows = _payRows[k];
     if (rows == null) throw Exception('message: 這個月還沒有薪資,');
     final names = (await payrollReport(storeId, month)).missingNames;
@@ -10778,6 +10983,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   ) async {
     _roGuard();
     if (_isStaff || _isManager) throw Exception('message: 只有老闆能重新開啟,');
+    _payLock(storeId, month);
     final k = _payKey(storeId, month);
     _payStatus[k] = 'draft';
     _payRows[k]?.updateAll((_, r) => _payCalc(r, status: 'draft'));
@@ -11211,6 +11417,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final last = DateTime(payMonth.year, payMonth.month + 1, 0).day;
     return DateTime(payMonth.year, payMonth.month, day.clamp(1, last));
   }
+
+  @override
+  Future<List<(DateTime, PayableItem)>> payablesExport(String storeId, DateTime from, DateTime to) async => [
+        for (var m = DateTime(from.year, from.month); !m.isAfter(to); m = DateTime(m.year, m.month + 1))
+          for (final i in await payablesMonth(storeId, m)) (m, i),
+      ];
 
   @override
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async {
@@ -11857,7 +12069,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         final month = months[d.year * 12 + d.month]!;
         final names = [
           for (final p in month.people)
-            if (!const ['休', '指休', '特休', ''].contains(month.mark(p.id, d.day) ?? '')) p.fullName ?? p.name,
+            if (ShiftMonth.isOn(month.mark(p.id, d.day))) p.fullName ?? p.name,
         ];
         return names.isEmpty ? null : '${md(d)}（${wd[d.weekday]}）${names.length} 人：${names.join('、')}';
       }
@@ -12035,7 +12247,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             enabled: true,
             publicKey: _storeKinds[storeId] == 'drink' ? 'demodrink00000000000000000000000' : 'demo0000000000000000000000000000',
             followHours: true,
-            autoDone: false);
+            autoDone: false, cashFloat: 0);
         if (_posEmptyStart.contains(storeId)) return PosMenu(settings: settings);
         // 飲料店的範例＝手搖飲範本（大小杯、甜度冰塊；ops 0343），收款多一個外送平台
         if (_storeKinds[storeId] == 'drink') {
@@ -12083,7 +12295,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         PosItem(id: 'pi-soy', categoryId: 'pc-drink', name: '豆漿', price: 20, sortOrder: 2, groupIds: ['pg-size-soy', 'pg-ice']),
       ],
       groups: [add, milkSize, soySize, ice],
-      settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000', followHours: true, autoDone: false),
+      settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000', followHours: true, autoDone: false, cashFloat: 0),
     );
   }
 
@@ -12254,6 +12466,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       payMethods: methods,
       defaultDine: v['default_dine'] as String?,
       autoDone: v['auto_done'] as bool?,
+      cashFloat: v['cash_float'] as int?,
     )));
   }
 
@@ -12271,7 +12484,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       DateTime? pickupAt,
       String? tableId,
       int? expectedTotal,
-      PosDiscount? discount}) async {
+      PosDiscount? discount,
+      List<PosPart> pays = const []}) async {
     _roGuard();
     // 同資料庫 0302：同一個代號再送＝照那張單原本的樣子回，不再收款
     final had = (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.clientKey == clientKey).firstOrNull;
@@ -12283,16 +12497,23 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (expectedTotal != null && expectedTotal != total) {
       throw Exception('message: POS_PRICE：價錢剛剛改過了，現在合計 $total 元，請確認後再送出,');
     }
+    if (pays.isNotEmpty) _posCheckParts(pays, total);
     if (pay == 'cash' && received != null && received < total) throw Exception('message: POS_PAY：收到的錢比應收的 $total 元少,');
-    if (pay != null) _posCheckPayment(storeId, pay, bizToday());
+    for (final m in [if (pays.isEmpty && pay != null) pay, for (final p in pays) p.method]) {
+      _posCheckPayment(storeId, m, bizToday());
+    }
     // 同資料庫 pos_order_create：桌子要是這家店的、只有內用
     final table = tableId == null ? null : (_posTables[storeId] ?? const <PosTable>[]).where((t) => t.id == tableId && t.active).firstOrNull;
     if (tableId != null && table == null) throw Exception('message: POS_ITEMS：這張桌子不能用,');
     if (table != null && dine != 'in') throw Exception('message: POS_ITEMS：外帶不用選桌子,');
     final r = await posCreateOrder(storeId, clientKey: clientKey, source: source, dine: dine, lines: lines,
         note: note, guestName: guestName, phoneTail: phoneTail, pickupAt: pickupAt, tableName: table?.name, discount: discount);
-    if (pay != null) await posPayOrder(r.id, pay, received: received);
-    return (id: r.id, number: r.number, total: total, paid: pay != null, again: false);
+    if (table != null) {
+      final (store, i) = _posFind(r.id);
+      _posOrdersBy[store]![i] = _posInfoOf(_posOrdersBy[store]![i], tableId: table.id, tableName: table.name, dine: dine);
+    }
+    if (pay != null || pays.isNotEmpty) await posPayOrder(r.id, pay ?? 'split', received: received, pays: pays);
+    return (id: r.id, number: r.number, total: total, paid: pay != null || pays.isNotEmpty, again: false);
   }
 
   @override
@@ -12610,6 +12831,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (lines.isEmpty) throw Exception('message: POS_ITEMS：還沒點東西,');
     return [
       for (final l in lines) () {
+        // 菜單沒有的東西（同資料庫 0368）
+        if (l.isCustom) {
+          if (l.name.trim().isEmpty || l.name.trim().length > 30 || l.unitPrice < 1 || l.unitPrice > 99999) {
+            throw Exception('message: POS_ITEMS：菜單沒有的東西，請填名稱（30 字內）和 1～99999 元');
+          }
+          return PosOrderLine(id: 'pl-${++_posSeq}', name: l.name.trim(), unitPrice: l.unitPrice, qty: l.qty, lineTotal: l.unitPrice * l.qty, note: l.note, custom: true);
+        }
         final it = m.items.where((i) => i.id == l.itemId && i.active).firstOrNull;
         if (it == null) throw Exception('message: POS_ITEMS：有餐點已經下架，請重新整理菜單,');
         if (it.soldOut) throw Exception('message: POS_SOLD_OUT：「${it.name}」賣完了,');
@@ -12634,10 +12862,15 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   PosOrder _posCopy(PosOrder o,
           {String? status, String? make, String? pay, String? method, int? received, bool clearReceived = false,
           List<PosOrderLine>? lines, String? note, DateTime? editedAt, String? cancelReason, DateTime? paidDay,
-          DateTime? cancelledAt, int? total, int? discount, PosDiscount? Function()? rule, bool keepTotal = false, String? paidBy}) {
+          DateTime? cancelledAt, int? total, int? discount, PosDiscount? Function()? rule, bool keepTotal = false, String? paidBy,
+          List<PosPart>? pays, int refund = 0, DateTime? refundDay}) {
     if (cancelledAt != null) _posCancelledAt[o.id] = cancelledAt;
     return PosOrder(
-        id: o.id, bizDate: o.bizDate, paidBizDate: paidDay ?? o.paidBizDate, number: o.number, source: o.source, dine: o.dine, tableName: o.tableName,
+        id: o.id, bizDate: o.bizDate, paidBizDate: paidDay ?? o.paidBizDate, number: o.number, source: o.source, dine: o.dine, tableName: o.tableName, tableId: o.tableId,
+        pays: pays ?? o.pays,
+        refundBizDate: refundDay ?? o.refundBizDate,
+        refunded: o.refunded + refund,
+        refundedDay: refundDay == null ? o.refundedDay : refund + (o.refundBizDate != null && _day(o.refundBizDate!) == _day(refundDay) ? o.refundedDay : 0),
         paidAt: o.paidAt ?? (pay == 'paid' ? DateTime.now() : null),
         status: status ?? o.status, makeStatus: make ?? o.makeStatus, payStatus: pay ?? o.payStatus,
         payMethod: method ?? o.payMethod,
@@ -12804,8 +13037,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (!ready) _posReadyAt.remove(now.id);
     _posPublishCall(store);
     // 同資料庫觸發器（ops 0278）：收款、退款一變，那天的每日營收自動跟著改
-    if (now.payStatus != old.payStatus || now.payMethod != old.payMethod) {
-      _posSyncRevenue(store, now.paidBizDate ?? now.bizDate);
+    if (now.payStatus != old.payStatus || now.payMethod != old.payMethod || !identical(now.pays, old.pays) || now.refunded != old.refunded) {
+      for (final d in {now.paidBizDate ?? now.bizDate, if (now.refunded != old.refunded) now.refundBizDate ?? bizToday()}) {
+        _posSyncRevenue(store, d);
+      }
     }
   }
 
@@ -12851,7 +13086,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             sales.where((l) => l.bucket == 'food').firstOrNull ??
             sales.firstOrNull)
         ?.id;
-    final sum = _posDaySummaryOf(storeId, day);
+    final sum = _posDaySummaryOf(storeId, day, netted: true);
+    // 退前幾天的單、改退現金的：不從那天的格子扣，記在點單退款（同資料庫 app.pos_cross_day_refund）
+    final other = [for (final x in _posMoves(storeId, day)) if (!x.netted) ...x.pays];
+    final back = -posPartsSum(other).toDouble(), backCash = -posPartsSum(other.where((p) => p.method == 'cash')).toDouble();
     final calc = <String, double>{};
     for (final e in sum.byMethod.entries) {
       final id = _posPayLine(pays, e.key);
@@ -12877,7 +13115,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         lines.remove(k);
       }
     }
-    if (had == null && lines.isEmpty) return;
+    if (had == null && lines.isEmpty && back == 0) return;
     final id = had?.id ?? 'rev${++_seq}';
     list.removeWhere((e) => e.id == had?.id);
     // 實點現金、差額原因、來客數、備註照舊（GPT 第四輪 P0：原本實點現金會被清掉）
@@ -12885,7 +13123,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         id: id, bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note,
         cashCounted: had?.cashCounted, gapReason: had?.gapReason, gapPending: had?.gapPending ?? false,
         // 退款／折讓（ops 0288）照舊，不然點單一收款手記的退款就被清成 0（Codex P2）
-        refund: had?.refund ?? 0, posRefund: had?.posRefund ?? 0, posRefundCash: had?.posRefundCash ?? 0, refundCash: had?.refundCash ?? 0));
+        refund: had?.refund ?? 0, posRefund: back, posRefundCash: backCash, refundCash: had?.refundCash ?? 0));
     _posRevLines[id] = pos;
   }
 
@@ -12949,12 +13187,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (o.payStatus != 'unpaid') throw Exception('message: POS_STATE：已經收款的單不能改；要加點請另開一張追加單,');
     if (o.makeStatus == 'served') throw Exception('message: POS_STATE：已經出餐了；要加點請另開一張追加單,');
     final priced = _posPrice(store, lines);
-    String sig(String? item, List<Map<String, dynamic>> opts, String? n, int q) => '$item|${opts.map((x) => x['name']).join(',')}|${n ?? ''}|$q';
-    final done = {for (final l in o.lines) if (l.done) sig(l.itemId, l.options, l.note, l.qty)};
+    String sig(PosOrderLine l) => '${l.itemId ?? '${l.name}${l.unitPrice}'}|${l.options.map((x) => x['name']).join(',')}|${l.note ?? ''}|${l.qty}';
+    final done = {for (final l in o.lines) if (l.done) sig(l)};
     final kept = [
       for (final l in priced)
         PosOrderLine(id: l.id, itemId: l.itemId, name: l.name, unitPrice: l.unitPrice, qty: l.qty, options: l.options,
-            lineTotal: l.lineTotal, note: l.note, categoryId: l.categoryId, done: done.contains(sig(l.itemId, l.options, l.note, l.qty)))
+            lineTotal: l.lineTotal, note: l.note, categoryId: l.categoryId, custom: l.custom, done: done.contains(sig(l)))
     ];
     _posOrdersBy[store]![i] = _posDiscounted(
         _posCopy(o, lines: kept, note: note, editedAt: DateTime.now(), make: o.makeStatus == 'done' ? 'doing' : null),
@@ -12971,7 +13209,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     return _posCopy(o, total: sum - off, discount: off, rule: () => rule, lines: [
       for (final (i, l) in o.lines.indexed)
         PosOrderLine(id: l.id, itemId: l.itemId, name: l.name, unitPrice: l.unitPrice, qty: l.qty, options: l.options, lineTotal: l.lineTotal,
-            note: l.note, done: l.done, categoryId: l.categoryId, discount: shares[i])
+            note: l.note, done: l.done, categoryId: l.categoryId, custom: l.custom, discount: shares[i])
     ]);
   }
 
@@ -13067,8 +13305,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
 
   @override
   Future<PosPayResult> posPayOrder(String orderId, String method,
-      {int? received, int? expectedTotal, bool? expectUnpaid}) async {
+      {int? received, int? expectedTotal, bool? expectUnpaid, List<PosPart> pays = const []}) async {
     _roGuard();
+    final kind = pays.isEmpty ? method : 'split';
     var already = false;
     String? now;
     final (store, i) = _posFind(orderId);
@@ -13076,7 +13315,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       if (o.status == 'cancelled') throw Exception('message: POS_STATE：這張單已經取消了,');
       if (o.payStatus == 'refunded') throw Exception('message: POS_STATE：這張單已經退款了,');
       // 同資料庫 0302：已經收好了（同一種，或從待收款按的）就什麼都不改
-      if (o.payStatus == 'paid' && (o.payMethod == method || expectUnpaid == true)) {
+      if (o.payStatus == 'paid' && ((o.payMethod == kind && _samePays(o.pays, pays)) || expectUnpaid == true)) {
         already = true;
         now = o.payMethod;
         return o;
@@ -13084,33 +13323,51 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       if (expectedTotal != null && expectedTotal != o.total) {
         throw Exception('message: POS_PRICE：這張單剛剛被改過，現在要收 ${o.total} 元，請重新確認,');
       }
-      if (method == 'cash' && received != null && received < o.total) {
-        throw Exception('message: POS_PAY：收到的錢比應收的 ${o.total} 元少,');
+      if (o.payStatus == 'paid' && o.refunded > 0) throw Exception('message: POS_STATE：這張單退過其中幾樣了，不能再改付款方式,');
+      if (pays.isNotEmpty) _posCheckParts(pays, o.total);
+      final due = posCashDue(kind, o.total, pays), cash = kind == 'cash' || due > 0;
+      if (cash && received != null && received < due) {
+        throw Exception('message: POS_PAY：收到的錢比應收的 $due 元少,');
       }
-      _posCheckPayment(store, method, o.paidBizDate ?? bizToday());
+      for (final m in pays.isEmpty ? [method] : [for (final p in pays) p.method]) {
+        _posCheckPayment(store, m, o.paidBizDate ?? bizToday());
+      }
       // 收好錢就算完成（同資料庫 0363）：預訂晚點來拿的照樣留著
       final auto = o.payStatus != 'paid' && o.pickupAt == null && (_posMenuOf(store).settings.autoDone ?? false);
-      return _posCopy(o, pay: 'paid', method: method, received: method == 'cash' ? received : null, clearReceived: true,
+      return _posCopy(o, pay: 'paid', method: kind, pays: pays, received: cash ? received : null, clearReceived: true,
           status: o.status == 'pending' ? 'open' : null, paidDay: o.paidBizDate ?? bizToday(),
           make: auto ? 'served' : null, paidBy: currentUserId);
     });
     final o = _posOrdersBy[store]![i];
     return (
       already: already,
-      method: now ?? method,
-      change: !already && method == 'cash' && received != null ? received - o.total : null,
+      method: now ?? kind,
+      change: !already && received != null && posCashDue(kind, o.total, pays) > 0 ? received - posCashDue(kind, o.total, pays) : null,
     );
   }
 
+  static bool _samePays(List<PosPart> a, List<PosPart> b) =>
+      a.length == b.length && [for (final (i, p) in a.indexed) p == b[i]].every((x) => x);
+
+  /// 分開付的每一筆（同資料庫 app.pos_pays_clean）
+  void _posCheckParts(List<PosPart> pays, int total) {
+    if (pays.length < 2 || pays.length > posPartsMax) throw Exception('message: POS_PAY：分開付款要分成 2～6 筆,');
+    if (pays.any((p) => p.amount < 1 || !posPayMethods.contains(p.method))) throw Exception('message: POS_PAY：分開付的每一筆至少 1 元,');
+    if (posPartsSum(pays) != total) {
+      throw Exception('message: POS_PAY：分開付的加起來是 ${posPartsSum(pays)} 元，應收 $total 元，對不起來,');
+    }
+  }
+
   @override
-  Future<void> posChangePay(String orderId, String method, {required String? expect}) async {
+  Future<void> posChangePay(String orderId, String method,
+      {required String? expect, List<PosPart> pays = const [], List<PosPart> expectPays = const []}) async {
     _roGuard();
     final (store, i) = _posFind(orderId);
     final o = _posOrdersBy[store]![i];
     if (!o.isPaid) throw Exception('message: POS_STATE：這張單${o.payStatus == 'refunded' ? '已經退款了' : '還沒收款'}，沒有付款方式可以改,');
-    if (o.payMethod == method) return;
-    if (o.payMethod != expect) throw Exception('message: POS_STATE：這張單的付款方式剛剛被別人改過了，請重新確認,');
-    await posPayOrder(orderId, method);
+    if (o.payMethod == (pays.isEmpty ? method : 'split') && _samePays(o.pays, pays)) return;
+    if (o.payMethod != expect || !_samePays(o.pays, expectPays)) throw Exception('message: POS_STATE：這張單的付款方式剛剛被別人改過了，請重新確認,');
+    await posPayOrder(orderId, method, pays: pays);
   }
 
   @override
@@ -13120,6 +13377,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final o = _posOrdersBy[store]![i];
     if (o.payStatus == 'unpaid') return;
     if (!o.isPaid) throw Exception('message: POS_STATE：這張單已經退款了，不能復原,');
+    if (o.refunded > 0) throw Exception('message: POS_STATE：這張單退過其中幾樣了，不能復原,');
     if (DateTime.now().difference(o.paidAt ?? DateTime.now()) > const Duration(minutes: 2)) {
       throw Exception('message: POS_STATE：收款超過 2 分鐘，不能直接復原。收錯了請找老闆或店長退款,');
     }
@@ -13154,13 +13412,250 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       }
       if (expectPaid != null && o.isPaid != expectPaid) {
         throw Exception(o.isPaid
-            ? 'message: POS_STATE：這張單剛剛有人收款了，現在取消會變成退款 ${o.total} 元，請重新確認,'
+            ? 'message: POS_STATE：這張單剛剛有人收款了，現在取消會變成退款 ${o.total - o.refunded} 元，請重新確認,'
             : 'message: POS_STATE：這張單的付款狀態剛剛變了，請重新確認,');
       }
+      if (o.isPaid) return _posRefunded(o, null, reason.trim(), null).order;
       return _posCopy(o, status: 'cancelled', pay: o.payStatus == 'paid' ? 'refunded' : null, cancelReason: reason.trim(),
           cancelledAt: DateTime.now());
     });
     return already;
+  }
+
+  // ---- 只退幾樣、改單資訊、交班點錢、誰按的、照另一家店的菜單（同資料庫 0368）----
+  /// 每退一次一筆：哪一張、哪天、從哪裡退出去、退了哪幾行多少、是不是退回原本的方式
+  final _posRefunds = <({String store, String order, DateTime day, DateTime at, int amount, List<PosPart> pays, bool sameWay, bool whole, String reason, String who, Map<String, ({int qty, int amount})> lines})>[];
+  final _posRefundRequests = <String, PosRefundResult>{};
+
+  /// 每種付款方式還有多少可以退（同 app.pos_pays_left）
+  List<PosPart> _posLeft(PosOrder o) {
+    final back = [for (final r in _posRefunds) if (r.order == o.id && r.sameWay) ...r.pays];
+    return [
+      for (final p in posPartsByMethod(o.pays.isEmpty ? [(method: o.payMethod ?? 'other', amount: o.total)] : o.pays))
+        (method: p.method, amount: p.amount - posPartsSum(back.where((x) => x.method == p.method)))
+    ]..sort((a, b) => (a.method == 'cash' ? 0 : 1).compareTo(b.method == 'cash' ? 0 : 1));
+  }
+
+  /// 退 [items]（null＝剩下的全部）：回改好的單，順便記一筆退款
+  ({PosOrder order, int amount, List<PosPart> pays}) _posRefunded(PosOrder o, List<PosRefundItem>? items, String reason, String? from) {
+    final day = bizToday(), lines = <String, ({int qty, int amount})>{};
+    for (final x in items ?? const <PosRefundItem>[]) {
+      final l = o.lines.where((l) => l.id == x.id).firstOrNull;
+      if (l == null || x.qty < 1 || x.qty > l.leftQty) throw Exception('message: POS_STATE：有一樣剛剛退過了，請重新打開這張單,');
+    }
+    if (items != null && items.isEmpty) throw Exception('message: POS_ITEMS：請選要退哪幾樣,');
+    final next = [
+      for (final l in o.lines)
+        () {
+          final n = items == null ? l.leftQty : items.where((x) => x.id == l.id).firstOrNull?.qty ?? 0;
+          if (n == 0) return l;
+          final back = posRefundOf(l, n);
+          lines[l.id] = (qty: n, amount: back);
+          return l.withRefund(n, back);
+        }()
+    ];
+    final whole = next.every((l) => l.leftQty <= 0);
+    // 範例單沒有明細金額對不起來的時候（舊資料）：整張退照總額
+    final amount = whole ? o.total - o.refunded : lines.values.fold<int>(0, (s, x) => s + x.amount);
+    final left = _posLeft(o);
+    var pays = <PosPart>[], same = true;
+    final one = left.where((p) => p.amount >= amount && (from == null || p.method == from)).firstOrNull;
+    if (amount > 0) {
+      if (one != null) {
+        pays = [(method: one.method, amount: amount)];
+      } else if (from == 'cash') {
+        pays = [(method: 'cash', amount: amount)];
+        same = false;
+      } else if (from != null) {
+        throw Exception('message: POS_PAY：那一種付款方式只剩 ${left.where((p) => p.method == from).firstOrNull?.amount ?? 0} 元可以退，請換一種,');
+      } else {
+        var rest = amount;
+        for (final p in left) {
+          final a = math.min(p.amount, rest);
+          if (a > 0) pays.add((method: p.method, amount: a));
+          rest -= a;
+        }
+      }
+    }
+    final (store, _) = _posFind(o.id);
+    _posRefunds.add((store: store, order: o.id, day: day, at: DateTime.now(), amount: amount, pays: pays, sameWay: same, whole: whole, reason: reason, who: booksMe(store), lines: lines));
+    return (
+      order: _posCopy(o, lines: next, keepTotal: true, refund: amount, refundDay: day,
+          status: whole ? 'cancelled' : null, pay: whole ? 'refunded' : null, cancelReason: whole ? reason : null, cancelledAt: whole ? DateTime.now() : null),
+      amount: amount,
+      pays: pays,
+    );
+  }
+
+
+  @override
+  Future<PosRefundResult> posRefundOrder(String orderId,
+      {List<PosRefundItem>? items, required String reason, String? from, required int seenRefunded, required String requestId}) async {
+    _roGuard();
+    if (reason.trim().isEmpty) throw Exception('message: POS_STATE：請寫退款原因（60 字內）,');
+    if (_posRefundRequests[requestId] case final r?) return r;
+    final (store, i) = _posFind(orderId);
+    final o = _posOrdersBy[store]![i];
+    if (!booksManager(store)) throw Exception('message: 退款請找老闆或店長,');
+    if (o.payStatus == 'refunded') return (amount: 0, pays: const <PosPart>[], already: true);
+    if (!o.isPaid) throw Exception('message: POS_STATE：這張單還沒收錢，直接取消就好,');
+    if (o.refunded != seenRefunded) throw Exception('message: POS_STATE：這張單剛剛有人退過了，請重新打開這張單,');
+    late ({PosOrder order, int amount, List<PosPart> pays}) r;
+    _posPut(orderId, (o) => (r = _posRefunded(o, items, reason.trim(), from)).order);
+    return _posRefundRequests[requestId] = (amount: r.amount, pays: r.pays, already: false);
+  }
+
+  PosOrder _posInfoOf(PosOrder o, {DateTime? pickupAt, String? guestName, String? phoneTail, required String dine, String? tableId, String? tableName}) => PosOrder(
+      id: o.id, bizDate: o.bizDate, paidBizDate: o.paidBizDate, refundBizDate: o.refundBizDate, paidAt: o.paidAt, number: o.number, source: o.source, dine: dine, tableName: tableName,
+      tableId: tableId, status: o.status, makeStatus: o.makeStatus, payStatus: o.payStatus, payMethod: o.payMethod, total: o.total, itemCount: o.itemCount, note: o.note,
+      guestName: guestName, phoneTail: phoneTail, cashReceived: o.cashReceived, parentId: o.parentId, createdAt: o.createdAt, editedAt: o.editedAt, cancelReason: o.cancelReason,
+      lines: o.lines, clientKey: o.clientKey, pickupAt: pickupAt, discount: o.discount, discountRule: o.discountRule, paidBy: o.paidBy, pays: o.pays, refunded: o.refunded, refundedDay: o.refundedDay);
+
+  @override
+  Future<void> posOrderInfo(PosOrder seen, {DateTime? pickupAt, String? guestName, String? phoneTail, required String dine, String? tableId}) async {
+    _roGuard();
+    String? text(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
+    final (store, i) = _posFind(seen.id);
+    final o = _posOrdersBy[store]![i];
+    if (!o.isOpen || o.makeStatus == 'served') throw Exception('message: POS_STATE：這張單已經${o.status == 'cancelled' ? '取消' : '完成'}，不能改了,');
+    if ((o.pickupAt, o.guestName, o.phoneTail, o.dine, o.tableName) != (seen.pickupAt, seen.guestName, seen.phoneTail, seen.dine, seen.tableName)) {
+      throw const StaleWrite('別台剛剛改過這張單，為了不蓋掉，這次沒有存。請重新打開這張單');
+    }
+    if (text(phoneTail) case final t? when !RegExp(r'^\d{4}$').hasMatch(t)) throw Exception('message: POS_ITEMS：電話末碼請填 4 個數字,');
+    final table = (_posTables[store] ?? const <PosTable>[]).where((t) => t.id == tableId).firstOrNull;
+    if (table != null && dine != 'in') throw Exception('message: POS_ITEMS：外帶不用選桌子,');
+    _posOrdersBy[store]![i] = _posInfoOf(o, pickupAt: pickupAt, guestName: text(guestName), phoneTail: text(phoneTail), dine: dine, tableId: table?.id, tableName: table?.name);
+  }
+
+  final _posCounts = <String, List<PosCashCount>>{};
+  final _posCountRequests = <String, PosCashCounted>{};
+
+  @override
+  Future<PosCashCounted> posCashCountAdd(String storeId, {required String requestId, required double counted, bool take = false, String? note}) async {
+    _roGuard();
+    if (_posCountRequests[requestId] case final r?) return r;
+    if (counted < 0 || counted > 1000000) throw Exception('message: POS_CASH：請填抽屜裡點到多少（0～1000000）,');
+    final day = bizToday(), before = await posCashCounts(storeId, day);
+    final fl = (_posMenuOf(storeId).settings.cashFloat ?? 0).toDouble();
+    final rev = _revList(storeId).where((e) => _sameDay(e.bizDate, day)).firstOrNull;
+    final expected = (rev?.cashExpected ?? 0) - (_drawerOn(storeId, day)?.amount ?? 0);
+    final diff = counted - fl - expected + posTakenSum(before), taken = take ? math.max(counted - fl, 0.0) : 0.0;
+    final c = PosCashCount(
+        id: 'pc-${++_posSeq}', at: DateTime.now(), who: booksMe(storeId), counted: counted, cashFloat: fl, taken: taken, expected: expected,
+        diff: diff, shiftDiff: diff - (before.lastOrNull?.diff ?? 0), note: (note ?? '').trim().isEmpty ? null : note!.trim(), canVoid: true);
+    (_posCounts['$storeId|${_day(day)}'] ??= []).add(c);
+    return _posCountRequests[requestId] = (counted: counted, taken: taken, shiftDiff: c.shiftDiff, expected: expected);
+  }
+
+  @override
+  Future<List<PosCashCount>> posCashCounts(String storeId, DateTime day) async {
+    final list = _posCounts['$storeId|${_day(day)}'] ?? const <PosCashCount>[];
+    return [
+      for (final (i, c) in list.indexed)
+        i == list.length - 1
+            ? c
+            : PosCashCount(id: c.id, at: c.at, who: c.who, counted: c.counted, cashFloat: c.cashFloat, taken: c.taken, expected: c.expected, diff: c.diff, shiftDiff: c.shiftDiff, note: c.note)
+    ];
+  }
+
+  @override
+  Future<PosDrawerSetup?> posDrawerSetup(String storeId, DateTime day) async {
+    final fl = _posMenuOf(storeId).settings.cashFloat;
+    if (fl == null || await storeOrderMode(storeId) != 'pos') return null;
+    return (cashFloat: _posFloatUsed['$storeId|${_day(day)}'] ?? fl.toDouble(), taken: posTakenSum(await posCashCounts(storeId, day)));
+  }
+
+  /// 那天點現金時用的找零金（同 daily_revenue.cash_float）
+  final _posFloatUsed = <String, double>{};
+
+  @override
+  Future<void> posCashCountVoid(String id) async {
+    _roGuard();
+    for (final l in _posCounts.values) {
+      if (l.isNotEmpty && l.last.id == id) {
+        l.removeLast();
+        return;
+      }
+      if (l.any((c) => c.id == id)) throw Exception('message: POS_STATE：後面又點過了，只能改最後一次,');
+    }
+  }
+
+  @override
+  Future<PosDayEvents> posDayEvents(String storeId, DateTime day) async {
+    if (!booksManager(storeId)) throw Exception('message: 只有老闆、店長看得到是誰按的,');
+    final all = _posOrdersBy[storeId] ?? const <PosOrder>[];
+    PosOrder? of(String id) => all.where((o) => o.id == id).firstOrNull;
+    return PosDayEvents(
+      discounts: [
+        for (final o in all)
+          if (o.isPaid && o.discount > 0 && _day(o.paidBizDate ?? o.bizDate) == _day(day))
+            PosDayEvent(orderId: o.id, number: o.number, at: o.createdAt, who: booksMe(storeId), amount: o.discount, total: o.total, rule: o.discountRule)
+      ],
+      refunds: [
+        for (final r in _posRefunds)
+          if (r.store == storeId && _day(r.day) == _day(day))
+            if (of(r.order) case final o?)
+              PosDayEvent(orderId: o.id, number: o.number, at: r.at, who: r.who, amount: r.amount, reason: r.reason, whole: r.whole, pays: r.pays, sameWay: r.sameWay, bizDate: o.bizDate,
+                  items: [for (final l in o.lines) if (r.lines[l.id] case final x?) (name: l.name, qty: x.qty)])
+      ],
+      cancels: [
+        for (final o in all)
+          if (o.status == 'cancelled' && o.payStatus == 'unpaid' && _day(_posCancelledAt[o.id] ?? o.bizDate) == _day(day))
+            PosDayEvent(orderId: o.id, number: o.number, at: _posCancelledAt[o.id] ?? o.createdAt, who: booksMe(storeId), amount: o.total, reason: o.cancelReason)
+      ],
+    );
+  }
+
+  /// 示範版只照名稱對：沒有的加進來、同名的換價錢（選項沿用那家的那幾組）
+  @override
+  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false, String? expect}) async {
+    _roGuard();
+    if (!booksManager(fromStoreId) || !booksManager(toStoreId)) throw Exception('message: 只能照自己另一家店的菜單，而且兩家店都要是老闆或店長,');
+    final a = _posMenuOf(fromStoreId), b = _posMenuOf(toStoreId);
+    final src = [for (final i in a.items) if (i.active) i];
+    if (src.isEmpty) throw Exception('message: POS_MENU：那家店的菜單是空的,');
+    PosItem? same(PosItem i) => b.items.where((x) => x.name == i.name).firstOrNull;
+    final adds = [for (final i in src) if (same(i) == null) i];
+    final changes = [for (final i in src) if (same(i) case final x? when x.price != i.price || !x.active) (from: x, to: i)];
+    final sig = [for (final i in src) '${i.id}|${i.name}|${i.price}|${same(i)?.id}|${same(i)?.price}|${same(i)?.active}'].join(';');
+    if (apply && expect != sig && (adds.isNotEmpty || changes.isNotEmpty)) {
+      throw Exception('message: POS_STALE：剛剛有人改過其中一家的菜單，這次沒有改。請再按一次「照另一家店的菜單」，重新看會改什麼,');
+    }
+    if (apply) {
+      final cats = [...b.categories];
+      String? catOf(PosItem i) {
+        final c = a.categories.where((c) => c.id == i.categoryId).firstOrNull;
+        if (c == null) return null;
+        var mine = cats.where((x) => x.name == c.name).firstOrNull;
+        if (mine == null) cats.add(mine = PosCategory(id: 'pc-${++_posSeq}', name: c.name, sortOrder: cats.length));
+        return mine.id;
+      }
+
+      final groups = [...b.groups, for (final g in a.groups) if (!b.groups.any((x) => x.id == g.id)) g];
+      final added = [
+        for (final i in adds)
+          PosItem(id: 'pi-${++_posSeq}', categoryId: catOf(i), name: i.name, price: i.price, sortOrder: i.sortOrder, groupIds: i.groupIds, featured: i.featured, description: i.description)
+      ];
+      _setMenu(toStoreId, b.copyWith(categories: cats, groups: groups, items: [
+        for (final x in b.items) changes.where((c) => c.from.id == x.id).firstOrNull == null ? x : x.copyWith(price: changes.firstWhere((c) => c.from.id == x.id).to.price, active: true),
+        ...added,
+      ]));
+    }
+    return PosMenuCopy(
+      sig: sig,
+      applied: apply,
+      same: src.length - adds.length - changes.length,
+      extra: b.items.where((x) => !src.any((i) => i.name == x.name)).length,
+      adds: [for (final i in adds) (name: i.name, price: i.price)],
+      changes: [for (final c in changes) (name: c.to.name, from: c.from.price, to: c.to.price)],
+    );
+  }
+
+  @override
+  Future<List<PosOrder>> posOrdersBetween(String storeId, DateTime from, DateTime to) async {
+    DateTime d0(DateTime d) => DateTime(d.year, d.month, d.day);
+    bool within(DateTime? d) => d != null && !d0(d).isBefore(d0(from)) && !d0(d).isAfter(d0(to));
+    return [for (final o in _posOrdersOf(storeId)) if (within(o.bizDate) || within(o.paidBizDate)) o];
   }
 
   @override
@@ -13197,40 +13692,66 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     return path;
   }
 
-  PosDaySummary _posDaySummaryOf(String storeId, DateTime date) {
+  /// 那天的錢（同資料庫 app.pos_pay_moves、pos_item_moves）：收進來正的、退出去負的。
+  /// netted＝從那天收款的格子直接扣（同一天收、退回原本的付款方式）；其他的記在「點單退款」那一格
+  List<({PosOrder order, bool paid, bool netted, List<PosPart> pays, Map<String, int> lines})> _posMoves(String storeId, DateTime date) {
+    final orders = _posOrdersBy[storeId] ?? const <PosOrder>[], d = _day(date);
+    String paidOn(PosOrder o) => _day(o.paidBizDate ?? o.bizDate);
+    return [
+      for (final o in orders)
+        if ((o.isPaid || (o.payStatus == 'refunded' && _posRefunds.any((r) => r.order == o.id))) && paidOn(o) == d)
+          (order: o, paid: true, netted: true, pays: o.pays.isEmpty ? [(method: o.payMethod ?? 'other', amount: o.total)] : o.pays, lines: {for (final l in o.lines) l.id: l.net}),
+      for (final r in _posRefunds)
+        if (r.store == storeId && _day(r.day) == d)
+          if (orders.where((o) => o.id == r.order).firstOrNull case final o?)
+            (order: o, paid: false, netted: r.sameWay && paidOn(o) == d, pays: [for (final p in r.pays) (method: p.method, amount: -p.amount)],
+                lines: {for (final e in r.lines.entries) e.key: -e.value.amount}),
+    ];
+  }
+
+  /// [netted]＝只算直接記進那天收款格子的（寫每日營收用）
+  PosDaySummary _posDaySummaryOf(String storeId, DateTime date, {bool netted = false}) {
     final m = _posMenuOf(storeId);
     final orders = _posOrdersBy[storeId] ?? const <PosOrder>[];
     final list = [for (final o in orders) if (_day(o.bizDate) == _day(date)) o];
-    final paid = [for (final o in orders) if (o.isPaid && _day(o.paidBizDate ?? o.bizDate) == _day(date)) o];
-    final byMethod = <String, int>{};
-    for (final o in paid) {
-      byMethod[o.payMethod ?? 'other'] = (byMethod[o.payMethod ?? 'other'] ?? 0) + o.total;
-    }
-    final byCat = <String?, int>{};
-    for (final o in paid) {
-      for (final l in o.lines) {
-        final cat = m.items.where((i) => i.id == l.itemId).firstOrNull?.categoryId;
-        byCat[cat] = (byCat[cat] ?? 0) + l.lineTotal - l.discount;
+    final moves = [for (final x in _posMoves(storeId, date)) if (!netted || x.netted) x];
+    final paid = [for (final x in moves) if (x.paid) x.order];
+    final byMethod = <String, int>{}, byCat = <String?, int>{};
+    for (final x in moves) {
+      for (final p in x.pays) {
+        byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount;
+      }
+      for (final l in x.order.lines) {
+        if (x.lines[l.id] case final a?) {
+          final cat = m.items.where((i) => i.id == l.itemId).firstOrNull?.categoryId;
+          byCat[cat] = (byCat[cat] ?? 0) + a;
+        }
       }
     }
+    byMethod.removeWhere((_, v) => v == 0);
+    byCat.removeWhere((_, v) => v == 0);
+    // 範例裡本來就退款的單沒有退款紀錄：照舊寫在那天的退款
+    final legacy = [for (final o in list) if (o.payStatus == 'refunded' && !_posRefunds.any((r) => r.order == o.id)) o];
+    final backs = [for (final r in _posRefunds) if (r.store == storeId && _day(r.day) == _day(date)) r];
+    final cash = [for (final o in paid) if (posCashDue(o.payMethod ?? 'other', o.total, o.pays) case final due when due > 0) (due: due, got: o.cashReceived ?? due)];
+    final received = [for (final o in paid) if (o.isPaid) o];
     final unpaid = [for (final o in list) if (o.isUnpaid) o];
     return PosDaySummary(
       date: date,
       orders: list.where((o) => o.status != 'cancelled').length,
       cancelled: list.where((o) => o.status == 'cancelled').length,
-      paid: paid.fold(0, (s, o) => s + o.total),
+      paid: byMethod.values.fold(0, (s, v) => s + v),
       paidCount: paid.length,
+      receivedCount: received.length,
       byMethod: byMethod,
-      refunded: list.where((o) => o.payStatus == 'refunded').fold(0, (s, o) => s + o.total),
-      refundCount: list.where((o) => o.payStatus == 'refunded').length,
+      refunded: legacy.fold<int>(0, (s, o) => s + o.total) + backs.fold<int>(0, (s, r) => s + r.amount),
+      refundCount: legacy.length + backs.length,
       unpaid: unpaid.fold(0, (s, o) => s + o.total),
       unpaidCount: unpaid.length,
-      discount: paid.fold(0, (s, o) => s + o.discount),
-      discountCount: paid.where((o) => o.discount > 0).length,
-      cashReceived: paid.where((o) => o.payMethod == 'cash').fold(0, (s, o) => s + (o.cashReceived ?? o.total)),
-      cashChange: paid
-          .where((o) => o.payMethod == 'cash')
-          .fold<int>(0, (s, o) => s + math.max<int>(0, (o.cashReceived ?? o.total) - o.total)),
+      discount: received.fold(0, (s, o) => s + o.discount),
+      discountCount: received.where((o) => o.discount > 0).length,
+      cashReceived: cash.fold(0, (s, c) => s + c.got),
+      cashChange: cash.fold<int>(0, (s, c) => s + math.max<int>(0, c.got - c.due)),
       cancelUnpaid: [
         for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[])
           if (o.status == 'cancelled' && o.payStatus == 'unpaid' && _day(_posCancelledAt[o.id] ?? o.bizDate) == _day(date)) o

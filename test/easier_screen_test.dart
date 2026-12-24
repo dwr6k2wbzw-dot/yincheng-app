@@ -122,7 +122,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('今天先不收：老闆兩下就好，提示自己會收掉，上面一直寫著、按恢復就好；店長看得到、不能改', (tester) async {
+    testWidgets('今天先不收：老闆兩下就好，提示自己會收掉，上面一直寫著、按恢復就好；員工看得到、不能改', (tester) async {
       final repo = _Repo();
       await _pump(
           tester, repo, ReservationsScreen(membership: _m(Role.owner)),
@@ -143,8 +143,8 @@ void main() {
           tester,
           repo,
           ReservationsScreen(
-              key: UniqueKey(), membership: _m(Role.manager)),
-          email: 'manager@x',
+              key: UniqueKey(), membership: _m(Role.staff)),
+          email: 'staff@x',
           size: _tall);
       expect(find.byKey(const Key('res-today-off-on')), findsOneWidget);
       expect(find.byKey(const Key('res-today-off-undo')), findsNothing);

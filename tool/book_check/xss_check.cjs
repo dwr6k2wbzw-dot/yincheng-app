@@ -136,6 +136,22 @@ const enc = encodeURIComponent;
       await poke(p, ['#go', '#cno', '#pp', '#pgo']); const r = await probe(p);
       ok(r.length === 0, `我的訂位（${lang}）`, r); await p.context().close();
     }
+    // 客人自己改日期、時間，改好之後取消、重新訂位（ops 0365）：月曆的說明、時段、後台回的內容都塞
+    for (const lang of ['zh', 'en', 'ja']) {
+      const seen = {};
+      const p = await open(`/book/cancel.html?t=${tok}&lang=${lang}`, BOOK_SAAS, (fn) => {
+        seen[fn] = (seen[fn] || 0) + 1;
+        return fn === 'reservation_availability' ? poison(AVAIL, pay)
+          : fn === 'reservation_move_options' ? poison({ days: AVAIL.days, party: 2, max_party: 6, large_party_size: 4, phone: '02-0000-0000', day_cutoff: '06:00', notice_minutes: 60 }, pay)
+            : poison({ ...BOOKING, lang, can_move: true, can_book: true, status: fn === 'cancel_reservation' ? 'cancelled' : 'confirmed' }, pay);
+      });
+      await poke(p, ['#mgo']); await poke(p, ['#mslots button[data-t="20:00"]']);
+      const r = await probe(p);
+      await poke(p, ['#myes']); await poke(p, ['#go', '#cyes']); await poke(p); r.push(...await probe(p));
+      const again = await p.locator('#again').count();
+      ok(r.length === 0 && seen.reservation_move === 1 && again === 1, `我的訂位：改時間、取消後重新訂位（${lang}）`, r.concat(seen.reservation_move === 1 ? [] : ['沒走到改好的畫面'], again ? [] : ['沒看到重新訂位']));
+      await p.context().close();
+    }
     {
       const p = await open(`/book/cancel.html?t=${enc(pay)}&lang=${enc(pay)}`, BOOK, () => ({ __status: 400, __body: { message: pay } }));
       await poke(p); const r = await probe(p);

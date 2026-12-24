@@ -15,6 +15,7 @@ import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
+import 'month_lock.dart';
 import 'push_open.dart' show PushPref;
 import 'staff_add.dart';
 import 'schedule_publish.dart';
@@ -31,6 +32,7 @@ import 'employer_ins.dart';
 import 'cloud_links.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
+import 'purchase_export.dart';
 import 'purchase_items_math.dart';
 import 'stock_receive_history.dart';
 import 'reservation_models.dart';
@@ -96,6 +98,9 @@ class StaleWrite implements Exception {
 /// 每月固定支出改金額時，那一筆剛被別台改過、刪掉
 const recurringStaleText = '這筆每月固定支出的金額剛剛被改過';
 const recurringGoneText = '這筆每月固定支出剛剛被刪掉了';
+const recurringInvoiceStaleText = '這筆每月固定支出的進項發票剛剛被改過';
+/// 補拍單據時，那一筆剛被別台改過、或已經掛了照片
+const purchasePhotoStaleText = '這筆進貨剛剛被改過，或已經有照片了。這張照片沒有存，請看一下再補拍';
 
 /// 資料庫擋下「打開之後被改過」的寫入：換成 [StaleWrite]；其他錯誤回 null
 StaleWrite? staleWriteOf(Object e) {
@@ -294,6 +299,9 @@ abstract class Repository {
   Future<List<DateTime>> revenueGapPendingDays(String storeId);
   /// 最早一筆每日營收的營業日；還沒有任何紀錄回 null（營收頁月份最早切到哪）
   Future<DateTime?> firstRevenueDate(String storeId);
+  /// 從哪個月開始有帳（營收、進貨、支出、房租最早的那一筆）；都沒有＝null。
+  /// 年度報表、匯出從這個月列起：沿用的房租、每月固定支出、照到職日估的薪資，開始用 App 以前的月份也算得出來
+  Future<DateTime?> firstBooksMonth(String storeId);
   Future<RevenueEntry?> revenueEntryFor(String storeId, DateTime bizDate);
   Future<void> saveRevenueEntry(String storeId, RevenueEntry e);
   /// 刪掉一天的營收（公版，試用報告 2026-12-02）。權限照資料庫：老闆、店長都能刪；正職只能刪自己手動登記的
@@ -326,11 +334,14 @@ abstract class Repository {
   bool get payableDayReady;
   /// 資料庫有沒有「同一個月就要付」（ops 0364）：沒有時匯款日只能選下個月
   bool get payableMonthReady;
+  /// 資料庫有沒有支出的「有進項發票」（ops 0366）：讀過支出之後才準；沒有時表單不放這一格
+  bool get expenseInvoiceReady => false;
   /// [withKind]：表單上有出現「打平怎麼算」才寫這一欄；沒出現就不動資料庫裡原本的標記。
   /// [withPayable]：表單上有出現「列入待匯款」才寫 payable_kind（ops 0262）
   /// [withPayableDay]：表單上有出現「匯款日」而且改了才寫 payable_day（ops 0263）
+  /// [withInvoice]：表單上有出現「有進項發票」才寫 input_invoice（ops 0366）
   Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item,
-      {bool isNew = false, bool withKind = true, bool withPayable = false, bool withPayableDay = false});
+      {bool isNew = false, bool withKind = true, bool withPayable = false, bool withPayableDay = false, bool withInvoice = false});
   Future<void> deleteExpenseItem(String itemId);
   // 0039：刷卡手續費率（預設 0.02）＋每月固定支出
   Future<double> cardFeeRate(String storeId);
@@ -350,12 +361,36 @@ abstract class Repository {
   /// ops 0288：每個廠商最近一筆進貨有沒有勾進項發票（新增時預設帶入）；key＝廠商名稱
   Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async => const {};
 
-  // ---------------- 從收銀機拿現金付的貨款（ops 0361，測試報告 2026-12-23 C-08；只有公版） ----------------
-  /// 這筆進貨（新增的給 null）有沒有勾「從收銀機拿的錢」；回 null＝讀不到（資料庫還沒更新、兩家店），畫面就不放這一格、
+  // ---------------- 現金進貨的錢從哪裡來（ops 0361 收銀機、0366 零用金和員工先墊；只有公版） ----------------
+  /// 這筆進貨（新增的給 null）的錢從哪裡來；回 null＝讀不到（資料庫還沒更新、兩家店），畫面就不放這一格、
   /// 進貨照原本的存（Codex P1：資料庫沒有的功能不能讓現金進貨存不進去）
-  Future<bool?> purchaseDrawerCash(String? purchaseId) async => null;
+  Future<CashSource?> purchaseCashSource(String? purchaseId) async => null;
 
-  /// 每天從收銀機拿了多少付貨款（只有拿過的日子）；打烊點現金的應有現金扣掉它。讀不到會丟錯
+  /// 資料庫有沒有零用金、員工先墊（ops 0366）；沒有就只能選收銀機、其他。讀過 [purchaseCashSource] 才準
+  bool get cashSourcesReady => false;
+
+  /// 這幾筆現金進貨是零用金、還是員工先墊的（清單上寫在後面；都不是的不列）。null＝讀不到，原本寫的先留著
+  Future<Map<String, CashSource>?> purchaseCashSources(String storeId, List<String> purchaseIds) async => const {};
+
+  /// 員工代墊（老闆、店長）：還沒還的全部，加上最近兩個月還過的。null＝資料庫還沒更新、兩家店
+  Future<List<StaffAdvance>?> staffAdvances(String storeId) async => null;
+
+  /// 還了：[rows]＝畫面上看到的那幾筆；有一筆被改過（換了人、改金額、已經還了）就丟 [StaleWrite]、都不記
+  Future<void> repayAdvances(String storeId, List<StaffAdvance> rows, CashFrom from) async {}
+  /// 改回還沒還：[seen]＝畫面上看到的那一筆。別人改回去又重新記過就丟 [StaleWrite]、不動新的那次
+  Future<void> reopenAdvance(StaffAdvance seen) async {}
+
+  /// 零用金（老闆、店長）：現在應該剩多少、最近三個月的進出。null＝資料庫還沒更新、兩家店
+  Future<PettyCash?> pettyCash(String storeId, {DateTime? from}) async => null;
+
+  /// 放進去（負的＝拿出來）；[requestId] 擋重送
+  Future<void> addPettyCash(String storeId, String requestId, DateTime day, double amount, {bool fromDrawer = false, String? note}) async {}
+
+  /// 數一數：[expect]＝畫面上寫應該剩多少（別人剛記過一筆就丟 [StaleWrite]）
+  Future<void> countPettyCash(String storeId, String requestId, double counted, double expect, {String? note}) async {}
+  Future<void> deletePettyRow(String storeId, String id) async {}
+
+  /// 每天從收銀機拿走多少現金（只有拿過的日子）；打烊點現金的應有現金扣掉它。讀不到會丟錯
   Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async => const {};
   Future<void> setPurchaseInputInvoice(String purchaseId, bool on) async {}
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
@@ -395,6 +430,18 @@ abstract class Repository {
   Future<void> setRecurringPayable(String storeId, String itemId, String? kind, DateTime month);
   /// ops 0263（只有老闆）：每月固定支出列入待匯款時每個月幾號匯；null＝照待匯款設定。新增時照 [RecurringExpenseItem.payableDay] 一起存
   Future<void> setRecurringPayableDay(String itemId, int? day);
+  /// 每月固定的那一筆從 [month] 起有（沒有）進項發票，以前的月份照舊（ops 0366，只有公版老闆）。
+  /// [seen]＝畫面上看到的那一筆：別台剛改過它的發票月份就不存，丟 [StaleWrite]
+  Future<void> setRecurringInvoice(String storeId, RecurringExpenseItem seen, bool on, DateTime month) async {}
+
+  // ---------------- 這個月做完了，鎖起來（ops 0366，第 6 批 C-15） ----------------
+  /// 鎖起來的月份（key＝月初）；null＝資料庫還沒更新，或這個身分看不到帳：畫面上什麼都不放
+  Future<Map<DateTime, MonthLock>?> monthLocks(String storeId) async => null;
+  /// 上次讀到的（先畫出來，背景再讀）；沒讀過＝null
+  Map<DateTime, MonthLock>? peekMonthLocks(String storeId) => null;
+  /// 鎖（老闆、店長；過去的月份）／解鎖（只有老闆）。解鎖要帶畫面上看到的那一次 [seen]：
+  /// 別台解鎖、改完又重新鎖起來的就不解，丟 [StaleWrite]
+  Future<void> setMonthLock(String storeId, DateTime month, bool on, {MonthLock? seen}) async {}
 
   // 廠商資料（0076：只有老闆、店長；資料庫 RLS 也只允許這兩種角色）
   Future<List<VendorContact>> vendorContacts(String storeId);
@@ -443,8 +490,9 @@ abstract class Repository {
   Future<List<String>> memberNames(String storeId);
   Future<List<Purchase>> recentPurchases(String storeId, {int limit = 30});
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month);
-  /// 匯出用：[fromMonth] 那個月起的每一筆進貨，一頁一頁讀到完（不像 monthPurchases 有筆數上限；Codex P2）
-  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth);
+  /// 匯出、報稅用：進貨日期 [from]～[to]（不給＝到最新）的每一筆，一頁一頁讀到完（Codex P2）；
+  /// 帶有沒有進項發票、成本算在哪個月、現金從哪裡來。讀不到進項發票就丟錯，不會給一份少勾的（第 6 批 C-14）
+  Future<PurchaseExport> purchaseExport(String storeId, DateTime from, {DateTime? to});
   /// 每個人的到職日、離職日（ops 0338；只有能排班的人讀得到，只有日期，沒有電話、薪資）：排班不排還沒到職、已經離職的人
   Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId);
 
@@ -473,13 +521,16 @@ abstract class Repository {
   /// 新增時用 purchase.clientRequestId 擋網路重送：同一張表單重送會接續存好既有那筆，不會被擋住（0089 修復）。
   /// 回傳進貨 id。
   /// [expectedUpdatedAt]：打開這筆時的修改時間（[purchaseUpdatedAt]），之後被改過就丟 [StaleWrite]、不存（GPT CR-AC-04）
-  /// [drawer]：是不是從收銀機拿的錢（ops 0361，只有公版），跟進貨一起存：分兩次送，舊畫面的勾會套到別人剛改過的金額上（Codex P1）。
+  /// [cash]：現金進貨的錢從哪裡來（ops 0361、0366，只有公版），跟進貨一起存：分兩次送，舊畫面選的會套到別人剛改過的金額上（Codex P1）。
   /// null＝不動
   Future<String> savePurchaseWithItems(
-      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt, bool? drawer});
+      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt, CashSource? cash});
   /// 回改好之後的那一筆（內容和版本同一次讀的，之後修改照這個比；Codex P2）；示範版回 null
   Future<Purchase?> setReconciled(String purchaseId, bool reconciled);
   Future<void> deletePurchase(String purchaseId);
+  /// 存好之後補拍的單據照片（第 6 批 C-27）：[seen] 畫面上看到的那一筆，拍照時別台改過（或已經有照片了）就不掛、丟 [StaleWrite]。
+  /// [slipDraft]＝有銷貨單分頁的店，順便建立銷貨單草稿
+  Future<void> addPurchasePhoto(String storeId, Purchase seen, Uint8List jpeg, {bool slipDraft = false}) async {}
   /// 進貨待確認清單（0104，只有老闆、店長；資料庫還沒更新或沒權限時回傳空清單）
   Future<List<PurchaseMatch>> purchaseMatchQueue(String storeId);
   /// 確認「是同一筆」（可以一次好幾筆）
@@ -698,8 +749,9 @@ abstract class Repository {
   // ---------------- 訂位（0050） ----------------
   Future<ReservationSettings?> reservationSettings(String storeId);
   Future<void> saveReservationSettings(String storeId, Map<String, dynamic> values);
-  /// 今天先不收網路訂位（ops 0364；只有老闆）；[off]＝false 恢復。過了這個營業日自動恢復
-  Future<void> setTodayWebOff(String storeId, bool off);
+  /// 今天先不收網路訂位（ops 0364；0365 起店長也可以，按了通知老闆）；[off]＝false 恢復。過了這個營業日自動恢復。
+  /// 回傳通知了幾則（老闆自己按的、舊資料庫是 0）
+  Future<int> setTodayWebOff(String storeId, bool off);
   // 訂位頁的樣子（ops 0135／0145；只有老闆能改）
   /// 這家店的訂位頁資料；還沒建立過＝null
   Future<BookingProfile?> bookingProfile(String storeId);
@@ -933,6 +985,9 @@ abstract class Repository {
   /// 核准（可以改時數）或退回（要寫原因）
   Future<void> decideOvertime(String id, bool approve, {double? hours, String? note});
   Future<void> cancelOvertime(String id);
+  /// 還有幾筆補登、加班等我核准（ops 0367；店長不能核准自己的，不算）。[month] 有給＝只看那個月的。
+  /// null＝資料庫還沒更新，或這個身分不能核准
+  Future<AttendancePending?> attendancePending(String storeId, {DateTime? month}) async => null;
   /// 隱城 V、O 的時間（平常＋照星期另設）；資料庫還沒更新回空的
   Future<List<ShiftMarkTime>> shiftMarkTimes(String storeId);
   Future<void> saveShiftMarkTime(String storeId, ShiftMarkTime t);
@@ -1061,6 +1116,11 @@ abstract class Repository {
   // ---------------- 整月待匯款（ops 0224，只有老闆）----------------
   /// [month]＝損益的那個月（1 號）；那個月的帳下個月付
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month);
+  /// 匯出用：[from]～[to] 每個月的待匯款和匯過的紀錄（只有老闆，最多 36 個月）
+  Future<List<(DateTime, PayableItem)>> payablesExport(String storeId, DateTime from, DateTime to) async => [
+        for (var m = DateTime(from.year, from.month); !m.isAfter(to); m = DateTime(m.year, m.month + 1))
+          for (final i in await payablesMonth(storeId, m)) (m, i),
+      ];
   /// [seen]＝畫面上看到的那一筆：資料庫比對金額、合併的廠商，不一樣就不勾、丟 [StaleWrite]（GPT CR-AC-16）
   Future<void> payableMark(String storeId, DateTime month, String key, bool paid, {PayableItem? seen});
   Future<PayableSettings> payableSettings(String storeId);
@@ -1262,7 +1322,8 @@ abstract class Repository {
       DateTime? pickupAt,
       String? tableId,
       int? expectedTotal,
-      PosDiscount? discount});
+      PosDiscount? discount,
+      List<PosPart> pays = const []});
 
   /// 用櫃檯送出時的訂單代號找那張單（斷線重開時先查有沒有送到；找不到回 null）
   Future<PosOrder?> posOrderByClientKey(String storeId, String clientKey);
@@ -1297,15 +1358,39 @@ abstract class Repository {
   Future<List<PosMade>> posMakeMany(String storeId, List<PosMakeItem> items);
   /// 收款；現金給 [received]（算找零）。[expectedTotal]＝畫面上的應收（ops 0302：被別台改過就丟 POS_PRICE、不收）；
   /// [expectUnpaid]＝從待收款按的：另一台已經收好了就回 already、不改付款方式
-  Future<PosPayResult> posPayOrder(String orderId, String method, {int? received, int? expectedTotal, bool? expectUnpaid});
+  /// [pays]＝分開付款的每一筆（[method] 給 split，[received] 是現金那幾筆收了多少；ops 0368）
+  Future<PosPayResult> posPayOrder(String orderId, String method,
+      {int? received, int? expectedTotal, bool? expectUnpaid, List<PosPart> pays = const []});
   /// 收錯了，改付款方式（ops 0363）：老闆、店長隨時可以，其他人只能改自己 10 分鐘內收的。
   /// [expect]＝畫面上現在那一種，中間被別台改過就不改。那天的營收跟著改。資料庫還沒更新：請他晚點再試
-  Future<void> posChangePay(String orderId, String method, {required String? expect});
+  /// [pays]＝改成分開付的每一筆；[expectPays]＝畫面上現在分的那幾筆（ops 0368）
+  Future<void> posChangePay(String orderId, String method,
+      {required String? expect, List<PosPart> pays = const [], List<PosPart> expectPays = const []});
   /// 剛按的「收現」按錯了：回到還沒收錢，那天的營收也拿掉（ops 0364；2 分鐘內、自己收的，或老闆、店長）
   Future<void> posUndoPay(String orderId);
   /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
   /// 回 true＝已經有人取消、退款過了，這次沒做事
   Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid});
+  /// 退款（ops 0368；老闆、店長）：[items] 選幾樣幾份，null＝剩下的全部退（整張）。[from] null＝照原本付的方式退、cash＝拿現金退。
+  /// [seenRefunded]＝畫面上看到已經退了多少：別台剛退過就不退；同一個 [requestId] 重送不會退兩次
+  Future<PosRefundResult> posRefundOrder(String orderId,
+      {List<PosRefundItem>? items, required String reason, String? from, required int seenRefunded, required String requestId});
+  /// 改幾點來拿、稱呼、內用外帶、桌號（ops 0368）：收過錢的也可以，取餐號不變。[seen]＝打開時的樣子，別台改過就丟 [StaleWrite]
+  Future<void> posOrderInfo(PosOrder seen, {DateTime? pickupAt, String? guestName, String? phoneTail, required String dine, String? tableId});
+  /// 交班點錢（ops 0368）：[counted] 抽屜裡全部的現金（含找零金）；[take]＝點完收走，只留找零金。看不到營收的人只存、不回差多少
+  Future<PosCashCounted> posCashCountAdd(String storeId, {required String requestId, required double counted, bool take = false, String? note});
+  /// 那天交班點過幾次（看得到那天營收的人）；資料庫還沒 0368＝空的
+  Future<List<PosCashCount>> posCashCounts(String storeId, DateTime day);
+  Future<void> posCashCountVoid(String id);
+  /// 打烊點現金：找零金、那天交班收走多少；null＝這家店沒有用點單，或資料庫還沒 0368（照舊自己扣找零金）
+  Future<PosDrawerSetup?> posDrawerSetup(String storeId, DateTime day);
+  /// 誰打折、誰退款、誰取消（ops 0368；老闆、店長）
+  Future<PosDayEvents> posDayEvents(String storeId, DateTime day);
+  /// 菜單照另一家店的（ops 0368；同一個老闆的店）：[apply] false＝只看會改什麼
+  /// [expect]＝剛剛看到的 [PosMenuCopy.sig]；真的改（[apply]）一定要帶，中間有人改過菜單就不改
+  Future<PosMenuCopy> posMenuCopy(String fromStoreId, String toStoreId, {bool apply = false, String? expect});
+  /// 匯出用：收款那天或下單那天在 [from]～[to] 的單
+  Future<List<PosOrder>> posOrdersBetween(String storeId, DateTime from, DateTime to);
   /// 當天收款彙總（老闆、店長、正職）
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date);
   /// 銷售分析（ops 0285；老闆、店長、正職）：[from]～[to] 收到錢的單，餐點排行、選項排行、每小時幾張單
@@ -1331,7 +1416,11 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|GUEST_MAIL_[A-Z]+|STAFF_CANCEL|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|DRAWER_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|GUEST_MAIL_[A-Z]+|STAFF_CANCEL|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|DRAWER_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF|MONTH_LOCK|CASH_SOURCE|ADVANCE_REPAID|ADVANCE|PETTY|INPUT_INVOICE)：'), '');
+  // 鎖起來的月份（ops 0366）：資料庫各處寫法不一樣，換成同一句、說清楚去哪裡解鎖
+  if (RegExp(r'^(?:該月|(\d{4})-(\d{2}) )已月結鎖帳').firstMatch(msg) case final m?) {
+    return '${m.group(2) == null ? '這個月' : '${int.parse(m.group(2)!)} 月'}的帳已經鎖起來，不能改。要改請老闆到「帳務」解鎖。';
+  }
   // 線上付款還沒開放：資料庫寫的「付款後馬上恢復」換成按得到的做法（ZG-01）
   if (!selfPayOpen && msg.contains('到「方案與付款」付款後馬上恢復')) {
     return msg.replaceFirst('到「方案與付款」付款後馬上恢復', '到「方案與付款」聯絡我們開通');

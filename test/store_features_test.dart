@@ -102,31 +102,31 @@ void main() {
     ]);
 
     // 小城外（班別代碼）：跟以前 App 內建的結果一樣
-    expect(storeMarks('s-小城外', xcOpts), ['B', 'BH', 'RBK', '休', '指休', '特休']);
+    expect(storeMarks('s-小城外', xcOpts), ['B', 'BH', 'RBK', '休', '指休', '特休', '病假', '事假']);
     expect(storeCodeHours('s-小城外', xcOpts), {'B': 7.5, 'BH': 8.5, 'RBK': 7.0, 'BP': 5.5});
     expect(storeCodeTimes('s-小城外', xcOpts)['BH'], '17:00-01:30');
     expect(storeRanges('s-小城外', xcOpts), ['18:00-00:30']);
     expect(hiddenCodes(xcOpts), {'BP'});
 
     // 隱城（V／O 記號、看天數）
-    expect(storeMarks('s-隱城', ycOpts), ['V', 'O', '休', '指休', '特休']);
+    expect(storeMarks('s-隱城', ycOpts), ['V', 'O', '休', '指休', '特休', '病假', '事假']);
     expect(storeCodeHours('s-隱城', ycOpts), isNull);
     expect(storeRanges('s-隱城', ycOpts), ['18:00-00:30']);
 
     // 清單還沒讀到：不列班別、時數表是空的（不拿 App 內建的數字頂替）
-    expect(storeMarks('s-小城外', null), ['休', '指休', '特休']);
+    expect(storeMarks('s-小城外', null), ['休', '指休', '特休', '病假', '事假']);
     expect(storeCodeHours('s-小城外', null), isEmpty);
     expect(storeRanges('s-小城外', null), isEmpty);
-    expect(storeMarks('s-隱城', null), ['V', 'O', '休', '指休', '特休']);
+    expect(storeMarks('s-隱城', null), ['V', 'O', '休', '指休', '特休', '病假', '事假']);
 
     // 新的店：沒開班別代碼＝V／O；開了＝照它自己的班別清單
-    expect(storeMarks('s-新客戶的店', null), ['V', 'O', '休', '指休', '特休']);
+    expect(storeMarks('s-新客戶的店', null), ['V', 'O', '休', '指休', '特休', '病假', '事假']);
     expect(storeCodeHours('s-新客戶的店', null), isNull);
     Membership.fromRow(_member('新客戶的店', {'shift_codes': true}));
     final opts = ShiftOptions([
       ShiftMarkOption.fromRow({'id': 'o1', 'kind': 'code', 'mark': 'A', 'time_range': '10:00-18:00', 'sort_order': 1}),
     ]);
-    expect(storeMarks('s-新客戶的店', opts), ['A', '休', '指休', '特休']);
+    expect(storeMarks('s-新客戶的店', opts), ['A', '休', '指休', '特休', '病假', '事假']);
     expect(storeCodeHours('s-新客戶的店', opts), {'A': 8.0});
 
     // 資料庫把小城外的班別代碼關掉：改用 V／O、照天數
@@ -154,7 +154,7 @@ void main() {
     expect([b.schedule, b.shiftCodes, b.multiLineRevenue], [false, false, true]);
     expect(storeLogo('s-新客戶的店'), 'assets/logos/xcw.png');
     expect(storeLogo('t-新客戶的店'), isNull);
-    expect(storeMarks('s-新客戶的店', null), ['休', '指休', '特休']);
-    expect(storeMarks('t-新客戶的店', null), ['V', 'O', '休', '指休', '特休']);
+    expect(storeMarks('s-新客戶的店', null), ['休', '指休', '特休', '病假', '事假']);
+    expect(storeMarks('t-新客戶的店', null), ['V', 'O', '休', '指休', '特休', '病假', '事假']);
   });
 }

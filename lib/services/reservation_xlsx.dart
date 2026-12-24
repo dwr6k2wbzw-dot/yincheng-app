@@ -228,8 +228,8 @@ String _source(Reservation r) => r.importBatchId != null
 
 String _lang(String l) => switch (l) { 'en' => '英文', 'ja' => '日文', _ => '中文' };
 
-/// 匯出全部訂位（日期、時間排序；建立時間台北時間）
-Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows) {
+/// 匯出訂位（照店裡的一天排，過半夜的在晚上後面；建立時間台北時間）。[tables]＝桌的 id → 桌號（B-29）
+Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows, {Map<String, String> tables = const {}}) {
   final excel = Excel.createExcel();
   excel.rename('Sheet1', '訂位');
   final sh = excel['訂位'];
@@ -245,9 +245,11 @@ Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows) {
     '來源',
     '語言',
     '建立時間',
-    arrivalColumn, // 凌晨的訂位是「日期」的隔天（B-16）；放最後，前面的欄位順序不變
+    arrivalColumn, // 凌晨的訂位是「日期」的隔天（B-16）；放後面，前面的欄位順序不變
+    '桌號', // 第 6 批 B-29
+    '網路訂位來源', // Google、IG…；空白＝直接打開訂位頁，或不是網路訂的
   ];
-  const widths = [12.0, 8.0, 6.0, 16.0, 16.0, 26.0, 30.0, 8.0, 8.0, 6.0, 18.0, 14.0];
+  const widths = [12.0, 8.0, 6.0, 16.0, 16.0, 26.0, 30.0, 8.0, 8.0, 6.0, 18.0, 14.0, 10.0, 14.0];
   final head = CellStyle(
       bold: true, backgroundColorHex: ExcelColor.fromHexString('#E8E2D6'));
   for (var c = 0; c < cols.length; c++) {
@@ -258,7 +260,7 @@ Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows) {
   }
   final sorted = [...rows]..sort((a, b) {
       final d = a.date.compareTo(b.date);
-      return d != 0 ? d : a.time.compareTo(b.time);
+      return d != 0 ? d : slotSortKey(a.time).compareTo(slotSortKey(b.time));
     });
   final day = DateFormat('yyyy-MM-dd'), at = DateFormat('yyyy-MM-dd HH:mm');
   for (var i = 0; i < sorted.length; i++) {
@@ -276,6 +278,8 @@ Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows) {
       TextCellValue(_lang(r.lang)),
       TextCellValue(at.format(r.createdAt)),
       TextCellValue(day.format(reservationAt(r) ?? r.date)),
+      TextCellValue(r.tableIds.map((id) => tables[id]).whereType<String>().join('、')),
+      TextCellValue(r.refLabel ?? ''),
     ];
     for (var c = 0; c < values.length; c++) {
       sh.updateCell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1),
@@ -285,5 +289,10 @@ Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows) {
   return Uint8List.fromList(excel.encode()!);
 }
 
-String reservationsXlsxName(String store, {DateTime? now}) =>
-    '${store}_全部訂位_${DateFormat('yyyyMMdd').format(now ?? DateTime.now())}.xlsx';
+/// 沒選日期＝全部；有選就寫哪天到哪天
+String reservationsXlsxName(String store, {DateTime? now, DateTime? from, DateTime? to}) {
+  final f = DateFormat('yyyyMMdd');
+  return from == null || to == null
+      ? '${store}_全部訂位_${f.format(now ?? DateTime.now())}.xlsx'
+      : '${store}_訂位_${f.format(from)}-${f.format(to)}.xlsx';
+}

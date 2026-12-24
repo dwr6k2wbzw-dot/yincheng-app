@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config.dart';
+import 'shift_span.dart';
 
 /// 排班的業態範本（ops 0152，只有公版）：開店時選，帶入每天要幾人、班別與上班時間、排班設定，之後店長自己改。
 /// 內容跟資料庫 app.shift_template(kind) 一樣（那邊才是真的寫入；這裡只給畫面顯示），要改兩邊一起改。
@@ -38,7 +39,7 @@ class ShiftTemplate {
   String get summary {
     // 每天各班人數都一樣（早餐店、小吃店）：直接寫各班幾人，不寫「每天 3 人」（GPT 驗收 2026-12-16：看起來像要請 3 個人）
     if (codes.isNotEmpty && marks.length == 7 && marks.every((m) => _sameMarks(m, marks.first))) {
-      return '每天 ${codes.map((c) => '${labels[c.$1] == null ? '' : '${labels[c.$1]} '}${c.$2.replaceAll('-', '\u2060–\u2060')} ${marks.first[c.$1] ?? 0} 人').join('、')}';
+      return '每天 ${codes.map((c) => '${labels[c.$1] == null ? '' : '${labels[c.$1]} '}${_time(c.$2)} ${marks.first[c.$1] ?? 0} 人').join('、')}';
     }
     final needs = [for (final s in staffing) s.$1];
     final parts = <String>[];
@@ -58,10 +59,13 @@ class ShiftTemplate {
       codes.isEmpty
           ? '不分班別，只記上班、休假'
           // 時間中間的「–」前後放不斷行的記號，換行時不會把「18:00–01:00」拆成兩半
-          : '${_count(codes.length)}種班 ${codes.map((c) => '${labels[c.$1] == null ? '' : '${labels[c.$1]} '}${c.$2.replaceAll('-', '\u2060–\u2060')}').join('、')}',
+          : '${_count(codes.length)}種班 ${codes.map((c) => '${labels[c.$1] == null ? '' : '${labels[c.$1]} '}${_time(c.$2)}').join('、')}',
     );
     return parts.join('・');
   }
+
+  /// 兩頭班寫「11:00–14:00＋17:00–21:00」（中間用頓號會跟下一個班別混在一起）
+  static String _time(String t) => shiftSpanText(t, dash: '\u2060–\u2060').replaceAll('、', '＋');
 
   static bool _sameMarks(Map<String, int> a, Map<String, int> b) =>
       a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
@@ -119,7 +123,8 @@ const shiftTemplates = <ShiftTemplate>[
     note: '午餐、晚餐兩個尖峰',
     icon: Icons.restaurant_outlined,
     staffing: [(4, 2), (4, 2), (4, 2), (4, 2), (5, 2), (5, 2), (5, 2)],
-    codes: [('L', '10:30-15:00'), ('D', '16:30-22:00'), ('F', '11:00-21:00')],
+    // 全天是兩頭班：下午 2 點到 5 點空班不算工時（ops 0367；寫法見 ShiftSpan）
+    codes: [('L', '10:30-15:00'), ('D', '16:30-22:00'), ('F', '11:00-21:00|180@14:00')],
     labels: {'L': '午班', 'D': '晚班', 'F': '全天'},
     ranges: ['11:00-15:00', '17:00-21:00'],
     marks: [

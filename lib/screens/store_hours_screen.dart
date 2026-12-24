@@ -141,6 +141,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                 maxGroups: c?.maxGroups,
                 maxGuests: c?.maxGuests,
                 maxLarge: c?.maxLarge,
+                closedSlots: c?.closedSlots ?? const [],
                 note: noteOf(day)));
         saved++;
       }
@@ -220,7 +221,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         ),
       );
       if (stillClosed == null || !mounted) return false;
-      final other = stillClosed || d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || restored != null;
+      final other = stillClosed || d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || d.closedSlots.isNotEmpty || restored != null;
       if (other) {
         await repo.saveSpecialDay(
             widget.membership.storeId,
@@ -231,6 +232,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                 maxGroups: d.maxGroups,
                 maxGuests: d.maxGuests,
                 maxLarge: d.maxLarge,
+                closedSlots: d.closedSlots,
                 note: restored));
       } else {
         await repo.deleteSpecialDay(widget.membership.storeId, d.day, expectUpdatedAt: d.updatedAtRaw);

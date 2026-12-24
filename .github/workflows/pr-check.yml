@@ -54,11 +54,11 @@ jobs:
           TZ=America/New_York flutter test
       - name: 瀏覽器測試（打平只給老闆、營業額目標給老闆和店長看；複審 2026-12-06）
         # 這個測試要用瀏覽器跑（App 會載入網頁專用的程式），上面的 flutter test 會跳過它
-        run: flutter test --platform chrome test/breakeven_role_test.dart test/special_leave_hint_screen_test.dart test/qa4_table_clash_test.dart test/qa4_p1_browser_test.dart test/qa4_p2_screen_test.dart test/final_six_test.dart test/light_desktop_test.dart test/store_hours_screen_test.dart test/booked_impact_screen_test.dart test/revenue_month_test.dart test/schedule_week_view_test.dart test/push_settings_screen_test.dart test/ai_assistant_settings_test.dart test/booking_assistant_test.dart test/install_app_test.dart test/staff_departed_test.dart test/staff_screen_test.dart test/shift_people_screen_test.dart test/staff_leave_test.dart test/member_perms_test.dart test/member_perms_refresh_test.dart test/member_perms_ledger_reload_test.dart test/shift_swap_test.dart test/payable_manual_note_test.dart test/badge_poll_test.dart test/reminder_handover_versions_test.dart test/saas_nav_test.dart test/support_3_screen_test.dart test/support_2a_screen_test.dart test/support_2b_screen_test.dart test/ai_connect_screen_test.dart test/pos_import_screen_test.dart test/prepay_b1_screen_test.dart test/revenue_conflict_screen_test.dart test/kiosk_pair_screen_test.dart test/close_download_test.dart test/pos_day_orders_test.dart test/pos_full_test.dart test/community_screen_test.dart test/payroll_rules_screen_test.dart test/payroll_screen_test.dart test/easier_screen_test.dart
+        run: flutter test --platform chrome test/breakeven_role_test.dart test/special_leave_hint_screen_test.dart test/qa4_table_clash_test.dart test/qa4_p1_browser_test.dart test/qa4_p2_screen_test.dart test/final_six_test.dart test/light_desktop_test.dart test/store_hours_screen_test.dart test/booked_impact_screen_test.dart test/revenue_month_test.dart test/schedule_week_view_test.dart test/push_settings_screen_test.dart test/ai_assistant_settings_test.dart test/booking_assistant_test.dart test/install_app_test.dart test/staff_departed_test.dart test/staff_screen_test.dart test/shift_people_screen_test.dart test/staff_leave_test.dart test/member_perms_test.dart test/member_perms_refresh_test.dart test/member_perms_ledger_reload_test.dart test/shift_swap_test.dart test/payable_manual_note_test.dart test/badge_poll_test.dart test/reminder_handover_versions_test.dart test/saas_nav_test.dart test/support_3_screen_test.dart test/support_2a_screen_test.dart test/support_2b_screen_test.dart test/ai_connect_screen_test.dart test/pos_import_screen_test.dart test/prepay_b1_screen_test.dart test/revenue_conflict_screen_test.dart test/kiosk_pair_screen_test.dart test/close_download_test.dart test/pos_day_orders_test.dart test/pos_full_test.dart test/community_screen_test.dart test/payroll_rules_screen_test.dart test/payroll_screen_test.dart test/easier_screen_test.dart test/books_screen_test.dart test/shift_payroll_screen_test.dart
       - name: 公版示範版的規則（收費前第 1 批：小掌櫃給正職兼職、訂位網址改一次；要用公版的建置參數）
-        run: flutter test --dart-define=SELF_SIGNUP=true test/prepay_b1_saas_test.dart test/money_0361_saas_test.dart test/easier_saas_test.dart
+        run: flutter test --dart-define=SELF_SIGNUP=true test/prepay_b1_saas_test.dart test/money_0361_saas_test.dart test/easier_saas_test.dart test/books_demo_saas_test.dart test/pos_money_saas_test.dart
       - name: 公版的畫面（早餐店、飲料店點單，老闆 2026-12-22；錢的數字，ops 0361；要用瀏覽器和公版的建置參數）
-        run: flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/pos_drink_screen_test.dart test/money_0361_screen_test.dart test/stuck_work_saas_screen_test.dart test/easier_saas_screen_test.dart
+        run: flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/pos_drink_screen_test.dart test/money_0361_screen_test.dart test/stuck_work_saas_screen_test.dart test/easier_saas_screen_test.dart test/books_saas_screen_test.dart test/shift_payroll_screen_test.dart test/pos_money_saas_screen_test.dart
       - name: 靜態檢查（只擋錯誤）
         run: |
           set +e
@@ -102,3 +102,24 @@ jobs:
             echo "::error title=page-security::${msg}"
           fi
           exit $rc
+      # 客人的訂位頁、我的訂位（取消、改時間）照著按一遍（第 6 批，2026-12-24；原本只在本機跑）
+      - name: 訂位頁照著按一遍
+        if: ${{ !cancelled() }}
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          set +e
+          python3 -m http.server 8766 --directory tool/book > /dev/null 2>&1 &
+          sleep 2
+          bad=0
+          for f in arrival cancel easier move note_i18n profile request_key; do
+            echo "== $f"
+            node tool/book_check/${f}_check.cjs > one.txt 2>&1
+            rc=$?; cat one.txt
+            if [ $rc -ne 0 ]; then
+              bad=1
+              msg=$(grep -E "FAIL|rror" one.txt | head -20 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              echo "::error title=book-${f}::${msg}"
+            fi
+          done
+          exit $bad

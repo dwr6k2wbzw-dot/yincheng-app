@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/pos_money.dart' show PosDrawerSetup, posDrawerOf, posNetCounted;
 import '../data/repository.dart';
 import '../data/revenue_stats.dart';
 import '../theme.dart';
@@ -24,6 +25,7 @@ import '../services/reservation_xlsx.dart' show reservationXlsxMime;
 import '../services/revenue_xlsx.dart';
 import 'revenue_import_screen.dart';
 import 'revenue_lines_screen.dart';
+import '../widgets/month_lock_bar.dart';
 import '../widgets/read_only.dart';
 
 /// 匯入的那一天（日報表 Excel、POS 報表檔案）：正職只能看
@@ -568,6 +570,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
               nav,
               // 固定佔一格：載入條出現、消失時，下面的卡片位置不變，品項累計才不會被重建、重查
               SizedBox(height: 2, child: loading ? const LinearProgressIndicator(minHeight: 2) : null),
+              MonthLockBar(storeId: widget.membership.storeId, month: _month),
               // 兩家店也有這個月的合計（老闆 2026-12-22）：沒有公版那排按鈕，直接放在月份下面
               if (!AppConfig.selfSignup && total != null) total,
               if (banner != null) banner,
@@ -1017,6 +1020,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   bool _gapPending = false;
   // 打烊實點現金（ops 0237，只有用自己分類的店）：跟「現金」那一格比，算溢收／短收
   final _cashCount = TextEditingController();
+  // 點單的店（ops 0368，測試報告 E-25）：那一格改填抽屜裡全部的錢，找零金、交班收走的由 App 算；null＝照舊自己扣
+  PosDrawerSetup? _setup;
   // 退款／折讓（ops 0288，只有用自己分類的店）：記在退款那天，從當天營收扣
   final _refund = TextEditingController();
   // 手記退款是從收銀機退現金（ops 0295）：應有現金跟著扣，不然實點對了也被算成短收、退款扣兩次（Codex P2）
@@ -1127,6 +1132,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       await _loadLines();
       if (widget.entry != null) {
         if (!await _ensureLines(widget.entry!, _dayGen)) return;
+        await _loadSetup(widget.entry!.bizDate);
         _fill(widget.entry!);
         await Future.wait([_loadIchefCash(widget.entry!.bizDate), _loadDrawer(widget.entry!.bizDate)]);
         _start = _snap();
@@ -1150,6 +1156,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _savedCheck = null;
     final e = await AppScope.of(context).repo.revenueEntryFor(widget.membership.storeId, d);
     if (_stale(gen)) return;
+    await _loadSetup(d);
+    if (_stale(gen)) return;
     _newRowUnread = false;
     if (e != null) {
       if (!await _ensureLines(e, gen)) return;
@@ -1170,6 +1178,30 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     await Future.wait([_loadIchefCash(d), _loadDrawer(d)]);
     _start = _snap();
     if (mounted) setState(() {});
+  }
+
+  /// 找零金、那天交班收走多少（只有點單的店）。讀不到就照舊自己扣找零金，畫面上會寫
+  Future<void> _loadSetup(DateTime d) async {
+    if (!AppConfig.selfSignup || !_useLines || !posStoreOf(context)) return;
+    final gen = _dayGen;
+    PosDrawerSetup? s;
+    var failed = false;
+    try {
+      s = await AppScope.of(context).repo.posDrawerSetup(widget.membership.storeId, d);
+    } catch (_) {
+      failed = true;
+    }
+    if (_stale(gen)) return;
+    _setup = s;
+    _setupFailed = failed;
+  }
+
+  bool _setupFailed = false;
+
+  /// 那一格打的數字換成要存的實點現金（扣掉找零金、加回交班收走的）
+  double? get _counted {
+    final v = _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', ''));
+    return v == null || _setup == null ? v : posNetCounted(v, _setup!);
   }
 
   /// 那天從收銀機拿現金付了多少貨款（ops 0361，測試報告 2026-12-23 C-08）
@@ -1248,7 +1280,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _note.text = e.note ?? '';
     _gapReason.text = e.gapReason ?? '';
     _gapPending = e.gapPending;
-    _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(e.cashCounted);
+    _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(_setup == null ? e.cashCounted : posDrawerOf(e.cashCounted!, _setup!));
     _refund.text = e.refund == 0 ? '' : NumberFormat('0.##').format(e.refund);
     _refundCash = e.refundCash > 0;
   }
@@ -1282,7 +1314,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           guests: _v('guests').round(),
           note: _note.text,
           source: _existing?.source ?? 'app',
-          cashCounted: _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', '')),
+          cashCounted: _counted,
+          cashFloat: _counted == null ? null : _setup?.cashFloat,
           refund: _refundAmount,
           posRefund: _existing?.posRefund ?? 0,
           posRefundCash: _existing?.posRefundCash ?? 0,
@@ -1717,14 +1750,16 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             key: const Key('cash-counted'),
             controller: _cashCount,
             enabled: !_readOnly,
-            decoration: const InputDecoration(labelText: '實點現金', prefixText: '\$ ', hintText: '選填'),
+            decoration: InputDecoration(labelText: _setup == null ? '實點現金' : '抽屜裡一共多少', prefixText: '\$ ', hintText: '選填'),
           ),
           InputDecorator(
             key: const Key('cash-diff'),
-            decoration: InputDecoration(labelText: diff == null ? '應有現金' : (diff > 0 ? '溢收' : diff < 0 ? '短收' : '現金對得上'),
+            decoration: InputDecoration(
+                labelText: diff == null ? (_setup == null ? '應有現金' : '應該要有') : (diff > 0 ? '溢收' : diff < 0 ? '短收' : '現金對得上'),
                 border: InputBorder.none, filled: false),
             child: Text(
-              diff == null ? ntd(d.cashDue ?? 0) : ntd(diff.abs()),
+              // 點單的店填抽屜裡全部的錢：旁邊也寫全部應該有多少，兩個數字才能比
+              diff == null ? ntd(_setup == null ? d.cashDue ?? 0 : posDrawerOf(d.cashDue ?? 0, _setup!)) : ntd(diff.abs()),
               style: TextStyle(
                   fontSize: AppType.title,
                   fontFeatures: tabular,
@@ -1742,9 +1777,31 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           Text('讀不到這天的現金進貨。有從收銀機拿錢付貨款的話，應有現金還要再扣掉。',
               key: const Key('drawer-failed'), style: muted.copyWith(color: AppColors.warn)),
         ],
+        if (_setupFailed) ...[
+          const SizedBox(height: 4),
+          Text('讀不到找零金和交班收走多少，這次要自己算：抽屜裡的錢 − 找零金 ＋ 收走的。',
+              key: const Key('drawer-setup-failed'), style: muted.copyWith(color: AppColors.warn)),
+        ],
         const SizedBox(height: 4),
-        // 原本寫「實收現金」，欄位叫「實點現金」；也沒說要先扣找零金（操作驗收 2026-12-22）
-        Text('打烊點抽屜的錢，先扣掉備用的找零金。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。', style: muted),
+        // 點單的店：直接數抽屜全部的錢，找零金、交班收走的 App 算（ops 0368）。
+        // 其他店照舊：原本寫「實收現金」，欄位叫「實點現金」；也沒說要先扣找零金（操作驗收 2026-12-22）
+        Text(
+            _setup == null
+                ? '打烊點抽屜的錢，先扣掉備用的找零金。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。'
+                : [
+                    '把抽屜裡的錢全部數一數就好。',
+                    if (_setup!.cashFloat > 0 || _setup!.taken > 0)
+                      [
+                        '應該要有的＝',
+                        if (_setup!.cashFloat > 0) '找零金 ${ntd(_setup!.cashFloat)} ＋ ',
+                        '${cashDueText(d, drawer: drawer.name) == null ? '收的現金' : '應有現金'} ${ntd(d.cashDue ?? 0)}',
+                        if (_setup!.taken > 0) ' − 交班收走的 ${ntd(_setup!.taken)}',
+                        '。',
+                      ].join(),
+                    '差多少會記成短收或溢收，算進本月損益。',
+                  ].join(),
+            key: const Key('cash-count-help'),
+            style: muted),
       ],
       if (countOnly && d.refundTotal == 0) ...const <Widget>[] else ...[
       // 退款／折讓（ops 0288）：記在退款那天，從當天營收扣，不用回頭改原本那天（那個月鎖帳了也記得進來）

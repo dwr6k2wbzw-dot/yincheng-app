@@ -13,7 +13,9 @@ import '../data/reservation_models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'change_requests_screen.dart';
+import 'attendance_manage_screen.dart';
 import 'payables_screen.dart';
+import 'payroll_screen.dart';
 import 'cloud_links_screen.dart';
 import 'store_docs_screen.dart';
 import 'handover_screen.dart';
@@ -95,14 +97,8 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
   @override
   Widget build(BuildContext context) {
     final n = _feed.value?.unreadCount ?? 0;
-    final icon = Badge(
-      isLabelVisible: n > 0,
-      // 公版：數字用朱紅，跟旁邊「交接」一樣（老闆 2026-12-23「鈴鐺的提醒通知改成紅色的」；12/17 原本用中性色），圖示一律線條。兩家店照舊
-      backgroundColor: AppConfig.selfSignup ? AppColors.seal : AppColors.bad,
-      textColor: AppConfig.selfSignup ? Colors.white : null,
-      label: Text(n > 9 ? '9+' : '$n'),
-      child: Icon(n > 0 && !AppConfig.selfSignup ? Icons.notifications : Icons.notifications_outlined),
-    );
+    // 公版：數字用朱紅，跟旁邊「交接」一樣（老闆 2026-12-23「鈴鐺的提醒通知改成紅色的」；12/17 原本用中性色），圖示一律線條。兩家店照舊
+    final icon = CountBadge(n, child: Icon(n > 0 && !AppConfig.selfSignup ? Icons.notifications : Icons.notifications_outlined));
     if (widget.labeled) {
       return LabeledIconButton(icon: icon, label: '通知', onPressed: _open, semanticLabel: n > 0 ? '通知，$n 則未讀' : '通知');
     }
@@ -227,6 +223,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => PayablesScreen(membership: widget.membership),
         ));
+      case 'payslip':
+        // 薪資單發布了（ops 0367）：打開我的薪資單
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MyPayslipsScreen(membership: widget.membership)));
+      case 'attendance':
+        // 補登、加班等你核准（ops 0367）：打開出勤管理那一頁
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => AttendanceInboxScreen(membership: widget.membership, overtime: n.title.startsWith('加班'))));
       case 'platform_wish':
         // 許願單（ops 0149）：平台回覆了。老闆 2026-12-15 拿掉許願單，以前的這種通知點了不再打開
         break;
@@ -242,6 +245,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'platform_wish' => Icons.lightbulb_outline,
         'document' => Icons.event_note_outlined,
         'payables' => Icons.payments_outlined,
+        'payslip' => Icons.request_quote_outlined,
+        'attendance' => Icons.fact_check_outlined,
         'vendor_check' => Icons.fact_check_outlined,
         'cloud' => Icons.cloud_off_outlined,
         _ => Icons.notifications_outlined,
@@ -285,7 +290,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ListTile(
                           leading: Icon(_icon(n.kind), color: _isUnread(n) ? AppColors.primary : AppColors.muted),
                           title: Text(
-                            n.actorName.isEmpty ? n.title : '${n.title}・${n.actorName}',
+                            // 「客人改時間」標題已經有客人、「加班等你核准」內文開頭就是他，不用再寫一次；
+                            // 「薪資單可以看了」後面接名字會像是那個人的薪資單
+                            n.actorName.isEmpty ||
+                                    n.kind == 'payslip' ||
+                                    n.title.contains(n.actorName) ||
+                                    (_body(n) ?? '').startsWith(n.actorName)
+                                ? n.title
+                                : '${n.title}・${n.actorName}',
                             style: TextStyle(fontWeight: _isUnread(n) ? FontWeight.w700 : FontWeight.w400),
                           ),
                           subtitle: Text(
@@ -308,7 +320,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 const SizedBox(height: 12),
                 InfoLine(
                   icon: null,
-                  text: '${posStoreOf(context) ? '' : '訂位、'}交接、提醒、班表、文件到期、待匯款會通知',
+                  text: '${posStoreOf(context) ? '' : '訂位、'}交接、提醒、班表、薪資單、補登加班、文件到期、待匯款會通知',
                   detail: '自己做的不會通知自己。待匯款只通知老闆。打開這一頁就算看過了。',
                 ),
               ]),

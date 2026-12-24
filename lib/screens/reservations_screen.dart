@@ -21,7 +21,7 @@ import '../widgets/booking_link_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/party_picker.dart';
 import '../widgets/content_width_limit.dart';
-import '../widgets/day_range_picker.dart';
+import '../widgets/reservation_sheet_print.dart';
 import '../widgets/scroll_hides_fab.dart';
 import '../widgets/unsaved_guard.dart';
 import '../widgets/time_picker24.dart';
@@ -33,6 +33,7 @@ import 'onboarding_screen.dart';
 import 'reservation_floor.dart';
 import 'reservation_search_screen.dart';
 import 'reservation_timeline.dart';
+import 'special_days_screen.dart';
 import 'store_hours_screen.dart';
 import '../widgets/read_only.dart';
 import '../widgets/settings_path.dart';
@@ -216,6 +217,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   int _loadGen = 0; // 換日期很快時，舊的讀取晚回來不能蓋掉現在這天的資料（Codex 審查）
   // 畫面上那份名單是哪一天的（GPT63D-09：切到明天，讀回來以前先看到今天的舊名單掛在明天底下）
   DateTime? _dataDay;
+  List<Reservation>? _shown; // 畫面上那份名單（列印用）
 
   Future<(ReservationSettings?, List<Reservation>)> _load() async {
     final gen = ++_loadGen;
@@ -312,7 +314,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             appBar: widget.embedded
                 ? null
                 : AppBar(
-                    title: Text(pageTitle('訂位', widget.membership.storeName)),
+                    // 右邊圖示多了列印，手機上放不下就縮小一點，不把店名切掉（兩家店要看得出是哪一家）
+                    title: FittedBox(
+                        fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(pageTitle('訂位', widget.membership.storeName))),
                     actions: widget.labeled || settings == null
                         ? null
                         : [
@@ -374,20 +378,22 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     } catch (_) {} // 讀不到的話畫面上已經有錯誤
   }
 
-  /// 今天先不收網路訂位／恢復（第 5 批 B-24）：過了今天自動恢復，不用進設定
+  /// 今天先不收網路訂位／恢復（第 5 批 B-24）：過了今天自動恢復，不用進設定。
+  /// 店長也能按，按了通知老闆（老闆 2026-12-24 選；ops 0365）
   Future<void> _setTodayOff(bool off) async {
     // 「復原」還在的時候換到別頁也要按得到：不靠這一頁的 context
-    final repo = _repo, store = _store, bar = ScaffoldMessenger.of(context);
+    final repo = _repo, store = _store, bar = ScaffoldMessenger.of(context), owner = widget.membership.role == Role.owner;
     Future<void> set(bool v) async {
       try {
-        await repo.setTodayWebOff(store, v);
+        final told = await repo.setTodayWebOff(store, v);
         if (bar.mounted) {
           bar
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(
               persist: false,
               duration: const Duration(seconds: 6),
-              content: Text(v ? '今天先不收網路訂位，明天自動恢復' : '今天恢復收網路訂位'),
+              // 店長按的：老闆沒開手機通知、也沒接 LINE（told＝0），就只有小鈴鐺
+              content: Text([v ? '今天先不收網路訂位，明天自動恢復' : '今天恢復收網路訂位', if (!owner) told > 0 ? '已經通知老闆' : '老闆的小鈴鐺看得到'].join('。')),
               action: SnackBarAction(label: '復原', onPressed: () => set(!v)),
             ));
         }
@@ -404,9 +410,18 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     await set(off);
   }
 
-  /// 訂位頁上面的工具：搜尋、分享訂位網址、桌位設定、匯入匯出、訂位設定（照身分）
+  /// 印這天的訂位表（第 6 批 B-29）：畫面上那一份名單。要在按下去的當下就開新頁，瀏覽器才不會擋
+  void _print() {
+    final list = _shown;
+    if (list == null || _dataDay == null || !sameDay(_dataDay!, _day)) return showMessage(context, '還在讀這天的訂位，請再按一次');
+    printReservationSheet(context,
+        storeName: widget.membership.storeName, day: _day, list: list, tables: _tables, guests: _guests, fullPhone: !_maskPhone);
+  }
+
+  /// 訂位頁上面的工具：搜尋、列印、分享訂位網址、桌位設定、匯入匯出、訂位設定（照身分）
   List<({Key key, IconData icon, String label, String tooltip, VoidCallback onTap})> _tools(ReservationSettings settings) => [
         (key: const Key('res-search'), icon: Icons.search, label: '搜尋', tooltip: '搜尋客人', onTap: _search),
+        (key: const Key('res-print'), icon: Icons.print_outlined, label: '列印', tooltip: '印這天的訂位表', onTap: _print),
         // 示範版：公版那一份有示範訂位頁（book/）；兩家店的示範版沒有
         if (!AppConfig.demo || AppConfig.selfSignup)
           (key: const Key('res-link'), icon: Icons.link, label: '訂位網址', tooltip: '訂位頁連結', onTap: () => _shareLink(settings)),
@@ -458,6 +473,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     // 別天的名單（剛換日期、還沒讀回來）不能掛在這天底下，等這天的讀回來才顯示、才能操作（GPT63D-09）
     if (!snap.hasData || (_dataDay != null && !sameDay(_dataDay!, _day))) return const Center(child: CircularProgressIndicator());
     final (settings, list) = snap.data!;
+    _shown = list;
     _clash = clashReservationIds(list); // 撞桌的訂位（第四份報告 #05），列表上標出來
     if (settings == null) {
       // 還沒開線上訂位：說明＋直接帶去設定（試用報告 2026-12-02：整頁只有一句話，不知道下一步）
@@ -632,8 +648,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         : '訂位 ${cap(booked.length, lim.maxGroups)} 組／${cap(bookedGuests, lim.maxGuests)} 位${walkIns > 0 ? '・現場 $walkIns 組' : ''}';
     final isToday = _day == _today();
     final webOff = isToday && settings.webOffOnDay(_day);
-    // 今天先不收（只有老闆；資料庫更新過、線上訂位開著、今天沒有公休才有）
-    final canTodayOff = isToday && settings.todayOffSupported && settings.enabled && !lim.closed && widget.membership.role == Role.owner;
+    // 今天先不收（老闆；店長要資料庫更新到 0365 才能按）：線上訂位開著、今天沒有公休才有
+    final canTodayOff = isToday && settings.enabled && !lim.closed &&
+        (widget.membership.role == Role.owner ? settings.todayOffSupported : widget.membership.isManager && settings.selfServiceSupported);
 
     /// 這天要先知道的事：暫停、今天先不收、不開放、特殊日期（一直看得到，不收起來）
     final notices = [
@@ -647,7 +664,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             key: const Key('res-today-off-on'),
             action: canTodayOff ? TextButton(key: const Key('res-today-off-undo'), onPressed: () => _setTodayOff(false), child: const Text('恢復')) : null),
       if (lim.closed) _notice('這天不開放線上訂位${lim.note == null ? '' : '（${lim.note}）'}'),
-      if (!lim.closed && sp != null) _notice(specialDayText(sp), key: const Key('res-special-day')),
+      if (!lim.closed && sp != null) _notice(specialDayText(sp, settings.slotsFor(_day)), key: const Key('res-special-day')),
     ];
 
     /// 點合計展開的（第 5 批 B-13：原本一直佔著三行）
@@ -1327,6 +1344,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 // 時段名額也要看（GPT CR-BK-09：取消後時段被別人訂走，恢復會變成同時段兩組）
                 if (r.walkIn ? null : slotOverText(settings.maxGroupsPerSlot, others, r.time) case final t?) t,
                 if (sp?.closed == true) '這天設成不開放${sp?.note == null ? '' : '（${sp!.note}）'}',
+                if (sp?.slotOff(r.time) == true) _slotOffText(sp!, r.time),
               ];
         if (over.isNotEmpty && mounted) {
           final ok = await showDialog<bool>(
@@ -1341,7 +1359,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             ),
           );
           if (ok != true) return;
-          allowOver = over.length > (sp?.closed == true ? 1 : 0);
+          allowOver = over.length > (sp?.closed == true || sp?.slotOff(r.time) == true ? 1 : 0);
         }
       } catch (e) {
         if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -1722,6 +1740,9 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
 
   bool _slotFull(String t) => _dayReady && slotOverText(widget.settings.maxGroupsPerSlot, _others, t) != null;
 
+  /// 特殊日期關掉的時段（ops 0365）：客人訂不到，店家自己記的照樣可以
+  bool _slotOff(String t) => _dayReady && _special?.slotOff(t) == true;
+
   /// 「這天已有 8 組・20 位」；設了上限就寫「8/20 組」，講電話的時候一眼看得到還有沒有位子
   String? get _dayLine {
     if (!_dayReady) return null;
@@ -1981,18 +2002,21 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       final others = same.where((r) => r.id != widget.existing?.id).toList();
       final over = widget.settings.limitsFor(date, sp).overBy(others, party);
       // 每個時段最多幾組（現場客不算；改人數、改備註沒換時段不再問）
-      final slotOver = _walkInFor(raw) || widget.existing != null && widget.existing!.time == time && sameDay(widget.existing!.date, date)
-          ? null
-          : slotOverText(widget.settings.maxGroupsPerSlot, others, time);
+      final sameSlot = _walkInFor(raw) || widget.existing != null && widget.existing!.time == time && sameDay(widget.existing!.date, date);
+      final slotOver = sameSlot ? null : slotOverText(widget.settings.maxGroupsPerSlot, others, time);
       if (slotOver != null) over.add(slotOver);
+      // 那天關掉的時段（ops 0365）：名額沒有超過，只是客人訂不到
+      final overQuota = over.isNotEmpty;
+      final slotOff = !sameSlot && sp?.slotOff(time) == true ? _slotOffText(sp!, time) : null;
+      if (slotOff != null) over.add(slotOff);
       // 現場客不佔時段名額，但這時段網路訂位已經滿了，存好後說一聲（BIZ-1218 #20）
       final walkInFull = _walkInFor(raw) ? slotOverText(widget.settings.maxGroupsPerSlot, others, time) : null;
       if (over.isNotEmpty) {
         final ok = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
-            title: Text(slotOver != null && over.length == 1 ? '這個時段滿了' : '超過這天的名額'),
-            content: Text('${over.join('\n')}\n${AppConfig.selfSignup ? '店家新增的訂位' : '電話訂位'}可以超收，還是要${_editing ? '儲存' : '新增'}嗎？'),
+            title: Text(!overQuota ? '這個時段不收網路訂位' : slotOver != null && over.length == 1 ? '這個時段滿了' : '超過這天的名額'),
+            content: Text('${over.join('\n')}\n${AppConfig.selfSignup ? '店家新增的訂位' : '電話訂位'}${overQuota ? '可以超收' : '照樣可以'}，還是要${_editing ? '儲存' : '新增'}嗎？'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
               FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(_editing ? '還是儲存' : '還是新增')),
@@ -2033,8 +2057,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
               walkIn: walkIn, allowOver: allowOver);
         }
         try {
-          // 上面問過「還是要新增」＝已經同意超收
-          await add(over.isNotEmpty);
+          // 上面問過「還是要新增」＝已經同意超收（只是時段關掉的不算：名額剛好被訂走時再問一次）
+          await add(overQuota);
         } on ReservationFull catch (full) {
           // 剛剛算的時候還有名額，存的時候被客人網路訂走了（GPT CR-BK-08）：再問一次
           if (!mounted) return;
@@ -2150,9 +2174,9 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             for (final t in widget.settings.slotsFor(_date))
               SelectChip(
                   key: Key('slot-$t'),
-                  // 滿的寫「已滿」，還是可以選（店家可以超收，存檔前會再問；B-94）
-                  label: Text(_slotFull(t) ? '${slotChipText(t)} 已滿' : slotChipText(t),
-                      style: _slotFull(t) && _time != t ? TextStyle(color: AppColors.muted) : null),
+                  // 滿的寫「已滿」、那天關掉的寫「不開放」，還是可以選（店家可以超收，存檔前會再問；B-94、B-26）
+                  label: Text('${slotChipText(t)}${_slotOff(t) ? ' 不開放' : _slotFull(t) ? ' 已滿' : ''}',
+                      style: (_slotOff(t) || _slotFull(t)) && _time != t ? TextStyle(color: AppColors.muted) : null),
                   selected: _time == t,
                   onSelected: (_) => setState(() {
                         _time = t;
@@ -2268,10 +2292,12 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
               decoration: _inline
                   ? InputDecoration(
                       labelText: _contactOptional ? 'Email（選填）' : 'Email',
-                      helperText: _editing ? null : '填寫後只寄當天下午的提醒信',
+                      helperText: _editing ? null : widget.settings.selfServiceSupported
+                          ? '不寄確認信，只寄提醒信：當天下午 3 點，中午、下午的客人前一天寄' : '填寫後只寄當天下午的提醒信',
+                      helperMaxLines: 2,
                       counterText: '')
                   : InputDecoration(
-                      labelText: _editing ? 'Email（選填）' : 'Email（選填；不寄確認信，會寄當天下午的提醒信）',
+                      labelText: _editing ? 'Email（選填）' : 'Email（選填；不寄確認信，會寄提醒信）',
                       counterText: '')),
           const SizedBox(height: 12),
           TextField(controller: _note, maxLength: 200, maxLines: 2, decoration: const InputDecoration(labelText: '備註（選填）')),
@@ -2325,7 +2351,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   // 改到一半按返回先問（掌櫃功能測試 #20）：打開時的內容
   late final String _start = _snap();
   String _snap() => [
-        _enabled, _slots.join(','), _wdSlots.entries.map((e) => '${e.key}:${e.value.join(',')}').join(';'), _cutoff,
+        _enabled, _slots.join(','), _wdSlots.entries.map((e) => '${e.key}:${e.value.join(',')}').join(';'), _cutoff, _notice,
         // 公休在「營業時間與公休」改、改了馬上存好，不算這一頁沒存的修改（ops 0253 起兩家店也是）
         // 店名、地址、電話在「店家資料」改（老闆 2026-12-12）
         for (final c in [_groups, _guestsDay, _largeSize, _largeMax, _noshow, _burst, _slotGroups,
@@ -2333,6 +2359,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
           c.text,
       ].join('|');
   late String _cutoff = widget.settings.sameDayCutoff;
+  // ops 0365（B-26）：線上訂位至少幾分鐘前（null＝不限）
+  late int? _notice = widget.settings.webNoticeMinutes;
   // 0052 每天名額（空白＝不限）、大桌、每週公休、未到擋線上訂位
   late final _groups = TextEditingController(text: widget.settings.maxGroupsPerDay?.toString() ?? '');
   late final _guestsDay = TextEditingController(text: widget.settings.maxGuestsPerDay?.toString() ?? '');
@@ -2469,6 +2497,29 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     });
   }
 
+  /// 線上訂位至少要多久前（ops 0365）：常用的幾個，不用打字
+  Future<void> _pickNotice() async {
+    const choices = [0, 30, 60, 120, 180, 240, 360, 720, 1440, 2880];
+    final v = await showDialog<int>(
+      context: context,
+      builder: (c) => SimpleDialog(title: const Text('至少要多久前訂'), children: [
+        for (final m in {...choices, if (_notice case final x?) x}.toList()..sort())
+          SimpleDialogOption(
+            key: Key('notice-$m'),
+            onPressed: () => Navigator.pop(c, m),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 32),
+              child: Row(children: [
+                Expanded(child: Text(m == 0 ? '不限（時段到了才不收）' : '${noticeText(m)}前')),
+                if ((_notice ?? 0) == m) Icon(Icons.check, color: AppColors.primary),
+              ]),
+            ),
+          ),
+      ]),
+    );
+    if (v != null && mounted) setState(() => _notice = v == 0 ? null : v);
+  }
+
   Future<void> _pick(String current, void Function(String) set) async {
     final t = await pickTime24(context, TimeOfDay(hour: minutesOf(current) ~/ 60, minute: minutesOf(current) % 60));
     if (t != null) setState(() => set('${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}'));
@@ -2558,6 +2609,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         'slot_times': _slots,
         'weekday_slot_times': {for (final e in _wdSlots.entries) '${e.key}': e.value},
         'same_day_cutoff': _cutoff,
+        if (widget.settings.selfServiceSupported) 'web_notice_minutes': _notice,
         'max_groups_per_day': opt(_groups),
         'max_guests_per_day': opt(_guestsDay),
         'large_party_size': largeSize,
@@ -2696,6 +2748,15 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                     style: TextStyle(fontSize: AppType.small)),
                 trailing: Text(cutoffText(_cutoff), key: const Key('settings-cutoff'), style: const TextStyle(fontSize: AppType.title)),
                 onTap: () => _pick(_cutoff, (v) => _cutoff = v)),
+            if (widget.settings.selfServiceSupported)
+              ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('至少要多久前訂'),
+                  subtitle: const Text('例如設 2 小時：下午 5 點之後，就訂不到晚上 7 點的位子。店家自己新增的不受限。',
+                      style: TextStyle(fontSize: AppType.small)),
+                  trailing: Text(_notice == null ? '不限' : '${noticeText(_notice!)}前',
+                      key: const Key('settings-notice'), style: const TextStyle(fontSize: AppType.title)),
+                  onTap: _pickNotice),
           ]),
           _section(icon: Icons.groups_outlined, title: '名額與限制', children: [
             _hint('每日名額留空不限，店家新增訂位可超收'),
@@ -2793,7 +2854,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
             _link(
               icon: Icons.event_busy_outlined,
               title: '特殊日期',
-              sub: '包場、改名額；某幾天公休也在這裡',
+              sub: widget.settings.selfServiceSupported ? '公休、包場、只關幾個時段、改名額' : '包場、改名額；某幾天公休也在這裡',
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SpecialDaysScreen(membership: widget.membership))),
             ),
           ]),
@@ -2954,7 +3015,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
     final color = switch (e.title) {
       '訂位取消' => AppColors.bad,
       '新訂位' || '新電話訂位' => AppColors.good,
-      _ => AppColors.warn, // 改人數申請、通知信沒寄出去、今天不開放卻還有訂位
+      _ => AppColors.warn, // 改人數申請、客人改時間、通知信沒寄出去、今天不開放卻還有訂位
     };
     // 公版總覽（2026-12-17）：新動態自己一列——上面是誰、幾點、幾位，下面小字是哪一種、多久以前（GPT P0-09）
     if (flat) {
@@ -3441,219 +3502,8 @@ String withTitle(String raw, String? title) {
   return out.length > 40 ? out.substring(0, 40) : out;
 }
 
-/// 特殊日期（0052，只有老闆）：整天不開放（公休／包場，可寫說明給客人看），或這天改名額
-class SpecialDaysScreen extends StatefulWidget {
-  const SpecialDaysScreen({super.key, required this.membership});
-  final Membership membership;
-  @override
-  State<SpecialDaysScreen> createState() => _SpecialDaysScreenState();
-}
-
-class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
-  Future<List<ReservationSpecialDay>>? _future;
-  final _from = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
-
-  Repository get _repo => AppScope.of(context).repo;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _future ??= _load();
-  }
-
-  Future<List<ReservationSpecialDay>> _load() =>
-      _repo.specialDays(widget.membership.storeId, _from, _from.add(const Duration(days: 365)));
-
-  Future<void> _edit(ReservationSpecialDay? d) async {
-    // 新增：可以選從哪天到哪天，一次設好（第 5 批 A-10）
-    var days = [if (d != null) d.day];
-    if (days.isEmpty) {
-      final r = await pickDayRange(context, first: _from, last: _from.add(const Duration(days: 365)), help: '從哪天到哪天');
-      if (r == null || !mounted) return;
-      days = daysInRange(r.start, r.end);
-      if (days.length > 60) {
-        showMessage(context, '一次最多設 60 天', error: true);
-        return;
-      }
-    }
-    var closed = d?.closed ?? true;
-    final note = TextEditingController(text: d?.note ?? '');
-    final groups = TextEditingController(text: d?.maxGroups?.toString() ?? '');
-    final guests = TextEditingController(text: d?.maxGuests?.toString() ?? '');
-    final large = TextEditingController(text: d?.maxLarge?.toString() ?? '');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, setD) => AlertDialog(
-          title: Text('${dayRunsText(days)}${days.length > 1 ? '・${days.length} 天' : ''}'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('整天不開放線上訂位'),
-                subtitle: const Text('公休、包場', style: TextStyle(fontSize: AppType.small)),
-                value: closed,
-                onChanged: (v) => setD(() => closed = v),
-              ),
-              TextField(
-                  controller: note,
-                  maxLength: 100,
-                  // 標題太長在手機上被切掉（實測 12/9）：標題只寫「說明」，其他放下面的說明字（會換行）
-                  decoration: const InputDecoration(
-                      labelText: '說明', helperText: '會顯示在訂位頁，例如：包場。英文、日文的客人看到的也是這一句', helperMaxLines: 2)),
-              if (!closed) ...[
-                const SizedBox(height: 8),
-                Text('這天改名額（空白＝照平常）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                TextField(controller: groups, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '最多幾組')),
-                TextField(controller: guests, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '最多幾位')),
-                TextField(controller: large, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '大桌最多幾組')),
-              ],
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('儲存')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
-    int? opt(TextEditingController c) => c.text.trim().isEmpty ? null : int.tryParse(c.text.trim());
-    // 有填就一定要是 0～999 的整數；打錯不能默默當成「照平常」（Codex 審查）
-    if (!closed) {
-      for (final (c, label) in [(groups, '最多幾組'), (guests, '最多幾位'), (large, '大桌最多幾組')]) {
-        final t = c.text.trim();
-        final v = int.tryParse(t);
-        if (t.isNotEmpty && (v == null || v < 0 || v > 999)) {
-          showMessage(context, '「$label」請填 0～999 的整數，或留空白', error: true);
-          return;
-        }
-      }
-    }
-    // 這天已經有客人訂了：先問要取消通知、還是留著（掌櫃功能測試第二輪 #3：設成公休直接就存了，4 組照樣是已確認；B-22）
-    final store = widget.membership.storeId;
-    final booked = !closed
-        ? const BookedChoice()
-        : await askBookedDays(context, _repo, store, days);
-    if (booked == null || !mounted) return;
-    var saved = 0;
-    try {
-      for (final day in days) {
-        await _repo.saveSpecialDay(
-            widget.membership.storeId,
-            ReservationSpecialDay(
-              day: day,
-              closed: closed,
-              updatedAtRaw: d?.updatedAtRaw,
-              closedBeforeHoliday: closed && note.text.contains('公休') ? d?.closedBeforeHoliday : null,
-              note: note.text.trim().isEmpty ? null : note.text.trim(),
-              maxGroups: closed ? null : opt(groups),
-              maxGuests: closed ? null : opt(guests),
-              maxLarge: closed ? null : opt(large),
-            ));
-        saved++;
-      }
-      if (!mounted) return;
-      await cancelBooked(context, _repo, store, booked, saved: '已儲存');
-      if (!mounted) return;
-      setState(() => _future = _load());
-    } catch (e) {
-      if (!mounted) return;
-      if (saved == 0) return showMessage(context, friendlyError(e), error: true);
-      await cancelBookedPartly(context, _repo, store, booked, done: days.take(saved).toList(), left: days.skip(saved).toList());
-      if (mounted) setState(() => _future = _load());
-    }
-  }
-
-  Future<void> _delete(ReservationSpecialDay d) async {
-    final store = widget.membership.storeId;
-    // 這天本來是每週公休、另外設成開放的：刪掉就變回公休，已經訂的客人一樣先問（B-14）
-    var weeklyOff = false;
-    if (!d.closed) {
-      try {
-        weeklyOff = (await _repo.reservationSettings(store))?.closedWeekdays.contains(d.day.weekday) ?? false;
-      } catch (_) {}
-      if (!mounted) return;
-    }
-    final booked = !weeklyOff ? const BookedChoice() : await askBookedDays(context, _repo, store, [d.day], why: '變回公休');
-    if (booked == null || !mounted) return;
-    try {
-      await _repo.deleteSpecialDay(store, d.day, expectUpdatedAt: d.updatedAtRaw);
-      if (!mounted) return;
-      await cancelBooked(context, _repo, store, booked, saved: weeklyOff ? '已刪除，這天照每週公休' : '已刪除，這天照平常開放');
-      if (!mounted) return;
-      setState(() => _future = _load());
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('特殊日期')),
-        floatingActionButton: ReadOnlyGate(label: '新增日期', child: FloatingActionButton.extended(
-          onPressed: () => _edit(null),
-          icon: const Icon(Icons.add),
-          label: const Text('新增日期'),
-        )),
-        body: FutureBuilder<List<ReservationSpecialDay>>(
-          future: _future,
-          builder: (context, snap) {
-            if (snap.hasError) return ErrorView(message: friendlyError(snap.error!));
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            final list = snap.data!;
-            if (list.isEmpty) {
-              // 公版：空白頁說清楚可以拿來做什麼（操作驗收 2026-12-22）
-              return Center(
-                  child: Padding(
-                padding: const EdgeInsets.fromLTRB(32, 0, 32, 96),
-                child: AppConfig.selfSignup
-                    ? Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.event_busy_outlined, size: 40, color: AppColors.muted),
-                        const SizedBox(height: 12),
-                        const Text('還沒有特殊日期', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 6),
-                        Text('某一天包場、公休，或訂位名額跟平常不一樣時加在這裡，不影響其他天。',
-                            textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.6)),
-                      ])
-                    : Text('尚未設定特殊日期', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.6)),
-              ));
-            }
-            return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-              for (final d in list)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Material(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    child: ListTile(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
-                      title: Text(DateFormat('M/d（E）', 'zh_TW').format(d.day)),
-                      subtitle: Text(
-                        d.closed
-                            ? '不開放線上訂位${d.note == null ? '' : '・${d.note}'}'
-                            : [
-                                if (d.maxGroups != null) '最多 ${d.maxGroups} 組',
-                                if (d.maxGuests != null) '最多 ${d.maxGuests} 位',
-                                if (d.maxLarge != null) '大桌 ${d.maxLarge} 組',
-                                if (d.note != null) d.note!,
-                              ].join('・'),
-                        style: TextStyle(color: d.closed ? AppColors.warn : AppColors.muted, fontSize: AppType.small),
-                      ),
-                      onTap: () => _edit(d),
-                      trailing: IconButton(
-                        tooltip: '刪除',
-                        icon: Icon(Icons.delete_outline, color: AppColors.muted),
-                        onPressed: () => _delete(d),
-                      ),
-                    ),
-                  ),
-                ),
-            ]);
-          },
-        ),
-      );
-}
+/// 「12:00 這個時段不收網路訂位（中午包場）」
+String _slotOffText(ReservationSpecialDay s, String time) => '$time 這個時段不收網路訂位${(s.note ?? '').isEmpty ? '' : '（${s.note}）'}';
 
 /// 訂位頁的三種看法
 enum _ResView { list, timeline, floor }

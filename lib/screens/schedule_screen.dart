@@ -58,6 +58,8 @@ Color? _markBg(String? m) => switch (m) {
       '休' => _offColor.withValues(alpha: 0.40), // 2026-10-29：降低飽和度，保留紙本班表的顏色辨識
       '指休' => _assignedColor.withValues(alpha: 0.40),
       '特休' => const Color(0xFFC0392B).withValues(alpha: 0.50), // 照老闆紙本班表的紅色（0072）
+      '病假' => const Color(0xFF4F9D8F).withValues(alpha: 0.45), // 請假（ops 0367）：跟休假的黃、橘、紅分開
+      '事假' => const Color(0xFF8A7BB5).withValues(alpha: 0.45),
       'O' => AppColors.primary.withValues(alpha: 0.35),
       // 顏色照老闆班別表：R 白、R1 灰、RBK 粉紫、B 系藍、BHP 系黃
       // 淺色模式：米白底上淺灰看不見，換深一點的灰（程式審查 2026-12-08）
@@ -76,7 +78,7 @@ Color? _markBg(String? m) => switch (m) {
       _ => null,
     };
 
-const _markLabel = {'V': '上班', '休': '休假', '指休': '指定休', '特休': '特休', 'O': 'O'};
+const _markLabel = {'V': '上班', '休': '休假', '指休': '指定休', '特休': '特休', '病假': '病假', '事假': '事假', 'O': 'O'};
 /// 格子裡顯示的字：時段拆成兩行
 String _cellText(String? m) => m == null ? '' : (ShiftMonth.isRange(m) ? m.replaceFirst('-', '\n') : m);
 
@@ -205,7 +207,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               Text('你的下一班', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 2),
               Text(
-                  '${nextShiftDay(x.day, bizToday())}${shiftAfterMidnight(x.range) ? '過了半夜' : ''}　${x.range?.replaceFirst('-', '–') ?? ''}'
+                  '${nextShiftDay(x.day, bizToday())}${shiftAfterMidnight(x.range) ? '過了半夜' : ''}　${shiftSpanText(x.range)}'
                   '${name != null ? ' $name' : x.range == null ? '上班' : ''}',
                   style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading, fontFeatures: tabular)),
               if (x.unpublished)
@@ -256,7 +258,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return desc == m || desc == name ? name : '$name $desc';
   }
   /// 班別說明：B → 17:00~00:30（沒有時段的記號用中文說明）
-  String _markDesc(String m) => _codeTimes[m]?.replaceFirst('-', '~') ?? _markLabel[m] ?? m;
+  String _markDesc(String m) => switch (_codeTimes[m]) { final t? => shiftSpanText(t, dash: '~'), _ => _markLabel[m] ?? m };
 
   @override
   void initState() {
@@ -676,6 +678,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
               ActionChip(label: const Text('清除'), onPressed: () => Navigator.pop(c, '')),
             ]),
+            if (p.isFull) ...[
+              const SizedBox(height: 8),
+              // ops 0367
+              Text('病假、事假不算在應休裡。月薪的人算薪資時會自動扣，金額可以在薪資頁改。',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+            ],
             if (_ranges.isNotEmpty || p.kind == 'part') ...[
               const SizedBox(height: 16),
               Text('兼職時段', style: TextStyle(color: AppColors.muted)),
@@ -946,7 +954,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               raw = v;
               err = null;
             }),
-            decoration: InputDecoration(hintText: '例：18:00-00:30', errorText: err,
+            decoration: InputDecoration(hintText: '例：18:00-00:30', errorText: err, errorMaxLines: 3,
                 helperText: manualShiftRange(raw)?.preview, helperMaxLines: 2),
           ),
           actions: [
@@ -955,7 +963,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               onPressed: () async {
                 final range = manualShiftRange(raw);
                 if (range == null) {
-                  set(() => err = '格式：開始-結束，例 18:00-00:30');
+                  set(() => err = twoPartRange(raw)
+                      ? '一天兩段的班：先到「排班設定 → 班別與上班時間」新增一個班別，再點格子選它'
+                      : '格式：開始-結束，例 18:00-00:30');
                   return;
                 }
                 if (await confirmDayRange(d, range.value) && d.mounted) Navigator.pop(d, range.value);
@@ -1679,8 +1689,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               borderRadius: BorderRadius.circular(AppRadius.xs)),
           child: Text(m, style: const TextStyle(fontSize: AppType.caption)),
         ),
-        const SizedBox(width: 4),
-        Flexible(child: Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+        // 特休、病假、事假：格子裡的字就是意思，不用再寫一次
+        if (label != m) ...[
+          const SizedBox(width: 4),
+          Flexible(child: Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+        ],
       ]);
 
   Widget _todayCard(ShiftMonth d) {
@@ -1690,9 +1703,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     // 有班別與上班時間的店，名字後面帶班別（V、O 不用寫）
     final on = d.people.where((p) => d.shows(p) && ShiftMonth.isOn(d.mark(p.id, now.day))).map((p) {
       final m = d.mark(p.id, now.day)!;
-      return (m == 'V' || m == 'O') ? p.shortLabel : '${p.shortLabel}（${_codeTimes[m] == null ? m : '${_labels[m] ?? m} ${_codeTimes[m]}'}）';
+      return (m == 'V' || m == 'O') ? p.shortLabel : '${p.shortLabel}（${_codeTimes[m] == null ? m : '${_labels[m] ?? m} ${shiftSpanText(_codeTimes[m], dash: '-')}'}）';
     }).toList();
-    final off = d.people.where((p) => d.shows(p) && p.isFull && ShiftMonth.isAway(d.mark(p.id, now.day))).map((p) => p.shortLabel).toList();
+    final off = [
+      for (final p in d.people)
+        if (d.mark(p.id, now.day) case final m? when d.shows(p) && ShiftMonth.isAway(m) && (p.isFull || ShiftMonth.isAbsence(m)))
+          ShiftMonth.isAbsence(m) ? '${p.shortLabel}（$m）' : p.shortLabel
+    ];
     final note = d.notes[now.day];
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2151,7 +2168,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
     final hours = {for (final p in people) p.id: hoursOf(p)};
     final times = ([..._markTimes]..sort((a, b) => a.mark != b.mark ? a.mark.compareTo(b.mark) : a.weekday.compareTo(b.weekday)))
-        .map((t) => '${t.mark}${t.weekday == 0 ? '' : '（${weekdayLabels[t.weekday]}）'} ${t.timeRange.replaceFirst('-', '~')}')
+        .map((t) => '${t.mark}${t.weekday == 0 ? '' : '（${weekdayLabels[t.weekday]}）'} ${shiftSpanText(t.span, dash: '~')}')
         .join('、');
     final how = ch != null
         ? '總時數＝整個月（含月底最後一天）'
@@ -2205,6 +2222,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               }(),
           ],
         ),
+        // 這個月誰請了病假、事假（ops 0367）
+        if ([
+          for (final p in people)
+            if ([
+              for (final m in absenceMarks)
+                if ((d.marks[p.id]?.values.where((x) => x == m).length ?? 0) case final n when n > 0) '$m $n 天'
+            ] case final t when t.isNotEmpty) '${p.shortLabel} ${t.join('、')}'
+        ] case final list when list.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('請假：${list.join('；')}', key: const Key('month-absence'), style: const TextStyle(fontSize: AppType.small, height: 1.45)),
+          ),
         if (_leaveHints.isNotEmpty)
           Row(children: [
             Expanded(
@@ -2248,8 +2277,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           text: '怎麼算的',
           // 分成幾小段（第四批驗收 2026-12-03：一整段 12 行看不完）
           detail: _leave != null
-              ? '$how。\n已休＝休＋指休（特休另計）；應休由老闆或店長填。\n\n未休／補休：$_compRule\n\n特休：$_leaveRule'
-              : '$how。\n已休＝休＋指休（特休另計）；應休、累計特休由老闆或店長填。\n\n未休／補休：$_compRule',
+              ? '$how。\n已休＝休＋指休（特休、病假、事假另計）；應休由老闆或店長填。\n\n未休／補休：$_compRule\n\n特休：$_leaveRule'
+              : '$how。\n已休＝休＋指休（特休、病假、事假另計）；應休、累計特休由老闆或店長填。\n\n未休／補休：$_compRule',
         ),
       ]),
     );
