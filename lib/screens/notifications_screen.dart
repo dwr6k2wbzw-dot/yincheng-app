@@ -285,7 +285,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ListTile(
                           leading: Icon(_icon(n.kind), color: _isUnread(n) ? AppColors.primary : AppColors.muted),
                           title: Text(
-                            n.actorName.isEmpty ? n.title : '${n.title}・${n.actorName}',
+                            // 「客人改時間」標題已經有客人，不用再寫一次
+                            n.actorName.isEmpty || n.title.contains(n.actorName) ? n.title : '${n.title}・${n.actorName}',
                             style: TextStyle(fontWeight: _isUnread(n) ? FontWeight.w700 : FontWeight.w400),
                           ),
                           subtitle: Text(

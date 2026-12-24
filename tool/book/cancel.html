@@ -231,7 +231,7 @@
         const ln = late(s.time), now = same(day, s.time);
         const head = ln && !split ? '<p class="after">' + T('afterMidnight', new Date(YC.arrival(day, s.time, cut) + 'T00:00:00')) + '</p>' : '';
         if (ln) split = true;
-        return head + '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (now || s.left === 0 ? ' disabled' : '') + '>' + s.time +
+        return head + '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (now ? ' disabled style="text-decoration:none"' : s.left === 0 ? ' disabled' : '') + '>' + s.time +
           (now ? '<small>' + T('moveNow') + '</small>' : s.left === 0 ? '<small>' + T('slotFull') + '</small>' : '') + '</button>';
       }).join('');
       mv.innerHTML = '<p class="dsel">' + T('dsel', new Date(day + 'T00:00:00')) + '</p><div class="cal" id="mcal">' + c + '</div></div><div class="grid" id="mslots" style="margin-top:16px">' + slots + '</div>' +
