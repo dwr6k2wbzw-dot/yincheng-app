@@ -166,6 +166,9 @@ void main() {
       expect(l.partDone, {'cd-tea', 'cs-potato'});
       expect(l.withPart(null, true).done, isTrue);
       expect(l.withPart(null, false).partDone, isEmpty);
+      // 整行打勾沒存成：回到按之前的樣子，本來就好了的那幾份還在（Codex P2）
+      final back = l.withPart(null, true).withTicksOf(l);
+      expect((back.done, back.partDone.length), (false, 2));
     });
     test('一般餐點、資料庫還沒更新（沒有 part_done）：整行一份', () {
       expect(posPieces(_line('e', 'egg', 45, 1, opts: ['plus']), _menu).single.part, isNull);

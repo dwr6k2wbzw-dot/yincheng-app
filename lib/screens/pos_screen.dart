@@ -3563,7 +3563,12 @@ class _PosScreenState extends State<PosScreen>
       } catch (e) {
         _ticks.remove(p.key);
         if (mounted) {
-          setState(() => paint(!done, [p]));
+          setState(() => p.part != null
+              ? paint(!done, [p])
+              : _orders = [
+                  for (final x in _orders)
+                    x.id == o.id ? x.withLines([for (final l in x.lines) l.id == p.line.id ? l.withTicksOf(p.line) : l]) : x
+                ]);
           _fail(e);
         }
       }

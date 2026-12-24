@@ -39,6 +39,8 @@ class _Repo extends DemoRepository {
   @override
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async => _net(() => super.posOrders(storeId, bizToday));
   @override
+  Future<void> posItemDone(String lineId, bool done, {String? part}) async => _net(() => super.posItemDone(lineId, done, part: part));
+  @override
   Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async =>
       lost ? throw Exception('ClientException: Failed to fetch') : _net(() => super.posOrdersChanged(storeId, since));
   @override
@@ -463,6 +465,19 @@ void main() {
     await _tap(tester, tick, 4);
     final l = (await _orders(tester, app)).single.lines.single;
     expect((l.partIsDone(part), l.partIsDone('main'), l.done), (true, false, false));
+    // 全部都看的那台整行打勾，剛好斷網沒存成：紅茶本來就好了，不能跟著變回沒做（Codex P2）
+    await _key(tester, 'pos-station-chip', 3);
+    await _key(tester, 'pos-station-all');
+    await _key(tester, 'pos-station-ok', 3);
+    final half = find.byKey(Key('pos-half-1-$line'));
+    expect(half, findsOneWidget);
+    app.repo.down = true;
+    await _tap(tester, find.byKey(Key('pos-tick-1-$line')), 4);
+    expect(half, findsOneWidget, reason: '飲料好了還在，主餐還沒好');
+    app.repo.down = false;
+    await _tap(tester, find.byKey(Key('pos-tick-1-$line')), 4);
+    expect(half, findsNothing);
+    expect((await _orders(tester, app)).single.lines.single.done, isTrue);
     await _end(tester);
   });
 }
