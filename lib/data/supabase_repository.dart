@@ -6469,6 +6469,13 @@ class SupabaseRepository implements Repository {
       final r = await _db.rpc('pos_menu_template', params: {
         'p_store': storeId, 'p_template': template, if (replacing != null) ...{'p_replace': true, 'p_seen': posMenuSeen(replacing)},
       });
+      // 原本的餐點都不在了，照片也刪（刪不掉就留著，每家最多 300 張）
+      final photos = [for (final i in replacing?.items ?? const <PosItem>[]) if (i.imagePath != null) i.imagePath!];
+      if (photos.isNotEmpty) {
+        try {
+          await _db.storage.from('pos-images').remove(photos);
+        } catch (_) {}
+      }
       return ((r as Map)['items'] as num?)?.toInt() ?? 0;
     } catch (e) {
       throw staleWriteOf(e) ?? e;

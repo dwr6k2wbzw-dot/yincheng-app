@@ -702,7 +702,8 @@ class _PosScreenState extends State<PosScreen>
       final pk = DateTime.tryParse(j['pickup'] as String? ?? '');
       _pickupAt = sentUnsure || (pk != null && pk.isAfter(DateTime.now())) ? pk : null;
       final tb = j['table'] as String?;
-      _tableId = sentUnsure || _tables.any((t) => t.id == tb) ? tb : null;
+      // 斷網時先記著的有記桌號：那張桌子後來改名了就不帶，重新選
+      _tableId = sentUnsure || _tables.any((t) => t.id == tb && (j['tableName'] == null || t.name == j['tableName'])) ? tb : null;
     });
     if (sentUnsure) {
       _say('上次的單還沒確認，請用原本的方式再送一次', color: AppColors.warn, icon: Icons.info_outline);
@@ -823,7 +824,11 @@ class _PosScreenState extends State<PosScreen>
       _dineOverride = _dine;
       _sent = true; // 存的那一份要帶怎麼收錢
     });
-    final cart = _cartMap();
+    // 桌號也記著：網路好了要送的時候，那張桌子可能已經改名（Codex P2）
+    final cart = {
+      ..._cartMap(),
+      if (_dine == 'in') if (_tables.where((t) => t.id == _tableId).firstOrNull case final t?) 'tableName': t.name,
+    };
     final ok = await _changeWaiting((b) => b.add(cart, now: DateTime.now(), bizDay: bizToday(), fresh: !was));
     if (!mounted) return;
     setState(() {
@@ -868,8 +873,25 @@ class _PosScreenState extends State<PosScreen>
           await _changeWaiting((b) => b.withError(w.key, friendlyError(e)), key: box);
         }
       }
+      List<PosTable>? tables;
       for (final w in list) {
         try {
+          final seat = w.dine == 'in' ? w.cart['tableName'] as String? : null;
+          if (seat != null) {
+            if (tables == null) {
+              tables = await repo.posTables(store).timeout(_sendWait);
+              // 畫面上的桌子也換成最新的：等一下要重新選的就是這幾張
+              if (mounted && store == _store) setState(() => _tables = [for (final t in tables!) if (t.active || t.id == _tableId) t]);
+            }
+            final now = tables.where((t) => t.id == w.cart['table'] && t.active).firstOrNull?.name;
+            // 桌號改過了：不能默默掛到別桌。剛剛其實已經送到的照舊（同一個代號，不會多一張）
+            if (now != seat && (w.fresh || await repo.posOrderByClientKey(store, w.key).timeout(_sendWait) == null)) {
+              await _changeWaiting(
+                  (b) => b.withError(w.key, '點的時候是「$seat」，${now == null ? '那張桌子已經拿掉了' : '現在改叫「$now」'}。按「放回點單改」重新選桌'),
+                  key: box);
+              continue;
+            }
+          }
           if (w.fresh) await _changeWaiting((b) => b.tried(w.key), key: box); // 從這一刻起，沒回應也可能其實成立了
           final r = await repo
               .posCheckout(store,
@@ -3563,7 +3585,12 @@ class _PosScreenState extends State<PosScreen>
       } catch (e) {
         _ticks.remove(p.key);
         if (mounted) {
-          setState(() => paint(!done, [p]));
+          setState(() => p.part != null
+              ? paint(!done, [p])
+              : _orders = [
+                  for (final x in _orders)
+                    x.id == o.id ? x.withLines([for (final l in x.lines) l.id == p.line.id ? l.withTicksOf(p.line) : l]) : x
+                ]);
           _fail(e);
         }
       }

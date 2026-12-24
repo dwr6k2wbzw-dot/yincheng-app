@@ -941,6 +941,9 @@ class PosOrderLine {
 
   PosOrderLine withDone(bool v) => withPart(null, v);
 
+  /// 打勾沒存成：回到 [was]（按之前）的樣子。套餐可能已經好了其中一份，不能跟著整行一起清掉
+  PosOrderLine withTicksOf(PosOrderLine was) => _with(done: was.done, partDone: was.partDone);
+
   PosOrderLine withDiscount(int v) => _with(discount: v);
 
   PosOrderLine _with({bool? done, Set<String>? partDone, int? discount, int? refundQty, int? refundAmount}) => PosOrderLine(
@@ -1267,10 +1270,16 @@ Map<String, dynamic> posQuickWas(PosMenu menu, PosItem it, Iterable<String> fiel
 
 /// 整份換範本之前，畫面上看到的菜單：帶給資料庫比，別台剛改過就不換（同 ops app.pos_menu_seen，兩邊一起改；Codex P1）
 Map<String, Object> posMenuSeen(PosMenu m) => {
-      'items': {for (final i in m.items) i.id: [i.name, i.price, i.active, i.featured, i.description ?? '', [...i.groupIds]..sort()]},
-      'groups': {for (final g in m.groups) g.id: [g.name, g.min, g.max, g.kind, g.active]},
-      'options': {for (final g in m.groups) for (final o in g.options) o.id: [o.name, o.priceDelta, o.active]},
-      'categories': {for (final c in m.categories) c.id: c.name},
+      'items': {
+        for (final i in m.items)
+          i.id: [
+            i.name, i.price, i.active, i.featured, i.description ?? '', //
+            i.categoryId ?? '', i.imagePath ?? '', i.sortOrder, i.featuredSort, [...i.groupIds]..sort(),
+          ],
+      },
+      'groups': {for (final g in m.groups) g.id: [g.name, g.min, g.max, g.kind, g.active, g.sortOrder]},
+      'options': {for (final g in m.groups) for (final o in g.options) o.id: [o.name, o.priceDelta, o.active, o.itemId ?? '', o.sortOrder]},
+      'categories': {for (final c in m.categories) c.id: [c.name, c.active, c.revenueLineId ?? '', c.sortOrder]},
     };
 
 /// 存的時候才知道別台先改過：那幾格照最新的、不存，其他改的留在 [edits]。
