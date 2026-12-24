@@ -6,6 +6,8 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/month_books.dart';
 import 'package:yincheng_ops/data/repository.dart' show GuestDeposit, StaleWrite;
 import 'package:yincheng_ops/data/revenue_lines.dart';
+import 'package:yincheng_ops/data/vendor_check.dart';
+import 'package:yincheng_ops/data/vendor_check_service.dart';
 
 void main() {
   if (!AppConfig.selfSignup) return;
@@ -90,6 +92,30 @@ void main() {
       final all = [for (final p in await repo.monthPurchases('yc', from)) if (p.supplierName == '結帳日測試酒商') p];
       expect({for (final p in all) p.amount: p.billMonth}, {1000.0: null, 2000.0: next});
       expect(all.every((p) => p.costMonth == from), isTrue);
+    });
+    test('月結對帳：那一期從 26 號到 25 號，匯入上個月 26 號的帳單收、25 號的不收（Codex P2）', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'demo');
+      final from = DateTime(month.year, month.month - 2), next = DateTime(month.year, month.month - 1);
+      await repo.saveVendorContact('yc', VendorContact(kind: 'monthly', name: '跨月酒商', closeDay: 25, closeFrom: DateTime(month.year, month.month - 1), closeSupported: true));
+      Future<VendorCheck> open(DateTime m) =>
+          VendorCheckService(membership: Membership(storeId: 'yc', storeName: '示範酒吧', role: Role.owner, displayName: '阿本'), month: m, repo: repo).load('跨月酒商');
+      Future<void> buy(DateTime d, double amount) => repo.savePurchaseWithItems(
+          purchase: NewPurchase(storeId: 'yc', purchaseDate: d, categoryCode: 'yc_drink', vendorName: '跨月酒商', amount: amount, paidBy: 'vendor', clientRequestId: 'k$amount'),
+          items: const []);
+      await buy(DateTime(next.year, next.month, 28), 700);
+      final first = await open(next), second = await open(month);
+      expect((first.from, first.to), (null, DateTime(next.year, next.month, 25)), reason: '開始那個月：1 號到 25 號');
+      expect((second.from, second.to), (DateTime(next.year, next.month, 26), DateTime(month.year, month.month, 25)));
+      expect([for (final r in second.rows) r.cents], [70000]);
+      expect((await open(from)).from, isNull, reason: '還沒開始的月份照月份');
+      final service = VendorCheckService(membership: Membership(storeId: 'yc', storeName: '示範酒吧', role: Role.owner, displayName: '阿本'), month: month, repo: repo);
+      Future<VendorCheck> bill(int day, String fp) => service.save(second, 'import', {
+            'filename': '帳單.csv', 'fingerprint': fp * 64,
+            'lines': [{'row': 2, 'date': DateTime(next.year, next.month, day).toIso8601String().substring(0, 10), 'number': 'A1', 'cents': 70000}],
+          }, requestId: 'bill$day');
+      await expectLater(bill(25, 'a'), throwsA(anything));
+      expect((await bill(28, 'b')).statement!.lines.single.cents, 70000);
     });
     test('兩支手機都打開同一家：一支改了結帳日，另一支只改備註不會把結帳日蓋回去（Codex P1）', () async {
       final repo = DemoRepository();
