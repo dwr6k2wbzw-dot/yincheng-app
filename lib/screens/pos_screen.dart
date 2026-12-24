@@ -1026,7 +1026,8 @@ class _PosScreenState extends State<PosScreen>
     }
     if (!mounted) return;
     if (made != null) return _showRecovered(made);
-    final cart = {...w.cart}..removeWhere((k, _) => const ['sent', 'pay', 'received', 'pays'].contains(k));
+    // 原本的代號剛剛作廢了：換一個新的，不改內容直接送也送得出去（Codex P2）
+    final cart = {...w.cart}..removeWhere((k, _) => const ['key', 'sent', 'pay', 'received', 'pays'].contains(k));
     _setView(true);
     _showCart(cart, restorePosCart(cart, _menu));
     if (_lines.isEmpty) return _say('離線 ${w.no} 號點的現在都沒賣了', color: AppColors.warn, icon: Icons.info_outline);
@@ -1523,6 +1524,7 @@ class _PosScreenState extends State<PosScreen>
         setState(() {
           _sent = false;
           _unsure = false;
+          if ('$e'.contains('POS_VOID：')) _clientKey = const Uuid().v4(); // 代號在別的分頁作廢了：換一個才送得出去
         });
         _saveCart().ignore();
         _fail(e);

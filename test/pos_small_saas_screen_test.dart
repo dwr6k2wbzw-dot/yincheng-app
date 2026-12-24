@@ -17,6 +17,7 @@ import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/pos.dart';
+import 'package:yincheng_ops/data/pos_wait.dart';
 import 'package:yincheng_ops/screens/pos_menu_screen.dart';
 import 'package:yincheng_ops/screens/pos_qr_screen.dart';
 import 'package:yincheng_ops/screens/pos_screen.dart';
@@ -349,6 +350,28 @@ void main() {
     await _settle(tester, 1);
     await _key(tester, 'pos-cancel-go', 5);
     expect((await _orders(tester, app)).single.payStatus, 'refunded');
+    await _end(tester);
+  });
+
+  testWidgets('昨天斷網留下的單放回點單改：換一個訂單代號，不改內容也送得出去（Codex P2）', (tester) async {
+    final app = await _pump(tester, before: (repo, menu) async {
+      final cart = {
+        'key': 'old-key', 'lines': [_cup(menu, '紅茶').toSaved()], 'dine': 'out', 'source': 'counter', 'guest': '', 'tail': '', 'note': '',
+        'pickup': null, 'discount': null, 'sent': true, 'pay': 'cash', 'received': 100,
+      };
+      final box = const PosWaitBox()
+          .add(cart, now: DateTime.now().subtract(const Duration(days: 1)), bizDay: bizToday().subtract(const Duration(days: 1)));
+      await (await SharedPreferences.getInstance()).setString('pos_wait_$_store', posWaitJson(box));
+    });
+    await _board(tester);
+    await _key(tester, 'pos-wait-strip', 3);
+    await _key(tester, 'pos-wait-back-1', 5);
+    expect(app.repo.sentKeys, isEmpty);
+    await _key(tester, 'pos-checkout', 6);
+    expect((await _orders(tester, app)).single.lines.single.name, '紅茶');
+    expect(app.repo.sentKeys.single, isNot('old-key'));
+    await _board(tester);
+    expect(find.byKey(const Key('pos-wait-strip')), findsNothing);
     await _end(tester);
   });
 
