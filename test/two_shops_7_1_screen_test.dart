@@ -6,6 +6,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -70,6 +72,17 @@ class _Repo extends DemoRepository {
   @override
   Future<void> decidePartyRequest(String id, bool approve, int expectedParty) async =>
       onDecide == null ? await super.decidePartyRequest(id, approve, expectedParty) : onDecide!();
+}
+
+/// 特休時數存得很慢：存的時候先停在那裡
+class _SlowHours extends DemoRepository {
+  final gate = Completer<void>();
+  double? sent;
+  @override
+  Future<void> setLeaveDayHours(String storeId, String personId, double? hours, {required double? was}) {
+    sent = hours;
+    return gate.future;
+  }
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -323,6 +336,25 @@ void main() {
       expect(find.byKey(const Key('payroll-leave-unpaid')), findsNothing);
       final e = (await tester.runAsync(() => repo.payrollEstimate('yc', month)))!.rows.firstWhere((x) => x.personId == id);
       expect('${dayText(e.leaveHours!)} 小時', hours);
+      await _done(tester);
+    });
+
+    testWidgets('網路慢、還在存的時候不能再按加減，回傳的是真的存進去的數字（Codex P2）', (tester) async {
+      final repo = _SlowHours();
+      await tester.runAsync(() => repo.signIn('owner@x', 'x'));
+      double? got;
+      await _pump(tester, repo, Builder(
+          builder: (c) => TextButton(
+              onPressed: () async => got = await askLeaveDayHours(c, storeId: 'yc', personId: 'p1', name: '示範'), child: const Text('打開'))));
+      await _tap(tester, find.text('打開'));
+      await _tap(tester, find.byKey(const Key('leave-hours-save')));
+      for (final k in ['hours-less', 'hours-more']) {
+        expect(tester.widget<IconButton>(find.byKey(Key(k))).onPressed, isNull, reason: k);
+      }
+      repo.gate.complete();
+      await _settle(tester);
+      expect(find.byKey(const Key('leave-hours-save')), findsNothing);
+      expect((repo.sent, got), (8.0, 8.0));
       await _done(tester);
     });
 

@@ -129,7 +129,7 @@ Future<double?> askLeaveDayHours(BuildContext context,
             Text('他領時薪，要有時數才算得出特休的錢。一般填他平常一天上幾小時；填一次就好，之後在「員工」點他可以改。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
             const SizedBox(height: 12),
-            HoursPicker(value: hours, onChanged: (v) => set(() => hours = v)),
+            HoursPicker(value: hours, onChanged: busy ? null : (v) => set(() => hours = v)),
             if (note != null) FieldNote('$note。要改的話再按一次儲存'),
           ]),
         ),
@@ -144,10 +144,11 @@ Future<double?> askLeaveDayHours(BuildContext context,
                   ? null
                   : () async {
                       set(() => busy = true);
+                      final sent = hours; // 回傳真的存進去的那個數字
                       try {
-                        await repo.setLeaveDayHours(storeId, personId, hours, was: seen);
+                        await repo.setLeaveDayHours(storeId, personId, sent, was: seen);
                         markOverviewDataChanged(); // 薪資預估跟著變
-                        if (c.mounted) Navigator.pop(c, hours);
+                        if (c.mounted) Navigator.pop(c, sent);
                       } on StaleWrite catch (s) {
                         // 別支手機剛填好或改過：換成現在的給他看，要不要改自己決定
                         final all = await repo.leaveDayHours(storeId).catchError((_) => null);
@@ -171,15 +172,15 @@ Future<double?> askLeaveDayHours(BuildContext context,
   );
 }
 
-/// 一天幾小時：按減、加，一次半小時（0.5～12）
+/// 一天幾小時：按減、加，一次半小時（0.5～12）；onChanged 是 null＝正在存，先不能按
 class HoursPicker extends StatelessWidget {
   const HoursPicker({super.key, required this.value, required this.onChanged});
   final double value;
-  final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChanged;
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton.outlined(
-            key: const Key('hours-less'), tooltip: '少半小時', onPressed: value <= 0.5 ? null : () => onChanged(value - 0.5), icon: const Icon(Icons.remove)),
+            key: const Key('hours-less'), tooltip: '少半小時', onPressed: onChanged == null || value <= 0.5 ? null : () => onChanged!(value - 0.5), icon: const Icon(Icons.remove)),
         SizedBox(
             width: 112,
             child: Text('${dayText(value)} 小時',
@@ -187,7 +188,7 @@ class HoursPicker extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600))),
         IconButton.outlined(
-            key: const Key('hours-more'), tooltip: '多半小時', onPressed: value >= 12 ? null : () => onChanged(value + 0.5), icon: const Icon(Icons.add)),
+            key: const Key('hours-more'), tooltip: '多半小時', onPressed: onChanged == null || value >= 12 ? null : () => onChanged!(value + 0.5), icon: const Icon(Icons.add)),
       ]);
 }
 
