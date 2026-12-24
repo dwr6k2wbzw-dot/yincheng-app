@@ -61,7 +61,7 @@ void main() {
     }
     final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
     expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 20, reason: '點單的說明有幾篇，名單就要幾個');
-    expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 11);
+    expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 13);
   });
 
   test('店家會打的字都搜得到（測試報告 F-10：有 20 個字什麼都找不到）', () {

@@ -119,6 +119,25 @@ void main() {
     expect(r.tableIds, ['A1']);
   });
 
+  test('客人自己改了日期、時間（ops 0365）：App 看得到新的時間、桌子要重排、小鈴鐺多一則；店家排好之後再讀一次不會變回去', () async {
+    final repo = await open();
+    final id = await book('林 小姐');
+    await repo.allReservations('yc');
+    await repo.updateReservation(id, {'table_ids': ['A1']});
+    await guest(id, {'date': '2030-01-05', 'time': '20:30', 'moves': 1});
+    var r = (await repo.allReservations('yc')).firstWhere((x) => x.id == id);
+    expect((r.date, r.time, r.tableIds.length, r.status), (DateTime(2030, 1, 5), '20:30', 0, 'confirmed'));
+    final e = (await repo.reservationEvents('yc')).where((e) => e.title == '客人改時間').toList();
+    expect(e.length, 1);
+    expect(e.single.body, contains('→ 1/5 20:30'));
+    expect(e.single.refMonth, DateTime(2030, 1, 5));
+
+    await repo.updateReservation(id, {'table_ids': ['A2']});
+    r = (await repo.allReservations('yc')).firstWhere((x) => x.id == id);
+    expect(r.tableIds, ['A2']);
+    expect((await repo.reservationEvents('yc')).where((e) => e.title == '客人改時間').length, 1);
+  });
+
   test('店家在 App 改的狀態寫回訂位頁，再讀一次不會變回去', () async {
     final repo = await open();
     final id = await book('陳 小姐');
@@ -164,6 +183,13 @@ void main() {
     expect((special()[key] as Map)['closed'], isTrue);
     await repo.deleteSpecialDay('yc', DateTime(day.year, day.month, day.day));
     expect(special().containsKey(key), isFalse);
+    // 只關幾個時段、至少多久前（ops 0365）
+    await repo.saveSpecialDay('yc', ReservationSpecialDay(day: DateTime(day.year, day.month, day.day), closedSlots: const ['19:00'], note: '提早包場'));
+    expect((special()[key] as Map)['closed_slots'], ['19:00']);
+    expect((special()[key] as Map)['note'], '提早包場');
+    await repo.saveReservationSettings('yc', {'web_notice_minutes': 120});
+    final conf = (jsonDecode(prefs.getString('zg_demo_booking')!) as Map)['demo'] as Map;
+    expect((conf['settings'] as Map)['web_notice_minutes'], 120);
   });
 
   test('App 這邊的電話訂位也寫給示範訂位頁算名額，現場客不算', () async {

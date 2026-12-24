@@ -3453,8 +3453,10 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> setTodayWebOff(String storeId, bool off) =>
-      _afterUpdate(() => _db.rpc('booking_today_off', params: {'p_store': storeId, 'p_off': off}));
+  Future<int> setTodayWebOff(String storeId, bool off) => _afterUpdate(() async {
+        final r = await _db.rpc('booking_today_off', params: {'p_store': storeId, 'p_off': off});
+        return ((r is Map ? r['told'] : null) as num?)?.toInt() ?? 0;
+      });
 
   @override
   Future<BookingProfile?> bookingProfile(String storeId) async {
@@ -4511,6 +4513,7 @@ class SupabaseRepository implements Repository {
       'max_guests': d.maxGuests,
       'max_large': d.maxLarge,
       'note': d.note,
+      'closed_slots': d.closedSlots,
     };
     Future<void> save() async {
       final expected = d.updatedAtRaw;
@@ -4525,10 +4528,18 @@ class SupabaseRepository implements Repository {
     try {
       await save();
     } on PostgrestException catch (e) {
-      // 舊資料庫沒有前況欄位，照舊保存說明，取消公休時再問。
       if (e.code != 'PGRST204' && e.code != '42703') rethrow;
-      row.remove('closed_before_holiday');
-      await save();
+      // 舊資料庫沒有關時段這一欄（ops 0365）：有要關的不能默默當成沒關
+      if (d.closedSlots.isNotEmpty) throw Exception('message: 系統正在更新，請過幾分鐘再試一次,');
+      row.remove('closed_slots');
+      try {
+        await save();
+      } on PostgrestException catch (e) {
+        // 舊資料庫沒有前況欄位，照舊保存說明，取消公休時再問。
+        if (e.code != 'PGRST204' && e.code != '42703') rethrow;
+        row.remove('closed_before_holiday');
+        await save();
+      }
     }
   }
 

@@ -138,10 +138,11 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   }
 
   Future<_File?> _reservationsFile() async {
-    final rows = await AppScope.of(context).repo.allReservations(_m.storeId);
+    final repo = AppScope.of(context).repo;
+    final rows = await repo.allReservations(_m.storeId);
     if (rows.isEmpty) return null;
     return _File(reservationsXlsxName(_m.storeName),
-        buildReservationsXlsx(_m.storeName, rows), '${rows.length} 筆');
+        buildReservationsXlsx(_m.storeName, rows, tables: await reservationTableNames(repo, _m.storeId)), '${rows.length} 筆');
   }
 
   Future<_File?> _staffFile() async {

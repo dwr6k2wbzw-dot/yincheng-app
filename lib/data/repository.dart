@@ -698,8 +698,9 @@ abstract class Repository {
   // ---------------- 訂位（0050） ----------------
   Future<ReservationSettings?> reservationSettings(String storeId);
   Future<void> saveReservationSettings(String storeId, Map<String, dynamic> values);
-  /// 今天先不收網路訂位（ops 0364；只有老闆）；[off]＝false 恢復。過了這個營業日自動恢復
-  Future<void> setTodayWebOff(String storeId, bool off);
+  /// 今天先不收網路訂位（ops 0364；0365 起店長也可以，按了通知老闆）；[off]＝false 恢復。過了這個營業日自動恢復。
+  /// 回傳通知了幾則（老闆自己按的、舊資料庫是 0）
+  Future<int> setTodayWebOff(String storeId, bool off);
   // 訂位頁的樣子（ops 0135／0145；只有老闆能改）
   /// 這家店的訂位頁資料；還沒建立過＝null
   Future<BookingProfile?> bookingProfile(String storeId);

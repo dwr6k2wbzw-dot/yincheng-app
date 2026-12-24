@@ -42,6 +42,10 @@ class ReservationSettings {
   // ops 0364（第 5 批 B-24）：老闆按了「今天先不收網路訂位」的那個營業日；過了那天自動恢復
   final DateTime? webOffOn;
   final bool todayOffSupported;
+  // ops 0365（第 6 批 B-26）：線上訂位至少要提早幾分鐘（null＝不限）。[selfServiceSupported]＝資料庫已經更新到 0365：
+  // 店長也能停收今天、特殊日期可以只關幾個時段、客人自己改時間
+  final int? webNoticeMinutes;
+  final bool selfServiceSupported;
   const ReservationSettings({
     required this.storeId,
     required this.slug,
@@ -73,6 +77,8 @@ class ReservationSettings {
     this.autoNoshowSupported = false,
     this.webOffOn,
     this.todayOffSupported = false,
+    this.webNoticeMinutes,
+    this.selfServiceSupported = false,
   });
   factory ReservationSettings.fromRow(Map<String, dynamic> r) => ReservationSettings(
         storeId: r['store_id'] as String,
@@ -114,6 +120,8 @@ class ReservationSettings {
         autoNoshowSupported: r.containsKey('auto_noshow_minutes'),
         webOffOn: r['web_off_on'] == null ? null : DateTime.parse(r['web_off_on'] as String),
         todayOffSupported: r.containsKey('web_off_on'),
+        webNoticeMinutes: (r['web_notice_minutes'] as num?)?.toInt(),
+        selfServiceSupported: r.containsKey('web_notice_minutes'),
       );
 
   /// 這一天老闆按了「今天先不收網路訂位」
@@ -688,7 +696,7 @@ String? slotOverText(int? maxPerSlot, List<Reservation> others, String time) {
   return n > maxPerSlot ? '$time 這個時段最多 $maxPerSlot 組（加上這組是 $n 組）' : null;
 }
 
-/// 特殊日期（0052）：整天不開放，或改名額；欄位 null＝照平常
+/// 特殊日期（0052）：整天不開放、只關幾個時段（ops 0365），或改名額；欄位 null＝照平常
 class ReservationSpecialDay {
   final DateTime day;
   final bool closed;
@@ -696,7 +704,9 @@ class ReservationSpecialDay {
   final String? note;
   final bool? closedBeforeHoliday; // null = 舊版未記錄
   final String? updatedAtRaw;
-  const ReservationSpecialDay({required this.day, this.closed = false, this.updatedAtRaw, this.closedBeforeHoliday, this.maxGroups, this.maxGuests, this.maxLarge, this.note});
+  /// 這天不收網路訂位的時段（HH:mm；第 6 批 B-26：中午包場、提早打烊）。整天不開放的日子只是先記著，取消公休後照舊
+  final List<String> closedSlots;
+  const ReservationSpecialDay({required this.day, this.closed = false, this.updatedAtRaw, this.closedBeforeHoliday, this.maxGroups, this.maxGuests, this.maxLarge, this.note, this.closedSlots = const []});
   factory ReservationSpecialDay.fromRow(Map<String, dynamic> r) => ReservationSpecialDay(
         day: DateTime.parse(r['day'] as String),
         closed: r['closed'] as bool? ?? false,
@@ -706,12 +716,46 @@ class ReservationSpecialDay {
         maxGuests: (r['max_guests'] as num?)?.toInt(),
         maxLarge: (r['max_large'] as num?)?.toInt(),
         note: r['note'] as String?,
+        closedSlots: [for (final x in (r['closed_slots'] as List? ?? const [])) hm(x)],
       );
+
+  /// 這個時段這天不收網路訂位（店家自己登記的照樣可以）
+  bool slotOff(String time) => !closed && closedSlots.contains(time);
 }
 
-/// 訂位頁上「這天是特殊日期」那一句，寫出這天的名額（實測 1210 #12：原本只寫特殊日期，看不出設了什麼）
-String specialDayText(ReservationSpecialDay s) {
+/// 「12:00～14:30、21:00」：連著的寫成一段，[slots]＝那天本來的時段（已經不在裡面的不寫）
+String slotRunsText(Iterable<String> picked, List<String> slots) {
+  final on = picked.toSet(), out = <String>[];
+  for (var i = 0; i < slots.length; i++) {
+    if (!on.contains(slots[i])) continue;
+    var j = i;
+    while (j + 1 < slots.length && on.contains(slots[j + 1])) {
+      j++;
+    }
+    out.addAll(j - i >= 2 ? ['${slots[i]}～${slots[j]}'] : [for (var k = i; k <= j; k++) slots[k]]);
+    i = j;
+  }
+  return out.join('、');
+}
+
+/// 只關幾個時段那一句：「12:00～14:30 不收網路訂位」；沒關回 null。[slots]＝那天本來的時段
+String? closedSlotsText(ReservationSpecialDay s, List<String> slots) {
+  final t = s.closed ? '' : slotRunsText(s.closedSlots, slots);
+  return t.isEmpty ? null : '$t 不收網路訂位';
+}
+
+/// 線上訂位至少要提早多久：30 分鐘、2 小時、1 天（跟資料庫 app.reservation_notice_text 同一種寫法）
+String noticeText(int minutes) => minutes < 60
+    ? '$minutes 分鐘'
+    : minutes % 1440 == 0
+        ? '${minutes ~/ 1440} 天'
+        : '${minutes % 60 == 0 ? minutes ~/ 60 : (minutes / 60).toStringAsFixed(1)} 小時';
+
+/// 訂位頁上「這天是特殊日期」那一句，寫出這天的名額（實測 1210 #12：原本只寫特殊日期，看不出設了什麼）、關了哪些時段。
+/// [slots]＝那天本來的時段
+String specialDayText(ReservationSpecialDay s, [List<String> slots = const []]) {
   final caps = [
+    if (closedSlotsText(s, slots) case final t?) t,
     if (s.maxGroups != null) '最多 ${s.maxGroups} 組',
     if (s.maxGuests != null) '最多 ${s.maxGuests} 位',
     if (s.maxLarge != null) '大桌最多 ${s.maxLarge} 組',

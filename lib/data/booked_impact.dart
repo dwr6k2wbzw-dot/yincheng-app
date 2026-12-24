@@ -36,7 +36,7 @@ class OpenPlan {
 }
 
 /// 還沒到、已確認的訂位裡，本來的時間有開、改完之後沒開的（照到店先後排）。
-/// 本來就在公休日、包場日的（店家自己另外收的）不算；那天另外設過「開放」的照特殊日期。
+/// 本來就在公休日、包場日、那天關掉的時段的（店家自己另外收的）不算；那天另外設過「開放」的照特殊日期。
 List<Reservation> bookedImpact(
   Iterable<Reservation> booked, {
   required OpenPlan before,
@@ -47,7 +47,7 @@ List<Reservation> bookedImpact(
   bool hit(Reservation r) {
     final wd = r.date.weekday;
     final sp = special.where((d) => sameDay(d.day, r.date)).firstOrNull;
-    if (sp != null ? sp.closed : before.closed.contains(wd)) return false;
+    if (sp != null ? sp.closed || sp.slotOff(r.time) : before.closed.contains(wd)) return false;
     if (sp == null && after.closed.contains(wd)) return true;
     return before.hasSlot(wd, r.time)
         ? !after.hasSlot(wd, r.time)

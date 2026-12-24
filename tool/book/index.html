@@ -81,7 +81,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
   <div class="card info" id="info" hidden></div>
   <div id="app" hidden>
     <div class="card"><p class="label"><span data-i18n="date">1. 日期</span><span class="lnote" id="window" hidden></span></p><p class="dsel" id="dsel"></p><div class="cal" id="cal"></div></div>
-    <div class="card"><p class="label" data-i18n="time">2. 時間</p><div class="grid" id="slots"></div><p class="note" id="dayInfo" style="white-space:pre-line"></p><div class="alt" id="alt" hidden></div></div>
+    <div class="card"><p class="label"><span data-i18n="time">2. 時間</span><span class="lnote" id="ahead" hidden></span></p><div class="grid" id="slots"></div><p class="note" id="dayInfo" style="white-space:pre-line"></p><div class="alt" id="alt" hidden></div></div>
     <div class="card"><p class="label" data-i18n="party">3. 人數</p>
       <div class="stepper"><button type="button" id="minus" aria-label="減少" data-i18n-aria="less">−</button><b id="party">2</b><button type="button" id="plus" aria-label="增加" data-i18n-aria="more">＋</button></div>
       <p class="note" id="partyNote"></p>
@@ -208,6 +208,9 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     const nDays = info.days.length ? Math.round((Date.parse(info.days[info.days.length - 1].date) - Date.parse(tpToday)) / 864e5) + 1 : 0;
     $('window').textContent = nDays > 0 ? T('window', nDays) : '';
     $('window').hidden = !(nDays > 0);
+    // 至少幾小時前（ops 0365）：店家有設才寫，客人才知道為什麼最近的時段選不到
+    $('ahead').textContent = info.notice_minutes ? T('noticeNote', info.notice_minutes) : '';
+    $('ahead').hidden = !info.notice_minutes;
     const open = info.days.filter(d => partyOk(d, party));  // 預設選「現在人數訂得到」的第一天（Codex 審查）
     if (!day && wantDay && info.days.some(d => d.date === wantDay && !d.closed && !noSlots(d))) day = wantDay;
     if (!day || !info.days.some(d => d.date === day && !noSlots(d))) day = (open[0] || info.days.find(d => !d.closed && !noSlots(d)) || info.days[0] || { date: null }).date;
@@ -268,7 +271,8 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
       if (!d) { h += '<span class="cd off' + isToday + '">' + dd + '</span>'; continue; }
       const full = isFull(d);
       const offDay = d.closed || noSlots(d);  // 已滿的日子仍可點，讓客人看到另一家店有沒有位子（老闆 2026-10-18）
-      const tag = d.closed ? (YCI.lang === 'zh' && d.note ? d.note : T('closed')) : full ? T('full') : '';
+      // 沒有時段的日子（每個時段都關掉、或來不及了）：店家有寫說明就寫出來（ops 0365）
+      const tag = d.closed ? (YCI.lang === 'zh' && d.note ? d.note : T('closed')) : full ? T('full') : noSlots(d) && YCI.lang === 'zh' && d.note ? d.note : '';
       h += '<button type="button" class="cd' + isToday + (full ? ' full' : '') + (iso === day ? ' on' : '') + '" data-d="' + iso + '"' + (offDay ? ' disabled' : '') + '>' + dd +
         (tag ? '<small>' + YC.esc(tag.slice(0, YCI.lang === 'en' ? 6 : 4)) + '</small>' : '')  /* 英文 4 個字只剩「Clos」（第二輪實測 18） */ + '</button>';
     }

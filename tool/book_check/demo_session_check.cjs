@@ -180,6 +180,35 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
     check('有翻譯：' + m, i18n.includes('[/' + m), true);
   }
 
+  // 第 6 批（ops 0365）：只關幾個時段、至少多久前、客人自己改日期時間
+  const day3 = a.days[2].date;
+  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['12:00', '20:00', '23:59'], days_ahead: 4, max_party: 6, max_guests_per_day: 4 }, profile: {}, session: 'S6',
+    special: { [tomorrow]: { closed: false, closed_slots: ['12:00', '20:00:00'], note: '中午包場' } } } });
+  store['flutter.zg_demo_booked'] = enc([]);
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('只關的時段不列，說明看得到，那天不算公休', [a.days[1].slots.map((x) => x.time), a.days[1].note, a.days[1].closed], [['23:59'], '中午包場', false]);
+  check('關掉的時段：送出被擋', (await book({ p_time: '20:00' })).error, '這個時段不開放，請選別的時間');
+  const mv = await book({ p_party: 3 });
+  const view = (t) => ctx.YC.rpc('reservation_by_token', { p_token: t });
+  const move = async (t, d, h, e) => { try { return await ctx.YC.rpc('reservation_move', { p_token: t, p_date: d, p_time: h, p_expect: e }); } catch (x) { return { error: x.message }; } };
+  let v = await view(mv.token);
+  check('可以自己改時間、取消後可以重新訂', [v.can_move, v.can_book], [true, true]);
+  const opt = await ctx.YC.rpc('reservation_move_options', { p_token: mv.token });
+  check('改時間看到的名額：扣掉自己那組', [opt.days[1].guests_left, opt.party], [4, 3]);
+  check('店家剛改過：先給他看新的', (await move(mv.token, day3, '20:00', { date: tomorrow, time: '23:59', party: '2' })).error, 'RESERVATION_CHANGED：這筆訂位剛剛被店家改過');
+  v = await move(mv.token, day3, '20:00', { date: tomorrow, time: '23:59', party: '3' });
+  check('改好了', [v.date, v.time, v.party], [day3, '20:00', 3]);
+  v = await move(mv.token, day3, '20:00', { date: tomorrow, time: '23:59', party: '3' });
+  check('按兩次：只算一次', dec('flutter.zg_demo_booked').find((b) => b.token === mv.token).moves, 1);
+  await book({ p_party: 2, p_date: tomorrow });
+  check('那天剩 2 位：3 位的改不過去', (await move(mv.token, tomorrow, '23:59')).error, '這天只剩 2 位，請調整人數或選別天');
+  const list6 = dec('flutter.zg_demo_booked'); list6.find((b) => b.token === mv.token).moves = 5; store['flutter.zg_demo_booked'] = enc(list6);
+  check('改過 5 次：請他打電話', [(await view(mv.token)).can_move, (await move(mv.token, day3, '12:00')).error], [false, '已經改過很多次了，請直接聯絡店家']);
+  // 至少 48 小時前：太近的不列（半夜跑這支時「今天」是昨天的營業日，所以照時間算）
+  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['23:59'], days_ahead: 4, max_party: 6, web_notice_minutes: 2880 }, profile: {}, session: 'S7' } });
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('至少多久前：太近的不列', [a.notice_minutes, a.days.map((d) => d.slots.length)],
+    [2880, a.days.map((d) => (Date.parse(d.date + 'T23:59:00Z') - 2880 * 6e4 > Date.now() + 8 * 3600e3 ? 1 : 0))]);
   console.log(`\n${pass} pass / ${fail} fail`);
   process.exit(fail ? 1 : 0);
 })();

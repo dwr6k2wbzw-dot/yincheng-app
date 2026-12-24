@@ -5025,6 +5025,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           'max_groups_per_slot': null,
           'auto_noshow_minutes': AppConfig.selfSignup ? 15 : null,
           'web_off_on': null, // ops 0364：今天先不收網路訂位
+          'web_notice_minutes': null, // ops 0365：線上訂位至少幾分鐘前
           if (storeId == _demoNewStoreId) ...{
             'first_slot': '18:00',
             'last_slot': '21:00',
@@ -5092,6 +5093,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           'days_ahead', 'same_day_cutoff', 'large_party_size', 'max_large_groups_per_day',
           'max_groups_per_slot', 'auto_noshow_minutes', // ops 0219
           'web_off_on', // ops 0364
+          'web_notice_minutes', // ops 0365
         ])
           if (row[k] != null) k: row[k],
       };
@@ -5116,6 +5118,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             'max_groups': d.maxGroups,
             'max_guests': d.maxGuests,
             'max_large': d.maxLarge,
+            'closed_slots': d.closed ? const <String>[] : d.closedSlots, // ops 0365：只關幾個時段
+            'note': d.note,
           },
       };
       // App 這邊的訂位（電話訂位、範例店的）也佔線上名額；現場客、匯入的不算，網路訂位訂位頁自己有（同資料庫 reservation_day_usage；Codex 審查）
@@ -5140,7 +5144,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   final _webEvents = <String, List<AppNotification>>{};
   // 每筆網路訂位上次讀進來時客人那邊的樣子：一樣＝客人沒有新動作，不動 App 這邊（Codex 審查）
   final _webSeen = <String, String>{};
-  static String _webSig(Map b) => '${b['status']}|${b['party']}|${b['requested_party']}|${b['party_request_status']}';
+  static String _webSig(Map b) =>
+      '${b['status']}|${b['party']}|${b['requested_party']}|${b['party_request_status']}|${b['moves'] ?? 0}';
   Future<void> _pullWebBookings(String storeId) async {
     final slug = _resRow(storeId)?['slug'] as String?;
     if (slug == null) return;
@@ -5175,10 +5180,24 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         final i = res.indexWhere((x) => x.id == id);
         if (i >= 0) {
           if (_webSeen[id] == sig) continue; // 客人沒有新動作
+          final moved = _webSeen[id]?.split('|').last != '${b['moves'] ?? 0}'; // 客人自己改了日期、時間（ops 0365）
           _webSeen[id] = sig;
           // 客人在「我的訂位」取消、申請或撤回改人數：只改那幾欄（店家在 App 排的桌、備註、處理結果都留著）
           var cur = res[i];
           if (r.status == 'cancelled' && cur.status == 'confirmed') cur = cur.copyWith(status: 'cancelled');
+          if (moved && cur.status == 'confirmed') {
+            String when(Reservation x) => '${x.date.month}/${x.date.day} ${x.time}';
+            _webEvents.putIfAbsent(storeId, () => []).add(AppNotification(
+              id: 1950 + (_webEvents[storeId]?.length ?? 0),
+              kind: 'reservation',
+              title: '客人改時間',
+              body: '${cur.name}・${when(cur)} → ${when(r)}・${cur.party} 位${cur.tableIds.isEmpty ? '' : '，原本排的桌要重新排'}',
+              actorName: '客人',
+              refMonth: r.date,
+              createdAt: DateTime.now(),
+            ));
+            cur = cur.copyWith(date: r.date, time: r.time, tableIds: const []);
+          }
           if (r.partyRequestStatus == 'pending' && r.requestedParty != null) {
             cur = cur.copyWith(requestedParty: r.requestedParty, partyRequestStatus: 'pending');
           } else if (r.partyRequestStatus == null && cur.partyRequestStatus == 'pending') {
@@ -5212,8 +5231,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
-  Future<void> setTodayWebOff(String storeId, bool off) =>
-      saveReservationSettings(storeId, {'web_off_on': off ? bizToday().toIso8601String().substring(0, 10) : null});
+  Future<int> setTodayWebOff(String storeId, bool off) async {
+    await saveReservationSettings(storeId, {'web_off_on': off ? bizToday().toIso8601String().substring(0, 10) : null});
+    return 0; // 示範版不傳通知
+  }
 
   @override
   Future<List<Reservation>> searchReservations(String storeId, String query) async {
@@ -7720,7 +7741,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   Future<void> saveSpecialDay(String storeId, ReservationSpecialDay d) async {
     _roGuard();
-    (_demoSpecial[storeId] ??= {})[d.day.toIso8601String().substring(0, 10)] = d;
+    (_demoSpecial[storeId] ??= {})[d.day.toIso8601String().substring(0, 10)] = d; // 關掉的時段（ops 0365）也在裡面
     await _republishBooking(storeId);
   }
   @override
