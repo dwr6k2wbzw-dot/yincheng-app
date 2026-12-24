@@ -1,0 +1,31 @@
+# 暫時的：第 7 批之 1 的畫面測試先單獨跑（PR 的完整檢查要 25 分鐘）。只在 tmp/7-1-screen-tests 這個分支，做完連分支一起刪掉
+name: 暫時的畫面測試（7-1）
+on:
+  push:
+    branches: ['tmp/7-1-screen-tests']
+permissions:
+  contents: read
+concurrency:
+  group: tmp-screen-tests
+  cancel-in-progress: true
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: "3.50.4"
+          cache: true
+      - run: |
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . ; fi
+          rm -f test/widget_test.dart
+          python3 tool/patch_index.py
+          flutter pub get
+      - name: 兩家店
+        run: flutter test --platform chrome test/two_shops_7_1_screen_test.dart test/staff_departed_test.dart test/payroll_screen_test.dart test/payroll_rules_screen_test.dart
+      - name: 公版
+        if: always()
+        run: flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/two_shops_7_1_saas_screen_test.dart test/books_saas_screen_test.dart test/stuck_work_saas_screen_test.dart
