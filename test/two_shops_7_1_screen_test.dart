@@ -48,6 +48,8 @@ class _Repo extends DemoRepository {
   List<Reservation>? rows;
   Map<String, GuestStats> guests = const {};
   final saved = <Map<String, dynamic>>[];
+  final versions = <String?>[]; // 每次存帶的是哪一版
+  VoidCallback? onDecide; // 按了同意之後，資料庫變成什麼樣
 
   @override
   Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async => rows == null
@@ -62,7 +64,12 @@ class _Repo extends DemoRepository {
   Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt, bool? restoreAllowOver}) async {
     if (rows == null) return super.updateReservation(id, values, expectUpdatedAt: expectUpdatedAt, restoreAllowOver: restoreAllowOver);
     saved.add(values);
+    versions.add(expectUpdatedAt);
   }
+
+  @override
+  Future<void> decidePartyRequest(String id, bool approve, int expectedParty) async =>
+      onDecide == null ? await super.decidePartyRequest(id, approve, expectedParty) : onDecide!();
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -176,6 +183,36 @@ void main() {
       await _wait(tester);
       expect(repo.saved.single['party_size'], 5);
       expect(repo.saved.single['table_ids'], ['t3']);
+      await _done(tester);
+    });
+
+    testWidgets('同意客人加人又換桌：帶最新的版本存；中間別支手機排過桌就不蓋掉', (tester) async {
+      Reservation r(List<String> tables, String raw, {int party = 2, String request = 'pending'}) => Reservation(
+          id: 'a', date: _day, time: '19:00', party: party, name: '陳小姐', phone: '0912345678', status: 'confirmed', source: 'web', //
+          createdAt: DateTime(2026, 12, 1), tableIds: tables, requestedParty: 5, partyRequestStatus: request, updatedAtRaw: raw);
+      Future<_Repo> agree(List<String> tablesNow) async {
+        final repo = _Repo()..rows = [r(['t1'], 'v1')];
+        repo.onDecide = () => repo.rows = [r(tablesNow, 'v2', party: 5, request: 'approved')];
+        await _pump(tester, repo, ReservationsScreen(membership: _owner, initialDay: _day));
+        if (find.textContaining('陳小姐・2 位').evaluate().isEmpty) await _tap(tester, find.text('列表'));
+        await _tap(tester, find.textContaining('陳小姐・2 位'));
+        await _tap(tester, find.text('同意改為 5 位'));
+        await _tap(tester, find.byKey(const Key('table-move-pick')));
+        await tester.tap(find.widgetWithText(FilledButton, '儲存').last);
+        await _wait(tester);
+        return repo;
+      }
+
+      final ok = await agree(['t1']);
+      expect(ok.saved.single, {
+        'table_ids': ['t3']
+      });
+      expect(ok.versions.single, 'v2', reason: '同意那一下已經改過這筆，要帶同意之後的版本');
+      await _done(tester);
+
+      final taken = await agree(['t2']);
+      expect(taken.saved, isEmpty, reason: '別支手機剛排到 A2，不能蓋掉');
+      expect(find.textContaining('人數改好了，但桌子剛剛有人排過'), findsOneWidget);
       await _done(tester);
     });
 

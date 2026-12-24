@@ -18,6 +18,7 @@ import 'package:yincheng_ops/data/repository.dart' show GuestDeposit;
 import 'package:yincheng_ops/screens/booking_page_screen.dart';
 import 'package:yincheng_ops/screens/export_center_screen.dart';
 import 'package:yincheng_ops/screens/guest_deposits_screen.dart';
+import 'package:yincheng_ops/screens/purchases_screen.dart';
 import 'package:yincheng_ops/screens/revenue_lines_screen.dart';
 import 'package:yincheng_ops/screens/revenue_screen.dart';
 import 'package:yincheng_ops/screens/store_ledger_screen.dart';
@@ -89,6 +90,11 @@ void main() {
       await tester.enterText(find.byKey(const Key('deposit-name')), '尾牙 林先生');
       await _tap(tester, find.byKey(const Key('deposit-save')));
       expect(find.byKey(const Key('deposit-save')), findsOneWidget, reason: '沒填金額，還在這一頁');
+      // 填到一半按 ✕：先問，留下來的還在（Codex P1）
+      await _tap(tester, find.byKey(const Key('sheet-close')));
+      expect(find.text('還沒儲存，要離開嗎？'), findsOneWidget);
+      await _tap(tester, find.text('留下來'));
+      expect(find.text('尾牙 林先生'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('deposit-amount')), '6000');
       await _tap(tester, find.byKey(const Key('deposit-save')));
       Future<GuestDeposit> mine() async =>
@@ -97,6 +103,9 @@ void main() {
       expect((d.amount, d.status, d.receivedOn), (6000.0, 'held', today));
       expect(find.textContaining('尾牙 林先生'), findsWidgets);
       expect(find.byKey(Key('deposit-use-${d.id}')), findsNothing, reason: '沒寫哪天來，不會催');
+      await _tap(tester, find.byKey(Key('deposit-${d.id}')));
+      await _tap(tester, find.byKey(const Key('sheet-close')));
+      expect(find.byKey(const Key('deposit-save')), findsNothing, reason: '沒改過就直接關');
       await _tap(tester, find.byKey(Key('deposit-${d.id}')));
       await _tap(tester, find.byKey(const Key('deposit-status-applied')));
       await _tap(tester, find.byKey(const Key('deposit-save')));
@@ -170,6 +179,25 @@ void main() {
     expect(find.textContaining('每日營收'), findsWidgets);
     expect(find.textContaining('進貨明細'), findsNothing);
     expect(find.textContaining('員工名冊'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('兼職被打開帳務、營收、進貨：匯出一樣看得到這兩樣（Codex P2）', (tester) async {
+    final m = _member(Role.parttime, perms: const {'accounts': true, 'revenue': true, 'purchases': true});
+    await _open(tester, ExportCenterScreen(membership: m), use: _Repo([m]));
+    expect(find.textContaining('每日營收'), findsWidgets);
+    expect(find.textContaining('進貨明細'), findsWidgets);
+    expect(find.textContaining('員工名冊'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('廠商結到 25 號：核對頁補進貨，日期先放那一期的最後一天，不會跑到下一期（Codex P2）', (tester) async {
+    final m = DateTime(today.year, today.month - 2), from = DateTime(m.year, m.month - 1, 26), to = DateTime(m.year, m.month, 25);
+    await _open(
+        tester,
+        PurchaseFormScreen(
+            membership: _member(Role.owner), forVendor: ('結帳日測試酒商', m), vendorBillFrom: from, vendorBillTo: to));
+    expect(find.text('${to.year}/${to.month}/25'), findsOneWidget);
     await _close(tester);
   });
 
