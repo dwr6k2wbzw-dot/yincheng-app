@@ -32,7 +32,10 @@ class _Repo extends DemoRepository {
   /// 不是 null 時，單子用這一份（可以放昨天的）
   List<PosOrder>? fixed;
   PosSettings? settings;
-  final made = <List<({String id, String from, String make})>>[];
+  final made = <List<PosMakeItem>>[];
+
+  /// 別台剛動過的單：這次改不到（資料庫會跳過）
+  final touched = <String>{};
   final paid = <(String, String, String?)>[];
   final invited = <(Role, bool?)>[];
   final roles = <(String, Role, bool?, Role?)>[];
@@ -50,11 +53,12 @@ class _Repo extends DemoRepository {
   }
 
   @override
-  Future<int> posMakeMany(String storeId, List<({String id, String from, String make})> items) async {
+  Future<List<PosMade>> posMakeMany(String storeId, List<PosMakeItem> items) async {
     if (fixed == null) return super.posMakeMany(storeId, items);
     made.add(items);
-    fixed = [for (final o in fixed!) items.any((x) => x.id == o.id) ? _like(o, make: items.firstWhere((x) => x.id == o.id).make) : o];
-    return items.length;
+    final done = {for (final x in items) if (!touched.contains(x.id)) x.id: x.make};
+    fixed = [for (final o in fixed!) done.containsKey(o.id) ? _like(o, make: done[o.id]) : o];
+    return [for (final id in done.keys) (id: id, at: 'v2-$id')];
   }
 
   @override
@@ -180,11 +184,12 @@ void main() {
       await _tap(tester, find.byKey(const Key('pos-old-toggle')));
 
       await _tap(tester, find.byKey(const Key('pos-old-done')));
-      expect(repo.made.single, [(id: 'y1', from: 'doing', make: 'served'), (id: 'y2', from: 'todo', make: 'served')]);
+      expect(repo.made.single, [(id: 'y1', from: 'doing', make: 'served', at: null), (id: 'y2', from: 'todo', make: 'served', at: null)]);
       expect(find.text('2 張都完成了'), findsOneWidget);
       expect(find.byKey(const Key('pos-old')), findsNothing);
       await _tap(tester, find.text('復原'));
-      expect(repo.made.last, [(id: 'y1', from: 'served', make: 'doing'), (id: 'y2', from: 'served', make: 'todo')], reason: '改回原本的樣子');
+      expect(repo.made.last, [(id: 'y1', from: 'served', make: 'doing', at: 'v2-y1'), (id: 'y2', from: 'served', make: 'todo', at: 'v2-y2')],
+          reason: '改回原本的樣子，帶著剛剛改完的版本');
       expect(find.text('昨天還沒完成 2 張'), findsOneWidget);
       await tester.pump(const Duration(seconds: 60));
     });
@@ -203,6 +208,26 @@ void main() {
       await _tap(tester, find.byKey(const Key('pos-done-all')));
       expect({for (final x in repo.made.single) x.id}, {'t1', 't2'});
       expect(find.text('昨天還沒完成 1 張'), findsOneWidget, reason: '昨天的不一起動');
+      await tester.pump(const Duration(seconds: 60));
+    });
+
+    testWidgets('別台先完成了其中一張：只算自己改到的，復原也只改回那幾張（Codex 2026-12-24）', (tester) async {
+      final repo = _Repo()
+        ..touched.add('t1')
+        ..fixed = [
+          _order('t1', 1, now.subtract(const Duration(minutes: 3))),
+          _order('t2', 2, now.subtract(const Duration(minutes: 2))),
+          _order('t3', 3, now.subtract(const Duration(minutes: 1))),
+        ];
+      await _pump(tester, repo, (m) => Scaffold(body: PosScreen(membership: m)), drink: true);
+      await board(tester);
+      await _tap(tester, find.byKey(const Key('pos-board-menu')));
+      await _tap(tester, find.byKey(const Key('pos-done-all')));
+      expect(find.text('2 張都完成了'), findsOneWidget);
+      repo.touched.add('t3'); // 完成之後又有人動過
+      await _tap(tester, find.text('復原'));
+      expect([for (final x in repo.made.last) x.id], ['t2', 't3'], reason: '別台完成的那張不能一起改回去');
+      expect(find.text('1 張改回進行中，1 張剛剛有人動過，沒有改'), findsOneWidget);
       await tester.pump(const Duration(seconds: 60));
     });
 

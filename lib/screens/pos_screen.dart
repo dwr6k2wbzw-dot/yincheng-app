@@ -1436,17 +1436,24 @@ class _PosScreenState extends State<PosScreen>
   Future<void> _doneAll(List<PosOrder> list) async {
     final targets = posDoneAllTargets(list, DateTime.now());
     if (targets.isEmpty) return;
-    final was = [for (final o in targets) (id: o.id, from: o.makeStatus, make: 'served')];
+    final was = {for (final o in targets) o.id: o.makeStatus};
     await _act(() async {
-      final n = await _repo.posMakeMany(_store, was);
+      final done = await _repo.posMakeMany(
+          _store, [for (final e in was.entries) (id: e.key, from: e.value, make: 'served', at: null)]);
       if (!mounted) return;
       _showOld = false;
-      _say(n == 0 ? '這幾張剛剛都有人處理好了' : '$n 張都完成了',
-          undo: n == 0
+      _say(done.isEmpty ? '這幾張剛剛都有人處理好了' : '${done.length} 張都完成了',
+          undo: done.isEmpty
               ? null
               : () => _act(() async {
-                    final back = await _repo.posMakeMany(_store, [for (final x in was) (id: x.id, from: 'served', make: x.from)]);
-                    if (mounted) _say('$back 張改回進行中');
+                    // 只改回這次真的改到的；別台先完成的、之後又有人動過的不動（Codex P2）
+                    final back = await _repo.posMakeMany(
+                        _store, [for (final x in done) (id: x.id, from: 'served', make: was[x.id]!, at: x.at)]);
+                    if (!mounted) return;
+                    final kept = done.length - back.length;
+                    _say(back.isEmpty
+                        ? '這幾張剛剛有人動過，沒有改回去'
+                        : '${back.length} 張改回進行中${kept > 0 ? '，$kept 張剛剛有人動過，沒有改' : ''}');
                   }));
     });
   }

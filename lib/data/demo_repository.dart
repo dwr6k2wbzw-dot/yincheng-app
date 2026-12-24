@@ -13025,16 +13025,16 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
-  Future<int> posMakeMany(String storeId, List<({String id, String from, String make})> items) async {
+  Future<List<PosMade>> posMakeMany(String storeId, List<PosMakeItem> items) async {
     _roGuard();
-    var n = 0;
+    final done = <PosMade>[];
     for (final x in items) {
       final o = (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.id == x.id).firstOrNull;
       if (o == null || o.status == 'pending' || o.status == 'cancelled' || o.makeStatus != x.from) continue;
       await posMakeOrder(x.id, x.make);
-      n++;
+      done.add((id: x.id, at: null)); // 示範版只有一台，不用比版本
     }
-    return n;
+    return done;
   }
 
   @override

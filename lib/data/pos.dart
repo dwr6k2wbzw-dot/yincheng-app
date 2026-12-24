@@ -1098,6 +1098,12 @@ String oldOpenText(List<PosOrder> old, DateTime now) {
   return '${old.every((o) => !o.boardTime.isBefore(yesterday)) ? '昨天' : '之前'}還沒完成 ${old.length} 張';
 }
 
+/// 一次改好幾張的進度（ops 0363）：[from]＝畫面上看到的進度；[at]＝要比對的版本（復原時帶，之後又有人動過的就不改回去）
+typedef PosMakeItem = ({String id, String from, String make, String? at});
+
+/// 真的改到的那一張、改完的版本
+typedef PosMade = ({String id, String? at});
+
 /// 「全部完成」會動到哪幾張：接了單、還沒完成的；等接單的、晚一點才來拿的預訂不動
 List<PosOrder> posDoneAllTargets(List<PosOrder> list, DateTime now) => [
       for (final o in list)

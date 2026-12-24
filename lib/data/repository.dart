@@ -1272,14 +1272,14 @@ abstract class Repository {
   Future<void> posAcceptOrder(String orderId);
   /// 製作進度：todo／doing／done／served
   Future<void> posMakeOrder(String orderId, String make);
-  /// 一次改好幾張的進度（「全部完成」和它的復原；ops 0363）。from＝畫面上看到的進度：別台剛動過、還沒接單的跳過。
-  /// 回真的改了幾張
-  Future<int> posMakeMany(String storeId, List<({String id, String from, String make})> items);
+  /// 一次改好幾張的進度（「全部完成」和它的復原；ops 0363）。別台剛動過、還沒接單的跳過。
+  /// 回真的改到的那幾張：復原只帶這些，不會把別人做好的單也改回去。資料庫還沒更新：請他晚點再試
+  Future<List<PosMade>> posMakeMany(String storeId, List<PosMakeItem> items);
   /// 收款；現金給 [received]（算找零）。[expectedTotal]＝畫面上的應收（ops 0302：被別台改過就丟 POS_PRICE、不收）；
   /// [expectUnpaid]＝從待收款按的：另一台已經收好了就回 already、不改付款方式
   Future<PosPayResult> posPayOrder(String orderId, String method, {int? received, int? expectedTotal, bool? expectUnpaid});
   /// 收錯了，改付款方式（ops 0363）：老闆、店長隨時可以，其他人只能改自己 10 分鐘內收的。
-  /// [expect]＝畫面上現在那一種，中間被別台改過就不改。那天的營收跟著改
+  /// [expect]＝畫面上現在那一種，中間被別台改過就不改。那天的營收跟著改。資料庫還沒更新：請他晚點再試
   Future<void> posChangePay(String orderId, String method, {required String? expect});
   /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
   /// 回 true＝已經有人取消、退款過了，這次沒做事

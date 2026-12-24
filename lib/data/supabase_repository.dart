@@ -301,17 +301,18 @@ class SupabaseRepository implements Repository {
     return StaffCreateResult.fromJson(Map<String, dynamic>.from(r as Map));
   }
 
-  /// 帶了「看得到大家的薪水」、資料庫卻還沒有 0363：不能當作沒選就送出去（他一加入就看光），請老闆晚點再試
-  Future<T> _withPayroll<T>(bool? payroll, Future<T> Function() f) async {
+  /// 資料庫還沒有這個新函式（查不到）：不退回舊的做法——舊的不會比對「畫面上看到的版本」，會蓋掉別人剛改的；請他晚點再試
+  Future<T> _afterUpdate<T>(Future<T> Function() f) async {
     try {
       return await f();
     } on PostgrestException catch (e) {
-      if (payroll != null && (e.code == 'PGRST202' || e.code == '42883')) {
-        throw Exception('message: 系統正在更新，請過幾分鐘再試一次,');
-      }
+      if (e.code == 'PGRST202' || e.code == '42883') throw Exception('message: 系統正在更新，請過幾分鐘再試一次,');
       rethrow;
     }
   }
+
+  /// 帶了「看得到大家的薪水」（ops 0363）：資料庫還沒更新時不能當作沒選就送出去（他一加入就看光）
+  Future<T> _withPayroll<T>(bool? payroll, Future<T> Function() f) => payroll == null ? f() : _afterUpdate(f);
 
   @override
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
@@ -6088,37 +6089,23 @@ class SupabaseRepository implements Repository {
       _db.rpc('pos_order_make', params: {'p_order': orderId, 'p_make': make});
 
   @override
-  Future<int> posMakeMany(String storeId, List<({String id, String from, String make})> items) async {
-    var n = 0;
+  Future<List<PosMade>> posMakeMany(String storeId, List<PosMakeItem> items) async {
+    final done = <PosMade>[];
     for (var i = 0; i < items.length; i += 500) {
-      final part = items.skip(i).take(500);
-      try {
-        final r = await _db.rpc('pos_orders_make_many', params: {
-          'p_store': storeId,
-          'p_items': [for (final x in part) {'id': x.id, 'from': x.from, 'make': x.make}],
-        });
-        n += (r as num?)?.toInt() ?? 0;
-      } on PostgrestException catch (e) {
-        if (e.code != 'PGRST202') rethrow;
-        // 資料庫還沒有 0363：一張一張改
-        for (final x in part) {
-          await posMakeOrder(x.id, x.make);
-          n++;
-        }
-      }
+      final r = await _afterUpdate(() => _db.rpc('pos_orders_make_many', params: {
+            'p_store': storeId,
+            'p_items': [
+              for (final x in items.skip(i).take(500)) {'id': x.id, 'from': x.from, 'make': x.make, if (x.at != null) 'at': x.at}
+            ],
+          }));
+      done.addAll([for (final x in r as List) (id: x['id'] as String, at: x['at'] as String?)]);
     }
-    return n;
+    return done;
   }
 
   @override
-  Future<void> posChangePay(String orderId, String method, {required String? expect}) async {
-    try {
-      await _db.rpc('pos_order_pay_change', params: {'p_order': orderId, 'p_method': method, 'p_expect_method': expect});
-    } on PostgrestException catch (e) {
-      if (e.code != 'PGRST202') rethrow;
-      await _db.rpc('pos_order_pay', params: {'p_order': orderId, 'p_method': method}); // 資料庫還沒有 0363：老闆、店長原本就能改
-    }
-  }
+  Future<void> posChangePay(String orderId, String method, {required String? expect}) =>
+      _afterUpdate(() => _db.rpc('pos_order_pay_change', params: {'p_order': orderId, 'p_method': method, 'p_expect_method': expect}));
 
   @override
   Future<PosPayResult> posPayOrder(String orderId, String method,
