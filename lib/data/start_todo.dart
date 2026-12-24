@@ -54,7 +54,10 @@ const _focusFirst = {
   'walkin': ['revenue', 'purchases'],
 };
 
-/// 這支手機記的：選了什麼、略過哪幾件、總覽的卡片收起來了沒
+/// 記過幾天營收就當成已經在用的店：總覽的卡片收成一條（測試報告 F-14）
+const startEstablishedDays = 7;
+
+/// 這支手機記的：選了什麼、略過哪幾件、總覽的卡片收起來了沒（ops 0364 起資料庫也有一份，見 start_state.dart）
 String startFocusKey(String storeId) => 'start_focus_$storeId';
 String startSkipKey(String storeId) => 'start_skip_$storeId';
 String startHiddenKey(String storeId) => 'start_todo_hidden_$storeId';

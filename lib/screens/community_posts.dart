@@ -638,7 +638,7 @@ class CommunityPostCard extends StatelessWidget {
                     ])),
             if (p.hidden) ...[
               const SizedBox(height: 10),
-              Text('這篇被多家店檢舉，先隱藏起來了，別家店看不到。平台看過後會恢復或移除。', style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.5)),
+              Text(communityHiddenText(p), style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.5)),
             ],
           ]),
         ),
@@ -1558,7 +1558,7 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
                 ],
                 if (p.hidden) ...[
                   const SizedBox(height: 12),
-                  Text('這篇被多家店檢舉，先隱藏起來了，別家店看不到。平台看過後會恢復或移除。',
+                  Text(communityHiddenText(p),
                       style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
                 ],
                 const SizedBox(height: 20),

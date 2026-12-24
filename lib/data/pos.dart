@@ -1031,6 +1031,14 @@ class PosOrder {
       cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: version ?? updatedAtRaw, clientKey: clientKey,
       pickupAt: pickupAt, discount: off, discountRule: rule, paidBy: paidBy);
 
+  /// 剛收的錢按錯了：回到還沒收錢（ops 0364 的復原，示範版用）
+  PosOrder asUnpaid({required String make}) => PosOrder(
+      id: id, bizDate: bizDate, number: number, source: source, dine: dine, tableName: tableName,
+      status: status == 'closed' ? 'open' : status, makeStatus: make, total: total, itemCount: itemCount, note: note,
+      guestName: guestName, phoneTail: phoneTail, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
+      cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
+      pickupAt: pickupAt, discount: discount, discountRule: discountRule);
+
   /// 有一樣做好、又點回來（看單上打勾）：先換畫面，不等資料庫
   PosOrder withLines(List<PosOrderLine> next) => PosOrder(
       id: id, bizDate: bizDate, paidBizDate: paidBizDate, refundBizDate: refundBizDate, paidAt: paidAt, number: number, source: source, dine: dine, tableName: tableName,
@@ -1050,14 +1058,82 @@ class PosOrder {
 /// 有記著的，下次打開 App 直接切到點單分頁、回全螢幕；按「離開全螢幕」才清掉
 String posFullKey(String storeId) => 'pos_full_$storeId';
 
-/// 全螢幕的看單一排最多放幾張（一張至少 280 寬，最多 5 張）
-int posRailMost(double width) => (width / 280).floor().clamp(1, 5).toInt();
+/// 全螢幕的看單一排最多放幾張（一張至少 200 寬，最多 5 張；測試報告 E-30：原本 280，平板橫放最多 3 張，「字小一點」按不下去）
+int posRailMost(double width) => (width / 200).floor().clamp(1, 5).toInt();
 
 /// 全螢幕的看單一排幾張：這台調過（[pref]）照調的，沒調過照螢幕寬度（一張大約 340：平板橫放 3 張、直放 2 張）；不超過放得下的張數
 int posRailCols(double width, int? pref) => (pref ?? (width / 340).floor()).clamp(1, posRailMost(width)).toInt();
 
-/// 大字單子的字級倍數：單子 360 寬＝1 倍，越寬越大（0.85～2 倍）
-double posTicketScale(double ticketWidth) => (ticketWidth / 360).clamp(0.85, 2.0).toDouble();
+/// 大字單子的字級倍數：單子 360 寬＝1 倍，越寬越大（0.6～2 倍；最小那級品名還有 17 點）
+double posTicketScale(double ticketWidth) => (ticketWidth / 360).clamp(0.6, 2.0).toDouble();
+
+/// 看單上一張大字單子大概多高（[s] 字級倍數、[w] 單子寬），短的單上下疊的時候用。
+/// 字數用「幾個全形字」估；估少了單子裡面會自己捲，不會蓋到別張。[lines] 這台要做的幾樣；[money] 有沒有金額那一行
+double posTicketHeight(PosOrder o, double s, double w, {required List<PosOrderLine> lines, bool money = true}) {
+  int rows(String t, double font, double width) {
+    if (t.isEmpty) return 0;
+    final units = t.runes.fold<double>(0, (a, r) => a + (r < 0x2E80 ? 0.56 : 1));
+    return (units * font / (width < font ? font : width)).ceil().clamp(1, 20);
+  }
+
+  double most(double a, double b) => a > b ? a : b;
+  final inner = w - 32 * s - 4;
+  final head = inner - 36 * s * '${o.number}'.length - 12 * s - 48;
+  final small = most(14, 15 * s);
+  final who = 25 * s * rows(o.whoText, 20 * s, head).clamp(1, 2);
+  final meta = small * 1.4 *
+      rows('${o.sourceText}・12 分鐘前${o.parentId == null ? '' : '・追加自第 12 號'}${o.editedAt == null ? '' : '・改過'}', small, head);
+  var h = 30 * s + 4 + most(most(60 * s, 48), who + 2 * s + meta);
+  if (o.pickupAt != null) h += 6 * s + 22 * s * 1.4 * rows('預訂・12/25（五）18:30 來拿', 22 * s, inner);
+  h += 40 * s; // 兩條線
+  for (final l in lines) {
+    final extra = [if (l.options.isNotEmpty) l.optionText, if ((l.note ?? '').isNotEmpty) l.note!].join('、');
+    h += 10 * s + 28 * s * 1.3 * rows(l.name, 28 * s, inner - 46 * s) + 22 * s * 1.35 * rows(extra, 22 * s, inner - 46 * s);
+  }
+  if (lines.length < o.lines.length) h += 10 * s + 16 * s * 1.4;
+  if ((o.note ?? '').isNotEmpty) h += 10 * s + 22 * s * 1.35 * rows('備註：${o.note}', 22 * s, inner);
+  if (money) h += 28 * s * 1.2 + 12 * s;
+  return h + (52 * s).clamp(52.0, 76.0) + 8;
+}
+
+/// 看單橫著排：短的單上下疊在同一欄（測試報告 E-30：37 張在做，平板只看得到 3 張，下半部是空的）。
+/// 照先後放：這一欄還放得下就往下疊，放不下換下一欄，所以先來的永遠在左邊、上面
+List<List<T>> posStack<T>(List<T> list, double height, double Function(T) heightOf, {double gap = 12}) {
+  final out = <List<T>>[];
+  var used = 0.0;
+  for (final x in list) {
+    final h = heightOf(x);
+    if (out.isNotEmpty && used + gap + h <= height) {
+      out.last.add(x);
+      used += gap + h;
+    } else {
+      out.add([x]);
+      used = h;
+    }
+  }
+  return out;
+}
+
+/// 看單一排 [cols] 欄放不下全部的單時：字縮一點（最多縮到 0.82 倍）就能多疊一層的話就縮，回（字級倍數, 每一欄的單）。
+/// 只差一點點放不下，下半部就整片空著（上面多一條「昨天還沒完成」就會這樣）；縮了也沒有全部看得到、或多看一半以上，就不縮
+(double, List<List<T>>) posFit<T>(List<T> list,
+    {required int cols,
+    required double height,
+    required double scale,
+    required double Function(T, double s) heightOf,
+    double gap = 12}) {
+  List<List<T>> at(double s) => posStack(list, height, (x) => heightOf(x, s), gap: gap);
+  int seen(List<List<T>> rail) => rail.take(cols).fold(0, (a, c) => a + c.length);
+  final rail = at(scale);
+  if (rail.length <= cols) return (scale, rail);
+  for (final f in const [0.94, 0.88, 0.82]) {
+    final s = scale * f;
+    if (s < 0.6) break;
+    final r = at(s);
+    if (r.length <= cols || seen(r) >= seen(rail) * 1.5) return (s, r);
+  }
+  return (scale, rail);
+}
 
 /// 出單：進行中（還沒完成，含掃碼要接的）、合計（在做的合起來看，同一樣一共幾份；老闆 2026-12-22）、待收款（還沒收錢）、今天
 enum PosBoardTab { active, totals, unpaid, today }
@@ -1069,6 +1145,14 @@ extension PosBoardTabText on PosBoardTab {
         PosBoardTab.unpaid => '待收款',
         PosBoardTab.today => '今天',
       };
+}
+
+/// 銷售分析「每個小時」的順序：從換日時間 [cutoff]（0 點起的分鐘）排起，中間沒單的小時也列出來（才看得出空檔）
+List<int> posHourOrder(List<int> hours, int cutoff) {
+  if (hours.isEmpty) return const [];
+  final from = cutoff ~/ 60;
+  final ranks = [for (final h in hours) (h - from + 24) % 24]..sort();
+  return [for (var r = ranks.first; r <= ranks.last; r++) (r + from) % 24];
 }
 
 /// 今天這個營業日從幾點開始（真正的時間點，不管手機在哪個時區）

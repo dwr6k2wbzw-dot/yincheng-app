@@ -281,7 +281,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'vendors',
               Icons.contacts_outlined,
               '廠商資料',
-              '聯絡方式、匯款帳號、結帳日、同一家的不同寫法',
+              '聯絡方式、匯款帳號、幾號付款、同一家的不同寫法',
               () => _push(VendorContactsScreen(membership: m))
             ),
           if (_owner)
@@ -289,7 +289,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'pl',
               Icons.account_balance_outlined,
               '損益設定',
-              features.excelSynced ? '會計科目、刷卡手續費率、每月固定支出' : '會計科目、每月固定支出、營業稅',
+              features.excelSynced
+                  ? '會計科目、刷卡手續費率、每月固定支出'
+                  : AppConfig.selfSignup ? '營業稅、會計科目' : '會計科目、每月固定支出、營業稅',
               () => _push(PlSettingsScreen(membership: m))
             ),
           // 每月固定支出（掌櫃收費前該做：操作便利性 2，只有公版）：房租、水電、網路、勞健保一頁

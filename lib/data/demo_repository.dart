@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import 'attendance_setup.dart';
+import 'billing_day.dart' show billingPayDay;
 import 'booking_import.dart';
 import 'booking_profile.dart';
 import 'comp_leave.dart';
@@ -2173,7 +2174,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
-  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode}) async {
+  Future<bool> signUp(String email, String password,
+      {String? captchaToken, String? inviteCode, List<String> terms = const []}) async {
     // 畫面預覽（必修 #3）：網址加 ?verify=1＝跟正式版一樣要先到信箱確認，看得到「再寄一次」那一頁；
     // 用這個 Email 直接登入會說還沒確認
     if (Uri.base.queryParameters.containsKey('verify')) {
@@ -2183,6 +2185,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     }
     _signedUpHere = true;
     _signupInvite = normalizeInviteCode(inviteCode);
+    _signupTerms = {...terms};
     _startFresh();
     await signIn(email, password);
     return true;
@@ -2190,6 +2193,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
 
   final _unconfirmed = <String>{};
   String? _signupInvite;
+  Set<String> _signupTerms = const {};
+  @override
+  Set<String> get signupTerms => _signupTerms;
 
   @override
   Future<void> resendSignupEmail(String email, {String? captchaToken}) async {
@@ -3080,7 +3086,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         bank: '示範銀行 000',
         account: '000-000-000000',
         note: '週三送貨',
-        billingDay: '每月 25 日',
+        billingDay: '每月 25 號結帳，下個月 10 號付款',
       ),
       const VendorContact(
         id: 'v2',
@@ -3200,6 +3206,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   bool get payableDayReady => true;
   @override
+  bool get payableMonthReady => true;
+  @override
   Future<List<ExpenseItem>> expenseItems(
     String storeId,
     DateTime month,
@@ -3246,10 +3254,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         breakevenKind: withKind ? item.breakevenKind : (old?.breakevenKind ?? 'normal'),
         payableKind: withPayable ? item.payableKind : old?.payableKind,
         payableDay: withPayableDay ? (item.payableKind == null ? null : item.payableDay) : old?.payableDay,
+        payableThisMonth: withPayableDay ? (item.payableKind != null && item.payableThisMonth) : old?.payableThisMonth ?? false,
       ),
     );
-    // 同正式版（ops 0262）：改成不列入，待匯款勾過的已匯款一起清掉
-    if (old?.payableKind != null && (withPayable ? item.payableKind : old?.payableKind) == null) {
+    // 同正式版（ops 0262、0364）：改成不列入、換了付款的月份，待匯款勾過的已匯款一起清掉
+    if (old?.payableKind != null &&
+        ((withPayable ? item.payableKind : old?.payableKind) == null || withPayableDay && item.payableThisMonth != old!.payableThisMonth)) {
       _clearPayableMarks(storeId, 'exp:${old!.id}');
     }
   }
@@ -5010,6 +5020,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           // ops 0219：每個時段最多幾組（沒設）、公版超過 15 分鐘還沒入座標待確認（ops 0244；下面存過的設定會蓋掉）
           'max_groups_per_slot': null,
           'auto_noshow_minutes': AppConfig.selfSignup ? 15 : null,
+          'web_off_on': null, // ops 0364：今天先不收網路訂位
           if (storeId == _demoNewStoreId) ...{
             'first_slot': '18:00',
             'last_slot': '21:00',
@@ -5076,6 +5087,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           'weekday_slot_times', 'closed_weekdays', 'max_groups_per_day', 'max_guests_per_day', 'max_party',
           'days_ahead', 'same_day_cutoff', 'large_party_size', 'max_large_groups_per_day',
           'max_groups_per_slot', 'auto_noshow_minutes', // ops 0219
+          'web_off_on', // ops 0364
         ])
           if (row[k] != null) k: row[k],
       };
@@ -5193,6 +5205,24 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     _demoResSettings.putIfAbsent(storeId, () => {}).addAll(values);
     if (values.containsKey('closed_weekdays')) _syncHoursRow(storeId);
     await _republishBooking(storeId);
+  }
+
+  @override
+  Future<void> setTodayWebOff(String storeId, bool off) =>
+      saveReservationSettings(storeId, {'web_off_on': off ? bizToday().toIso8601String().substring(0, 10) : null});
+
+  @override
+  Future<List<Reservation>> searchReservations(String storeId, String query) async {
+    if (!canSearchReservations(query)) return const [];
+    await _pullWebBookings(storeId);
+    final digits = reservationSearchDigits(query);
+    final name = query.trim().replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    bool hit(Reservation r) => digits != null
+        ? phoneDigitsOf(r.phone).contains(digits)
+        : r.name.replaceAll(RegExp(r'\s+'), '').toLowerCase().contains(name);
+    final all = [for (final r in _demoRes[storeId] ??= _seedReservations(storeId)) if (hit(r)) r]
+      ..sort((a, b) => b.date.compareTo(a.date));
+    return all.take(reservationSearchMax).toList();
   }
 
   /// 存了訂位設定、訂位頁的樣子：馬上寫給示範訂位頁，已經打開的那一頁重新整理就看得到（Codex 審查）
@@ -5314,6 +5344,17 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       await prefs.setString(_bookedKey, jsonEncode(list));
     } catch (_) {} // 測試環境、瀏覽器不讓寫：訂位頁就轉不過去，App 照常
   }
+
+  final _startState = <String, Map<String, dynamic>>{};
+  @override
+  Future<StartTodoRemote?> startTodoState(String storeId) async {
+    final days = {for (final r in _revenue[storeId] ?? const <RevenueEntry>[]) if (r.received > 0 || r.detailTotal > 0) r.bizDate}.length;
+    return (state: {...?_startState[storeId]}, revenueDays: days > 7 ? 7 : days);
+  }
+
+  @override
+  Future<void> setStartTodoState(String storeId, Map<String, dynamic> patch) async =>
+      (_startState[storeId] ??= {}).addAll(patch);
 
   /// 店是什麼時候開的（新店前 7 天總覽多一張「有問題問小掌櫃」）：示範新開的店＝這次登入建的；範例店是一年前開的
   DateTime? _newStoreAt;
@@ -6480,6 +6521,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         for (final (i, (title, url)) in termsLinks.indexed)
           if (ownerSide || i == 1) TermsDoc(doc: const ['terms', 'privacy', 'dpa'][i], version: 'demo', title: title, url: url),
       ];
+
+  @override
+  Future<List<TermsDoc>> termsCurrent() async => AppConfig.selfSignup ? _demoTermsFor(ownerSide: true) : const [];
 
   @override
   Future<List<TermsDoc>> termsPending() async {
@@ -10156,7 +10200,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       PayrollRow(
         personId: p.id,
         name: p.label,
-        slipName: p.shortLabel,
+        slipName: (p.fullName ?? '').isEmpty ? p.name : p.fullName!,
         kind: p.kind,
         payType: type,
         baseAmount: base,
@@ -11249,12 +11293,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             return '${v.vendor} ${money(payable(v))} 元${label.isEmpty ? '' : '（$label）'}';
           }).join('、');
       final c = contacts.where((c) => c.name.trim() == name).firstOrNull;
-      final day = int.tryParse(RegExp(r'\d{1,2}').firstMatch(c?.billingDay ?? '')?.group(0) ?? '');
+      final day = billingPayDay(c?.billingDay ?? '');
       final review = paidAt == null ? '' : !ready ? '已匯款，請再核對・進貨後來變了，請到帳務重新核對・'
           : _payableMarks['$mk|$key'] != total ? '已匯款，請再核對・' : '';
       out.add(item(key, 'vendor', name,
           '$review${group.fold<int>(0, (n, v) => n + v.rows.length)} 筆進貨${notes.isEmpty ? '' : '・$notes'}${members.isEmpty ? '' : '・含 $members'}',
-          total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
+          total, _payDay(pay, day ?? st.vendorDay),
           bank: c?.bank, account: c?.account,
           version: jsonEncode([paidAt?.toIso8601String(),
             for (final v in group) [v.vendor, v.revision, v.snapshot, v.quickCents, v.done]])));
@@ -11269,12 +11313,15 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       out.add(item('rec:${r.id}', k == 'rent' ? 'rent' : 'fixed', r.name, '其他支出・每月固定${note.isEmpty ? '' : '・$note'}', amt,
           _payDay(pay, r.payableDay ?? (k == 'rent' ? st.rentDay : st.fixedDay))));
     }
-    for (final x in _expItems[_ek(storeId, m)] ?? const <ExpenseItem>[]) {
-      final k = x.payableKind;
-      if (k == null || x.amount.round() <= 0) continue;
-      final note = (x.note ?? '').trim();
-      out.add(item('exp:${x.id}', k == 'rent' ? 'rent' : 'fixed', x.name, '其他支出・${m.month} 月${note.isEmpty ? '' : '・$note'}', x.amount,
-          _payDay(pay, x.payableDay ?? (k == 'rent' ? st.rentDay : st.fixedDay))));
+    // 下個月付的（這個月的帳）＋同一個月就要付的（下個月的帳、下個月付；ops 0364）
+    for (final (em, same) in [(m, false), (pay, true)]) {
+      for (final x in _expItems[_ek(storeId, em)] ?? const <ExpenseItem>[]) {
+        final k = x.payableKind;
+        if (k == null || x.amount.round() <= 0 || x.payableThisMonth != same) continue;
+        final note = (x.note ?? '').trim();
+        out.add(item('exp:${x.id}', k == 'rent' ? 'rent' : 'fixed', x.name, '其他支出・${em.month} 月${note.isEmpty ? '' : '・$note'}', x.amount,
+            _payDay(pay, x.payableDay ?? (k == 'rent' ? st.rentDay : st.fixedDay))));
+      }
     }
     // 損益設定的租金每月金額（ops 0263，小城外不用）：這個月沒填就沿用最近填的那個月，填 0 之後不列
     if (_payableExtras(storeId)) {
@@ -12401,6 +12448,23 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
+  Future<void> sortPosMenu(String storeId, String kind, List<String> ids) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final rank = {for (final (i, id) in ids.indexed) id: i + 1};
+    _setMenu(storeId, PosMenu(groups: m.groups, settings: m.settings, categories: [
+      for (final c in m.categories)
+        if (kind == 'category' && rank.containsKey(c.id))
+          PosCategory(id: c.id, name: c.name, sortOrder: rank[c.id]!, active: c.active, revenueLineId: c.revenueLineId)
+        else
+          c
+    ], items: [
+      for (final i in m.items)
+        if (kind == 'item' && rank.containsKey(i.id)) i.copyWith(sortOrder: rank[i.id]) else i
+    ]));
+  }
+
+  @override
   Future<void> deletePosItem(String id) async {
     _roGuard();
     for (final e in _posMenus.entries.toList()) {
@@ -12646,7 +12710,17 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       final now = DateTime.now();
       for (final x in (jsonDecode(raw) as List).whereType<Map>()) {
         final v = x['v'];
-        if (v is! String || _posQrOrder.containsKey(v)) continue;
+        if (v is! String) continue;
+        // 客人在點餐頁自己取消了（還沒接單的才能）：這邊跟著收掉
+        if (x['gone'] == true) {
+          if (_posQrOrder[v] case final id?) {
+            _posPut(id, (o) => o.status == 'pending'
+                ? _posCopy(o, status: 'cancelled', cancelReason: '客人自己取消', cancelledAt: now)
+                : o);
+          }
+          continue;
+        }
+        if (_posQrOrder.containsKey(v)) continue;
         // 飲料店、早餐店各接各的（點餐頁的示範菜單照網址的代號分）
         if ('${x['k'] ?? ''}'.startsWith('demodrink') != _posMenuOf(storeId).settings.publicKey.startsWith('demodrink')) continue;
         final created = DateTime.tryParse('${x['created_at']}')?.toLocal() ?? now;
@@ -13022,6 +13096,22 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (o.payMethod == method) return;
     if (o.payMethod != expect) throw Exception('message: POS_STATE：這張單的付款方式剛剛被別人改過了，請重新確認,');
     await posPayOrder(orderId, method);
+  }
+
+  @override
+  Future<void> posUndoPay(String orderId) async {
+    _roGuard();
+    final (store, i) = _posFind(orderId);
+    final o = _posOrdersBy[store]![i];
+    if (o.payStatus == 'unpaid') return;
+    if (!o.isPaid) throw Exception('message: POS_STATE：這張單已經退款了，不能復原,');
+    if (DateTime.now().difference(o.paidAt ?? DateTime.now()) > const Duration(minutes: 2)) {
+      throw Exception('message: POS_STATE：收款超過 2 分鐘，不能直接復原。收錯了請找老闆或店長退款,');
+    }
+    // 收好錢就算完成的店：收款時順便標成完成的，一起退回去
+    final auto = o.pickupAt == null && (_posMenuOf(store).settings.autoDone ?? false);
+    _posPut(orderId, (o) => o.asUnpaid(make: auto ? 'todo' : o.makeStatus));
+    _posSyncRevenue(store, o.paidBizDate ?? o.bizDate);
   }
 
   @override

@@ -831,7 +831,8 @@ class _StoreSwitcher extends StatelessWidget {
     const nameStyle = TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading);
     final tagStyle = TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label);
     // 公版店裡的公用帳號寫「前台工作台」，不寫「兼職」（ChatGPT 驗收 ZG-08）
-    final roleText = AppConfig.selfSignup && state.kiosk?.storeId == m.storeId ? '前台工作台' : roleLabel(m.role);
+    // 有稱呼就寫稱呼（測試報告 A-21：老闆幫他取名「會計」，他自己看到的卻是「兼職」）
+    final roleText = AppConfig.selfSignup && state.kiosk?.storeId == m.storeId ? '前台工作台' : membershipTitle(m);
     final title = LayoutBuilder(builder: (context, box) {
       // 店名優先（老闆 2026-12-02：手機上店名被擠成「小…」）：放不下時先拿掉身分、範例小標，
       // 還是放不下店名才顯示「…」（長店名不能蓋住右上角的按鈕，試用報告 2026-12-02）
@@ -923,7 +924,7 @@ class _StoreSwitcher extends StatelessWidget {
                           fontWeight: x.storeId == m.storeId ? AppFont.heading : AppFont.label,
                           color: AppColors.text)),
                   const SizedBox(height: 2),
-                  Text(roleLabel(x.role), style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+                  Text(membershipTitle(x), style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
                 ]),
               ),
               if (x.storeId == m.storeId) Icon(Icons.check, size: 20, color: AppColors.primary),

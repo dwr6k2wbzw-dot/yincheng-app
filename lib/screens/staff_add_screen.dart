@@ -211,7 +211,9 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       ? '自己決定他能看什麼，例如會計只看錢'
       : switch (_role) {
           Role.manager => '能排班、看出勤、看營收和進貨，帶大家${AppConfig.selfSignup && !_canCustom ? '。看不看得到大家的薪水，照老闆的設定' : ''}',
-          // 早餐店、飲料店的正職、兼職都站櫃檯
+          // 早餐店、飲料店的正職、兼職都站櫃檯。正職記日結、進貨，跟權限頁、改身分那頁同一句（測試報告 A-06）
+          Role.staff => '${posStoreOf(context) ? '點單、收錢，' : ''}記日結、記進貨，'
+              '${AppScope.of(context).staffMoney ? '看得到全店營收' : '只看得到昨天和今天的'}；看自己的班表、打卡、薪資單',
           _ => '${posStoreOf(context) ? '點單、收錢，' : ''}看自己的班表、打卡、薪資單',
         };
 

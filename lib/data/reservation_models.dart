@@ -39,6 +39,9 @@ class ReservationSettings {
   final bool slotLimitSupported;
   final int? autoNoshowMinutes;
   final bool autoNoshowSupported;
+  // ops 0364（第 5 批 B-24）：老闆按了「今天先不收網路訂位」的那個營業日；過了那天自動恢復
+  final DateTime? webOffOn;
+  final bool todayOffSupported;
   const ReservationSettings({
     required this.storeId,
     required this.slug,
@@ -68,6 +71,8 @@ class ReservationSettings {
     this.slotLimitSupported = false,
     this.autoNoshowMinutes,
     this.autoNoshowSupported = false,
+    this.webOffOn,
+    this.todayOffSupported = false,
   });
   factory ReservationSettings.fromRow(Map<String, dynamic> r) => ReservationSettings(
         storeId: r['store_id'] as String,
@@ -94,7 +99,7 @@ class ReservationSettings {
         weekdaySlotTimes: {
           for (final e in ((r['weekday_slot_times'] as Map?) ?? const {}).entries)
             if (int.tryParse('${e.key}') != null && e.value is List && (e.value as List).isNotEmpty)
-              int.parse('${e.key}'): ([for (final x in e.value as List) hm(x)]..sort()),
+              int.parse('${e.key}'): sortSlots([for (final x in e.value as List) hm(x)]),
         },
         webBurstLimit: (r['web_burst_limit'] as num?)?.toInt(),
         contactNoteI18n: r.containsKey('contact_note_i18n')
@@ -107,10 +112,15 @@ class ReservationSettings {
         slotLimitSupported: r.containsKey('max_groups_per_slot'),
         autoNoshowMinutes: (r['auto_noshow_minutes'] as num?)?.toInt(),
         autoNoshowSupported: r.containsKey('auto_noshow_minutes'),
+        webOffOn: r['web_off_on'] == null ? null : DateTime.parse(r['web_off_on'] as String),
+        todayOffSupported: r.containsKey('web_off_on'),
       );
 
+  /// 這一天老闆按了「今天先不收網路訂位」
+  bool webOffOnDay(DateTime day) => webOffOn != null && sameDay(webOffOn!, day);
+
   /// 這一天的時段：那個星期有另外設定就用它，否則照平常的時段（0063）
-  List<String> slotsFor(DateTime day) => weekdaySlotTimes[day.weekday] ?? slots;
+  List<String> slotsFor(DateTime day) => switch (weekdaySlotTimes[day.weekday]) { final own? => sortSlots(own), _ => slots };
 
   /// 這一天的上限（特殊日期優先；每週公休＝不開放線上訂位）
   DayLimits limitsFor(DateTime day, ReservationSpecialDay? sp) => DayLimits(
@@ -124,7 +134,7 @@ class ReservationSettings {
 
   /// 所有時段（例：19:00、19:30 … 23:00）
   List<String> get slots {
-    if (slotTimes.isNotEmpty) return ([...slotTimes]..sort());
+    if (slotTimes.isNotEmpty) return sortSlots(slotTimes);
     final out = <String>[];
     var m = minutesOf(firstSlot);
     final end = minutesOf(lastSlot);
@@ -135,6 +145,52 @@ class ReservationSettings {
     return out;
   }
 }
+
+/// 時段照店裡的一天排（第 5 批 B-01）：換日時間（預設凌晨 6 點）前的是當天晚上之後的半夜，接在最後面。
+/// 原本照字排，開到半夜的店 00:00、00:30 跑到 19:00 前面
+List<String> sortSlots(Iterable<String> slots) {
+  int key(String t) {
+    final m = minutesOf(t);
+    return beforeBizCutoff(m) ? m + 1440 : m;
+  }
+
+  return [...slots]..sort((a, b) => key(a).compareTo(key(b)));
+}
+
+/// 同一天裡排先後用的字：半夜的排在晚上後面（25:30 這樣算）
+String slotSortKey(String t) {
+  final m = minutesOf(t);
+  return '${beforeBizCutoff(m) ? m + 1440 : m}'.padLeft(4, '0');
+}
+
+/// 搜尋客人（第 5 批 B-23）：最多列幾筆
+const reservationSearchMax = 60;
+
+/// 打的是電話（只有數字和 - ( ) + 空白，至少 3 個數字）就回數字，不是回 null
+String? reservationSearchDigits(String q) {
+  final v = q.trim();
+  final d = v.replaceAll(RegExp(r'[^0-9]'), '');
+  return d.length >= 3 && RegExp(r'^[0-9\s\-+()]+$').hasMatch(v) ? d : null;
+}
+
+/// 找姓名用的 LIKE 樣式：「王先生」也找得到「王 先生」（中間的空白不管）；% _ \\ 是客人名字裡的字，不能當萬用字元
+String reservationNamePattern(String q) {
+  final chars = q.trim().replaceAll(RegExp(r'\s+'), '').runes.map((r) {
+    final c = String.fromCharCode(r);
+    return c == '%' || c == '_' || c == r'\' ? '\\$c' : c;
+  });
+  return '%${chars.join('%')}%';
+}
+
+/// 夠不夠找：有一個字的姓名就能找；純數字要 3 個以上（不然整個月都是）
+bool canSearchReservations(String q) {
+  final v = q.trim();
+  if (v.isEmpty) return false;
+  return reservationSearchDigits(v) != null || !RegExp(r'^[0-9\s\-+()]+$').hasMatch(v);
+}
+
+/// 時段按鈕上的字：半夜的寫「00:30 凌晨」（B-01）
+String slotChipText(String t) => beforeBizCutoff(minutesOf(t)) ? '$t 凌晨' : t;
 
 /// 訂位設定要不要顯示「10 分鐘內最多幾筆網路訂位」（ops 0151）：只在公版（自助註冊那一份 App）顯示，
 /// 而且資料庫要已經有這一欄。不顯示時存檔也不送這個欄位。

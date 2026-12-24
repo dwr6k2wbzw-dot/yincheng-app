@@ -104,6 +104,9 @@ class _CreateStoreViewState extends State<CreateStoreView> {
     if (ok == true) await signOutWithCleanup(state.repo);
   }
 
+  /// 註冊時就勾過、也記好了：建店不用再勾一次（測試報告 A-02）。條款剛改版、沒記成的還有沒同意的，照舊要勾
+  bool _agreedAtSignup(AppState state) => state.termsPending.isEmpty && state.repo.signupTerms.isNotEmpty;
+
   Future<void> _submit() async {
     final se = signupNameError(_store.text, '店名');
     final me = signupNameError(_me.text, '你的名字');
@@ -121,7 +124,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       _scrollTo(_kindKey);
       return;
     }
-    if (!_agreed) {
+    if (!_agreed && !_agreedAtSignup(AppScope.of(context))) {
       setState(() => _termsErr = '請先勾選上面的「我已閱讀並同意」。');
       _revealIfHidden(_termsKey);
       return;
@@ -243,7 +246,11 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ],
               const SizedBox(height: 20),
-              TermsConsentRow(
+              if (_agreedAtSignup(state))
+                Text('條款在註冊時同意過了。試用 60 天免費，不用先綁信用卡。',
+                    key: const Key('create-store-agreed'),
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.55))
+              else TermsConsentRow(
                 key: _termsKey,
                 checked: _agreed,
                 enabled: !_busy,

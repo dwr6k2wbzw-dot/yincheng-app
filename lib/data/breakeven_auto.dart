@@ -105,6 +105,8 @@ BreakevenAuto? breakevenAuto(List<BreakevenMonth> window,
     n++;
   }
   if (n == 0) return null;
+  // 一個月都沒有房租、或沒有薪水：少了最大的兩筆，算出來會低到沒有意義（新店寫「打平 0」），先不畫（第 5 批 C-18）
+  if (breakevenMissingBasics(window, fallbackRent: fallbackRent, fallbackPayroll: fallbackPayroll) != null) return null;
   final rate = varSum / revSum;
   if (rate >= 1) return null;
   final avgFixed = fixedSum / n;
@@ -143,10 +145,21 @@ class BreakevenAutoUnavailable implements Exception {
   String toString() => reason;
 }
 
-/// [breakevenAuto] 回 null 時是哪一種：近幾個月沒營收，還是成本比營收高
-String breakevenAutoWhyNot(List<BreakevenMonth> window) => window.every((m) => m.revenue <= 0)
-    ? '近 3 個月沒有營收，算不出來'
-    : '近 3 個月的成本比營收還高，算不出來';
+/// 有營收的月份裡，房租或薪水一個月都沒有（這個月也沒填）：回「房租」「薪水」「房租和薪水」；都有就 null。填 0 也算有填
+String? breakevenMissingBasics(List<BreakevenMonth> window, {double? fallbackRent, double? fallbackPayroll}) {
+  final open = window.where((m) => m.revenue > 0).toList();
+  if (open.isEmpty) return null;
+  final noRent = fallbackRent == null && open.every((m) => m.fixedRent == null && m.autoRent == 0);
+  final noPay = fallbackPayroll == null && open.every((m) => m.payroll == null);
+  return noRent && noPay ? '房租和薪水' : noRent ? '房租' : noPay ? '薪水' : null;
+}
+
+/// [breakevenAuto] 回 null 時是哪一種：近幾個月沒營收、還沒填房租或薪水，還是成本比營收高
+String breakevenAutoWhyNot(List<BreakevenMonth> window, {double? fallbackRent, double? fallbackPayroll}) {
+  if (window.every((m) => m.revenue <= 0)) return '近 3 個月沒有營收，算不出來';
+  final miss = breakevenMissingBasics(window, fallbackRent: fallbackRent, fallbackPayroll: fallbackPayroll);
+  return miss != null ? '還沒填$miss，算不出來（真的沒有就填 0）' : '近 3 個月的成本比營收還高，算不出來';
+}
 
 /// 自動算的打平要提醒的地方（不滿 3 個月、缺租金或人事），不帶開頭；沒有＝null
 String? autoBreakevenGaps(BreakevenAuto a) {
@@ -163,6 +176,11 @@ String? autoBreakevenGaps(BreakevenAuto a) {
 /// 圖下面那一行（例「打平自動算：9–11 月沒記到租金，數字可能偏低」）；沒有＝null
 String? autoBreakevenNote(BreakevenAuto a) => switch (autoBreakevenGaps(a)) { final g? => '打平自動算：$g', null => null };
 
-/// 設定視窗裡的算法說明（例「近 3 個月平均固定成本 $320,000，變動成本率 35.0%」；美工：不放括號算式，手機不會斷在中間）
-String autoBreakevenFormula(BreakevenAuto a, String Function(double) ntd) =>
-    '近 ${a.months} 個月平均固定成本 ${ntd(a.avgFixed)}\n變動成本率 ${(a.variableRate * 100).toStringAsFixed(1)}%';
+/// 設定視窗裡的算法說明，用白話講（第 5 批 C-18，原本寫「平均固定成本」「變動成本率」）
+String autoBreakevenFormula(BreakevenAuto a, String Function(double) ntd) {
+  var cost = (a.variableRate * 100).toStringAsFixed(1);
+  if (cost.endsWith('.0')) cost = cost.substring(0, cost.length - 2);
+  return '每個月固定要付 ${ntd(a.avgFixed)}（房租、薪水…）\n'
+      '每賣 100 元，進貨和手續費花掉 $cost 元\n'
+      '所以做到 ${ntd(a.value)} 就不賠（用近 ${a.months} 個月算）';
+}

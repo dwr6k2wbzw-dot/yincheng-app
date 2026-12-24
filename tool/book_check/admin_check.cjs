@@ -56,6 +56,9 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok(todo.map((t) => t.split('｜')[0]).join() === '日光早午餐,海線小吃,木棉小館 中山北路旗艦店,小巷麵包坊,晚安滷味', '要處理照急的排：過期、到期沒付、快到期、還沒開始用、沒動', todo);
     ok(/已經過期/.test(todo[0]) && /到期，還沒付費/.test(todo[1]) && /試用剩 5 天/.test(todo[2]) && /加入 2 天，還沒開始用/.test(todo[3]) && /11 天沒動/.test(todo[4]), '每一家寫出為什麼', todo);
     ok((await rows(p)).length === 9 && !(await rows(p)).some((n) => /測試|我的小店/.test(n)), '清單平常不列自己和測試的店');
+    const cols = await p.$$eval('#ledger thead tr:last-child th.n', (t) => t.map((e) => e.textContent));
+    const coast = await p.$$eval('#ledger tr[data-id="s-coast"] td.n', (t) => t.map((e) => e.textContent));
+    ok(cols[1] === '點單' && !/^[–0]$/.test(coast[1]) && coast[0] === '–', '有「點單」這一欄：早餐店沒有訂位，也看得出有在用（ops 0364）', [cols, coast]);
     await p.click('[data-own]');
     ok((await rows(p)).length === 12 && (await p.$$eval('#ledger .badge', (x) => x.map((e) => e.textContent).sort().join())) === '新,測試,測試,自己', '按「也列出來」才列，標出測試、自己');
     ok((await text(p, '#figs .v')) === '9家' && p.url().includes('own=1'), '列出來也不會改到上面的數字');
@@ -99,6 +102,12 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     const q = await open('?s=s-river'); await q.click('[data-back]'); await q.waitForSelector('#ledger .list');
     ok((await rows(q)).length === 9 && !q.url().includes('s='), '直接開某一家的網址，也回得到清單');
     await q.context().close();
+    const c = await open('?s=s-coast'); await c.waitForSelector('#dBook .tbl, #dBook table, #dBook .cmp').catch(() => {});
+    ok((await text(c, '.side')).includes('點單') && /486 張/.test(await text(c, '#dBook')) && /798 張/.test(await text(c, '#dBook')) && !/訂位/.test(await text(c, '#dBook')), '早餐店那一頁寫這個月、上個月點了幾張，不寫訂位', await text(c, '#dBook'));
+    await c.context().close();
+    const br = await open('?s=s-braise'); await br.waitForFunction(() => !/讀取中/.test(document.querySelector('#dBook').textContent));
+    ok((await text(br, '#dBook')).includes('還沒點過單'), '還沒開始點單的早餐店：寫還沒點過單', await text(br, '#dBook'));
+    await br.context().close();
     const n = await open('?s=nope'); ok((await text(n, '#store')).includes('找不到這家店'), '店已經不在了會說'); await n.context().close();
   }
 
@@ -184,7 +193,7 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
   {
     const bad = `shops.forEach(function(s,i){ if(i%2){ s.name='很長很長的店名 '+'一二三四五六七八九十'.repeat(3)+' SuperLongUnbreakableEnglishNameWithoutSpaces'; s.owners=['an.extremely.long.email.address.for.testing.purposes@subdomain.example-company.com']; } for(var k in s.usage) s.usage[k].n*=211; s.actions_7d*=977; });
       shops[3].name='<img src=x onerror=window.pwn=1>"\\'<b>店</b>'; shops[3].owners=['"><script>window.pwn=1</script>@example.com'];`;
-    for (const w of [360, 390, 756, 1056, 1440]) {
+    for (const w of [360, 390, 756, 1056, 1184, 1440]) {
       const p = await open('', { w, patch: bad }); const a = await wide(p);
       await p.click('#ledger .who >> nth=1'); await p.waitForSelector('#dMoney .tbl, #dMoney .lead'); const c = await wide(p);
       ok(!a.length && !c.length && !p.errs.length, `寬 ${w}：清單和單店都沒有超出去`, [a, c, p.errs]); await p.context().close();

@@ -5,6 +5,7 @@ import '../data/booked_impact.dart';
 import '../data/booking_assist.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/store_hours.dart' show dayRunsText;
 import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
@@ -48,7 +49,7 @@ Future<BookedChoice?> askBookedImpact(BuildContext context, Repository repo, Str
 
 /// 這幾天要設成不開放：那幾天已經訂好的全部都算。[why]＝「不開放訂位」「公休」
 Future<BookedChoice?> askBookedDays(BuildContext context, Repository repo, String storeId, List<DateTime> days, {String why = '不開放訂位'}) async {
-  String what() => '${[for (final d in days) DateFormat('M/d（E）', 'zh_TW').format(d)].join('、')}$why';
+  String what() => '${dayRunsText(days)}$why';
   final List<Reservation> hit;
   try {
     final r = await Future.wait([for (final d in days) repo.reservations(storeId, d, d)]);

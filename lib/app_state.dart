@@ -349,6 +349,14 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       return; // 連不上：不擋主畫面，下次打開再問
     }
+    // 註冊時就勾過同意的（同一份、同一版）：直接記下來，不用再看一次（測試報告 A-02）。
+    // 之後改版的條款對不上版本，照舊請他看過再同意；沒記成就照舊問
+    final agreed = [for (final d in v) if (repo.signupTerms.contains(d.tag)) d];
+    if (agreed.isNotEmpty && uid != null && repo.currentUserId == uid) {
+      try {
+        v = await repo.termsAccept(agreed);
+      } catch (_) {}
+    }
     if (seq != _termsSeq || uid == null || repo.currentUserId != uid) return;
     termsPending = v;
     notifyListeners();

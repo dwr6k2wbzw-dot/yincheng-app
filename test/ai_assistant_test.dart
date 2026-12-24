@@ -8,6 +8,12 @@ import 'package:yincheng_ops/data/assistant.dart';
 
 Membership _m(Role r) => Membership(storeId: 'yc', storeName: '示範', role: r, displayName: 'x');
 
+/// 只給人看、搜尋用的短題（第 5 批 F-10）：不放進送給 AI 的那一份（最多九千字）；小燈自己的說明書（ops knowledge.ts）都有寫
+const _onlyPeople = {
+  '員工離職了怎麼辦？', '報稅、給會計師的資料在哪裡？', '可以開發票嗎？', '「打平」是什麼意思？', '可以鎖帳嗎？怕舊的數字被改到', '可以用電腦嗎？換手機要搬資料嗎？',
+  '不想讓某個人看到營收，權限怎麼設？', '不想用了，怎麼解約？', '漲價了，怎麼一次改價錢？', '點單怎麼退款？', '取餐叫號的螢幕怎麼開？', '套餐怎麼設？',
+};
+
 void main() {
   test('只有老闆、店長能用 AI 助理', () {
     expect(canUseAssistant(_m(Role.owner)), isTrue);
@@ -61,6 +67,7 @@ void main() {
       }
       for (final (q, _) in helpFaqFor(pos: pos)) {
         if (q.contains('改名')) continue; // 改名那一題只給人看，雲端程式自己知道舊名字（2026-12-22）
+        if (_onlyPeople.contains(q)) continue;
         expect(h, contains(q));
       }
       expect(h.length, lessThan(9000), reason: 'pos=$pos');

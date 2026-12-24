@@ -37,7 +37,7 @@ async function run(name, plan, steps) {
   await run('斷線後再按一次', ['drop', 'ok'], async (p, calls, st) => {
     await p.click('#submit'); await p.waitForTimeout(700);
     // GPT CR-BK-06：不知道有沒有送到，請客人原樣再按一次（不重讀名額、不清掉選好的時段）
-    check('斷線：說不確定有沒有送到、請再按一次，沒有顯示成功', await st(), { err: '網路不穩，不確定剛剛有沒有送到。請再按一次「送出」確認，不會重複訂位。', done: false });
+    check('斷線：說不確定有沒有送到、請再按一次，沒有顯示成功', await st(), { err: '網路不穩，不確定剛剛有沒有送到。請再按一次「確認訂位」，不會重複訂位。', done: false });
     check('結果不明時不能換日期或時段', await p.evaluate(() => document.getElementById('slots').inert && document.getElementById('cal').inert), true);
     check('先確認原本的 Email', await p.$eval('#email', e => e.readOnly), true);
     check('斷線：選好的時段還在', await p.$$eval('#slots .chip.on', (e) => e.length), 1);
@@ -55,7 +55,8 @@ async function run(name, plan, steps) {
   });
   await run('被名額擋下後原樣再送', ['full', 'full'], async (p, calls, st) => {
     await p.click('#submit'); await p.waitForTimeout(900);
-    check('名額已滿：顯示原本的訊息', (await st()).err, '這天的訂位已滿，請選別天或直接來電');
+    // 第 5 批 B-32：說清楚是剛剛被訂滿的，不是客人選錯
+    check('名額已滿：說剛剛被訂滿、請選別天', (await st()).err, '剛剛被訂滿了，這天沒有位子了。請選別天，或直接來電。');
   });
   await run('資料庫還沒更新', ['old', 'ok'], async (p, calls, st) => {
     await p.click('#submit'); await p.waitForTimeout(900);

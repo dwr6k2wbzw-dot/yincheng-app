@@ -96,8 +96,13 @@ void main() {
       const PlEntry(label: '營業稅', amount: 900),
       const PlEntry(accountId: '修繕費', label: '修冰箱', amount: 100),
     ]);
-    expect(rows.map((r) => r.name), ['修繕費', '未選科目']);
+    expect(rows.map((r) => r.name), ['修繕費', '未選科目：營業稅'], reason: '只有一筆：寫出是哪一筆（第 5 批 C-32）');
     expect(rows.last.amount, 900);
+    final two = groupByAccount(demoAccounts, [
+      const PlEntry(label: '營業稅', amount: 900),
+      const PlEntry(label: '網路費', amount: 100),
+    ]);
+    expect(two.map((r) => '${r.name}=${r.amount.round()}'), ['未選科目=1000']);
   });
 
   test('Excel：五大項、% 只在合計和本期淨利、沒有說明欄', () {

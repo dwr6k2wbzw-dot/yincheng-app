@@ -39,13 +39,14 @@
     const mine = booked().filter((b) => b.slug === slug && (b.session || null) === (c.session || null) &&
       (b.status === 'confirmed' || b.status === 'arrived'));
     const days = [];
-    let todayClosedAt = null;
+    let todayClosedAt = null, todayPaused = false;
     // ops 0295：當天截止設在半夜以後（例如 01:00），過了半夜還沒截止前，昨晚（營業日）還沒到的凌晨時段也能訂
     const cut0 = String(s.same_day_cutoff || '24:00').slice(0, 5);
     const lateOpen = hm < '06:00' && cut0 < '06:00' && hm < cut0;
     for (let i = lateOpen ? -1 : 0; i < (s.days_ahead || 14); i++) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
       const date = isoDay(d), dow = d.getUTCDay() || 7; // 1＝週一…7＝週日（同資料庫）
+      if (s.web_off_on && s.web_off_on === date) { todayPaused = true; continue; } // 今天先不收網路訂位（ops 0364）
       const sp = (c.special || {})[date] || {}; // App 設的特殊日期：整天不開放、改名額（Codex 審查）
       // 特殊日期蓋過每週公休：公休那天特別開放也訂得到（同正式 reservation_day_limits；GPT CR-BK-38）
       const closed = sp.closed != null ? sp.closed === true : (s.closed_weekdays || []).includes(dow);
@@ -63,6 +64,7 @@
         if (cut >= '06:00' && hm >= cut) { todayClosedAt = cut; continue; }
         slots = slots.filter((t) => t < '06:00' || t > hm); // 早上 6 點前的時段是今晚之後的凌晨（ops 0239）
       }
+      slots = slots.slice().sort((a, b) => ((a < '06:00') - (b < '06:00')) || (a < b ? -1 : a > b ? 1 : 0)); // 過半夜的排最後（ops 0364）
       // 這天的訂位：訂位頁送出的＋App 那邊的（電話訂位、範例店的；現場客、匯入的不算，App 寫在 c.app）
       const day = [...mine.filter((b) => b.date === date), ...((c.app || {})[date] || []).map((party) => ({ party }))];
       const guests = day.reduce((a, b) => a + b.party, 0);
@@ -86,7 +88,7 @@
       enabled: s.enabled !== false, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
       contact_note: s.contact_note || null, contact_note_i18n: s.contact_note_i18n || null,
       max_party: s.max_party || 6, large_party_size: s.large_party_size || 4, days, profile: c.profile || {},
-      hold_minutes: s.auto_noshow_minutes || null, today_closed_at: todayClosedAt,
+      hold_minutes: s.auto_noshow_minutes || null, today_closed_at: todayClosedAt, today_paused: todayPaused,
     };
   }
 

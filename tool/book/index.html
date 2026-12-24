@@ -196,21 +196,21 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     const note = (typeof ni === 'string' && ni.trim() ? ni : '') || info.contact_note || '';
     $('contact').textContent = note;
     renderInfo();
-    if (!info.enabled) { $('contact').textContent = (note ? note + '\n\n' : '') + T('paused'); return; }
+    if (!info.enabled) { $('contact').textContent = (note ? note + '\n\n' : '') + T('paused'); renderPausedAlt(); return; }
     $('app').hidden = false;
     setupCaptcha(info.captcha);
     party = Math.max(1, Math.min(party, info.max_party));
     $('partyNote').textContent = T('partyNote', info.max_party);
     // 只開放一天、今天又過了截止時間：說截止了、請來電（GPT CR-BK-35：原本只寫「沒有可以訂的日期」）
-    if (!info.days.length) { $('contact').textContent += '\n' + (info.today_closed_at ? T('todayClosed', info.today_closed_at, info.phone || '') : T('noDays')); }
+    if (!info.days.length) { $('contact').textContent += '\n' + (todayNote() || T('noDays')); }
     // 「僅開放一週內訂位」：天數跟著 App 設定（可訂天數）變；由最後一天推回（老闆 2026-10-18）
     const tpToday = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
     const nDays = info.days.length ? Math.round((Date.parse(info.days[info.days.length - 1].date) - Date.parse(tpToday)) / 864e5) + 1 : 0;
     $('window').textContent = nDays > 0 ? T('window', nDays) : '';
     $('window').hidden = !(nDays > 0);
     const open = info.days.filter(d => partyOk(d, party));  // 預設選「現在人數訂得到」的第一天（Codex 審查）
-    if (!day && wantDay && info.days.some(d => d.date === wantDay && !d.closed)) day = wantDay;
-    if (!day || !info.days.some(d => d.date === day)) day = open.length ? open[0].date : (info.days.length ? info.days[0].date : null);
+    if (!day && wantDay && info.days.some(d => d.date === wantDay && !d.closed && !noSlots(d))) day = wantDay;
+    if (!day || !info.days.some(d => d.date === day && !noSlots(d))) day = (open[0] || info.days.find(d => !d.closed && !noSlots(d)) || info.days[0] || { date: null }).date;
     render();
   }
   // 地址、電話（0054）：電話可直接撥打、地址可開地圖
@@ -241,6 +241,10 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     $('info').innerHTML = rows.join('');
     $('info').hidden = !rows.length;
   }
+  // 今天不在可訂的日子裡時那一句：店家今天先不收（第 5 批 B-24，ops 0364），或過了當天截止時間（ops 0219）
+  const telText = () => (info.phone || '').replace(/-/g, '-\u2060'); // 電話不要在 - 的地方斷成兩行
+  const todayNote = () => (info.today_paused ? T('todayPaused', telText())
+    : info.today_closed_at ? T('todayClosed', info.today_closed_at, telText()) : '');
   // 月曆（0054，老闆 2026-10-16：改成月曆格）
   let calMonth = null; // 'YYYY-MM'
   const ym = (iso) => iso.slice(0, 7);
@@ -262,15 +266,14 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
       const d = byDate[iso];
       const isToday = iso === realToday ? ' today' : '';
       if (!d) { h += '<span class="cd off' + isToday + '">' + dd + '</span>'; continue; }
-      const full = !d.closed && (d.groups_left === 0 || d.guests_left === 0);
-      const offDay = d.closed;  // 已滿的日子仍可點，讓客人看到另一家店有沒有位子（老闆 2026-10-18）
+      const full = isFull(d);
+      const offDay = d.closed || noSlots(d);  // 已滿的日子仍可點，讓客人看到另一家店有沒有位子（老闆 2026-10-18）
       const tag = d.closed ? (YCI.lang === 'zh' && d.note ? d.note : T('closed')) : full ? T('full') : '';
       h += '<button type="button" class="cd' + isToday + (full ? ' full' : '') + (iso === day ? ' on' : '') + '" data-d="' + iso + '"' + (offDay ? ' disabled' : '') + '>' + dd +
         (tag ? '<small>' + YC.esc(tag.slice(0, YCI.lang === 'en' ? 6 : 4)) + '</small>' : '')  /* 英文 4 個字只剩「Clos」（第二輪實測 18） */ + '</button>';
     }
     // ops 0219：過了當天截止時間，今天不在可訂的日子裡 → 說清楚、附電話
-    const closedNote = info.today_closed_at && !byDate[realToday]
-      ? '<p class="note">' + YC.esc(T('todayClosed', info.today_closed_at, info.phone || '')) + '</p>' : '';
+    const closedNote = todayNote() && !byDate[realToday] ? '<p class="note">' + YC.esc(todayNote()) + '</p>' : '';
     $('cal').innerHTML = h + '</div>' + closedNote;
     if (day) {
       const dt = new Date(day + 'T00:00:00');
@@ -290,8 +293,16 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     const n = new Date(a + 'T00:00:00Z');
     return T('lateNight', (n.getUTCMonth() + 1) + '/' + n.getUTCDate());
   }
+  // 第 5 批 B-01：開到半夜的店，過半夜的時段（早於換日時間）接在晚上後面，不要排在最前面
+  const cutoff = () => (info && info.day_cutoff) || '06:00';
+  const late = (t) => t < cutoff();
+  const slotsOf = (d) => ((d && !d.closed && d.slots) || []).slice().sort((a, b) => (late(a.time) - late(b.time)) || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+  // 第 5 批 B-04：這天一個時段都沒有（例：今天的時段都過了）；每個時段都滿了＝這天已滿
+  const noSlots = (d) => !!d && !d.closed && Array.isArray(d.slots) && !d.slots.length;
+  const allFull = (d) => !!d && !d.closed && Array.isArray(d.slots) && d.slots.length > 0 && d.slots.every((x) => x.left === 0);
+  const isFull = (d) => !!d && !d.closed && (d.groups_left === 0 || d.guests_left === 0 || allFull(d));
   function partyOk(d, p) {
-    if (!d || d.closed || d.groups_left === 0) return false;
+    if (!d || d.closed || isFull(d) || noSlots(d)) return false;
     if (d.guests_left != null && p > d.guests_left) return false;
     if (d.large_left != null && p >= large() && d.large_left < 1) return false;
     return true;
@@ -313,20 +324,28 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     if (!ok || !(cur && !cur.closed && cur.slots.some(s => s.time === time))) time = null;
     // ops 0219：這個時段訂滿了（每個時段最多幾組）→ 不能點、寫「已滿」
     if (cur && cur.slots.some(s => s.time === time && s.left === 0)) time = null;
-    $('slots').innerHTML = (cur && !cur.closed ? cur.slots : []).map(s =>
-      '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (ok && s.left !== 0 ? '' : ' disabled') + '>' + s.time +
-        (s.left === 0 && ok ? '<small>' + T('slotFull') + '</small>' : (lateNight(day, s.time) ? '<small>' + lateNight(day, s.time) + '</small>' : '')) + '</button>'
-    ).join('') || '<p class="note">' + T('noSlots') + '</p>';
+    // 過了半夜的時段另起一行，上面寫是哪一天的凌晨（第 5 批 B-01）
+    let split = false;
+    $('slots').innerHTML = slotsOf(cur).map(s => {
+      const ln = lateNight(day, s.time);
+      const head = ln && !split ? '<p class="after">' + T('afterMidnight', new Date(YC.arrival(day, s.time, cutoff()) + 'T00:00:00')) + '</p>' : '';
+      if (ln) split = true;
+      return head + '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (ok && s.left !== 0 ? '' : ' disabled') + '>' + s.time +
+        (s.left === 0 ? '<small>' + T('slotFull') + '</small>' : '') + '</button>';
+    }).join('') || '<p class="note">' + T('noSlots') + '</p>';
+    $('submit').textContent = submitText();
     let msg = '';
     if (cur && !cur.closed) {
-      if (cur.groups_left === 0 || cur.guests_left === 0) msg = T(info.phone ? 'dayFull' : 'dayFullNoTel');
+      if (isFull(cur)) msg = T(info.phone ? 'dayFull' : 'dayFullNoTel');
       else if (cur.guests_left != null && party > cur.guests_left) msg = T('dayLeft', cur.guests_left);
       else if (cur.large_left != null && party >= large() && cur.large_left < 1) msg = T(info.phone ? 'largeFull' : 'largeFullNoTel', large());
       else if (cur.guests_left != null && cur.guests_left <= 6) msg = T('fewLeft', cur.guests_left);
     }
     // 特殊日期有寫說明（沒公休、只改名額的日子）也顯示給客人看（Codex 審查）
-    if (cur && !cur.closed && cur.note && YCI.lang === 'zh') msg = cur.note + (msg ? '\n' + msg : '');
+    // 第 5 批 B-33：店家只寫中文的，英文、日文客人也看得到原文（原本整句不見）
+    if (cur && !cur.closed && cur.note) msg = cur.note + (msg ? '\n' + msg : '');
     $('dayInfo').textContent = msg;
+    if ($('dayInfo').classList) $('dayInfo').classList.remove('need');
     renderAlt(cur, ok);
   }
   // 兩家互推（老闆 2026-10-18）：這家這天滿了（或人數放不下），另一家同一天還訂得到 → 顯示「改訂另一家」
@@ -346,20 +365,33 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     // 至少一個時段還有名額（時段滿了資料庫照樣列出來、left＝0；GPT CR-BK-31）
     return !!d.slots && d.slots.some((x) => x.left !== 0);
   }
+  // 姊妹店那張小卡（這天滿了、或這家店暫停線上訂位時）
+  function altHtml(title, d) {
+    const S = P.sister, o = S.slug;
+    // 有專屬網址的店（部署時產生 book/<店>/）連專屬網址，其他用 ?s=；來源記號沿用統計看得懂的 from-yc、from-xcw
+    const from = (/* 兩家店專用 ↓ */slug === 'yincheng' ? 'from-yc' : /* 兩家店專用 ↑ */('from-' + slug).slice(0, 20));
+    const href = ((window.YC_PRE || {})[o] ? o + '/?' : '?s=' + encodeURIComponent(o) + '&') +
+      (d ? 'd=' + d + '&' : '') + 'p=' + party + '&lang=' + YCI.lang + '&ref=' + encodeURIComponent(from);
+    const nm = pick(S.short_name) || pick(S.title) || S.display_name || '';
+    return '<p class="altk">' + title + '</p>' +
+      '<p class="altn">' + YC.esc(nm) + (pick(S.intro) ? '<small>' + YC.esc(pick(S.intro)) + '</small>' : '') + '</p>' +
+      '<a class="altb" href="' + YC.esc(href) + '">' + YC.esc(T('altGo', nm)) + ' →</a>';
+  }
+  // 第 5 批 B-04：老闆暫停線上訂位時，姊妹店還訂得到就推薦（原本只有「請直接聯絡店家」）
+  async function renderPausedAlt() {
+    if (!sis()) return;
+    await loadOther();
+    if (!other || !other.enabled || !(other.days || []).some((d) => otherOk(d, 1))) return;
+    const box = $('done');
+    box.innerHTML = '<div class="alt">' + altHtml(T('altPaused'), null) + '</div>';
+    box.hidden = false;
+  }
   async function renderAlt(cur, ok) {
     const box = $('alt');
     const show = () => {
       const od = other && other.enabled ? other.days.find((x) => x.date === day) : null;
       if (!sis() || !cur || cur.closed || ok || !otherOk(od, party)) { box.hidden = true; box.innerHTML = ''; return; }
-      const S = P.sister, o = S.slug;
-      // 有專屬網址的店（部署時產生 book/<店>/）連專屬網址，其他用 ?s=；來源記號沿用統計看得懂的 from-yc、from-xcw
-      const from = (/* 兩家店專用 ↓ */slug === 'yincheng' ? 'from-yc' : /* 兩家店專用 ↑ */('from-' + slug).slice(0, 20));
-      const href = ((window.YC_PRE || {})[o] ? o + '/?' : '?s=' + encodeURIComponent(o) + '&') +
-        'd=' + day + '&p=' + party + '&lang=' + YCI.lang + '&ref=' + encodeURIComponent(from);
-      const nm = pick(S.short_name) || pick(S.title) || S.display_name || '';
-      box.innerHTML = '<p class="altk">' + T('altTitle') + '</p>' +
-        '<p class="altn">' + YC.esc(nm) + (pick(S.intro) ? '<small>' + YC.esc(pick(S.intro)) + '</small>' : '') + '</p>' +
-        '<a class="altb" href="' + YC.esc(href) + '">' + YC.esc(T('altGo', nm)) + ' →</a>';
+      box.innerHTML = altHtml(T('altTitle'), day);
       box.hidden = false;
     };
     if (!cur || cur.closed || ok) { box.hidden = true; return; }
@@ -390,6 +422,18 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
   function lockBooking(locked) {
     for (const id of ['cal', 'slots', 'titles', 'minus', 'plus']) $(id).inert = locked;
     for (const id of ['name', 'phone', 'email', 'note']) $(id).readOnly = locked;
+  }
+  // 第 5 批 B-35：按鈕寫出這次要訂的日期、時間、人數（半夜的寫客人真的要來的那一天）；還沒選就只寫「確認訂位」
+  const submitText = () => (day && time ? T('submitWith', YC.dateLabel(YC.arrival(day, time, cutoff())) + ' ' + time, party) : T('submit'));
+  // 還沒選日期時間：錯誤寫在時間那一格下面、把那一格捲到眼前（原本只寫在最下面，要自己往上找）
+  function askTime() {
+    const cur = info.days.find(d => d.date === day);
+    const m = !day || (cur && cur.closed) ? T('needDateTime') : T('needTime');
+    $('err').textContent = m; $('err').hidden = false;
+    $('dayInfo').textContent = m;
+    if ($('dayInfo').classList) $('dayInfo').classList.add('need');
+    const card = $('slots').closest && $('slots').closest('.card');
+    if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
   const newId = () => (crypto.randomUUID ? crypto.randomUUID()
     : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)));
@@ -440,7 +484,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     if ($('submit').disabled) return;
     const err = $('err'); err.hidden = true;
     if ($('website').value) return; // 機器人
-    if (!day || !time) { err.textContent = T('needDateTime'); err.hidden = false; return; }
+    if (!day || !time) { askTime(); return; }
     if (!title && !/(先生|小姐)$/.test($('name').value.trim())) { err.textContent = T('needTitle'); err.hidden = false; return; }
     $('submit').disabled = true; $('submit').textContent = T('sending');
     lockBooking(true);
@@ -489,11 +533,11 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
         // 很舊的資料庫沒有防重送代號，避免用無代號的請求再訂一次。
         if (retryRequest.legacy) {
           err.textContent = T('checkMail'); err.hidden = false;
-          $('submit').textContent = T('submit');
+          $('submit').textContent = submitText();
           return;
         }
         err.textContent = T('netRetry'); err.hidden = false;
-        $('submit').disabled = false; $('submit').textContent = T('submit');
+        $('submit').disabled = false; $('submit').textContent = submitText();
         return;
       }
       retryRequest = null;
@@ -503,8 +547,9 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
         render();
         ex = localErr(T('arrivalChanged'));
       }
+      if (/只剩 0 位|這天的訂位已滿/.test(ex.message)) ex = localErr(T(info.phone ? 'dayJustFull' : 'dayJustFullNoTel'));  // 第 5 批 B-32：剩 0 位時叫人「調整人數」沒有用
       err.textContent = ex.local ? ex.message : YCI.err(ex.message); err.hidden = false;
-      $('submit').disabled = false; $('submit').textContent = T('submit');
+      $('submit').disabled = false; $('submit').textContent = submitText();
       try { await load(); } catch (_) {}
     }
   };

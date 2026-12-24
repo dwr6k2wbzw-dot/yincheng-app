@@ -17,6 +17,9 @@ enum Role { owner, manager, bartender, staff, parttime }
 
 Role roleFrom(String s) => Role.values.firstWhere((r) => r.name == s, orElse: () => Role.staff);
 
+/// 自己在這家店叫什麼：老闆取的稱呼（會計、外場主管），沒有就是身分
+String membershipTitle(Membership m) => (m.label ?? '').isNotEmpty ? m.label! : roleLabel(m.role);
+
 String roleLabel(Role r) => switch (r) {
       Role.owner => '老闆',
       Role.manager => '店長',
@@ -994,6 +997,8 @@ class ExpenseItem {
   final String? payableKind;
   /// 列入待匯款時下個月幾號匯（ops 0263，1–31，大於那個月天數＝月底）；null＝照待匯款設定的租金日／雜項日
   final int? payableDay;
+  /// 同一個月就要付（ops 0364，第 5 批 C-22）：11 月 15 日要繳的營業稅。false＝照舊下個月付
+  final bool payableThisMonth;
   /// 讀到時的修改時間（改的時候帶著比，打開之後被改過就不存；GPT CR-AC-04）
   final String? updatedAt;
   ExpenseItem(
@@ -1006,7 +1011,8 @@ class ExpenseItem {
       this.note,
       this.breakevenKind = 'normal',
       this.payableKind,
-      this.payableDay});
+      this.payableDay,
+      this.payableThisMonth = false});
   factory ExpenseItem.fromRow(Map<String, dynamic> r) => ExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -1017,6 +1023,7 @@ class ExpenseItem {
         breakevenKind: breakevenKindLabels.containsKey(r['breakeven_kind']) ? r['breakeven_kind'] as String : 'normal',
         payableKind: payableKindOf(r['payable_kind']),
         payableDay: payableDayOf(r['payable_day']),
+        payableThisMonth: r['payable_this_month'] as bool? ?? false,
         updatedAt: r['updated_at'] as String?,
       );
   /// 匯款日（ops 0263）：1–31 才算，其他當沒填
@@ -1069,9 +1076,15 @@ PlAccount? suggestPlAccount(String item, List<PlAccount> accounts) {
     '勞退': ['退休金', '勞退', '勞健保'],
     '電費': ['水電', '電費'],
     '水費': ['水電', '水費'],
+    '瓦斯費': ['水電', '瓦斯'],
+    '水電費': ['水電'],
     '電信費': ['郵電', '電信'],
+    '網路費': ['郵電', '電信', '網路'],
+    '電話費': ['郵電', '電信', '電話'],
     '營業稅': ['營業稅'],
     '會計費': ['會計'],
+    '記帳費': ['記帳', '會計'],
+    '保全': ['保全'],
     '租賃稅': ['租賃稅'],
     '其他': ['雜項'],
   };
@@ -1476,7 +1489,7 @@ class ShiftPerson {
       this.supportOnly = false}) {
     if (id.isNotEmpty) {
       rememberPersonLabel(id, label);
-      rememberPersonFullName(id, shortLabel);
+      rememberPersonFullName(id, (fullName ?? '').isEmpty ? name : fullName!);
     }
   }
   bool get isFull => kind == 'full';
@@ -1511,11 +1524,11 @@ class ShiftPerson {
       linkId: linkId,
       supportOnly: supportOnly);
 
-  /// 顯示用：有全名只顯示全名（老闆 2026-11-18）
-  String get label => personLabel(name, fullName);
+  /// 顯示用：有全名只顯示全名（老闆 2026-11-18）；同店有人同名才加稱呼（第 5 批 D-12）
+  String get label => personLabel(name, fullName, twin: isNameTwin(id));
 
-  /// 窄的地方（班表格子的名字欄）只放全名
-  String get shortLabel => (fullName == null || fullName!.isEmpty) ? name : fullName!;
+  /// 窄的地方（班表格子的名字欄）只放全名；同店有人同名就放稱呼（同一家店的稱呼不會重複）
+  String get shortLabel => (fullName == null || fullName!.isEmpty || isNameTwin(id)) ? name : fullName!;
   factory ShiftPerson.fromRow(Map<String, dynamic> r) => ShiftPerson(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -1745,7 +1758,9 @@ class ShiftMonth {
   final List<ShiftPhoto> photos; // 原始班表照片（0070 起一個月可以多張，依上傳順序）
   final ShiftDraft? draft; // 照片辨識草稿（只有老闆／店長讀得到；沒有或已處理是 null）
   final ShiftOptions? options; // 班別與上班時間清單（0075）
-  ShiftMonth(this.month, this.people, this.marks, this.notes, this.stats, this.photos, [this.draft, this.options]);
+  ShiftMonth(this.month, this.people, this.marks, this.notes, this.stats, this.photos, [this.draft, this.options]) {
+    rememberNameTwins([for (final p in people) (id: p.id, name: p.name, fullName: p.fullName)]);
+  }
 
   int get days => DateTime(month.year, month.month + 1, 0).day;
   String? mark(String personId, int day) => marks[personId]?[day];
@@ -2216,7 +2231,7 @@ class VendorContact {
   final String bank; // 匯款銀行
   final String account; // 匯款帳號
   final String note; // 備註
-  final String billingDay; // 結帳日（自由填寫，例「每月 25 日」）
+  final String billingDay; // 結帳日、幾號付款（一句話；拆開看 data/billing_day.dart）
   const VendorContact({
     this.id,
     required this.kind,

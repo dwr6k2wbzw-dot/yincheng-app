@@ -88,6 +88,8 @@ class _DashboardData {
   BreakevenLines? lines;
   /// 打平自動算（ops 0207，只有老闆）：店裡沒手填打平時才在讀總覽時算；null＝沒算、或資料不夠
   BreakevenAuto? autoBreakeven;
+  /// 打平算不出來，是因為房租、薪水還沒填（第 5 批 C-18）：圖下面寫一句，不畫一條低到沒意義的線
+  String? breakevenWhyNot;
   /// 前 3 個月的月彙總（[0]＝上個月；上個月／近 3 個月平均的來客與客單，老闆 2026-10-29）；讀不到的月份＝null
   List<MonthlySummary?> prev = const [];
   /// 薪資預估（ops 0129）：人事基底沒手動填時自動用（發布了＝實際應發）；讀不到＝null
@@ -431,7 +433,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _fbPayroll = d.fixed.payroll;
       }
       if (_isOwner && d.lines != null && d.lines!.breakeven == null) {
-        d.autoBreakeven = await _loadAutoBreakeven().then<BreakevenAuto?>((v) => v, onError: (_) => null);
+        d.autoBreakeven = await _loadAutoBreakeven().then<BreakevenAuto?>((v) => v, onError: (Object e) {
+          if (e is BreakevenAutoUnavailable && e.reason.startsWith('還沒填')) d.breakevenWhyNot = e.reason;
+          return null;
+        });
       }
     }
     markLoad('總覽資料');
@@ -519,7 +524,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
       final a = breakevenAuto(window,
           priorItems: r[4] as List<ExpenseItem>, fallbackRent: _fbRent, fallbackPayroll: _fbPayroll);
-      if (a == null) throw BreakevenAutoUnavailable(breakevenAutoWhyNot(window));
+      if (a == null) {
+        throw BreakevenAutoUnavailable(breakevenAutoWhyNot(window, fallbackRent: _fbRent, fallbackPayroll: _fbPayroll));
+      }
       return a;
     } on BreakevenAutoUnavailable {
       rethrow;
@@ -633,6 +640,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
     String? beErr, tgErr;
+    // 打平沒手填時跟自動算的比：目標比打平低先問一句，再按一次才存（第 5 批 C-30；自動算的只是估計，不硬擋）
+    BreakevenAuto? autoNow = owner ? auto : null;
+    autoF?.then((v) => autoNow = v, onError: (_) {});
+    double? lowAsked;
     // stored：只改目標已經存進資料庫（視窗不管怎麼關，總覽都要重新讀）
     var closing = false, saving = false, stored = false;
     Future<void>? pending; // 正在送出的「只改目標」
@@ -666,6 +677,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ? '營業額目標要比打平高'
                     : null;
             if (beErr != null || tgErr != null) return set(() {});
+            final autoBe = (withBreakeven ? b : cur.breakeven) == null ? autoNow?.value : null;
+            if (t != null && autoBe != null && t <= autoBe && lowAsked != t) {
+              lowAsked = t;
+              return set(() => tgErr = '比自動算的打平 ${ntd(autoBe)} 還低，做到也是賠錢。還是要存就再按一次「儲存」');
+            }
             if (withBreakeven) return Navigator.pop(c, (breakeven: b, target: t));
             // 只改目標：在視窗裡直接存；資料庫擋下來（老闆的目標不比打平高）就留在視窗、把原因寫在欄位下面
             if (!_linesAllowed(AppScope.of(c))) return;
@@ -719,7 +735,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 controller: tg,
                 autofocus: targetOnly,
                 onChanged: (_) => tgErr == null ? null : set(() => tgErr = null),
-                decoration: InputDecoration(prefixText: sign, labelText: '營業額目標（元／月）', errorText: tgErr),
+                decoration: InputDecoration(prefixText: sign, labelText: '營業額目標（元／月）', errorText: tgErr, errorMaxLines: 3),
               ),
               ]),
             ),
@@ -773,7 +789,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w600)),
                     if (manual) const TextSpan(text: '（現在用手填的）'),
                     TextSpan(text: '\n${autoBreakevenFormula(a, ntd)}'),
-                    const TextSpan(text: '\n一次性支出不算\n營業稅算變動成本\n兩個月繳一次的攤一半'),
+                    const TextSpan(text: '\n一次性支出不算；兩個月繳一次的，一個月算一半\n營業稅算在每賣 100 元花掉的裡面'),
                     if (gaps != null) TextSpan(text: '\n$gaps', style: TextStyle(color: AppColors.warn)),
                   ]));
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1082,7 +1098,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 breakeven: breakeven,
                 breakevenAuto: autoBe != null,
                 target: lines?.target,
-                onTapTarget: lines == null ? null : () => _editBreakeven(lines, targetOnly: true),
+                onTapTarget: lines == null ? null : () => _editBreakeven(lines, targetOnly: true, auto: autoBe),
               ),
             ],
             // 自動算的打平不滿 3 個月、或有月份缺租金／人事：寫在圖下面
@@ -1091,6 +1107,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 12),
               Text(autoBreakevenNote(autoBe)!,
                   key: const Key('breakeven-auto-note'),
+                  style: TextStyle(fontSize: AppType.caption, color: AppColors.muted, height: 1.4)),
+            ],
+            // 房租、薪水還沒填：說缺什麼，不畫「打平 0」（第 5 批 C-18）
+            if (autoBe == null && showBreakeven && lines != null && lines.breakeven == null && d.breakevenWhyNot != null) ...[
+              const SizedBox(height: 10),
+              Text('打平：${d.breakevenWhyNot}',
+                  key: const Key('breakeven-why-not'),
                   style: TextStyle(fontSize: AppType.caption, color: AppColors.muted, height: 1.4)),
             ],
             // 有打平、營業額目標線時，線旁已經寫了名稱，不另外放圖例（美工）；沒線時照舊有本月／上月圖例
@@ -1799,8 +1822,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (d.cardFee(s) != 0) line('${d.cardFeeName}（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
           // 外送抽成、現金溢短收（ops 0237，老闆 2026-12-10）
           if (d.deliveryFee(s) != 0) line('外送抽成', d.deliveryFee(s)),
-          if (d.cashShort(s) > 0) line('現金短收', d.cashShort(s)),
-          if (d.cashShort(s) < 0) line('現金溢收', -d.cashShort(s), minus: false),
+          // 點了列出是哪幾天（第 5 批 C-19：原本只有整月合計，要一天一天點修改才看得到）
+          if (d.cashShort(s) != 0)
+            InkWell(
+              key: const Key('pl-cash-diff'),
+              onTap: () => _showCashDiffDays(d),
+              child: Row(children: [
+                Expanded(
+                    child: d.cashShort(s) > 0
+                        ? line('現金短收', d.cashShort(s))
+                        : line('現金溢收', -d.cashShort(s), minus: false)),
+                Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
+              ]),
+            ),
         ] else
           line('雜項', misc),
         // 帳務記的「營業稅」：未稅時不算在支出裡（ops 0361），寫出來才知道錢去哪了
@@ -2044,7 +2078,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 公版寫這筆是什麼（一次性、兩個月繳一次、營業稅），不寫打平怎麼算（驗收 2026-12-22：「打平算變動」看不懂）
   static const _breakevenKindTags = AppConfig.selfSignup
       ? {'one_off': '一次性', 'bimonthly': '兩個月繳一次'}
-      : {'one_off': '打平不算', 'bimonthly': '打平攤兩個月', 'sales_tax': '打平算變動'};
+      : {'one_off': '打平不算', 'bimonthly': '打平攤兩個月', 'sales_tax': '打平照營業額算'};
 
   /// 這個月記的支出右邊的小字：打平怎麼算＋有沒有列入待匯款（ops 0262）
   static String? _itemTag(ExpenseItem it) {
@@ -2059,9 +2093,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   static const _payableStopLater = 'stop-later';
 
   Widget _payableField(DateTime month, String? value,
-      {required bool recurring, String? was, DateTime? resumes, required ValueChanged<String?> onChanged}) {
+      {required bool recurring, bool payThisMonth = false, String? was, DateTime? resumes, required ValueChanged<String?> onChanged}) {
     final m = month.month;
-    final pay = DateTime(month.year, month.month + 1).month;
+    final pay = DateTime(month.year, month.month + (payThisMonth ? 0 : 1)).month;
     final r = resumes == null ? '' : '${resumes.year != month.year ? '${resumes.year} 年 ' : ''}${resumes.month} 月';
     final help = value == _payableStopLater
         ? '從 $m 月的帳起都不列（$r起那段也拿掉），之前的月份照舊'
@@ -2113,6 +2147,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  /// 只有這個月的一筆：匯款日直接選日期，這個月、下個月都可以（ops 0364，第 5 批 C-22：
+  /// 11 月 15 日要繳的營業稅，原本只能排在 12 月）。沒選＝照待匯款設定，下個月那一天
+  Widget _payableDateField(DateTime month, String kind, {required int? day, required bool thisMonth, required bool tax,
+      required PayableSettings? st, required bool canThisMonth, required void Function(int? day, bool thisMonth) onChanged}) {
+    final def = st == null ? 10 : (kind == 'rent' ? st.rentDay : st.fixedDay);
+    final at = payableDateOf(month, thisMonth: thisMonth, day: day, fallback: def);
+    final first = DateTime(month.year, month.month + (canThisMonth ? 0 : 1));
+    return InkWell(
+      key: const Key('payable-date'),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: () async {
+        final d = await showDatePicker(
+            context: context, initialDate: at, firstDate: first, lastDate: DateTime(month.year, month.month + 2, 0), helpText: '哪一天要付');
+        if (d != null) onChanged(d.day, d.month == month.month);
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: '哪一天要付',
+          helperText: day == null
+              ? '照待匯款設定；點一下可以改'
+              : tax
+                  ? '營業稅單數月 15 號前繳，先幫你選好；待匯款照這天提醒'
+                  : '待匯款照這天提醒',
+          helperMaxLines: 2,
+          suffixIcon: day == null
+              ? const Icon(Icons.event_outlined)
+              : IconButton(tooltip: '改回照待匯款設定', icon: const Icon(Icons.close), onPressed: () => onChanged(null, false)),
+        ),
+        child: Text(DateFormat('M/d（E）', 'zh_TW').format(at), style: const TextStyle(fontFeatures: tabular)),
+      ),
+    );
+  }
+
   /// 匯款日那一欄要不要放（ops 0263，三家都有：老闆「選匯款日的功能小城外也要」）：資料庫有就放；
   /// 放的話順便讀待匯款設定的租金日／雜項日（讀不到就不寫幾號）
   Future<(bool, PayableSettings?)> _payableDaySetup(Repository repo) async {
@@ -2122,6 +2189,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .payableSettings(widget.membership.storeId)
         .then<PayableSettings?>((v) => v, onError: (_) => null);
     return (true, st);
+  }
+
+  /// 這個月哪幾天現金短收、溢收（第 5 批 C-19）
+  Future<void> _showCashDiffDays(_DashboardData d) {
+    final m = d.month;
+    final f = AppScope.of(context)
+        .repo
+        .revenueEntriesBetween(widget.membership.storeId, DateTime(m.year, m.month), DateTime(m.year, m.month + 1, 0));
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+      builder: (c) => SafeArea(
+        child: FutureBuilder<List<RevenueEntry>>(
+          future: f,
+          builder: (c, snap) {
+            if (snap.hasError) return Padding(padding: const EdgeInsets.all(20), child: Text(friendlyError(snap.error!)));
+            if (!snap.hasData) return const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()));
+            final days = [for (final e in snap.data!) if ((e.cashDiff ?? 0).abs() >= 1) e]..sort((a, b) => a.bizDate.compareTo(b.bizDate));
+            return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), children: [
+              Text('${m.month} 月現金短收、溢收', style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+              const SizedBox(height: 4),
+              Text('打烊實點的現金，跟應該有的差多少', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              const SizedBox(height: 10),
+              if (days.isEmpty) Text('這個月沒有對不上的日子', style: TextStyle(color: AppColors.muted)),
+              for (final e in days)
+                Padding(
+                  key: Key('cash-day-${e.bizDate.month}-${e.bizDate.day}'),
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Row(children: [
+                    Expanded(
+                        child: Text(DateFormat('M/d（E）', 'zh_TW').format(e.bizDate), style: const TextStyle(fontFeatures: tabular))),
+                    Text('${e.cashDiff! < 0 ? '短收' : '溢收'} ${ntd(e.cashDiff!.abs())}',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontFeatures: tabular, color: e.cashDiff! < 0 ? AppColors.bad : null)),
+                  ]),
+                ),
+            ]);
+          },
+        ),
+      ),
+    );
   }
 
   /// 費率顯示：百分比最多兩位小數、去掉尾端的 0（2 → "2"、2.25 → "2.25"、2.5 → "2.5"）
@@ -2233,8 +2343,8 @@ String _ratePct(double rate) {
   static String _breakevenKindHelp(String kind, String label) => switch (kind) {
         'one_off' => '$label（活動、設備，不算進打平）',
         'bimonthly' => '$label（攤一半到下個月）',
-        'sales_tax' => '$label（算變動成本，攤一半到下個月）',
-        _ => '$label（每月固定成本）',
+        'sales_tax' => '$label（照營業額算，攤一半到下個月）',
+        _ => '$label（每個月固定要付的）',
       };
 
   Future<void> _editItem(_DashboardData d, ExpenseItem? item) async {
@@ -2260,11 +2370,18 @@ String _ratePct(double rate) {
         ? pickedPayable
         : (AppConfig.selfSignup && recurring && category == 'rent' ? 'rent' : null);
     int? pickedDay = item?.payableDay;
-    int? dayNow() => payableNow() == null ? null : pickedDay;
+    var pickedThis = item?.payableThisMonth ?? false; // 同一個月就要付（ops 0364）
+    var dayTouched = false;
+    final canThisMonth = AppScope.of(context).repo.payableMonthReady;
+    // 新增營業稅：先選好單數月 15 號（自己選過就不動）
+    bool taxDefault() => item == null && !dayTouched && !recurring && kindNow() == 'sales_tax';
+    int? dayNow() => payableNow() == null ? null : taxDefault() ? salesTaxDue(d.month).day : pickedDay;
+    bool thisNow() => canThisMonth && payableNow() != null && !(recurring && item == null) &&
+        (taxDefault() ? salesTaxDue(d.month).thisMonth : pickedThis);
     // 沒填好按儲存：寫在欄位下面（三份報告 2026-12-04：金額 0、沒填名稱按了沒反應）
     String? nameErr, amountErr;
     String snap() =>
-        '${name.text}|${amount.text}|$category|$recurring|$accountId|${note.text}|$pickedKind|${payableNow()}|${dayNow()}';
+        '${name.text}|${amount.text}|$category|$recurring|$accountId|${note.text}|$pickedKind|${payableNow()}|${dayNow()}|${thisNow()}';
     final init = snap();
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -2353,14 +2470,28 @@ String _ratePct(double rate) {
               const SizedBox(height: 12),
               _payableField(d.month, payableNow(),
                   recurring: recurring && item == null,
+                  payThisMonth: thisNow(),
                   onChanged: (v) => setSheet(() {
                         payableTouched = true;
                         pickedPayable = v;
                       })),
               if (dayShown && payableNow() != null) ...[
                 const SizedBox(height: 12),
-                _payableDayField(d.month, payableNow()!, dayNow(), paySt,
-                    recurring: recurring && item == null, onChanged: (v) => setSheet(() => pickedDay = v)),
+                if (recurring && item == null)
+                  _payableDayField(d.month, payableNow()!, dayNow(), paySt,
+                      recurring: true, onChanged: (v) => setSheet(() => pickedDay = v))
+                else
+                  _payableDateField(d.month, payableNow()!,
+                      day: dayNow(),
+                      thisMonth: thisNow(),
+                      tax: taxDefault(),
+                      st: paySt,
+                      canThisMonth: canThisMonth,
+                      onChanged: (v, same) => setSheet(() {
+                            dayTouched = true;
+                            pickedDay = v;
+                            pickedThis = same;
+                          })),
               ],
             ],
             const SizedBox(height: 16),
@@ -2415,13 +2546,13 @@ String _ratePct(double rate) {
             ExpenseItem(
                 id: item?.id ?? '', name: name.text.trim(), category: category, amount: amountOf(amount.text, item?.amount),
                 accountId: accountId, note: note.text.trim(), breakevenKind: kindNow(), payableKind: payableNow(),
-                payableDay: dayNow(), updatedAt: item?.updatedAt),
+                payableDay: dayNow(), payableThisMonth: thisNow(), updatedAt: item?.updatedAt),
             isNew: item == null,
             // 改既有的：自己換過才寫，畫面可能還是舊的（還沒補標），只改金額不能把補標過的蓋回一般（審查 P2）
             withKind: kindShown && (item == null || kindNow() != item.breakevenKind),
             withPayable: payableShown && (item == null ? payableNow() != null : payableNow() != item.payableKind),
             // 匯款日（ops 0263）：有放這一欄而且改了才寫
-            withPayableDay: dayShown && dayNow() != item?.payableDay,
+            withPayableDay: dayShown && (dayNow() != item?.payableDay || thisNow() != (item?.payableThisMonth ?? false)),
           );
         }
       }

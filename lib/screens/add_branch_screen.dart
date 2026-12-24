@@ -175,7 +175,8 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
                 enabled: !_busy,
                 onChanged: (k) => setState(() => _kind = k)),
             const SizedBox(height: 16),
-            Text('員工、班表、訂位不會複製。跨店員工需重新邀請。',
+            // 早餐店、飲料店沒有訂位，要講的是菜單（測試報告 E-36）
+            Text('員工、班表、${isPosKind(_kind) ? '菜單' : '訂位'}不會複製。跨店員工需重新邀請。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,

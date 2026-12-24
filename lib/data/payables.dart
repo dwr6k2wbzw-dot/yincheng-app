@@ -228,6 +228,17 @@ class PayableSettings {
       );
 }
 
+/// 營業稅兩個月一期，單數月 15 號前繳（第 5 批 C-22）：單數月記的＝這個月 15 號，雙數月記的＝下個月 15 號
+({int day, bool thisMonth}) salesTaxDue(DateTime month) => (day: 15, thisMonth: month.month.isOdd);
+
+/// 待匯款那一筆幾月幾號付：[month] 記在哪個月、[day] 空白＝照待匯款設定的那天（[fallback]）；大於那個月天數＝月底
+DateTime payableDateOf(DateTime month, {required bool thisMonth, int? day, required int fallback}) {
+  final m = thisMonth ? month.month : month.month + 1;
+  final last = DateTime(month.year, m + 1, 0).day;
+  final d = day ?? fallback;
+  return DateTime(month.year, m, d > last ? last : d);
+}
+
 /// 日期欄位的檢查：1～31 的整數，空白或其他回錯誤訊息
 String? payableDayError(String raw) {
   final n = int.tryParse(raw.trim());

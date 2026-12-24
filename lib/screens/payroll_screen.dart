@@ -9,6 +9,7 @@ import '../data/member_perms.dart' show revenueMoneyVisible;
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/payroll_insurance_save.dart';
 import '../data/payroll_review.dart';
 import '../data/staff_order.dart';
 import '../data/store_features.dart';
@@ -783,6 +784,85 @@ class _PayrollScreenState extends State<PayrollScreen> {
     ]);
   }
 
+  /// 全部照試算帶入（第 5 批 F-16）：列出每個人會變成多少，看過按一下；不要改的人先取消勾選
+  Future<void> _applyInsurance(_MonthData d, List<PayrollRow> people) async {
+    final ins = d.insured;
+    if (ins == null) return;
+    final list = [
+      for (final x in people)
+        if (x.editable && !x.published)
+          if (insuranceCalcFor(d.month, x, ins[x.personId]) case final c?) (row: x, calc: c)
+    ];
+    final on = {for (final e in list) e.row.personId};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dc) => StatefulBuilder(
+        builder: (dc, set) => AlertDialog(
+          title: Text('${d.month.month} 月勞健保照試算帶入'),
+          scrollable: true,
+          contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text('65 歲以上、外籍移工不扣就業保險。這些人和公司另有規定的，請先取消勾選，再點他的名字自己改。',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            ),
+            const SizedBox(height: 4),
+            for (final e in list)
+              CheckboxListTile(
+                key: ValueKey('ins-pick-${e.row.personId}'),
+                value: on.contains(e.row.personId),
+                onChanged: (v) => set(() => v == true ? on.add(e.row.personId) : on.remove(e.row.personId)),
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(e.row.name),
+                subtitle: Text([
+                  insuranceLine(e.calc.labor, e.calc.healthPerPerson,
+                      e.calc.dependents(e.calc.dependentsFrom(e.row.extras.dependentsIns))),
+                  if (e.row.extras.laborIns + e.row.extras.healthIns + e.row.extras.dependentsIns > 0)
+                    '現在是 ${insuranceLine(e.row.extras.laborIns, e.row.extras.healthIns, e.row.extras.dependentsIns)}'
+                  else
+                    '現在還沒填',
+                ].join('\n')),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('取消')),
+            FilledButton(
+                key: const Key('ins-apply-all-go'),
+                onPressed: on.isEmpty ? null : () => Navigator.pop(dc, true),
+                child: Text('帶入 ${on.length} 人')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted || _busy || d.month != _month) return;
+    final store = _store;
+    setState(() => _busy = true);
+    final failed = <String>[];
+    Object? err;
+    var done = 0;
+    for (final e in list) {
+      if (!on.contains(e.row.personId)) continue;
+      try {
+        await savePayrollInsurance(_repo, store, d.month, e.row, e.calc);
+        done++;
+      } catch (x) {
+        failed.add(e.row.name);
+        err ??= x;
+      }
+    }
+    if (done > 0) markOverviewDataChanged();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _reload();
+    showMessage(
+        context,
+        failed.isEmpty
+            ? '已照試算帶入 $done 人的勞健保'
+            : '${done > 0 ? '帶入了 $done 人；' : ''}${failed.join('、')}沒有存：${friendlyError(err!)}',
+        error: failed.isNotEmpty);
+  }
+
   /// locked：載入中（切月、重新整理）或正在做事，所有按鈕都先停用
   Widget _summary(_MonthData d, bool locked) {
     final r = d.report, s = d.settings, rows = d.rows, month = d.month;
@@ -900,9 +980,17 @@ class _PayrollScreenState extends State<PayrollScreen> {
               if (insDiff.isNotEmpty) ...[
                 Text('${insDiff.length} 人的勞健保跟投保級距試算的不一樣',
                     style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
-                if (AppConfig.selfSignup)
-                  _fixLinks(d, '核對保費', insDiff, locked, insurance: true)
-                else
+                if (AppConfig.selfSignup) ...[
+                  if (insDiff.any((x) => x.editable && !x.published))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: FilledButton.tonal(
+                          key: const Key('ins-apply-all'),
+                          onPressed: locked ? null : () => _applyInsurance(d, insDiff),
+                          child: const Text('全部照試算帶入')),
+                    ),
+                  _fixLinks(d, '核對保費', insDiff, locked, insurance: true),
+                ] else
                   Text(insDiff.map((x) => x.name).join('、'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
                 if (!AppConfig.selfSignup)
                   Text('點人進去，在「修改」按「帶入試算」或「改用試算」。65 歲以上、外籍移工不扣就業保險，或公司另有規定的，照實際的填就好。',

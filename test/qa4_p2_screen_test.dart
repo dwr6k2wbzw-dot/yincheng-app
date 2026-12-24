@@ -48,9 +48,12 @@ void main() {
   testWidgets('Q28 320 寬：訂位頁「列表／時間軸／座位圖」那排不擠出畫面，右邊的新增訂位看得到', (tester) async {
     final repo = await signIn(tester);
     await pump(tester, repo, ReservationsScreen(membership: _owner, embedded: true));
-    final add = find.byKey(const Key('res-add-icon'));
+    // 第 5 批 B-06：右下角今天有「現場客」「新增訂位」兩顆，320 寬都放得下、不重疊
+    final add = find.byKey(const Key('res-add')), walk = find.byKey(const Key('res-walkin'));
     expect(add, findsOneWidget);
     expect(tester.getRect(add).right, lessThanOrEqualTo(320));
+    expect(tester.getRect(walk).left, greaterThanOrEqualTo(0));
+    expect(tester.getRect(walk).right, lessThan(tester.getRect(add).left));
   });
 
   testWidgets('店員新增一般訂位：電話和 Email 都可以空白，仍依選的時段訂位', (tester) async {
@@ -60,7 +63,8 @@ void main() {
     await pump(tester, repo,
         ReservationsScreen(membership: _owner, initialDay: day, embedded: true),
         size: const Size(390, 844));
-    await tester.tap(find.byKey(const Key('res-add-icon')));
+    expect(find.byKey(const Key('res-walkin')), findsNothing, reason: '別天沒有現場客');
+    await tester.tap(find.byKey(const Key('res-add')));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(SelectChip, '20:30'));
     await tester.enterText(find.widgetWithText(TextField, '姓名'), '王');
@@ -109,7 +113,7 @@ void main() {
       await tester.ensureVisible(edit);
       await tester.tap(edit);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('增加'));
+      await tester.tap(find.byKey(const Key('party-2')));
       await submit('儲存修改');
       final updated = (await repo.reservations(_owner.storeId, day, day)).single;
       expect(updated.id, saved.id);

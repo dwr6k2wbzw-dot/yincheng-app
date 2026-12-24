@@ -11,7 +11,8 @@ import '../widgets/xiao_zhanggui.dart';
 import 'store_doc_ask_screen.dart';
 
 /// 總覽「有問題問小掌櫃」（收費前第 1 批，老闆 2026-12-17：標題列四個圖示沒字，新店找不到小掌櫃）。
-/// 只有公版、只有新店前 7 天（照店的建立時間）；按「不用了」就不再出現（記在這支手機、每家店各自）。
+/// 只有公版、只有新店前 7 天（照店的建立時間），而且只出現一天（第 5 批）；按「不用了」或問過就不再出現
+/// （記在這支手機、每家店各自）。
 /// 選卡片不選「標題列多一顆帶字的按鈕」：手機的標題列已經放了四個圖示，再加字會擠掉店名。
 class SupportStartCard extends StatefulWidget {
   const SupportStartCard({super.key, required this.membership});
@@ -42,9 +43,15 @@ class _SupportStartCardState extends State<SupportStartCard> {
     try {
       final repo = AppScope.of(context).repo;
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(supportCardHiddenKey(_store)) == true) return;
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      if (!supportCardDue(
+          hidden: prefs.getBool(supportCardHiddenKey(_store)) == true, firstDay: prefs.getString(supportCardDayKey(_store)), today: today)) {
+        return;
+      }
       final at = await repo.storeCreatedAt(_store);
-      if (mounted && isNewStore(at)) setState(() => _show = true);
+      if (!mounted || !isNewStore(at)) return;
+      setState(() => _show = true);
+      await prefs.setString(supportCardDayKey(_store), today);
     } catch (_) {/* 讀不到就不放，不擋總覽 */}
   }
 
@@ -55,8 +62,11 @@ class _SupportStartCardState extends State<SupportStartCard> {
     } catch (_) {}
   }
 
-  void _open() => Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => StoreDocAskScreen(membership: widget.membership, assistant: true, screen: '總覽')));
+  Future<void> _open() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => StoreDocAskScreen(membership: widget.membership, assistant: true, screen: '總覽')));
+    if (mounted) await _hide(); // 問過就知道在哪裡了
+  }
 
   @override
   Widget build(BuildContext context) {

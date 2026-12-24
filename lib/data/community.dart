@@ -492,6 +492,7 @@ class CommunityPost {
     required this.mine,
     required this.store,
     this.hidden = false,
+    this.removed = false,
     this.photoCount = 0,
     this.comments = 0,
     this.newComments = 0,
@@ -516,6 +517,9 @@ class CommunityPost {
 
   /// 被 3 家店檢舉、先隱藏了（只有發文的店自己看得到）
   final bool hidden;
+
+  /// 平台看過檢舉、已經移除了（ops 0364，測試報告 F-09）；只有自己的貼文會帶
+  final bool removed;
 
   /// 動態只帶張數，開啟貼文時再依當下權限讀照片。
   final int photoCount;
@@ -560,6 +564,7 @@ class CommunityPost {
         mine: mine,
         store: store,
         hidden: hidden,
+        removed: removed,
         photoCount: photoCount,
         comments: comments ?? this.comments,
         newComments: newComments,
@@ -581,6 +586,7 @@ class CommunityPost {
         mine: j['mine'] == true,
         store: CommunityStoreRef.fromJson(j['store']),
         hidden: j['hidden'] == true,
+        removed: j['removed'] == true,
         photoCount: _int(j['photo_count']),
         comments: _int(j['comments']),
         newComments: _int(j['new_comments']),
@@ -2002,3 +2008,8 @@ class _DemoMsg {
 
   CommunityMessage toMessage() => CommunityMessage(id: id, body: body, createdAt: at, mine: mine);
 }
+
+/// 自己的貼文被藏起來時寫的那一句：還沒看過的說會看；看過、移除了的就照實說（測試報告 F-09）
+String communityHiddenText(CommunityPost p) => p.removed
+    ? '平台看過檢舉，這篇已經移除了，別家店看不到。'
+    : '這篇被多家店檢舉，先隱藏起來了，別家店看不到。平台看過後會恢復或移除。';

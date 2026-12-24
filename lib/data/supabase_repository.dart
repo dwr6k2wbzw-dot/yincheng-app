@@ -209,7 +209,8 @@ class SupabaseRepository implements Repository {
   (double?,)? peekPettyCashBalance(String storeId) =>
       _peek(_ck('petty', [storeId]), (raw) => ((raw as Map)['v'] == null ? null : toDouble(raw['v']),));
   @override
-  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode}) async {
+  Future<bool> signUp(String email, String password,
+      {String? captchaToken, String? inviteCode, List<String> terms = const []}) async {
     // 確認信的連結回到目前這個網址（GitHub Pages）
     final back = '${Uri.base.origin}${Uri.base.path}';
     // 公版：邀請碼跟著帳號存（必修 #4）——在別的手機、瀏覽器點確認信再登入，也會自動加入
@@ -218,9 +219,12 @@ class SupabaseRepository implements Repository {
         password: password,
         emailRedirectTo: back,
         captchaToken: captchaToken,
-        data: AppConfig.selfSignup ? signupMetaFor(inviteCode: inviteCode) : null);
+        data: AppConfig.selfSignup ? signupMetaFor(inviteCode: inviteCode, terms: terms) : null);
     return r.session != null;
   }
+
+  @override
+  Set<String> get signupTerms => AppConfig.selfSignup ? signupTermsFrom(_db.auth.currentUser?.userMetadata) : const {};
 
   @override
   Future<void> resendSignupEmail(String email, {String? captchaToken}) async {
@@ -801,6 +805,8 @@ class SupabaseRepository implements Repository {
   /// 確認資料庫有 0263 才放其他支出的「匯款日」
   @override
   bool payableDayReady = false;
+  @override
+  bool payableMonthReady = false;
 
   @override
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month) async {
@@ -812,6 +818,7 @@ class SupabaseRepository implements Repository {
         .order('created_at', ascending: true);
     // 資料庫還沒有 0263（匯款日）、0262（列入待匯款）、0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
     const layers = [
+      'id, updated_at, name, category, amount, account_id, note, breakeven_kind, payable_kind, payable_day, payable_this_month',
       'id, updated_at, name, category, amount, account_id, note, breakeven_kind, payable_kind, payable_day',
       'id, updated_at, name, category, amount, account_id, note, breakeven_kind, payable_kind',
       'id, updated_at, name, category, amount, account_id, note, breakeven_kind',
@@ -822,9 +829,10 @@ class SupabaseRepository implements Repository {
     for (var i = 0;; i++) {
       try {
         rows = await q(layers[i]);
-        payableDayReady = i == 0;
-        payableKindReady = i <= 1;
-        breakevenKindReady = i <= 2;
+        payableMonthReady = i == 0;
+        payableDayReady = i <= 1;
+        payableKindReady = i <= 2;
+        breakevenKindReady = i <= 3;
         break;
       } on PostgrestException catch (e) {
         if (!_noPlColumns(e) || i == layers.length - 1) rethrow;
@@ -848,6 +856,8 @@ class SupabaseRepository implements Repository {
       if (withPayable) 'payable_kind': item.payableKind,
       // 匯款日（ops 0263）：表單上有出現而且改了才寫；不列入就清掉
       if (withPayableDay) 'payable_day': item.payableKind == null ? null : item.payableDay,
+      // 同一個月就要付（ops 0364）：跟匯款日一起選的，一起寫；資料庫還沒有就不寫
+      if (withPayableDay && payableMonthReady) 'payable_this_month': item.payableKind != null && item.payableThisMonth,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
@@ -3443,6 +3453,10 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<void> setTodayWebOff(String storeId, bool off) =>
+      _afterUpdate(() => _db.rpc('booking_today_off', params: {'p_store': storeId, 'p_off': off}));
+
+  @override
   Future<BookingProfile?> bookingProfile(String storeId) async {
     final r = await _db.from('booking_profiles').select().eq('store_id', storeId).maybeSingle();
     return r == null ? null : BookingProfile.fromRow(r);
@@ -3501,6 +3515,26 @@ class SupabaseRepository implements Repository {
     final r = await _db.rpc('booking_slug_change', params: {'p_store': storeId, 'p_slug': slug});
     return (r as Map)['slug'] as String;
   }
+
+  @override
+  Future<StartTodoRemote?> startTodoState(String storeId) async {
+    try {
+      final r = await _db.rpc('start_todo_state', params: {'p_store': storeId});
+      if (r is! Map) return null;
+      final s = r['state'];
+      return (
+        state: s is Map ? Map<String, dynamic>.from(s) : <String, dynamic>{},
+        revenueDays: (r['revenue_days'] as num?)?.toInt() ?? 0,
+      );
+    } on PostgrestException catch (e) {
+      if (_missingFn(e)) return null; // 資料庫還沒有 0364：照這支手機記的
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> setStartTodoState(String storeId, Map<String, dynamic> patch) =>
+      _db.rpc('start_todo_state_set', params: {'p_store': storeId, 'p_patch': patch});
 
   @override
   Future<DateTime?> storeCreatedAt(String storeId) async {
@@ -3913,6 +3947,17 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<TermsDoc>> termsCurrent() async {
+    if (!AppConfig.selfSignup) return const [];
+    try {
+      final r = await _db.rpc('terms_current');
+      return [for (final j in r as List) TermsDoc.fromJson(Map<String, dynamic>.from(j as Map))];
+    } catch (_) {
+      return const []; // 資料庫還沒有 0364、連不上：照舊，登入後再請他同意
+    }
+  }
+
+  @override
   Future<List<TermsDoc>> termsPending() async {
     try {
       final r = await _db.rpc('terms_pending');
@@ -4221,18 +4266,32 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async {
+  Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) => _readReservations((select) => _db
+      .from('reservations')
+      .select(select)
+      .eq('store_id', storeId)
+      .gte('slot_date', _day.format(from))
+      .lte('slot_date', _day.format(to))
+      .order('slot_date', ascending: true)
+      .order('slot_time', ascending: true)
+      .order('created_at', ascending: true));
+
+  @override
+  Future<List<Reservation>> searchReservations(String storeId, String query) {
+    final digits = reservationSearchDigits(query);
+    if (digits == null && !canSearchReservations(query)) return Future.value(const []);
+    return _readReservations((select) {
+      final q = _db.from('reservations').select(select).eq('store_id', storeId);
+      return (digits != null ? q.like('phone_digits', '%$digits%') : q.ilike('guest_name', reservationNamePattern(query)))
+          .order('slot_date', ascending: false)
+          .order('slot_time', ascending: false)
+          .limit(reservationSearchMax);
+    });
+  }
+
+  Future<List<Reservation>> _readReservations(Future<List<Map<String, dynamic>>> Function(String select) read) async {
     const cols = 'id, slot_date, slot_time, party_size, guest_name, phone, email, note, status, source, email_error, created_at, '
         'requested_party, party_request_status, party_request_count, lang, table_ids, seated_at, cleared_at, walk_in, hidden_at, ref, updated_at';
-    Future<List<Map<String, dynamic>>> read(String select) => _db
-        .from('reservations')
-        .select(select)
-        .eq('store_id', storeId)
-        .gte('slot_date', _day.format(from))
-        .lte('slot_date', _day.format(to))
-        .order('slot_date', ascending: true)
-        .order('slot_time', ascending: true)
-        .order('created_at', ascending: true);
     // 「待確認」（ops 0244 noshow_check）、寄給客人的信（ops 0362）要一起讀；資料庫還沒有那幾欄就少帶一點再讀
     const tries = ['$cols, noshow_check, guest_mail, guest_mail_sent_at', '$cols, noshow_check', cols];
     for (final select in tries) {
@@ -5803,6 +5862,10 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<void> sortPosMenu(String storeId, String kind, List<String> ids) =>
+      _afterUpdate(() => _db.rpc('pos_menu_sort', params: {'p_store': storeId, 'p_kind': kind, 'p_ids': ids}));
+
+  @override
   Future<String> savePosGroup(String storeId,
       {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options,
       List<String> removedIds = const [], PosOptionGroup? expectedGroup, String? kind}) async {
@@ -6106,6 +6169,10 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> posChangePay(String orderId, String method, {required String? expect}) =>
       _afterUpdate(() => _db.rpc('pos_order_pay_change', params: {'p_order': orderId, 'p_method': method, 'p_expect_method': expect}));
+
+  @override
+  Future<void> posUndoPay(String orderId) =>
+      _afterUpdate(() => _db.rpc('pos_order_pay_undo', params: {'p_order': orderId}));
 
   @override
   Future<PosPayResult> posPayOrder(String orderId, String method,

@@ -4,9 +4,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/biz_time.dart' show bizMinute;
 import '../data/comp_leave.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/next_shift.dart';
 import '../data/schedule_month_memory.dart';
 import '../data/store_hours.dart';
 import '../data/repository.dart';
@@ -16,6 +18,7 @@ import '../data/shift_off_rules.dart';
 import '../data/shift_photo_upload.dart';
 import '../data/shift_marks.dart';
 import '../data/store_features.dart';
+import '../services/clock.dart';
 import '../services/slip_scan.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -147,6 +150,89 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   bool _isMe(ShiftPerson p) => p.userId != null && p.userId == _repo.currentUserId;
+
+  // 我的下一班（第 5 批 D-14）：不管正在看哪個月，都從今天往後找；這個月沒有了就看下個月
+  NextShift? _next;
+  int _nextRead = 0;
+
+  String? _rangeOf(String mark, DateTime day) => ShiftMonth.isRange(mark)
+      ? mark
+      : (mark == 'V' || mark == 'O') ? markTimeOn(_markTimes, mark, day) : _codeTimes[mark];
+
+  Future<void> _loadNext(ShiftMonth shown) async {
+    final gen = ++_nextRead;
+    final me = _repo.currentUserId;
+    final today = bizToday();
+    final n = taipeiNow();
+    final minute = bizMinute(n.hour * 60 + n.minute);
+    NextShift? found;
+    if (me != null) {
+      try {
+        for (final m in [DateTime(today.year, today.month), DateTime(today.year, today.month + 1)]) {
+          final d = m.year == shown.month.year && m.month == shown.month.month ? shown : await _repo.shiftMonth(_store, m);
+          final p = d.people.where((x) => _isMe(x) && x.active).firstOrNull;
+          if (p == null) break; // 沒有連結到班表的人（老闆、打卡平板）不列
+          final x = nextShiftIn(d, p.id, from: today, nowMinute: minute, rangeOf: _rangeOf);
+          if (x == null) continue;
+          final st = await _repo.shiftMonthStatus(_store, m).then<ShiftMonthStatus?>((v) => v, onError: (_) => null);
+          found = NextShift(day: x.day, mark: x.mark, range: x.range, unpublished: st != null && !st.published);
+          break;
+        }
+      } catch (_) {
+        return; // 讀不到就照舊，不擋班表
+      }
+    }
+    if (mounted && gen == _nextRead) setState(() => _next = found);
+  }
+
+  /// 班表最上面那一張：下一班、這個月排了幾天幾小時
+  Widget _nextCard(ShiftMonth d) {
+    final x = _next!;
+    final me = d.people.where(_isMe).firstOrNull;
+    final name = _labels[x.mark];
+    final hours = me == null ? null : _personHours(d, me);
+    final days = me == null ? 0 : d.workDays(me.id);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SectionCard(
+        key: const Key('my-next-shift'),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.event_available_outlined, color: AppColors.primary, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('你的下一班', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              const SizedBox(height: 2),
+              Text(
+                  '${nextShiftDay(x.day, bizToday())}　${x.range?.replaceFirst('-', '–') ?? ''}'
+                  '${name != null ? ' $name' : x.range == null ? '上班' : ''}',
+                  style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading, fontFeatures: tabular)),
+              if (x.unpublished)
+                Text('${x.day.month} 月班表還沒公布，可能還會改', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+              if (days > 0) ...[
+                const SizedBox(height: 4),
+                Text('${d.month.month} 月排了 $days 天${hours == null || hours <= 0 ? '' : '・${_num(hours)} 小時'}',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// 一個人這個月排了幾小時；有沒設時間的班（V 沒填時段）就回 null，不寫少算的數字
+  double? _personHours(ShiftMonth d, ShiftPerson p) {
+    if (_codeHours case final ch?) return d.hours(p.id, ch);
+    var sum = 0.0;
+    for (final e in (d.marks[p.id] ?? const <int, String>{}).entries) {
+      final h = _markHours(e.value, e.key);
+      if (h == null) return null;
+      sum += h;
+    }
+    return sum;
+  }
   bool get _photoApi => _photoAi == 'api';
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
@@ -365,6 +451,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         _spillSetup = null;
         _ensureSpill();
       }
+      _loadNext(d);
     }
     return d;
   }
@@ -1322,7 +1409,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ]),
             if (_setup != null)
               _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25),
-                  AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「2!」＝營業中有空檔' : '紅色＝比需要的人少'),
+                  AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「4!」＝有一班缺人，或營業中有空檔' : '紅色＝比需要的人少'),
           ]);
           // 這個月已經排好了，老闆、店長打開就先看到班表，打卡薪資、填指休移到班表下面
           // （操作驗收 2026-12-22：原本要滑過五塊才看得到格子；兩家店也開）；還沒排的月份、正職兼職照舊在上面
@@ -1353,6 +1440,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+              if (_next != null) _nextCard(d),
               if (_weekView)
                 Row(children: [
                   IconButton(
@@ -1957,14 +2045,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     (isMonthScheduled(cd, c.setup) || cd.people.any((p) => cd.mark(p.id, day) != null));
                 final need = coverage?.need ?? 0;
                 final n = cd.staffing(day);
-                final gap = !short && _gapsOn(c).isNotEmpty;
+                final gaps = _gapsOn(c), gap = gaps.isNotEmpty;
                 // 保留班別與正職不足的判斷，沿用原本人力列的數字和顏色。
-                final count = Text(short && AppConfig.selfSignup && n < need ? '$n/$need' : '$n${gap ? '!' : ''}',
-                    semanticsLabel: short
-                        ? '$n 人，${details.join('、')}'
-                        : gap
-                            ? '$n 人，${_gapsOn(c).join('、')} 沒人上班'
-                            : null,
+                // 人數夠、但有一班缺人或營業中有空檔：數字後面加「!」（第 5 批：原本只是紅色的「4」，圖例沒有寫是什麼意思）
+                final count = Text(
+                    AppConfig.selfSignup && short && n < need
+                        ? '$n/$need'
+                        : '$n${gap || (AppConfig.selfSignup && short) ? '!' : ''}',
+                    semanticsLabel: short || gap
+                        ? '$n 人，${[...details, if (gap) '${gaps.join('、')} 沒人上班'].join('、')}'
+                        : null,
                     style: TextStyle(
                         fontSize: AppType.small,
                         fontWeight: FontWeight.w800,

@@ -76,14 +76,17 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           _kv('日期', DateFormat('yyyy/M/d（E）', 'zh_TW').format(p.purchaseDate)),
           _kv('類別', categoryName),
           if (p.vendorSlipNo != null) _kv('銷貨單號', p.vendorSlipNo!),
-          _kv('付款', p.paidBy == 'petty_cash' ? '現金' : '月結廠商'),
+          _kv(AppConfig.selfSignup ? '付款方式' : '付款', p.paidBy == 'petty_cash' ? '現金' : (AppConfig.selfSignup ? '月結' : '月結廠商')),
           if (!p.fromExcel && (p.memo ?? '').trim().isNotEmpty) _kv('填表人', p.memo!.trim()),
           if (p.fromExcel && p.supplierName != null && (p.memo ?? '').trim().isNotEmpty) _kv('摘要', p.memo!.trim()),
           _kv('單據', p.photoPath != null ? '有照片' : (p.noReceipt ? (AppConfig.selfSignup ? '沒有單據' : '缺憑（沒有單據）') : '沒有照片'),
               color: p.noReceipt ? AppColors.warn : null),
-          // 公版：零用金當場付清，不寫「未付款」（掌櫃功能測試 #13）
-          _kv(AppConfig.selfSignup ? '付款' : '核銷',
-              AppConfig.selfSignup && p.paidBy == 'petty_cash' ? '現金當場付清' : sw(p.reconciled ? '已核銷' : '未核銷')),
+          // 公版：零用金當場付清，不寫「未付款」（掌櫃功能測試 #13）。
+          // 核銷是單據對過了，不是付錢：原本也叫「付款」，看起來像還沒付（第 5 批 C-07）
+          if (!AppConfig.selfSignup)
+            _kv('核銷', p.reconciled ? '已核銷' : '未核銷')
+          else
+            _kv('單據核對', p.paidBy == 'petty_cash' ? '現金當場付清' : sw(p.reconciled ? '已核銷' : '還沒核銷')),
           if (seesCost) _kv(
               '成本算在',
               !p.costMonthKnown

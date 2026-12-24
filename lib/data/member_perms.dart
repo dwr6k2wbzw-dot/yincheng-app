@@ -7,7 +7,7 @@ import 'models.dart';
 /// 打開＝這一塊當成至少 [grant] 的身分，關掉＝這一塊最多當成 [deny] 的身分（[deny] 是 null＝完全看不到）。
 /// 資料庫照 App 打的路徑判斷是哪一塊（app.req_areas），這裡只負責畫面上顯示、藏起來，真正擋的是資料庫。
 class PermArea {
-  const PermArea(this.key, this.group, this.grant, this.deny, this._title, this.on, this.off);
+  const PermArea(this.key, this.group, this.grant, this.deny, this._title, this.on, this.off, {this.recent});
   final String key;
   final String group;
   final Role grant;
@@ -16,6 +16,9 @@ class PermArea {
 
   /// 開著能做什麼、關掉會怎樣（一句話，給老闆看）
   final String on, off;
+
+  /// 正職沒打開、也沒關掉的樣子（公版預設）：要記日結、記進貨，所以看得到昨天和今天的（測試報告 A-06）
+  final String? recent;
   String get title => key == 'docs' && !AppConfig.selfSignup ? '資料庫' : _title;
 
   /// 早餐店、飲料店（[pos]）「訂位」那一塊管的是點單：字要跟著換，不然老闆以為用不到就關掉，員工就點不了單
@@ -38,8 +41,10 @@ const permAreas = <PermArea>[
   PermArea('schedule', permGroupPeople, Role.manager, Role.staff, '排班', '可以排班、改班表', '只看得到班表，不能改'),
   PermArea('attendance', permGroupPeople, Role.manager, Role.staff, '出勤管理', '看得到大家的出勤，可以審補登、加班', '只能自己打卡、看自己的出勤'),
   PermArea('staff', permGroupPeople, Role.manager, Role.staff, '員工資料', '看得到員工名單，可以新增員工', '看不到員工名單'),
-  PermArea('revenue', permGroupMoney, Role.staff, Role.parttime, '營收', '可以記日結，看得到全店營收', '看不到營收'),
-  PermArea('purchases', permGroupMoney, Role.staff, Role.parttime, '進貨與成本', '可以記進貨，看得到進貨和成本率', '看不到進貨和成本'),
+  PermArea('revenue', permGroupMoney, Role.staff, Role.parttime, '營收', '可以記日結，看得到全店營收', '完全看不到營收，也不能記日結',
+      recent: '可以記日結，只看得到昨天和今天的'),
+  PermArea('purchases', permGroupMoney, Role.staff, Role.parttime, '進貨與成本', '可以記進貨，看得到進貨和成本率', '完全看不到進貨和成本，也不能記進貨',
+      recent: '可以記進貨，只看得到昨天和今天的'),
   PermArea('payroll', permGroupMoney, Role.manager, Role.staff, '薪資', '看得到、可以算別人的薪資', '只看得到自己的薪資單'),
   PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '支出、待匯款、損益都看得到、可以改（營收會一起打開）', '看不到支出、待匯款、損益'),
 ];
@@ -58,6 +63,18 @@ String permLinkedNote(String key, bool on, {bool otherWas = false}) => switch ((
       ('revenue', false) when otherWas => '（帳務也一起關掉）',
       _ => '',
     };
+
+/// 這個身分的這一塊關著的時候，有沒有分「只看昨天和今天」「完全不給看」兩種（ops 0364，測試報告 A-06）。
+/// 正職沒打開營收、進貨時要記日結、記進貨，看得到最近兩天的；老闆選完全不給看，就把 false 存起來。
+/// 全店的「正職看得到營收和進貨成本」開著時沒有這一種（沒調過就是全看得到）
+bool permHasRecent(Role role, String key, {required bool staffMoney}) =>
+    !staffMoney &&
+    (key == 'revenue' && role == Role.staff ||
+        key == 'purchases' && (role == Role.staff || role == Role.bartender));
+
+/// 現在是不是「只看昨天和今天」：有分兩種、老闆沒調過
+bool permIsRecent(Role role, Map<String, bool> perms, String key, {required bool staffMoney}) =>
+    !perms.containsKey(key) && permHasRecent(role, key, staffMoney: staffMoney);
 
 PermArea? permArea(String key) {
   for (final a in permAreas) {
@@ -181,13 +198,14 @@ Map<String, bool> permsEffective(Role role, Map<String, bool> perms,
             : perms[a.key] ?? permDefault(role, a.key, staffMoney: staffMoney, managerPayroll: managerPayroll),
     };
 
-/// 只留跟身分預設不一樣的那幾塊（存進資料庫的樣子）
+/// 只留跟身分預設不一樣的那幾塊（存進資料庫的樣子）；「完全不給看」跟沒調過不一樣，要留著（ops 0364）
 Map<String, bool> permsNormalize(Role role, Map<String, bool> perms,
         {bool staffMoney = true, bool managerPayroll = true}) =>
     {
       for (final e in perms.entries)
         if (permArea(e.key) != null &&
-            e.value != permDefault(role, e.key, staffMoney: staffMoney, managerPayroll: managerPayroll))
+            (e.value != permDefault(role, e.key, staffMoney: staffMoney, managerPayroll: managerPayroll) ||
+                !e.value && permHasRecent(role, e.key, staffMoney: staffMoney)))
           e.key: e.value,
     };
 

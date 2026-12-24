@@ -14,7 +14,7 @@ const reservationXlsxMime =
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
-/// 匯入範本：第一頁「訂位」第一列是表頭、下面兩列範例（日期是下週、下下週，刪掉換成自己的）；第二頁「說明」
+/// 匯入範本：第一頁「訂位」第一列是表頭、下面兩列範例（日期是下週、下下週；名字有「（範例）」記號，忘了刪也不會匯入）；第二頁「說明」
 Uint8List buildImportTemplate({DateTime? today}) {
   final t = today ?? DateTime.now();
   final d1 = DateFormat('yyyy-MM-dd').format(t.add(const Duration(days: 7)));
@@ -36,13 +36,13 @@ Uint8List buildImportTemplate({DateTime? today}) {
       d1,
       '19:00',
       '4',
-      '王 先生',
+      '王 先生$importSampleMark',
       '0912-345-678',
       'wang@example.com',
       '靠窗、慶生',
       '中文'
     ],
-    [d2, '20:30', '2', 'Emily Chen', '', 'emily@example.com', '', '英文'],
+    [d2, '20:30', '2', 'Emily Chen$importSampleMark', '', 'emily@example.com', '', '英文'],
   ];
   for (var r = 0; r < samples.length; r++) {
     for (var c = 0; c < samples[r].length; c++) {
@@ -53,16 +53,16 @@ Uint8List buildImportTemplate({DateTime? today}) {
   final help = excel['說明'];
   help.setColumnWidth(0, 90);
   const lines = [
-    '怎麼填（第一頁「訂位」，一列一組客人；兩列範例填完請刪掉）',
-    '日期：2026-12-24 或 2026/12/24。只能匯入今天以後、一年內的訂位（過去的不用搬）。',
-    '時間：19:30 或 7:30 PM。半夜 12 點以後的（例 00:30）選檔案後會問你日期寫的是哪一天。',
+    '怎麼填（第一頁「訂位」，一列一組客人；兩列範例不會匯入，刪不刪都可以）',
+    '日期：2026-12-24、12/24、115/12/24 都可以。只能匯入今天以後、一年內的訂位（過去的不用搬）。',
+    '時間：19:30、7:30 PM、晚上7點半都可以。半夜 12 點以後的（例 00:30）選檔案後會問你日期寫的是哪一天。',
     '人數：1～9999。',
     '姓名：必填，最多 40 個字（例：王 先生、林小姐）。',
-    '電話、Email：可以空白；有填要是正確格式。',
+    '電話、Email：可以空白；有填要是正確格式。分機、第二支電話會自動移到備註。',
     '備註：最多 200 個字。',
     '語言：中文／英文／日文，空白＝中文。',
     '',
-    '匯入的訂位跟電話訂位一樣：不算每天線上名額、不寄確認信和提醒信。',
+    '匯入的訂位會算進那天、那個時段的名額（超過也照樣匯入）。不寄確認信和提醒信。',
     '同一天同時間、同一位客人已經有訂位的會自動略過，重複匯入不會變兩筆。',
     '匯入後在 App「匯入、匯出訂位」可以整批復原。',
   ];

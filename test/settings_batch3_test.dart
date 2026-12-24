@@ -82,7 +82,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('營業時間與公休：兩家店也能存；加一天公休會出現在清單、訂位那天不開放', (tester) async {
+  testWidgets('營業時間與公休：兩家店也能存；加公休會出現在清單、訂位那天不開放', (tester) async {
     final repo = await _repo(tester);
     final h = (await tester.runAsync(() => repo.setStoreHours('yc', closed: [1])))!;
     expect(h.closed, [1]);

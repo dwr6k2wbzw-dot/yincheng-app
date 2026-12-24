@@ -179,11 +179,12 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
       repo.shiftMarkTimes(store).catchError((_) => <ShiftMarkTime>[]),
       attendanceSettingsOrFallback(repo, store), // 0163：寬限、補登上限每家店自己設
     ]);
-    const timeIssues = {'early_in', 'late_in', 'early_out', 'late_out'};
+    // 沒來打卡、沒排班卻有打卡也在這裡看完（第 5 批 D-09：原本要切到「比對班表」才看得到）
+    const issues = {'early_in', 'late_in', 'early_out', 'late_out', 'no_punch', 'no_schedule'};
     final full = await fullTimeIdsAllStores(repo, store, widget.data); // 同一天裡正職在前（2026-11-28）
     return (
       anomalies: fullTimeFirst(r[0] as List<AttendanceAnomaly>, (x) => full.contains(x.personId), group: (x) => x.businessDate),
-      offSchedule: fullTimeFirst([for (final x in r[1] as List<ScheduleCheckRow>) if (x.issues.any(timeIssues.contains)) x],
+      offSchedule: fullTimeFirst([for (final x in r[1] as List<ScheduleCheckRow>) if (x.issues.any(issues.contains)) x],
           (x) => full.contains(x.personId), group: (x) => x.businessDate),
       markTimes: r[2] as List<ShiftMarkTime>,
       settings: r[3] as AttendanceSettings,
@@ -297,6 +298,34 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
     widget.changed.value++;
   }
 
+  /// 整天沒打卡：替他補上班、再補下班，時間先帶班表的（第 5 批 D-09）
+  Future<void> _amendDay(ScheduleCheckRow r) async {
+    final role = widget.membership.role;
+    final me = AppScope.of(context).repo.currentUserId;
+    final self = me != null && widget.data.people.any((p) => p.id == r.personId && p.userId == me);
+    final approveNow = role == Role.owner || (role == Role.manager && !self);
+    final range = _planRange(r.personId, r.businessDate, _times);
+    final mark = r.mark;
+    bool? last;
+    for (final type in const ['in', 'out']) {
+      final ok = await showAmendmentForm(context,
+          storeId: widget.membership.storeId,
+          personId: r.personId,
+          personName: r.personName,
+          data: widget.data,
+          codeTimes: {...widget.codeTimes, if (mark != null && range != null && !mark.contains(':')) mark: range},
+          date: r.businessDate,
+          punchType: type,
+          approveNow: approveNow);
+      if (!mounted) return;
+      if (ok == null) break; // 只補了上班也沒關係：會變成「漏打下班」，下面照樣可以補
+      last = ok;
+    }
+    if (last == null) return;
+    showMessage(context, !last ? '已送出補登，但這一筆要老闆核准才算（這個人這個月補登比較多次）' : approveNow ? '已補登，馬上算數' : '已送出補登，等老闆核准');
+    widget.changed.value++;
+  }
+
   /// 一鍵處理（老闆 2026-12-12「每筆只選一個動作」，ops 0254）：原因自動寫好，原始打卡不動、記在異動紀錄
   static const _byInbox = '（店長在異常清單處理）';
 
@@ -352,7 +381,9 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
           future: _future,
           builder: (context, snap) {
             final list = snap.data?.anomalies ?? const <AttendanceAnomaly>[];
-            final off = snap.data?.offSchedule ?? const <ScheduleCheckRow>[];
+            final all = snap.data?.offSchedule ?? const <ScheduleCheckRow>[];
+            final noPunch = [for (final r in all) if (r.issues.contains('no_punch')) r];
+            final off = [for (final r in all) if (!r.issues.contains('no_punch')) r];
             final times = snap.data?.markTimes ?? const <ShiftMarkTime>[];
             _times = times;
             final set = snap.data?.settings ?? AttendanceSettings.fallback;
@@ -363,7 +394,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                     _future = _load();
                   })),
               InfoLine(
-                  text: '漏打、待審或與班表相差超過 $grace 分鐘',
+                  text: '漏打、沒打卡、待審，或跟班表差超過 $grace 分鐘',
                   icon: Icons.info_outline,
                   detail: '每一筆按一個就好：漏打下班的那筆如果其實是離開時打的，按「其實是下班」，再補上班時間；多按的按「多按的，不算」；'
                       '真的忘了打就按「補下班時間」（老闆、店長替別人補，送出就算數）。10 分鐘內重複按的：「算數」或「刪除重複」。'
@@ -371,7 +402,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                       '按的都會記在異動紀錄；原始打卡不會被改掉。店長不能處理自己的打卡（老闆可以）。已經處理過的要改，到「原始紀錄」點那一筆重新審核。'),
               if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: _reload),
               if (!snap.hasData && !snap.hasError) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-              if (snap.hasData && list.isEmpty && off.isEmpty)
+              if (snap.hasData && list.isEmpty && all.isEmpty)
                 const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('沒有異常'))),
               if (snap.hasData)
                 for (final a in list)
@@ -403,10 +434,24 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                     ),
                     ),
                   ),
+              if (noPunch.isNotEmpty) ...[
+                Padding(
+                  key: const Key('anomaly-no-punch'),
+                  padding: const EdgeInsets.fromLTRB(4, 12, 0, 6),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('有排班沒打卡・${noPunch.length}', style: TextStyle(color: AppColors.bad, fontWeight: AppFont.label)),
+                    const SizedBox(height: 2),
+                    // 怎麼處理寫一次就好，不要每一張卡片都寫一遍
+                    Text('有來上班就補打卡；沒來的話，到班表把這天改成休，薪水才不會照班表算',
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+                  ]),
+                ),
+                for (final r in noPunch) _noPunchCard(r),
+              ],
               if (off.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 12, 0, 6),
-                  child: Text('跟班表差超過 $grace 分鐘・${off.length}',
+                  child: Text('跟班表不一樣・${off.length}',
                       style: TextStyle(color: AppColors.bad, fontWeight: AppFont.label)),
                 ),
               for (final r in off) _offCard(r),
@@ -416,9 +461,39 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
       );
   }
 
-  /// 打卡跟班表差超過 30 分鐘：標紅（老闆 2026-11-18）。詳細在「比對班表」分頁
+  /// 整天沒打卡：有來的補打卡；沒來的要去改班表（時薪、日薪照班表算，不改薪水照給）
+  Widget _noPunchCard(ScheduleCheckRow r) {
+    String hm(DateTime? t) => t == null ? '—' : DateFormat('HH:mm').format(toTaipei(t));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SectionCard(
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text('沒打卡', style: TextStyle(color: AppColors.bad, fontWeight: AppFont.label)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(r.personName, style: const TextStyle(fontWeight: AppFont.heading))),
+            Text(_md.format(r.businessDate), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ]),
+          Row(children: [
+            Expanded(
+              child: Text('班表 ${r.planStart == null ? (r.mark ?? '有排班') : '${hm(r.planStart)}–${hm(r.planEnd)}'}',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45, fontFeatures: tabular)),
+            ),
+            if (widget.data.hasActivePerson(r.personId))
+              TextButton(
+                  key: Key('anomaly-amend-day-${r.personId}-${r.businessDate.day}'), onPressed: () => _amendDay(r), child: const Text('補打卡'))
+            else
+              const SizedBox(height: 28),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  /// 打卡跟班表差超過 30 分鐘、沒排班卻有打卡：標紅（老闆 2026-11-18）。詳細在「比對班表」分頁
   Widget _offCard(ScheduleCheckRow r) {
-    const timeIssues = ['early_in', 'late_in', 'early_out', 'late_out'];
+    const timeIssues = ['early_in', 'late_in', 'early_out', 'late_out', 'no_schedule'];
     final inOff = r.issues.contains('early_in') || r.issues.contains('late_in');
     final outOff = r.issues.contains('early_out') || r.issues.contains('late_out');
     String hm(DateTime? t) => t == null ? '—' : DateFormat('HH:mm').format(toTaipei(t));
@@ -437,7 +512,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
           const SizedBox(height: 2),
           Text.rich(
             TextSpan(children: [
-              TextSpan(text: '班表 ${hm(r.planStart)}–${hm(r.planEnd)}｜打卡 '),
+              TextSpan(text: r.issues.contains('no_schedule') ? '班表 沒排班｜打卡 ' : '班表 ${hm(r.planStart)}–${hm(r.planEnd)}｜打卡 '),
               TextSpan(text: hm(r.firstIn), style: inOff ? TextStyle(color: AppColors.bad, fontWeight: AppFont.label) : null),
               const TextSpan(text: '–'),
               TextSpan(text: hm(r.lastOut), style: outOff ? TextStyle(color: AppColors.bad, fontWeight: AppFont.label) : null),
