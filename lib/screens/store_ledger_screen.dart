@@ -500,7 +500,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
                   _monthBar(),
-                  if (d != null && d.locked) _lockedStrip(d),
+                  if (d != null && d.locked)
+                    Padding(padding: EdgeInsets.symmetric(horizontal: AppConfig.selfSignup ? 0 : 4), child: _lockedStrip(d)), // 跟下面的卡片對齊
                   if (d == null)
                     const Padding(
                         padding: EdgeInsets.all(32),
