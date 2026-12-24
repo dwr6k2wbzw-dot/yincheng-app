@@ -941,6 +941,9 @@ class PosOrderLine {
 
   PosOrderLine withDone(bool v) => withPart(null, v);
 
+  /// 打勾沒存成：回到 [was]（按之前）的樣子。套餐可能已經好了其中一份，不能跟著整行一起清掉
+  PosOrderLine withTicksOf(PosOrderLine was) => _with(done: was.done, partDone: was.partDone);
+
   PosOrderLine withDiscount(int v) => _with(discount: v);
 
   PosOrderLine _with({bool? done, Set<String>? partDone, int? discount, int? refundQty, int? refundAmount}) => PosOrderLine(
