@@ -343,6 +343,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     if (!menu || menu.accepting) return '';
     if (menu.reason === 'paused') return '店裡正忙，掃碼點餐暫停到 ' + hhmm(new Date(menu.paused_until)) + '，請到櫃檯點';
     if (menu.reason === 'off') return '店家目前沒有開放掃碼點餐，請到櫃檯點';
+    if (menu.reason === 'busy') return '現在單子太多，先不收掃碼點餐，請到櫃檯點，或等幾分鐘';  // ops 0363
     if (menu.reason === 'hours') return '現在是休息時間' + (menu.next_open ? '，' + dayText(new Date(menu.next_open)) + ' ' + hhmm(new Date(menu.next_open)) + ' 開始營業' : '');
     return '店家目前沒有開放線上點餐，請到櫃檯點';
   }
@@ -612,7 +613,12 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         // 半小時後才謝謝光臨、不再更新（GPT CR-POS-18：原本一按完成就寫「已取餐」、停止更新）
         step = 2;
         var ago = o.ready_at ? Date.now() - new Date(o.ready_at).getTime() : 0;
-        if (ago > 30 * 60e3) { st = '餐點已完成，謝謝光臨'; final = o.pay_status !== 'unpaid'; }
+        if (o.ready_at === null) {
+          // 沒有做好的時間＝不是店家按的「完成」（收好錢就算完成、換日自動完成；ops 0363）：不能說做好了，請他等叫號
+          step = -1; final = Date.now() - new Date(o.created_at).getTime() > 3 * 3600e3;
+          st = final ? '謝謝光臨' : '店家收到了'; sub = final ? '' : (o.table ? '做好會送到你的桌子。' : '做好會叫你的號碼，請留意店員叫號。');
+        }
+        else if (ago > 30 * 60e3) { st = '餐點已完成，謝謝光臨'; final = o.pay_status !== 'unpaid'; }
         else { st = o.table ? '做好了，馬上送到你的桌子' : '做好了，請到櫃檯取餐'; sub = '已經拿到餐點的話，這一頁可以關掉了。'; }
       }
       else { st = '製作中'; step = 1; }

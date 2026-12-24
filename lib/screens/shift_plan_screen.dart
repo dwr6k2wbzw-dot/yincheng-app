@@ -83,12 +83,19 @@ String _displayTime(String value) {
   return value.replaceFirst('-', '～');
 }
 
-/// 這家店沒設排班條件時，上班用的記號
+/// 這家店沒設排班條件時，上班用的記號。公版：使用中的班別都能排（[openPlanMarks]）；兩家店：正職前兩個班別、兼職第一個時段
 /// 班別清單讀得到、但班別（或時段）全部停用了 → 回空的，自動排班會先擋下來請店長處理，
 /// 不會偷偷排回已經停用的 B／BH（Codex P2）
 List<String> _defaultMarks(String storeId, bool full, ShiftOptions? o) {
   if (!StoreFeatures.ofStore(storeId).shiftCodes) return const ['V'];
   if (o == null) return const [];
+  if (AppConfig.selfSignup) {
+    return openPlanMarks(
+        full: full,
+        codes: [for (final c in o.codes) c.mark],
+        ranges: o.ranges,
+        codeTimes: {for (final c in o.allCodes) c.mark: c.timeRange});
+  }
   if (full) return [for (final c in o.codes.take(2)) c.mark];
   return o.ranges.isNotEmpty ? [o.ranges.first] : const [];
 }
@@ -2040,9 +2047,6 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   }
 }
 
-extension on String {
-  String ifEmpty(String other) => isEmpty ? other : this;
-}
 
 String _n(double v) =>
     v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
@@ -2125,6 +2129,13 @@ class _RuleEditorState extends State<_RuleEditor> {
 
   /// 公版：班別寫中文名稱（ops 0196；兩家店沒有名稱，照舊寫代碼）
   late final Map<String, String> _labels = storeCodeLabels(widget.options);
+
+  /// 沒選班別時排哪些：公版是每個班別都能排，不一個一個列
+  String _noMarksText(List<String> marks) => marks.isEmpty
+      ? '（沒有可用的班別，請到「班別與上班時間」恢復或新增）'
+      : AppConfig.selfSignup && marks.length > 1
+          ? '每個班別都可以排'
+          : marks.map(_markName).join('、');
   String _markName(String m) => _labels[m] ?? m;
 
   List<String> get _choices {
@@ -2256,7 +2267,7 @@ class _RuleEditorState extends State<_RuleEditor> {
             Text('上班排哪些班別與上班時間（照點的順序，第一個優先）',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(
-                '沒選＝${_defaultMarks(widget.storeId, p.isFull && !_asPart, widget.options).map(_markName).join('、').ifEmpty('（沒有可用的班別，請到「班別與上班時間」恢復或新增）')}（有上個月的班就照上個月最常排的）',
+                '沒選＝${_noMarksText(_defaultMarks(widget.storeId, p.isFull && !_asPart, widget.options))}（有上個月的班就照上個月最常排的）',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 6),

@@ -14,10 +14,9 @@ import '../widgets/perm_switches.dart';
 
 /// 各身分能看到什麼（顯示在邀請與修改身分的選項下方）
 const roleHints = {
-  // 店長看不看得到薪資是每家店的設定（ops 0139／0163），不能寫死「看不到人事」（試用報告 2026-12-04：說明跟設定打架）
-  Role.manager: AppConfig.selfSignup
-      ? '營收、進貨、成本率都看得到，可核銷、核准盤點；看不到租金與損益。別人的薪資要老闆在這一頁打開「店長看得到薪資」才看得到（自己的看不到）'
-      : '營收、進貨、成本率都看得到，可核銷、核准盤點；看不到租金與損益',
+  // 看不看得到大家的薪水：邀請、改身分時下面有開關（ManagerPayrollSwitch，ops 0363），這裡不寫死
+  // （測試報告 A-05：原本寫「要老闆打開才看得到」，其實沒動過就是開著的）
+  Role.manager: '營收、進貨、成本率都看得到，可核銷、核准盤點；看不到租金與損益',
   Role.bartender: '進貨、盤點、訂位；看不到營收與成本',
   // 公版以 App 登記為準（沒有日報表），不寫「暫記」（試用報告 2026-12-02）
   // 公版：全店營收、成本率、進貨單價預設只有老闆、店長看得到，老闆可以在員工頁打開（ops 0209，第四份報告 Q09）
@@ -82,6 +81,15 @@ class _InviteScreenState extends State<InviteScreen> {
   String? _labelErr;
   String? _preset; // 點了哪個快速範本（畫面標示用）
   bool get _canCustom => widget.current.role == Role.owner;
+
+  /// 邀請店長：看得到大家的薪水嗎（只有公版、選的店自己都是老闆才能決定；店長邀請的照老闆的設定）
+  bool _payroll = false;
+  bool get _askPayroll =>
+      AppConfig.selfSignup &&
+      !_custom &&
+      _role == Role.manager &&
+      _stores.isNotEmpty &&
+      _stores.every((id) => widget.ownerStores.any((s) => s.storeId == id && s.role == Role.owner));
 
   /// 自訂成員只能邀自己是老闆的店（資料庫也擋）
   List<Membership> get _storeChoices =>
@@ -161,7 +169,7 @@ class _InviteScreenState extends State<InviteScreen> {
           ? await repo.createCustomInvite(_stores.toList(), name, label, permsEffective(Role.parttime, _customPerms),
               mode: _shift, personId: _shift == 'person' ? _person!.id : null)
           : await repo.createStaffInvite(_stores.toList(), _role, name,
-              mode: _shift, personId: _shift == 'person' ? _person!.id : null);
+              mode: _shift, personId: _shift == 'person' ? _person!.id : null, managerPayroll: _askPayroll ? _payroll : null);
       if (!mounted) return;
       final storeNames = widget.ownerStores.where((s) => _stores.contains(s.storeId)).map((s) => s.storeName).join('、');
       await showInviteCodeDialog(context,
@@ -281,7 +289,7 @@ class _InviteScreenState extends State<InviteScreen> {
           ),
           const SizedBox(height: 8),
           Text('身分', style: TextStyle(color: AppColors.muted)),
-          for (final r in invitableRolesIn(context, widget.current))
+          for (final r in invitableRolesIn(context, widget.current)) ...[
             RadioListTile<Object>(
               value: r,
               groupValue: _custom ? 'custom' : _role,
@@ -293,6 +301,18 @@ class _InviteScreenState extends State<InviteScreen> {
               subtitle: Text(roleHint(r, pos: posStoreOf(context)), style: const TextStyle(fontSize: AppType.small)),
               contentPadding: EdgeInsets.zero,
             ),
+            if (r == Role.manager && _askPayroll)
+              Padding(
+                padding: const EdgeInsets.only(left: 40),
+                child: ManagerPayrollSwitch(
+                    keyPrefix: 'invite', value: _payroll, onChanged: _busy ? null : (v) => setState(() => _payroll = v)),
+              ),
+            if (r == Role.manager && AppConfig.selfSignup && !_custom && _role == Role.manager && !_askPayroll)
+              Padding(
+                padding: const EdgeInsets.only(left: 40, bottom: 8),
+                child: Text('看不看得到大家的薪水，照老闆的設定。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ),
+          ],
           if (_canCustom) ...[
             RadioListTile<Object>(
               key: const Key('invite-role-custom'),

@@ -133,8 +133,8 @@ class _PosScreenState extends State<PosScreen>
   Timer? _undoTimer;
 
   /// 剛做完的事（收好了、完成了、賣完了）：寫在上面那條狀態列，不蓋按鈕（GPT 第四輪 P1-5、P2-1）；
-  /// 有 [undo] 的旁邊多一顆「復原」
-  ({String text, IconData icon, Color color, VoidCallback? undo})? _flash;
+  /// 有 [undo] 的旁邊多一顆「復原」（或 [label] 寫的字）
+  ({String text, IconData icon, Color color, VoidCallback? undo, String label})? _flash;
   Timer? _flashTimer;
   String? _shortText; // 正在提醒哪一樣還沒選（選好就收掉）
   List<PosTable> _tables = const [];
@@ -534,10 +534,11 @@ class _PosScreenState extends State<PosScreen>
     } catch (_) {}
   }
 
-  void _say(String text, {Color? color, IconData icon = Icons.check_circle, VoidCallback? undo, int seconds = 4}) {
+  void _say(String text,
+      {Color? color, IconData icon = Icons.check_circle, VoidCallback? undo, String undoLabel = '復原', int? seconds}) {
     _flashTimer?.cancel();
-    setState(() => _flash = (text: text, icon: icon, color: color ?? AppColors.good, undo: undo));
-    _flashTimer = Timer(Duration(seconds: undo != null ? 5 : seconds), () {
+    setState(() => _flash = (text: text, icon: icon, color: color ?? AppColors.good, undo: undo, label: undoLabel));
+    _flashTimer = Timer(Duration(seconds: seconds ?? (undo != null ? 5 : 4)), () {
       if (mounted) setState(() => _flash = null);
     });
   }
@@ -1193,9 +1194,19 @@ class _PosScreenState extends State<PosScreen>
       return;
     }
     final change = x.change ?? fallback;
-    _say(change != null && change > 0
-        ? '第 ${o.number} 號收好了，找 ${ntd(change)}'
-        : '第 ${o.number} 號收好了${withTotal ? ' ${ntd(o.total)}' : ''}');
+    _say(
+        change != null && change > 0
+            ? '第 ${o.number} 號收好了，找 ${ntd(change)}'
+            : '第 ${o.number} 號收好了${withTotal ? ' ${ntd(o.total)}' : ''}',
+        // 按錯付款方式（客人付 LINE Pay、按成收現）：馬上改（測試報告 E-04）
+        undo: _settings.payMethods.any((m) => m != x.method)
+            ? () {
+                final now = _orders.where((y) => y.id == o.id).firstOrNull;
+                if (now != null) _fixPay(now);
+              }
+            : null,
+        undoLabel: '收錯了？改',
+        seconds: 8);
   }
 
   Future<void> _cancel(PosOrder o) async {
@@ -1213,6 +1224,31 @@ class _PosScreenState extends State<PosScreen>
         _say(o.isPaid ? '第 ${o.number} 號退款了' : '第 ${o.number} 號取消了');
       }
     }, money: o.isPaid);
+  }
+
+  /// 這張單現在可以改成哪幾種付款方式（空的＝不能改）
+  List<String> _fixChoices(PosOrder o) => posPayFixChoices(o, _settings,
+      manager: widget.membership.isManager, me: _repo.currentUserId, now: DateTime.now());
+
+  /// 剛收完的那一張（一分鐘內）：狀態列正在寫「第 N 號已收」時，旁邊放「收錯了？改」
+  PosOrder? get _justPaid {
+    final l = _last;
+    if (l == null || l.method == 'later' || _lastAt == null || DateTime.now().difference(_lastAt!) > const Duration(minutes: 1)) return null;
+    final o = _orders.where((o) => o.id == l.id).firstOrNull;
+    return o == null || _fixChoices(o).isEmpty ? null : o;
+  }
+
+  /// 收錯付款方式：直接改，不用退款重打（測試報告 E-04）
+  Future<void> _fixPay(PosOrder o) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    final to = await showPosFixPaySheet(context, o, _fixChoices(o));
+    if (to == null || !mounted) return;
+    await _act(() async {
+      await _repo.posChangePay(o.id, to, expect: o.payMethod);
+      if (!mounted) return;
+      if (_last case final l? when l.id == o.id) _last = (id: l.id, number: l.number, total: l.total, method: to, given: null);
+      _say('第 ${o.number} 號改成${posPayText(to)}了');
+    }, money: true);
   }
 
   /// 待收款卡片上直接「收現 $X」：剛好付現金，一下就收好（GPT 第二輪 P2-05、前 5 項第 4 名）
@@ -1349,7 +1385,8 @@ class _PosScreenState extends State<PosScreen>
           ? ErrorView(message: friendlyError(_err!), onRetry: _load)
           : const Center(child: CircularProgressIndicator());
     }
-    final pending = pendingOrders(_orders);
+    final pending = _pending;
+    final busy = _busyText;
     // 櫃檯：連不上、掃碼新單都放在固定高度的那一列（_statusRow），菜單位置不會上下跳（GPT 第二輪 P1-01）
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _header(),
@@ -1370,11 +1407,79 @@ class _PosScreenState extends State<PosScreen>
                   ? AppColors.bad
                   : AppColors.warn),
         ),
+      if (!_counter && busy != null) _strip(Icons.qr_code_2, '$busy。按「完成」就會恢復', AppColors.warn, key: const Key('pos-busy')),
       Expanded(child: _counter ? _counterView(menu) : _boardView()),
     ]);
   }
 
   bool get _offline => _fails >= 2;
+
+  // ---------------- 今天的單、昨天留下來的單 ----------------
+  /// 這一格的單：進行中、合計只有今天的，昨天留下來的收在上面那一條（[_oldStrip]）
+  List<PosOrder> _board(PosBoardTab t) => boardOrders(_orders, t, bizToday(), now: DateTime.now());
+
+  /// 等接單的掃碼單（今天的）
+  List<PosOrder> get _pending => pendingOrders(_orders, now: DateTime.now());
+
+  /// 昨天還沒完成的（煎台、飲料那台不放：由前台處理）
+  List<PosOrder> get _old => _station.isAll ? oldOpenOrders(_orders, DateTime.now()) : const [];
+
+  /// 看單正在看「昨天還沒完成」的那幾張
+  bool _showOld = false;
+  bool get _onOld => _showOld && _tab == PosBoardTab.active && _old.isNotEmpty;
+
+  /// 單子滿了、掃碼自己先停收（測試報告 E-06）
+  String? get _busyText => posBusyText(_orders, _settings, DateTime.now());
+
+  /// 「全部完成」：這一格接了單、還沒完成的一次改成完成，5 秒內可以復原。
+  /// 還沒收錢的完成後留在「待收款」；等接單的、晚一點才來拿的預訂不動
+  Future<void> _doneAll(List<PosOrder> list) async {
+    final targets = posDoneAllTargets(list, DateTime.now());
+    if (targets.isEmpty) return;
+    final was = [for (final o in targets) (id: o.id, from: o.makeStatus, make: 'served')];
+    await _act(() async {
+      final n = await _repo.posMakeMany(_store, was);
+      if (!mounted) return;
+      _showOld = false;
+      _say(n == 0 ? '這幾張剛剛都有人處理好了' : '$n 張都完成了',
+          undo: n == 0
+              ? null
+              : () => _act(() async {
+                    final back = await _repo.posMakeMany(_store, [for (final x in was) (id: x.id, from: 'served', make: x.from)]);
+                    if (mounted) _say('$back 張改回進行中');
+                  }));
+    });
+  }
+
+  /// 「昨天還沒完成 3 張」：收成一條放在今天的單上面，不混在一起（測試報告 E-33：排第一張、寫「14:35 取」，像等一下要來拿）
+  Widget _oldStrip(List<PosOrder> old, {bool big = false}) {
+    final targets = posDoneAllTargets(old, DateTime.now()).length;
+    final style = big ? TextButton.styleFrom(minimumSize: const Size(72, 44), textStyle: AppFont.base.copyWith(fontSize: AppType.title, fontWeight: AppFont.heading)) : null;
+    return Container(
+      key: const Key('pos-old'),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+      decoration: BoxDecoration(
+          color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.md), border: Border.all(color: AppColors.line)),
+      child: Row(children: [
+        Icon(Icons.history, size: 18, color: AppColors.muted),
+        const SizedBox(width: 8),
+        Expanded(
+            child: Text(oldOpenText(old, DateTime.now()),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontWeight: AppFont.label, fontSize: big ? AppType.title : null))),
+        if (targets > 0)
+          ReadOnlyGate(
+            label: '都完成',
+            child: TextButton(key: const Key('pos-old-done'), onPressed: _busy ? null : () => _doneAll(old), style: style, child: const Text('都完成')),
+          ),
+        TextButton(
+            key: const Key('pos-old-toggle'),
+            onPressed: () => setState(() => _showOld = !_showOld),
+            style: style,
+            child: Text(_showOld ? '回今天的單' : '看一下')),
+      ]),
+    );
+  }
 
   Widget _strip(IconData icon, String text, Color color, {Key? key}) =>
       Container(
@@ -1392,8 +1497,8 @@ class _PosScreenState extends State<PosScreen>
 
   Widget _header() {
     final m = widget.membership;
-    final unpaid = boardOrders(_orders, PosBoardTab.unpaid, bizToday()).length;
-    final active = boardOrders(_orders, PosBoardTab.active, bizToday()).length;
+    final unpaid = _board(PosBoardTab.unpaid).length;
+    final active = _board(PosBoardTab.active).length;
     // 手機放不下兩個數字（會折成兩行被切掉）：待收在下面那一列就看得到
     final roomy = MediaQuery.sizeOf(context).width >= 600;
     return Padding(
@@ -1618,19 +1723,23 @@ class _PosScreenState extends State<PosScreen>
   }
 
   /// 菜單上面固定高度的一列（有沒有東西都佔一樣的位置，菜單不會上下跳；GPT 第二輪 P1-01）：
-  /// 連不上 > 掃碼新單 > 上一單（收多少、找多少；退款了就寫已退款）> 提示；右邊「待收 N・$X」點了跳待收款
+  /// 連不上 > 掃碼新單 > 剛收完的那一單 > 單子太多掃碼先停了 > 上一單（收多少、找多少；退款了就寫已退款）> 提示；
+  /// 右邊「待收 N・$X」點了跳待收款，剛收完的一分鐘內換成「收錯了？改」
   /// [board]＝全螢幕的看單：沒事的時候寫還有幾張在做、最久等了多久；上一單只提 45 秒
   Widget _statusRow({bool board = false}) {
-    final today = bizToday();
-    final unpaid = boardOrders(_orders, PosBoardTab.unpaid, today);
-    final pending = pendingOrders(_orders);
-    final l = board && (_lastAt == null || DateTime.now().difference(_lastAt!) > const Duration(seconds: 45)) ? null : _last;
+    final unpaid = _board(PosBoardTab.unpaid);
+    final pending = _pending;
+    final recent = _lastAt != null && DateTime.now().difference(_lastAt!) <= const Duration(seconds: 45);
+    // 剛收完錢先看找多少，過一下才寫「單子太多」
+    final busy = _last != null && recent ? null : _busyText;
+    final l = board && !recent ? null : _last;
     IconData icon;
     String text;
     Color color;
     VoidCallback? tap;
     var big = false;
     final f = _flash;
+    final showLast = !_offline && f == null && pending.isEmpty && busy == null && l != null;
     if (_offline) {
       icon = Icons.wifi_off;
       text = '連不上，網路好了會自己更新';
@@ -1645,6 +1754,16 @@ class _PosScreenState extends State<PosScreen>
       color = AppColors.warn;
       tap = board
           ? _jumpToPending
+          : () {
+              _setView(false);
+              setState(() => _tab = PosBoardTab.active);
+            };
+    } else if (busy != null) {
+      icon = Icons.qr_code_2;
+      text = busy;
+      color = AppColors.warn;
+      tap = board
+          ? null
           : () {
               _setView(false);
               setState(() => _tab = PosBoardTab.active);
@@ -1683,7 +1802,7 @@ class _PosScreenState extends State<PosScreen>
       color = AppColors.muted;
     } else if (board) {
       // 這台只看幾類的，只數自己還要做的那幾張
-      final making = _station.filter(boardOrders(_orders, PosBoardTab.active, today));
+      final making = _station.filter(_board(PosBoardTab.active));
       final now = DateTime.now();
       final longest = making.fold<int>(0, (m, o) => o.pickupAt == null ? math.max(m, o.minutesSince(now)) : m);
       icon = making.isEmpty ? Icons.check_circle_outline : Icons.receipt_long_outlined;
@@ -1707,7 +1826,7 @@ class _PosScreenState extends State<PosScreen>
         child: Row(children: [
           Expanded(
             child: InkWell(
-              key: Key(f != null && !_offline ? 'pos-flash' : (l != null && !_offline && pending.isEmpty ? 'pos-last' : 'pos-status-main')),
+              key: Key(f != null && !_offline ? 'pos-flash' : (showLast ? 'pos-last' : 'pos-status-main')),
               onTap: f != null ? null : tap,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1740,8 +1859,11 @@ class _PosScreenState extends State<PosScreen>
                       minimumSize: const Size(88, 44),
                       textStyle: AppFont.base.copyWith(fontSize: AppType.title, fontWeight: AppFont.heading))
                   : null,
-              child: const Text('復原'),
+              child: Text(f!.label),
             )
+          else if (showLast ? _justPaid : null case final o?)
+            // 剛收完款：按錯付款方式，馬上改（測試報告 E-04）
+            TextButton(key: const Key('pos-last-fix'), onPressed: _busy ? null : () => _fixPay(o), child: const Text('收錯了？改'))
           // 只看幾類的那台（煎台、飲料台）不收錢，也沒有待收款那一格
           else if (unpaid.isNotEmpty && _station.isAll && !(board && _tab == PosBoardTab.unpaid))
             TextButton(
@@ -2810,14 +2932,14 @@ class _PosScreenState extends State<PosScreen>
       ].join('、');
 
   Widget _totalsView(bool big) {
-    final r = posTodoTotals(boardOrders(_orders, PosBoardTab.active, bizToday()), _menu!,
+    final r = posTodoTotals(_board(PosBoardTab.active), _menu!,
         station: widget.full ? _station : const PosStation(), now: DateTime.now());
     return PosTotalsView(items: r.items, later: r.later, big: big, onDone: storeReadOnly(context) ? null : _tickAll);
   }
 
   Widget _boardView() {
-    final today = bizToday();
-    final base = boardOrders(_orders, _tab, today);
+    final old = _old;
+    final base = _onOld ? old : _board(_tab);
     final list = _tab == PosBoardTab.today ? searchOrders(base, _q) : base;
     final wide = MediaQuery.sizeOf(context).width >= 760;
     final full = widget.full;
@@ -2826,10 +2948,16 @@ class _PosScreenState extends State<PosScreen>
       if (!(full && _fullWide))
         SizedBox(
           height: full ? 56 : 52,
-          child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              children: _boardTabChips()),
+          child: Row(children: [
+            Expanded(
+              child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  children: _boardTabChips()),
+            ),
+            // 全螢幕的「全部完成」在右上角的更多裡
+            if (!full && _tab == PosBoardTab.active) _boardMenu(),
+          ]),
         ),
       if (_tab == PosBoardTab.today)
         Padding(
@@ -2872,11 +3000,12 @@ class _PosScreenState extends State<PosScreen>
                           setState(() => _flash = null);
                           u();
                         },
-                  child: const Text('復原'),
+                  child: Text(f.label),
                 ),
             ]),
           ),
         ),
+      if (_tab == PosBoardTab.active && old.isNotEmpty) _oldStrip(old, big: full),
       if (_tab == PosBoardTab.totals)
         Expanded(child: _totalsView(full))
       else if (full && _tab != PosBoardTab.today)
@@ -2917,9 +3046,23 @@ class _PosScreenState extends State<PosScreen>
     ]);
   }
 
+  /// 看單右上角的「⋯」：全部完成（測試報告 E-06：原本只能一張一張按）
+  Widget _boardMenu() {
+    final n = posDoneAllTargets(_board(PosBoardTab.active), DateTime.now()).length;
+    return PopupMenuButton<String>(
+      key: const Key('pos-board-menu'),
+      tooltip: '更多',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (_) => _doneAll(_board(PosBoardTab.active)),
+      itemBuilder: (c) => [_doneAllItem(n)],
+    );
+  }
+
+  PopupMenuItem<String> _doneAllItem(int n) => PopupMenuItem(
+      key: const Key('pos-done-all'), value: 'doneAll', enabled: n > 0 && !_busy, child: Text(n > 0 ? '全部完成（$n 張）' : '全部完成'));
+
   /// 出單上面那排分格鈕（進行中／待收款／今天）
   List<Widget> _boardTabChips() {
-    final today = bizToday();
     final station = widget.full ? _station : const PosStation();
     return [
       if (!station.isAll)
@@ -2943,24 +3086,24 @@ class _PosScreenState extends State<PosScreen>
             large: widget.full,
             label: Text(() {
               if (t == PosBoardTab.totals) {
-                final r = posTodoTotals(boardOrders(_orders, t, today), _menu!, station: station, now: DateTime.now());
+                final r = posTodoTotals(_board(t), _menu!, station: station, now: DateTime.now());
                 final q = r.items.fold<int>(0, (s, x) => s + x.qty);
                 return q == 0 ? t.label : '${t.label} $q 份';
               }
-              final c = (t == PosBoardTab.active ? station.filter(boardOrders(_orders, t, today)) : boardOrders(_orders, t, today)).length;
+              final c = (t == PosBoardTab.active ? station.filter(_board(t)) : _board(t)).length;
               return t == PosBoardTab.today || c == 0
                   ? t.label
                   : '${t.label} $c';
             }()),
             selected: _tab == t,
             selectedColor: t == PosBoardTab.unpaid &&
-                    boardOrders(_orders, t, today)
-                        .any((o) => o.servedUnpaid)
+                    _board(t).any((o) => o.servedUnpaid)
                 ? AppColors.bad.withValues(alpha: 0.18)
                 : null,
             onSelected: (_) => setState(() {
               _tab = t;
               _q = '';
+              _showOld = false;
             }),
           ),
         ),
@@ -3057,6 +3200,8 @@ class _PosScreenState extends State<PosScreen>
                   _stepCols(1);
                 case 'station':
                   _pickStation();
+                case 'doneAll':
+                  _doneAll(_board(PosBoardTab.active));
                 case 'back':
                   _setAutoBack(!_autoBack);
                 case 'resume':
@@ -3071,6 +3216,8 @@ class _PosScreenState extends State<PosScreen>
             },
             itemBuilder: (c) => [
               if (today != null) PopupMenuItem(key: const Key('pos-day'), value: 'day', child: Text('今日 $today')),
+              if (onBoard && _station.isAll && _tab == PosBoardTab.active)
+                _doneAllItem(posDoneAllTargets(_board(PosBoardTab.active), DateTime.now()).length),
               if (rail) ...[
                 PopupMenuItem(
                     key: const Key('pos-font-up'),
@@ -3105,8 +3252,8 @@ class _PosScreenState extends State<PosScreen>
   }
 
   Widget _modeSwitch(double width) {
-    final active = _station.filter(boardOrders(_orders, PosBoardTab.active, bizToday())).length;
-    final waiting = pendingOrders(_orders).isNotEmpty;
+    final active = _station.filter(_board(PosBoardTab.active)).length;
+    final waiting = _pending.isNotEmpty;
     Widget seg(bool counter, String label, Key key, {String? count}) {
       final on = _counter == counter;
       // 人在點單那邊、有掃碼新單等接：看單的數字換成提醒色
@@ -3262,12 +3409,12 @@ class _PosScreenState extends State<PosScreen>
     final parent = o.parentId == null ? null : _orders.where((p) => p.id == o.parentId).firstOrNull;
     final meta = [
       o.sourceText,
-      if (mins < 1) '剛進來' else '$mins 分鐘前',
+      if (mins < 1) '剛進來' else posAgoText(o, now),
       if (o.parentId != null) parent == null ? '追加單' : '追加自第 ${parent.number} 號',
       if (o.editedAt != null) '改過',
     ].join('・');
     // 等太久的單：時間那一行換顏色（預訂的單照取餐時間，不算等）
-    final metaColor = o.pickupAt != null || o.makeStatus == 'served' || mins < 10
+    final metaColor = o.pickupAt != null || o.makeStatus == 'served' || mins < 10 || posIsOld(o, now)
         ? AppColors.muted
         : (mins < 20 ? AppColors.warn : AppColors.bad);
     // 已經完成還沒收錢的：標紅（跟卡片一樣）
@@ -3485,7 +3632,6 @@ class _PosScreenState extends State<PosScreen>
 
   Widget _orderCard(PosOrder o, {bool inSheet = false}) {
     final now = DateTime.now();
-    final mins = o.minutesSince(now);
     final alert = o.servedUnpaid;
     final payText = o.payText;
     final payColor = o.payStatus == 'paid'
@@ -3517,7 +3663,7 @@ class _PosScreenState extends State<PosScreen>
               Text(
                   [
                     o.sourceText,
-                    if (o.isOpen) '$mins 分鐘前' else timeText(o.createdAt),
+                    if (o.isOpen) posAgoText(o, now) else timeText(o.createdAt),
                     if (o.parentId != null)
                       switch (_orders.where((p) => p.id == o.parentId).firstOrNull) {
                         final p? => p.status == 'cancelled' && o.status != 'cancelled'
@@ -3621,6 +3767,8 @@ class _PosScreenState extends State<PosScreen>
               _cancel(o);
             case 'pay':
               _pay(o);
+            case 'fixPay':
+              _fixPay(o);
             case 'preset':
               _savePreset([for (final l in o.lines) draftFromLine(l)].whereType<PosDraftLine>().toList(), o.guestName ?? '');
             case 'labels':
@@ -3633,6 +3781,7 @@ class _PosScreenState extends State<PosScreen>
         itemBuilder: (c) => [
           if (o.isUnpaid)
             PopupMenuItem(value: 'pay', child: Text(posPayMenuText(_settings.payMethods))),
+          if (_fixChoices(o).isNotEmpty) PopupMenuItem(value: 'fixPay', child: Text('改付款方式（現在是${posPayText(o.payMethod)}）')),
           if (o.editable)
             const PopupMenuItem(value: 'edit', child: Text('改單')),
           const PopupMenuItem(value: 'add', child: Text('追加（另開一張）')),
@@ -3997,6 +4146,32 @@ Future<PosPayPick?> showPosPaySheet(
 }
 
 // ---------------- 取消／退款 ----------------
+/// 收錯付款方式：選實際收的是哪一種（[choices] 店裡有開的其他幾種）；沒選回 null（測試報告 E-04）
+Future<String?> showPosFixPaySheet(BuildContext context, PosOrder o, List<String> choices) => showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          SheetTitle('第 ${o.number} 號實際收的是？'),
+          Text('${ntd(o.total)}，現在記的是${posPayText(o.payMethod)}。改了營收會一起改，不用退款重打。',
+              key: const Key('pos-fixpay-note'), style: TextStyle(color: AppColors.muted)),
+          const SizedBox(height: 12),
+          for (final m in choices)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FilledButton.tonal(
+                key: Key('pos-fixpay-$m'),
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                onPressed: () => Navigator.pop(c, m),
+                child: Text(posPayText(m)),
+              ),
+            ),
+        ]),
+      ),
+    );
+
 Future<String?> showPosCancelSheet(BuildContext context, PosOrder o,
     {List<PosOrder> addOns = const []}) {
   const quick = ['客人不要了', '點錯了', '賣完了', '重複點單'];
@@ -4022,7 +4197,8 @@ Future<String?> showPosCancelSheet(BuildContext context, PosOrder o,
                     const SizedBox(height: 8),
                     if (o.isPaid)
                       Text(
-                          '這張已經收了 ${ntd(o.total)}（${posPayText(o.payMethod)}），取消就是整張退款，只有老闆、店長能做。記得把錢退給客人。',
+                          '這張已經收了 ${ntd(o.total)}（${posPayText(o.payMethod)}），取消就是整張退款，只有老闆、店長能做。記得把錢退給客人。\n'
+                          '只是付款方式按錯？不用退款，到「⋯」選「改付款方式」。',
                           style: TextStyle(color: AppColors.warn)),
                     // 有追加單：取消原單不會一起取消，講清楚（GPT 第二輪 P1-05）
                     if (addOns.isNotEmpty)
@@ -4100,7 +4276,9 @@ class _PosTodayCardState extends State<PosTodayCard> with WidgetsBindingObserver
     final list = _orders;
     final today = bizToday();
     final all = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.today, today).where((o) => o.status != 'cancelled').toList();
-    final making = list == null ? 0 : boardOrders(list, PosBoardTab.active, today).length;
+    final now = DateTime.now();
+    final making = list == null ? 0 : boardOrders(list, PosBoardTab.active, today, now: now).length;
+    final old = list == null ? const <PosOrder>[] : oldOpenOrders(list, now);
     final unpaid = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.unpaid, today);
     // 照收款那天算（昨天下單、今天收的算今天；GPT CR-POS-17）
     final paid = list == null ? 0 : todayPaidTotal(list, today);
@@ -4124,11 +4302,12 @@ class _PosTodayCardState extends State<PosTodayCard> with WidgetsBindingObserver
           else ...[
             Text(posTodaySummary(all.length, paid, money: money),
                 style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
-            if (making > 0 || unpaid.isNotEmpty) ...[
+            if (making > 0 || unpaid.isNotEmpty || old.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
                   [
                     if (making > 0) '$making 張還沒做好',
+                    if (old.isNotEmpty) oldOpenText(old, now),
                     if (unpaid.isNotEmpty) '${unpaid.length} 張還沒收錢${money ? '（${ntd(unpaid.fold<int>(0, (s, o) => s + o.total))}）' : ''}',
                   ].join('・'),
                   style: TextStyle(color: unpaid.any((o) => o.servedUnpaid) ? AppColors.bad : AppColors.warn)),

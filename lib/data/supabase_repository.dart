@@ -285,29 +285,48 @@ class SupabaseRepository implements Repository {
       required List<String> stores,
       List<String> support = const [],
       Role? role,
-      bool pin = true}) async {
-    final r = await _db.rpc('staff_create', params: {
-      'p_full_name': fullName,
-      'p_kind': kind,
-      'p_stores': stores,
-      'p_support': support,
-      'p_role': role?.name,
-      'p_pin': pin,
-    });
+      bool pin = true,
+      bool? managerPayroll}) async {
+    final r = await _withPayroll(
+        managerPayroll,
+        () => _db.rpc('staff_create', params: {
+              'p_full_name': fullName,
+              'p_kind': kind,
+              'p_stores': stores,
+              'p_support': support,
+              'p_role': role?.name,
+              'p_pin': pin,
+              if (managerPayroll != null) 'p_payroll': managerPayroll,
+            }));
     return StaffCreateResult.fromJson(Map<String, dynamic>.from(r as Map));
+  }
+
+  /// 帶了「看得到大家的薪水」、資料庫卻還沒有 0363：不能當作沒選就送出去（他一加入就看光），請老闆晚點再試
+  Future<T> _withPayroll<T>(bool? payroll, Future<T> Function() f) async {
+    try {
+      return await f();
+    } on PostgrestException catch (e) {
+      if (payroll != null && (e.code == 'PGRST202' || e.code == '42883')) {
+        throw Exception('message: 系統正在更新，請過幾分鐘再試一次,');
+      }
+      rethrow;
+    }
   }
 
   @override
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
-      {String mode = 'new', String? personId}) async {
+      {String mode = 'new', String? personId, bool? managerPayroll}) async {
     try {
-      return await _db.rpc('create_staff_invite', params: {
-        'p_stores': storeIds,
-        'p_role': role.name,
-        'p_name': name,
-        'p_mode': mode,
-        'p_person': personId,
-      }) as String;
+      return await _withPayroll(
+          managerPayroll,
+          () async => await _db.rpc('create_staff_invite', params: {
+                'p_stores': storeIds,
+                'p_role': role.name,
+                'p_name': name,
+                'p_mode': mode,
+                'p_person': personId,
+                if (managerPayroll != null) 'p_payroll': managerPayroll,
+              }) as String);
     } on PostgrestException catch (e) {
       // 資料庫還沒更新（0204 之前）：不排班的照舊用原本的邀請；要動班表的不能假裝成功
       if ((e.code == 'PGRST202' || e.code == '42883') && mode == 'none') return createInvite(storeIds, role, name);
@@ -389,6 +408,24 @@ class SupabaseRepository implements Repository {
         .eq('user_id', userId)
         .select('user_id');
     if (rows.isEmpty) throw Exception('message: 沒有權限修改這位成員,');
+  }
+
+  @override
+  Future<void> setMemberRole(String storeId, String userId, Role role, {bool? payroll, Role? expect}) async {
+    try {
+      await _withPayroll(
+          payroll,
+          () => _db.rpc('member_set_role', params: {
+                'p_store': storeId,
+                'p_user': userId,
+                'p_role': role.name,
+                'p_payroll': payroll,
+                'p_expect': expect?.name,
+              }));
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+      await updateMember(storeId, userId, role: role); // 資料庫還沒有 0363：只改身分，照舊
+    }
   }
 
   // ---------------- 店家 ----------------
@@ -2280,6 +2317,22 @@ class SupabaseRepository implements Repository {
       return true;
     }
   }
+
+  @override
+  Future<List<SpecialLeaveHint>?> specialLeaveHints(String storeId) async {
+    try {
+      final rows = await _db.rpc('special_leave_hints', params: {'p_store': storeId}) as List;
+      return [for (final r in rows) SpecialLeaveHint.fromRow(Map<String, dynamic>.from(r as Map))];
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return null; // 資料庫還沒 0363
+      rethrow;
+    }
+  }
+
+  @override
+  Future<double> beginSpecialLeave(String personId, double used, {required double days}) async =>
+      (await _db.rpc('special_leave_begin', params: {'p_person': personId, 'p_used': used, 'p_expect_days': days}) as num)
+          .toDouble();
 
   @override
   Future<void> setSpecialLeave(String personId, double balance, {required DateTime month, String? note}) =>
@@ -6033,6 +6086,39 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> posMakeOrder(String orderId, String make) =>
       _db.rpc('pos_order_make', params: {'p_order': orderId, 'p_make': make});
+
+  @override
+  Future<int> posMakeMany(String storeId, List<({String id, String from, String make})> items) async {
+    var n = 0;
+    for (var i = 0; i < items.length; i += 500) {
+      final part = items.skip(i).take(500);
+      try {
+        final r = await _db.rpc('pos_orders_make_many', params: {
+          'p_store': storeId,
+          'p_items': [for (final x in part) {'id': x.id, 'from': x.from, 'make': x.make}],
+        });
+        n += (r as num?)?.toInt() ?? 0;
+      } on PostgrestException catch (e) {
+        if (e.code != 'PGRST202') rethrow;
+        // 資料庫還沒有 0363：一張一張改
+        for (final x in part) {
+          await posMakeOrder(x.id, x.make);
+          n++;
+        }
+      }
+    }
+    return n;
+  }
+
+  @override
+  Future<void> posChangePay(String orderId, String method, {required String? expect}) async {
+    try {
+      await _db.rpc('pos_order_pay_change', params: {'p_order': orderId, 'p_method': method, 'p_expect_method': expect});
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+      await _db.rpc('pos_order_pay', params: {'p_order': orderId, 'p_method': method}); // 資料庫還沒有 0363：老闆、店長原本就能改
+    }
+  }
 
   @override
   Future<PosPayResult> posPayOrder(String orderId, String method,

@@ -93,6 +93,10 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
 
   bool get _canCustom => widget.current.role == Role.owner;
 
+  /// 邀請店長：看得到大家的薪水嗎（只有公版的老闆能決定；測試報告 A-05）
+  bool _payroll = false;
+  bool get _askPayroll => AppConfig.selfSignup && _canCustom && !_useCustom && _role == Role.manager;
+
   /// 真的用自訂身分（老闆、選了自訂）
   bool get _useCustom => _canCustom && _custom;
 
@@ -143,6 +147,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         support: [if (custom) store],
         // 自訂身分：先建班表上的人和打卡密碼，再產生一組對到這個人的自訂邀請碼
         role: custom ? null : _role,
+        managerPayroll: _askPayroll ? _payroll : null,
       );
       if (!custom) return r;
       final person = r.people[store];
@@ -205,7 +210,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
   String get _roleNote => _useCustom
       ? '自己決定他能看什麼，例如會計只看錢'
       : switch (_role) {
-          Role.manager => '能排班、看出勤，帶大家',
+          Role.manager => '能排班、看出勤、看營收和進貨，帶大家${AppConfig.selfSignup && !_canCustom ? '。看不看得到大家的薪水，照老闆的設定' : ''}',
           // 早餐店、飲料店的正職、兼職都站櫃檯
           _ => '${posStoreOf(context) ? '點單、收錢，' : ''}看自己的班表、打卡、薪資單',
         };
@@ -233,6 +238,9 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         const SizedBox(height: 6),
         Text(_roleNote,
             key: const Key('staff-add-role-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        if (_askPayroll)
+          ManagerPayrollSwitch(
+              keyPrefix: 'staff-add', value: _payroll, onChanged: _busy ? null : (v) => setState(() => _payroll = v)),
         if (_useCustom) ...[
           const SizedBox(height: 8),
           CustomPermsEditor(

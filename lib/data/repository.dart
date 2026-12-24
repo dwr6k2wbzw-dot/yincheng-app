@@ -234,7 +234,9 @@ abstract class Repository {
   Future<String> createInvite(List<String> storeIds, Role role, String name);
   /// 邀請時一起決定班表（ops 0204，修改清單 #30）：mode＝new 加入後新增到班表（預設）／person 對到班表上
   /// 已經有、還沒對應帳號的 [personId]（只能一家店）／none 不排班。用碼加入就自動對應、直接生效
-  Future<String> createStaffInvite(List<String> storeIds, Role role, String name, {String mode = 'new', String? personId});
+  /// [managerPayroll]：邀請店長時老闆選的「看得到大家的薪水」（ops 0363，只有老闆能帶）；null＝照這家店的預設
+  Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
+      {String mode = 'new', String? personId, bool? managerPayroll});
 
   /// 新增員工一次搞定（ops 0252）：每家店建立一個人（排班／只來支援）、連成同一個人、
   /// 產生一組各店通用的打卡密碼（pin: true）、要 App 帳號（role 有給）就產生邀請碼（他加入自動對上）
@@ -244,7 +246,8 @@ abstract class Repository {
       required List<String> stores,
       List<String> support = const [],
       Role? role,
-      bool pin = true});
+      bool pin = true,
+      bool? managerPayroll});
   Future<List<MemberInfo>> storeMembers(String storeId);
 
   /// 調一位成員的權限開關（ops 0275，只有老闆）：[perms] 給 11 塊裡要調的（跟身分預設一樣的會被拿掉），
@@ -259,6 +262,10 @@ abstract class Repository {
   Future<List<MemberInvite>> openInvites(String storeId);
   Future<void> revokeInvite(String inviteId);
   Future<void> updateMember(String storeId, String userId, {Role? role, bool? active});
+
+  /// 改身分（ops 0363，只有老闆）：改成店長時 [payroll]「看得到大家的薪水」一起存好，中間不會有一段時間看得到。
+  /// [payroll] null＝不動薪資那個開關；[expect]＝打開畫面時的身分，中間被別台改過就不改
+  Future<void> setMemberRole(String storeId, String userId, Role role, {bool? payroll, Role? expect});
 
   /// 離職就等於 App 停權（ops 0279，老闆、店長）：最後工作日已經過了的人連到的帳號停權；回停了幾個
   Future<int> stopDepartedAccounts(String storeId);
@@ -542,6 +549,10 @@ abstract class Repository {
   Future<Map<int, Set<String>>?> shiftOffTaken(String storeId, DateTime month);
   /// 這個月每位正職的特休（ops 0138）。null＝資料庫還沒更新，照舊手動填
   Future<Map<String, SpecialLeave>?> specialLeaveStatus(String storeId, DateTime month);
+  /// 還沒設定特休的正職（ops 0363）：到職滿半年、App 卻是後來才開始算的。null＝資料庫還沒更新
+  Future<List<SpecialLeaveHint>?> specialLeaveHints(String storeId);
+  /// 填「這一年已經用了 [used] 天」，回今天剩幾天。[days]＝畫面上寫的這一年天數，跟資料庫算的不一樣就不存
+  Future<double> beginSpecialLeave(String personId, double used, {required double days});
   /// 我在這家店看不看得到薪資頁（ops 0139：小城外的店長看不到）。資料庫還沒更新回 true
   Future<bool> payrollAccess(String storeId);
   /// 把某人 month 那個月月底的特休改成剩 balance 天（老闆；店長不能改自己的）。
@@ -1187,7 +1198,8 @@ abstract class Repository {
   /// 改點單設定（老闆、店長）：accept_online、require_confirm、pause_minutes、max_open_orders、max_items、burst_limit
   Future<void> setPosSettings(String storeId, Map<String, dynamic> settings);
 
-  /// 櫃檯設定（ops 0278 簡化）：pay_first、swipe_pay、pay_methods、default_dine、staff_discount（ops 0344）；老闆、店長
+  /// 櫃檯設定（ops 0278 簡化）：pay_first、swipe_pay、pay_methods、default_dine、staff_discount（ops 0344）、
+  /// auto_done（收好錢就算完成，ops 0363）；老闆、店長
   Future<void> setPosCounter(String storeId, Map<String, dynamic> settings);
 
   /// 開店範本菜單（western／chinese／noodle／bento／tea／juice；空菜單才能套），回放了幾樣
@@ -1260,9 +1272,15 @@ abstract class Repository {
   Future<void> posAcceptOrder(String orderId);
   /// 製作進度：todo／doing／done／served
   Future<void> posMakeOrder(String orderId, String make);
+  /// 一次改好幾張的進度（「全部完成」和它的復原；ops 0363）。from＝畫面上看到的進度：別台剛動過、還沒接單的跳過。
+  /// 回真的改了幾張
+  Future<int> posMakeMany(String storeId, List<({String id, String from, String make})> items);
   /// 收款；現金給 [received]（算找零）。[expectedTotal]＝畫面上的應收（ops 0302：被別台改過就丟 POS_PRICE、不收）；
   /// [expectUnpaid]＝從待收款按的：另一台已經收好了就回 already、不改付款方式
   Future<PosPayResult> posPayOrder(String orderId, String method, {int? received, int? expectedTotal, bool? expectUnpaid});
+  /// 收錯了，改付款方式（ops 0363）：老闆、店長隨時可以，其他人只能改自己 10 分鐘內收的。
+  /// [expect]＝畫面上現在那一種，中間被別台改過就不改。那天的營收跟著改
+  Future<void> posChangePay(String orderId, String method, {required String? expect});
   /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
   /// 回 true＝已經有人取消、退款過了，這次沒做事
   Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid});

@@ -5,6 +5,8 @@
 
 import '../config.dart';
 import 'models.dart';
+import 'person_names.dart';
+import 'schedule_health.dart' show parseDayNumber;
 import 'shift_planner.dart';
 
 /// 沒設定（或資料庫還沒更新）時的預設，跟兩家店原本的規則一樣
@@ -100,3 +102,52 @@ List<(DateTime, int)> lsaSpecialGrants(DateTime hire, {int years = 30}) => [
         (DateTime(hire.year + y, hire.month, hire.day),
             y == 1 ? 7 : y == 2 ? 10 : y <= 4 ? 14 : y <= 9 ? 15 : (15 + y - 9).clamp(0, 30)),
     ];
+
+/// 到職滿半年、App 卻是後來才開始算的正職：這一年的特休沒算進去，原本顯示 0 天
+/// （測試報告 2026-12-23 D-07，ops 0363）。問一次「這一年已經用了幾天」就接得起來
+class SpecialLeaveHint {
+  final String personId, name;
+  final DateTime hireDate, from, to; // 這一年的特休從哪天到哪天
+  final double days; // 這一年有幾天
+  final int marked; // 這一年到今天，班表上劃過幾天特休
+  const SpecialLeaveHint(
+      {required this.personId,
+      required this.name,
+      required this.hireDate,
+      required this.from,
+      required this.to,
+      required this.days,
+      this.marked = 0});
+  factory SpecialLeaveHint.fromRow(Map<String, dynamic> r) => SpecialLeaveHint(
+        personId: r['person_id'] as String,
+        name: personLabel(r['name'] as String, r['full_name'] as String?),
+        hireDate: DateTime.parse(r['hire_date'] as String),
+        from: DateTime.parse(r['year_from'] as String),
+        to: DateTime.parse(r['year_to'] as String),
+        days: (r['days'] as num).toDouble(),
+        marked: (r['marked'] as num?)?.toInt() ?? 0,
+      );
+
+  /// 「2026/11/1～2027/4/30 有 3 天」
+  String get yearText => '${_ymd(from)}～${_ymd(to)} 有 ${dayText(days)} 天';
+  static String _ymd(DateTime d) => '${d.year}/${d.month}/${d.day}';
+}
+
+/// 天數：整天不寫小數（3、2.5）
+String dayText(double v) => v == v.roundToDouble() ? '${v.toInt()}' : '$v';
+
+/// 「已經用了幾天」填的字：空白＝這位先不設定（回 null、沒有錯）；打錯、超過這一年的天數、不是整天或半天＝說原因
+({double? used, String? error}) specialLeaveUsed(String raw, double days) {
+  final p = parseDayNumber(raw);
+  if (p.ok && p.value == null) return (used: null, error: null);
+  final v = p.value;
+  if (!p.ok || v == null || v > days || v * 2 != (v * 2).roundToDouble()) {
+    return (used: null, error: '請填 0～${dayText(days)}，可以有半天（0.5）');
+  }
+  return (used: v, error: null);
+}
+
+/// 班表月統計下面那一行：小安 的特休還沒設定／3 位的特休還沒設定（A、B、C）
+String specialLeaveHintText(List<SpecialLeaveHint> list) => list.length == 1
+    ? '${list.first.name} 的特休還沒設定'
+    : '${list.length} 位的特休還沒設定（${list.take(3).map((h) => h.name).join('、')}${list.length > 3 ? '…' : ''}）';
