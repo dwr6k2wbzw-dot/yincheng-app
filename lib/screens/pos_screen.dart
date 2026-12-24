@@ -736,6 +736,7 @@ class _PosScreenState extends State<PosScreen>
       return;
     }
     setState(_forgetDraft);
+    if (_chipCtl.hasClients) _chipCtl.jumpTo(0);
     _showCart(p.cart, restorePosCart(p.cart, _menu));
     if (_lines.isEmpty) {
       _saveCart().ignore();
@@ -1399,7 +1400,7 @@ class _PosScreenState extends State<PosScreen>
       await _repo.posChangePay(o.id, method, expect: o.payMethod, pays: parts, expectPays: o.pays);
       if (!mounted) return;
       if (_last case final l? when l.id == o.id) _last = (id: l.id, number: l.number, total: l.total, method: method, given: null, parts: parts);
-      _say('第 ${o.number} 號改成${parts.isEmpty ? posPayText(method) : posPartsText(parts)}了');
+      _say(parts.isEmpty ? '第 ${o.number} 號改成${posPayText(method)}了' : '第 ${o.number} 號改好了：${posPartsText(parts)}');
     }, money: true);
   }
 
@@ -1729,7 +1730,7 @@ class _PosScreenState extends State<PosScreen>
         if (posMoneyVisible(context, m))
           TextButton(
             key: const Key('pos-day'),
-            onPressed: () => showPosDaySheet(context, m, cashFloat: _settings.cashFloat),
+            onPressed: () => _openDay(m),
             child: Text('今日 ${ntd(todayPaidTotal(_orders, bizToday()))}',
                 style: const TextStyle(fontWeight: AppFont.heading)),
           )
@@ -1738,6 +1739,12 @@ class _PosScreenState extends State<PosScreen>
           TextButton(key: const Key('pos-shift-count'), onPressed: () => showPosCashCount(context, m, cashFloat: fl), child: const Text('交班點錢')),
       ]),
     );
+  }
+
+  /// 今天收了多少：在裡面退過款，回來馬上重讀，不用等下一次自動更新
+  Future<void> _openDay(Membership m) async {
+    await showPosDaySheet(context, m, cashFloat: _settings.cashFloat);
+    if (mounted) await refreshNow();
   }
 
   Future<void> _pause(int minutes) async {
@@ -2689,7 +2696,8 @@ class _PosScreenState extends State<PosScreen>
                   // 收款鈕排成一排、左右滑，結帳區不往上長（老闆 2026-12-17「明細擋到菜單」）
                   SizedBox(
                     height: 44,
-                    child: ListView(key: const Key('pos-pay-row'), controller: _chipCtl, scrollDirection: Axis.horizontal, children: [
+                    // 不用 ListView：按鈕換過之後它會自己修正位置，回到最前面時第一顆被切掉一點
+                    child: SingleChildScrollView(key: const Key('pos-pay-row'), controller: _chipCtl, scrollDirection: Axis.horizontal, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       for (final w in <Widget>[
                     // 先放著的單：沒有在點的時候排第一個，一下就拿得回來
                     if (empty && _parked.isNotEmpty) _parkedChip(),
@@ -2773,7 +2781,7 @@ class _PosScreenState extends State<PosScreen>
                     if (!empty && _parked.isNotEmpty) _parkedChip(),
                       ])
                         Padding(padding: const EdgeInsets.only(right: 6), child: w),
-                    ]),
+                    ])),
                   ),
                 ],
                 const SizedBox(height: 8),
@@ -3409,7 +3417,7 @@ class _PosScreenState extends State<PosScreen>
             onSelected: (v) {
               switch (v) {
                 case 'day':
-                  showPosDaySheet(context, m, cashFloat: _settings.cashFloat);
+                  _openDay(m);
                 case 'count':
                   showPosCashCount(context, m, cashFloat: _settings.cashFloat ?? 0);
                 case 'big':
