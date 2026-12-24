@@ -66,7 +66,7 @@ class _StaffAdvancesScreenState extends State<StaffAdvancesScreen> {
             back: back,
             petty: widget.pettyUsed));
     if (from == null || !mounted) return;
-    await _run(() => _repo.repayAdvances(_store, [for (final x in rows) x.purchaseId], from, total),
+    await _run(() => _repo.repayAdvances(_store, rows, from),
         back ? '記好了，$person還回來 ${ntd(-total)}' : '記好了，還了$person ${ntd(total)}');
   }
 
@@ -84,7 +84,7 @@ class _StaffAdvancesScreenState extends State<StaffAdvancesScreen> {
         ],
       ),
     );
-    if (ok == true && mounted) await _run(() => _repo.reopenAdvance(x.purchaseId, x.repaidAt), '改回還沒還了');
+    if (ok == true && mounted) await _run(() => _repo.reopenAdvance(x), '改回還沒還了');
   }
 
   static String _md(DateTime d) => '${d.month}/${d.day}';

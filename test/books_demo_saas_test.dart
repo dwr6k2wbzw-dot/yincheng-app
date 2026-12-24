@@ -6,6 +6,7 @@ import 'package:yincheng_ops/data/cash_source.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/month_books.dart';
+import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
 import 'package:yincheng_ops/data/sales_tax.dart';
 import 'package:yincheng_ops/data/tax_period_load.dart';
 
@@ -35,6 +36,17 @@ void main() {
     expect(first.isAfter(DateTime(revenue.year, revenue.month)), isFalse);
     await repo.saveFixedCost('yc', DateTime(first.year, first.month - 2), 'rent', 60000);
     expect(await repo.firstBooksMonth('yc'), DateTime(first.year, first.month - 2), reason: '開店前先付的房租也是帳');
+    final early = DateTime(first.year, first.month - 5);
+    await repo.saveRecurringExpenseItem('yc', RecurringExpenseItem(id: '', name: '場地租金', category: 'rent', amount: 30000), isNew: true, fromMonth: early);
+    expect(await repo.firstBooksMonth('yc'), early, reason: '每月固定支出寫了從哪個月起，也從那個月開始列');
+  });
+
+  test('每月固定支出從哪個月起：看有寫的裡面最早、有金額的；每個月都算的看不出來', () {
+    RecurringExpenseItem x(double amount, Map<DateTime, double> from) =>
+        RecurringExpenseItem(id: 'x', name: '房租', category: 'rent', amount: amount, amountsFrom: from);
+    expect(RecurringExpenseItem.firstMonthOf([]), isNull);
+    expect(RecurringExpenseItem.firstMonthOf([x(5000, {})]), isNull);
+    expect(RecurringExpenseItem.firstMonthOf([x(0, {DateTime(2026, 3): 0, DateTime(2026, 5): 900}), x(0, {DateTime(2026, 7): 800})]), DateTime(2026, 5));
   });
 
   test('讀到第幾個月有回報', () async {
@@ -72,5 +84,22 @@ void main() {
     expect(petty.used, isTrue);
     expect(petty.balance, 5000 + petty.rows.where((r) => r.kind == 'buy').fold<double>(0, (t, r) => t + r.amount));
     expect(petty.balance, greaterThan(0));
+  });
+
+  test('員工代墊：看的時候跟按的時候不一樣（換了人、別人剛記過），就不記，也不動別人記的', () async {
+    final repo = DemoRepository();
+    Future<StaffAdvance> now() async => (await repo.staffAdvances('yc'))!.single;
+    final seen = await now(), id = seen.purchaseId;
+    repo.demoCash[id] = const CashSource(CashFrom.staff, personId: 'f2', person: '阿哲');
+    await expectLater(repo.repayAdvances('yc', [seen], CashFrom.drawer), throwsA(isA<StaleWrite>()), reason: '金額一樣，可是墊的人換了');
+    expect((await now()).open, isTrue);
+    await repo.repayAdvances('yc', [await now()], CashFrom.drawer);
+    final first = await now();
+    expect((first.person, first.open), ('阿哲', false));
+    // 有人改回還沒還、又重新記一次：拿舊畫面按「改回還沒還」不會動到新的那次
+    await repo.reopenAdvance(first);
+    await repo.repayAdvances('yc', [await now()], CashFrom.other);
+    await expectLater(repo.reopenAdvance(first), throwsA(isA<StaleWrite>()));
+    expect((await now()).repaidFrom, CashFrom.other);
   });
 }

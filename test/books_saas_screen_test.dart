@@ -133,7 +133,7 @@ void main() {
       expect(find.byKey(const Key('advances-empty')), findsOneWidget);
       expect(find.textContaining('從收銀機拿'), findsOneWidget);
       expect(repo.drawerOn(_store, bizToday())!.parts.singleWhere((p) => p.what == 'repay').amount, open.total);
-      await _tap(tester, 'advance-${open.ids.single}');
+      await _tap(tester, 'advance-${open.rows.single.purchaseId}');
       await _tap(tester, 'advance-reopen-go');
       expect(find.byKey(const Key('advance-repay-f1')), findsOneWidget);
       expect(repo.drawerOn(_store, bizToday()), isNull);

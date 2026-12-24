@@ -98,35 +98,39 @@ mixin DemoBooks {
             repaidOn: x.cash.repaidOn,
             repaidFrom: _repaid[x.row.id]?.from,
             repaidBy: _repaid[x.row.id]?.by,
-            repaidAt: _repaid[x.row.id]?.at,
+            version: _version(x.row, x.cash),
           ),
     ];
   }
 
-  Future<void> repayAdvances(String storeId, List<String> purchaseIds, CashFrom from, double expect) async {
+  String _version(Purchase p, CashSource c) => [c.personId, c.person, p.amount, _repaid[p.id]?.at].join('|');
+
+  Future<void> repayAdvances(String storeId, List<StaffAdvance> seen, CashFrom from) async {
     booksWritable();
     if (!booksManager(storeId)) throw _err('只有老闆、店長能記還了');
-    final rows = [for (final x in _staffRows(storeId)) if (purchaseIds.contains(x.row.id) && x.cash.repaidOn == null) x];
-    if (rows.length != purchaseIds.toSet().length || rows.fold(0.0, (a, x) => a + x.row.amount) != expect) {
-      throw const StaleWrite('代墊的金額剛剛變了，這次沒有記，請看一下再勾');
-    }
+    final want = {for (final x in seen) x.purchaseId: x.version};
+    final rows = [
+      for (final x in _staffRows(storeId))
+        if (x.cash.repaidOn == null && want[x.row.id] == _version(x.row, x.cash)) x,
+    ];
+    if (rows.length != want.length) throw const StaleWrite('這幾筆代墊剛剛有人改過，這次沒有記，請看一下再按');
     for (final x in rows) {
       demoCash[x.row.id] = CashSource(CashFrom.staff, personId: x.cash.personId, person: x.cash.person, repaidOn: _today());
       _repaid[x.row.id] = (from: from, by: booksMe(storeId), at: '${++_repaidSeq}');
     }
   }
 
-  Future<void> reopenAdvance(String purchaseId, String? seen) async {
+  Future<void> reopenAdvance(StaffAdvance seen) async {
     booksWritable();
-    final p = booksPurchase(purchaseId), c = demoCash[purchaseId];
-    if (p == null || c?.repaidOn == null) return;
+    final id = seen.purchaseId, p = booksPurchase(id), c = demoCash[id];
+    if (p == null || c == null || c.repaidOn == null) return;
     if (!booksManager(p.storeId)) throw _err('只有老闆、店長能改回還沒還');
-    if (_repaid[purchaseId]?.at != seen) throw const StaleWrite('這一筆剛剛又有人記過，這次沒有改，請看一下再按');
-    if (_repaid[purchaseId]?.from == CashFrom.drawer && monthLocked(p.storeId, c!.repaidOn!)) {
+    if (_version(p.row, c) != seen.version) throw const StaleWrite('這一筆剛剛又有人記過，這次沒有改，請看一下再按');
+    if (_repaid[id]?.from == CashFrom.drawer && monthLocked(p.storeId, c.repaidOn!)) {
       throw _err('ADVANCE：是 ${c.repaidOn!.month}/${c.repaidOn!.day} 從收銀機還的，那個月已月結鎖帳，不能取消');
     }
-    demoCash[purchaseId] = CashSource(CashFrom.staff, personId: c!.personId, person: c.person);
-    _repaid.remove(purchaseId);
+    demoCash[id] = CashSource(CashFrom.staff, personId: c.personId, person: c.person);
+    _repaid.remove(id);
   }
 
   // ---------------- 零用金 ----------------

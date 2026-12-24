@@ -48,7 +48,7 @@ class StaffAdvance {
       this.repaidOn,
       this.repaidFrom,
       this.repaidBy,
-      this.repaidAt});
+      this.version = ''});
   final String purchaseId;
   final String? personId;
   final String person;
@@ -62,8 +62,8 @@ class StaffAdvance {
   final CashFrom? repaidFrom;
   final String? repaidBy;
 
-  /// 這一次還是什麼時候記的（資料庫的原字串，改回還沒還時帶著比）
-  final String? repaidAt;
+  /// 讀到的時候是什麼樣子（誰墊的、多少、還了沒；資料庫給的字串）：還、改回還沒還都帶著比，中間被改過就不記
+  final String version;
   bool get open => repaidOn == null;
 }
 
@@ -73,7 +73,6 @@ class AdvancePerson {
   final String key, person;
   final List<StaffAdvance> rows;
   double get total => rows.fold(0.0, (a, x) => a + x.amount);
-  List<String> get ids => [for (final x in rows) x.purchaseId];
 }
 
 /// 還沒還的照人分開：欠最多的在前面，每個人舊的在前面

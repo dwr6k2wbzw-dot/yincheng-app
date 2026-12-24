@@ -372,10 +372,10 @@ abstract class Repository {
   /// 員工代墊（老闆、店長）：還沒還的全部，加上最近兩個月還過的。null＝資料庫還沒更新、兩家店
   Future<List<StaffAdvance>?> staffAdvances(String storeId) async => null;
 
-  /// 還了：[expect]＝畫面上看到的合計，被改過就丟 [StaleWrite]、不記
-  Future<void> repayAdvances(String storeId, List<String> purchaseIds, CashFrom from, double expect) async {}
-  /// 改回還沒還：[seen]＝畫面上那一次還的時間（[StaffAdvance.repaidAt]）。別人改回去又重新記過就丟 [StaleWrite]、不動新的那次
-  Future<void> reopenAdvance(String purchaseId, String? seen) async {}
+  /// 還了：[rows]＝畫面上看到的那幾筆；有一筆被改過（換了人、改金額、已經還了）就丟 [StaleWrite]、都不記
+  Future<void> repayAdvances(String storeId, List<StaffAdvance> rows, CashFrom from) async {}
+  /// 改回還沒還：[seen]＝畫面上看到的那一筆。別人改回去又重新記過就丟 [StaleWrite]、不動新的那次
+  Future<void> reopenAdvance(StaffAdvance seen) async {}
 
   /// 零用金（老闆、店長）：現在應該剩多少、最近三個月的進出。null＝資料庫還沒更新、兩家店
   Future<PettyCash?> pettyCash(String storeId, {DateTime? from}) async => null;

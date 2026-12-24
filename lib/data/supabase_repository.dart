@@ -625,6 +625,7 @@ class SupabaseRepository implements Repository {
       first('purchases', 'purchase_date'),
       first('expense_items', 'period_month'),
       first('expenses', 'period_month'),
+      recurringExpenseItems(storeId).then(RecurringExpenseItem.firstMonthOf), // 開店前就在付的房租、網路費（有寫從哪個月起的；Codex P2）
     ])).nonNulls.toList()
       ..sort();
     return days.isEmpty ? null : DateTime(days.first.year, days.first.month);
@@ -1209,7 +1210,7 @@ class SupabaseRepository implements Repository {
             repaidOn: toDate(r['repaid_on']),
             repaidFrom: r['repaid_from'] == null ? null : CashFrom.of(r['repaid_from']),
             repaidBy: r['repaid_by'] as String?,
-            repaidAt: r['repaid_at'] as String?,
+            version: r['version'] as String? ?? '',
           ),
       ];
     } on PostgrestException catch (e) {
@@ -1229,14 +1230,18 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> repayAdvances(String storeId, List<String> purchaseIds, CashFrom from, double expect) => _stale(() async {
-        await _db.rpc('staff_advances_repay',
-            params: {'p_store': storeId, 'p_purchases': purchaseIds, 'p_from': from.key, 'p_expect': expect});
+  Future<void> repayAdvances(String storeId, List<StaffAdvance> rows, CashFrom from) => _stale(() async {
+        await _db.rpc('staff_advances_repay', params: {
+          'p_store': storeId,
+          'p_purchases': [for (final x in rows) x.purchaseId],
+          'p_from': from.key,
+          'p_versions': [for (final x in rows) x.version],
+        });
       });
 
   @override
-  Future<void> reopenAdvance(String purchaseId, String? seen) => _stale(() async {
-        await _db.rpc('staff_advance_reopen', params: {'p_purchase': purchaseId, 'p_seen': seen});
+  Future<void> reopenAdvance(StaffAdvance seen) => _stale(() async {
+        await _db.rpc('staff_advance_reopen', params: {'p_purchase': seen.purchaseId, 'p_version': seen.version});
       });
 
   @override

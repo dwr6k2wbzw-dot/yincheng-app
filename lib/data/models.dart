@@ -1245,6 +1245,17 @@ class RecurringExpenseItem {
     return amountsFrom.keys.every((k) => k.isAfter(m));
   }
 
+  /// 這幾項最早寫了「從哪個月起」的那個月（有金額的才算）；沒寫的每個月都算、看不出從哪時候開始，不列入
+  static DateTime? firstMonthOf(Iterable<RecurringExpenseItem> items) {
+    DateTime? first;
+    for (final x in items) {
+      for (final MapEntry(key: m, value: amount) in x.amountsFrom.entries) {
+        if (amount != 0 && (first == null || m.isBefore(first))) first = m;
+      }
+    }
+    return first;
+  }
+
   /// 某個月的金額＝那個月（含）以前最近一次改的金額；都沒改過就用原本的金額
   double amountFor(DateTime month) {
     final m = DateTime(month.year, month.month);

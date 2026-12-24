@@ -2821,9 +2821,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<DateTime?> firstBooksMonth(String storeId) async {
     bool same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month;
+    final recurring = RecurringExpenseItem.firstMonthOf(await recurringExpenseItems(storeId));
     for (var m = DateTime(bizMonth().year - 3, bizMonth().month); !m.isAfter(bizMonth()); m = DateTime(m.year, m.month + 1)) {
       final f = await fixedCosts(storeId, m);
-      if (_revList(storeId).any((e) => same(e.bizDate, m)) ||
+      if (recurring != null && !m.isBefore(recurring) ||
+          _revList(storeId).any((e) => same(e.bizDate, m)) ||
           booksPurchases(storeId).any((p) => same(p.purchaseDate, m)) ||
           f.rent != null ||
           f.payroll != null ||
