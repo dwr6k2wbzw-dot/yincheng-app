@@ -83,7 +83,7 @@ void main() {
   final today = bizToday();
 
   group('客人先付的訂金', () {
-    testWidgets('記一筆：沒填金額不給存；客人來了按「用掉了」，收到下面', (tester) async {
+    testWidgets('記一筆：沒填金額不給存；客人來過了改成「用掉了」', (tester) async {
       final repo = await _open(tester, GuestDepositsScreen(membership: _member(Role.owner)));
       await _tap(tester, find.byKey(const Key('deposit-add')));
       await tester.enterText(find.byKey(const Key('deposit-name')), '尾牙 林先生');
@@ -96,14 +96,17 @@ void main() {
       final d = await mine();
       expect((d.amount, d.status, d.receivedOn), (6000.0, 'held', today));
       expect(find.textContaining('尾牙 林先生'), findsWidgets);
-      await _tap(tester, find.byKey(Key('deposit-use-${d.id}')));
-      expect((await mine()).status, 'applied');
-      expect(find.byKey(Key('deposit-use-${d.id}')), findsNothing);
+      expect(find.byKey(Key('deposit-use-${d.id}')), findsNothing, reason: '沒寫哪天來，不會催');
+      await _tap(tester, find.byKey(Key('deposit-${d.id}')));
+      await _tap(tester, find.byKey(const Key('deposit-status-applied')));
+      await _tap(tester, find.byKey(const Key('deposit-save')));
+      final used = await mine();
+      expect((used.status, used.settledOn), ('applied', today));
       await _close(tester);
     });
 
     testWidgets('那天登記營收：表單提醒今天有誰的訂金', (tester) async {
-      await _open(tester, Scaffold(body: RevenueScreen(membership: _member(Role.owner))), before: (r) async {
+      final repo = await _open(tester, Scaffold(body: RevenueScreen(membership: _member(Role.owner))), before: (r) async {
         for (final d in (await r.guestDeposits('yc'))!) {
           await r.deleteGuestDeposit(d);
         }
@@ -114,6 +117,12 @@ void main() {
       expect(find.byKey(const Key('deposit-due')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('deposit-due')), matching: find.textContaining('王小姐')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('deposit-due')), matching: find.textContaining('3,000')), findsOneWidget);
+      // 看清單：今天來的那一筆直接按「用掉了」
+      await _tap(tester, find.byKey(const Key('deposit-due-open')));
+      final id = (await tester.runAsync(() => repo.guestDeposits('yc')))!.single.id;
+      await _tap(tester, find.byKey(Key('deposit-use-$id')));
+      expect((await tester.runAsync(() => repo.guestDeposits('yc')))!.single.status, 'applied');
+      expect(find.byKey(Key('deposit-use-$id')), findsNothing);
       await _close(tester);
     });
   });
@@ -130,9 +139,9 @@ void main() {
   });
 
   testWidgets('廠商寫每月 25 號結帳：多一個開關，打開就記結到 25 號；改到一半按返回先問', (tester) async {
-    final repo = await _open(tester, VendorContactsScreen(membership: _member(Role.owner)));
-    final v = (await tester.runAsync(() => repo.vendorContacts('yc')))!.firstWhere((x) => x.closeDay == null && x.name.isNotEmpty);
-    await _tap(tester, find.textContaining(v.name).first);
+    const v = VendorContact(kind: 'monthly', name: '結帳日測試酒商', closeSupported: true);
+    final repo = await _open(tester, VendorContactsScreen(membership: _member(Role.owner)), before: (r) => r.saveVendorContact('yc', v));
+    await _tap(tester, find.textContaining(v.name));
     expect(find.text('修改廠商'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, '結帳日（選填）'), '每月 25 號');
     await _settle(tester);
