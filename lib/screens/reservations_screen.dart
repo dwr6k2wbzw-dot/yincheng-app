@@ -23,6 +23,7 @@ import '../widgets/content_width_limit.dart';
 import '../widgets/scroll_hides_fab.dart';
 import '../widgets/unsaved_guard.dart';
 import '../widgets/time_picker24.dart';
+import 'booked_impact.dart';
 import 'booking_assistant_screen.dart';
 import 'booking_import_screen.dart';
 import 'booking_page_screen.dart';
@@ -786,7 +787,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             if (r.lang == 'en') '英文客人',
             if (r.lang == 'ja') '日文客人',
             if ((r.note ?? '').isNotEmpty) '備註：${r.note}',
-            if (r.emailError != null) '確認信寄送失敗',
+            if (r.mailProblem case final p?) p,
           ].join('・'),
           style: const TextStyle(fontSize: AppType.small),
         ),
@@ -1093,18 +1094,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       return;
     }
     if (v == 'cancelled') {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('取消這筆訂位？'),
-          content: Text('${r.name}・${r.party} 位・${r.time}\n取消後名額會釋出（不會自動通知客人）。'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('取消訂位')),
-          ],
-        ),
-      );
-      if (ok != true) return;
+      final go = await askCancelOne(context, r);
+      if (go == null || !mounted) return;
+      await _cancelOne(r, go);
+      return;
     }
     // 未到也先問（第四份報告 #29：取消有確認、未到一點就生效；未到會記進熟客的未到次數）
     if (v == 'no_show') {
@@ -1201,9 +1194,58 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         expectUpdatedAt: r.updatedAtRaw, restoreAllowOver: restoring ? over : null);
     final done = await _run(() => save(allowOver), '已改成「${reservationStatusLabel[v]}」',
         restoreOver: restoring && !allowOver ? () => save(true) : null);
+    // 取消信已經寄給客人了又恢復：客人以為沒位子，請店家打電話（ops 0362）
+    if (done && v == 'confirmed' && r.status == 'cancelled' && mounted && await _toldCancelled(r) && mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          key: const Key('restore-call'),
+          title: const Text('記得打電話給客人'),
+          content: Text('${r.name} 已經收到取消的信，會以為沒有位子了。請打電話說訂位恢復了。'),
+          actions: [
+            if (r.phone.trim().isNotEmpty && !_hidePhone(r))
+              TextButton(onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'), child: const Text('打電話')),
+            FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了')),
+          ],
+        ),
+      );
+    }
     // 入座成功、還沒排桌：順便排桌（失敗就不開；Codex 審查）
     if (done && v == 'arrived' && r.tableIds.isEmpty && _tables.any((t) => t.active) && mounted) {
       await _assignTables(r);
+    }
+  }
+
+  /// 恢復之後，客人是不是已經收到取消信。看重讀回來的那筆：剛取消就按恢復時，手上這筆還沒寫「已寄」；
+  /// 還沒寄的那封資料庫會收回，留著的就是寄了、或正在寄
+  Future<bool> _toldCancelled(Reservation r) async {
+    try {
+      return (await _future).$2.any((x) => x.id == r.id && x.guestMail == 'cancel');
+    } catch (_) {
+      return r.guestMail == 'cancel' && r.guestMailSent;
+    }
+  }
+
+  /// 取消一筆，勾了就寄信通知客人（ops 0362，B-22）
+  Future<void> _cancelOne(Reservation r, CancelOne go) async {
+    try {
+      final row = (await _repo.cancelReservations(_store, [r], notify: go.notify, sorry: go.sorry, note: go.note)).firstOrNull;
+      if (!mounted) return;
+      switch (row?.result) {
+        case 'cancelled':
+          row!.mail == 'failed'
+              ? showMessage(context, '訂位取消了，但通知信沒寄出去，請打電話告訴客人', error: true)
+              : showMessage(context, row.mail == 'queued' ? '訂位取消了，通知信寄出中' : '已改成「${reservationStatusLabel['cancelled']}」');
+        case 'changed':
+          showMessage(context, '你打開之後，這筆訂位被別人改過了，已換成最新的，請再確認一次', error: true);
+        case 'already':
+          showMessage(context, '這筆已經取消過了');
+        default:
+          showMessage(context, '找不到這筆訂位，請重新整理', error: true);
+      }
+      _reload();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
     }
   }
 
@@ -1382,6 +1424,14 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   // 桌位清單照訂位那一天：改了日期要換成那天的（只有那天加開的、那天不開的都不一樣；GPT CR-BK-23）
   late List<ReservationTable> _tables = widget.tables;
   late DateTime _tablesDay = widget.existing?.date ?? widget.day;
+
+  /// 改了日期、時間、人數：要不要寄信告訴客人（ops 0362，B-22）
+  bool _mailGuest = true;
+  bool get _slotChanged {
+    final ex = widget.existing;
+    return ex != null && (!sameDay(ex.date, _date) || ex.time != _time || ex.party != _party);
+  }
+
   Future<bool> _loadTables() async {
     final day = _date;
     if (sameDay(day, _tablesDay)) return true;
@@ -1657,7 +1707,9 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
         if (!mounted) return;
       }
       final ex = widget.existing;
+      String? told; // 改了日期、時間、人數之後，客人知道了沒
       if (ex != null) {
+        final mail = _mailGuest;
         await repo.updateReservation(ex.id, {
           'slot_date': DateFormat('yyyy-MM-dd').format(date),
           'slot_time': time,
@@ -1668,6 +1720,10 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           'note': note.isEmpty ? null : note,
           'table_ids': tableIds,
         }, expectUpdatedAt: ex.updatedAtRaw);
+        // 信寄不出去不影響已經存好的修改，跟店家說要打電話
+        if (changed && ex.status == 'confirmed' && !ex.walkIn) {
+          told = email.isEmpty ? 'no_email' : !mail ? null : await repo.mailReservationChange(ex).catchError((_) => 'failed');
+        }
       } else {
         // 選了「現場客」：記成真的現場客（不佔網路訂位名額、不會被標未到；GPT CR-BK-07）
         Future<void> add(bool allowOver) async {
@@ -1707,7 +1763,15 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             context,
             walkInFull != null
                 ? '已新增現場客。$time 網路訂位已滿 ${widget.settings.maxGroupsPerSlot} 組，現場客另外加、不佔網路名額'
-                : (_editing ? '已儲存修改' : '已新增訂位'),
+                : !_editing
+                    ? '已新增訂位'
+                    : switch (told) {
+                        'queued' => '已儲存修改，通知信寄出中',
+                        'no_email' => '已儲存修改。這位客人沒有 Email，記得打電話告訴他',
+                        'failed' => '已儲存修改，但通知信沒寄出去，請打電話告訴客人',
+                        _ => '已儲存修改',
+                      },
+            error: told == 'failed',
             top: AppConfig.selfSignup);
         // 新增的回訂位那天，列表跳過去（修改清單 #39：新增別天的訂位，存完看不到）
         Navigator.pop(context, _editing ? true : date);
@@ -1905,13 +1969,32 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
               decoration: _inline
                   ? InputDecoration(
                       labelText: _contactOptional ? 'Email（選填）' : 'Email',
-                      helperText: _editing ? '修改不會另外寄信' : '填寫後只寄當天下午的提醒信',
+                      helperText: _editing ? null : '填寫後只寄當天下午的提醒信',
                       counterText: '')
                   : InputDecoration(
-                      labelText: _editing ? 'Email（選填；修改不會另外寄信）' : 'Email（選填；不寄確認信，會寄當天下午的提醒信）',
+                      labelText: _editing ? 'Email（選填）' : 'Email（選填；不寄確認信，會寄當天下午的提醒信）',
                       counterText: '')),
           const SizedBox(height: 12),
           TextField(controller: _note, maxLength: 200, maxLines: 2, decoration: const InputDecoration(labelText: '備註（選填）')),
+          // 改了日期、時間、人數才問：客人手上的確認信還是舊的（B-22）
+          if (_slotChanged && widget.existing!.status == 'confirmed' && !widget.existing!.walkIn)
+            ValueListenableBuilder(
+              valueListenable: _email,
+              builder: (context, v, _) => Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: v.text.trim().isEmpty
+                    ? Text('這位客人沒有 Email，存好後記得打電話告訴他。', key: const Key('edit-no-mail'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
+                    : CheckboxListTile(
+                        key: const Key('edit-notify'),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: _mailGuest,
+                        onChanged: _saving ? null : (x) => setState(() => _mailGuest = x ?? false),
+                        title: const Text('寄信通知客人'),
+                        subtitle: Text('信上寫新的時間、人數，和原本的', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      ),
+              ),
+            ),
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _saving ? null : _save,
@@ -2128,8 +2211,26 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
       return;
     }
     setState(() => _saving = true);
+    // 拿掉的時段已經有客人訂了：先問怎麼處理（B-14）。跟資料庫現在存的比（營業時間那一頁剛改的已經問過了）
+    final repo = AppScope.of(context).repo;
+    final store = widget.membership.storeId;
+    ReservationSettings cur = widget.settings;
     try {
-      await AppScope.of(context).repo.saveReservationSettings(widget.membership.storeId, {
+      cur = await repo.reservationSettings(store) ?? widget.settings;
+    } catch (_) {}
+    if (!mounted) return;
+    final gone = slotsRemoved(cur, _slots, _wdSlots);
+    final booked = await askBookedImpact(context, repo, store,
+        before: OpenPlan.of(cur),
+        after: OpenPlan(closed: {..._closedDays}, slots: _slots, weekdaySlots: _wdSlots),
+        what: gone.isEmpty ? '訂位設定改了' : '拿掉 ${gone.join('、')}');
+    if (!mounted) return;
+    if (booked == null) {
+      setState(() => _saving = false);
+      return;
+    }
+    try {
+      await repo.saveReservationSettings(store, {
         'enabled': _enabled,
         'slot_times': _slots,
         'weekday_slot_times': {for (final e in _wdSlots.entries) '${e.key}': e.value},
@@ -2148,10 +2249,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         'contact_note': _contact.text.trim().isEmpty ? null : _contact.text.trim(),
         if (_showContactI18n) 'contact_note_i18n': contactNoteI18nRow({for (final e in _contactI18n.entries) e.key: e.value.text}),
       });
-      if (mounted) {
-        showMessage(context, '已儲存訂位設定');
-        Navigator.pop(context, true);
-      }
+      if (mounted) await cancelBooked(context, repo, store, booked, saved: '已儲存訂位設定');
+      if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
         showMessage(context, friendlyError(e), error: true);
@@ -2525,7 +2624,11 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
     final u = _unread;
     if (u.isEmpty) return const SizedBox.shrink();
     final e = u.first;
-    final color = e.title == '訂位取消' ? AppColors.bad : (e.title == '改人數申請' ? AppColors.warn : AppColors.good);
+    final color = switch (e.title) {
+      '訂位取消' => AppColors.bad,
+      '新訂位' || '新電話訂位' => AppColors.good,
+      _ => AppColors.warn, // 改人數申請、通知信沒寄出去、今天不開放卻還有訂位
+    };
     // 公版總覽（2026-12-17）：新動態自己一列——上面是誰、幾點、幾位，下面小字是哪一種、多久以前（GPT P0-09）
     if (flat) {
       return InkWell(
@@ -3094,53 +3197,12 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
         }
       }
     }
-    // 這天已經有確認的訂位：先提醒要通知客人（掌櫃功能測試第二輪 #3：設成公休直接就存了，4 組照樣是已確認）
-    if (closed) {
-      List<Reservation> booked = const [];
-      try {
-        booked = [
-          for (final r in await _repo.reservations(widget.membership.storeId, pickedDay, pickedDay))
-            if (r.status == 'confirmed') r
-        ]..sort((a, b) => a.time.compareTo(b.time));
-      } catch (_) {
-        if (!mounted || !await askUnknownBookings(context, go: '仍要儲存')) return;
-      }
-      if (!mounted) return;
-      if (booked.isNotEmpty) {
-        final go = await showDialog<bool>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: Text('這天已經有 ${booked.length} 組訂位'),
-            content: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('設成不開放之後，這幾組不會自動取消，記得通知客人：'),
-                const SizedBox(height: 8),
-                for (final r in booked)
-                  ListTile(
-                    key: Key('closed-day-booked-${r.id}'),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: Text('${r.time}・${r.name}・${r.party} 位'),
-                    subtitle: r.phone.trim().isEmpty ? null : Text(r.phone),
-                    trailing: r.phone.trim().isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: '打電話給 ${r.name}',
-                            icon: const Icon(Icons.call_outlined),
-                            onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
-                          ),
-                  ),
-              ]),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要儲存')),
-            ],
-          ),
-        );
-        if (go != true || !mounted) return;
-      }
-    }
+    // 這天已經有客人訂了：先問要取消通知、還是留著（掌櫃功能測試第二輪 #3：設成公休直接就存了，4 組照樣是已確認；B-22）
+    final store = widget.membership.storeId;
+    final booked = !closed
+        ? const BookedChoice()
+        : await askBookedDays(context, _repo, store, [pickedDay]);
+    if (booked == null || !mounted) return;
     try {
       await _repo.saveSpecialDay(
           widget.membership.storeId,
@@ -3155,7 +3217,8 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
             maxLarge: closed ? null : opt(large),
           ));
       if (!mounted) return;
-      showMessage(context, '已儲存');
+      await cancelBooked(context, _repo, store, booked, saved: '已儲存');
+      if (!mounted) return;
       setState(() => _future = _load());
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -3163,10 +3226,22 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
   }
 
   Future<void> _delete(ReservationSpecialDay d) async {
-    try {
-      await _repo.deleteSpecialDay(widget.membership.storeId, d.day, expectUpdatedAt: d.updatedAtRaw);
+    final store = widget.membership.storeId;
+    // 這天本來是每週公休、另外設成開放的：刪掉就變回公休，已經訂的客人一樣先問（B-14）
+    var weeklyOff = false;
+    if (!d.closed) {
+      try {
+        weeklyOff = (await _repo.reservationSettings(store))?.closedWeekdays.contains(d.day.weekday) ?? false;
+      } catch (_) {}
       if (!mounted) return;
-      showMessage(context, '已刪除，這天照平常開放');
+    }
+    final booked = !weeklyOff ? const BookedChoice() : await askBookedDays(context, _repo, store, [d.day], why: '變回公休');
+    if (booked == null || !mounted) return;
+    try {
+      await _repo.deleteSpecialDay(store, d.day, expectUpdatedAt: d.updatedAtRaw);
+      if (!mounted) return;
+      await cancelBooked(context, _repo, store, booked, saved: weeklyOff ? '已刪除，這天照每週公休' : '已刪除，這天照平常開放');
+      if (!mounted) return;
       setState(() => _future = _load());
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);

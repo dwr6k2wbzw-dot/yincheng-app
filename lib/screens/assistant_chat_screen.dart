@@ -30,7 +30,9 @@ class AssistantConfig {
   /// 套用成功的提示
   final String applied;
   final Future<AssistReply> Function(String message, List<AssistTurn> history) ask;
-  final Future<void> Function(String request, List<AssistChange> changes) apply;
+
+  /// 套用；回 false＝套用前問了一題、他按了「回去」，沒有套用
+  final Future<Object?> Function(String request, List<AssistChange> changes) apply;
   final Future<List<AssistRecord>> Function() history;
   /// 改回去；回傳字串＝要跟老闆說的話（例如過去的日子沒改回，CR-AI-25），其他（null、void）＝都改回了
   final Future<Object?> Function(String id) undo;
@@ -110,8 +112,8 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       _error = null;
     });
     try {
-      await _cfg.apply(_requestFor(t), t.reply!.changes);
-      if (!mounted) return;
+      final ok = await _cfg.apply(_requestFor(t), t.reply!.changes);
+      if (!mounted || ok == false) return;
       setState(() => t.applied = true);
       showMessage(context, _cfg.applied);
     } catch (e) {

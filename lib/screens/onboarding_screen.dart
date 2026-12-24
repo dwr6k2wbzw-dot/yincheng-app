@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/booking_link_sheet.dart';
 import '../widgets/slug_input.dart';
+import '../widgets/time_picker24.dart';
 import 'booking_page_screen.dart';
 import 'staff_screen.dart';
 import 'onboarding_action_bar.dart';
@@ -62,6 +63,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   // 每個時段最多幾組（ops 0219）：先放建議值，空白＝不限（掌櫃功能測試第二輪 #5：預設不限，新店沒去設就會超收）
   final _slotGroups = TextEditingController(text: '$suggestedSlotGroups');
   final _guests = TextEditingController();
+  // 當天訂位收到幾點：沒改過就跟著時段走（最後時段前 1 小時）；一組最多幾位、開放幾天也寫出來（A-08）
+  String? _cutoff;
+  String? get _cutoffNow => _cutoff ?? suggestedSameDayCutoff(_slots, bizCutoff: bizCutoffMinutes);
+  final _party = TextEditingController(text: '6');
+  final _days = TextEditingController(text: '14');
   // 訂位時段照建店時選的店型（ops 0185 記在資料庫；舊的店記在這支手機，見 initState）
   late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.ofStore(widget.membership.storeId).storeKind)];
   final Set<int> _closed = {};
@@ -89,7 +95,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _slugNoteTimer?.cancel();
-    for (final c in [_name, _address, _phone, _slug, _groups, _guests, _slotGroups]) {
+    for (final c in [_name, _address, _phone, _slug, _groups, _guests, _slotGroups, _party, _days]) {
       c.dispose();
     }
     super.dispose();
@@ -186,7 +192,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final (groups, gErr) = parseDayLimit(_groups.text, 500, '每天最多幾組');
     final (guests, pErr) = parseDayLimit(_guests.text, 2000, '每天最多幾位');
     final (slotGroups, sErr) = parseDayLimit(_slotGroups.text, 999, '每個時段最多幾組');
+    int? within(TextEditingController c, int max) => switch (int.tryParse(c.text.trim())) { final n? when n >= 1 && n <= max => n, _ => null };
+    final party = within(_party, 50), days = within(_days, 60);
     setState(() {
+      _err['party'] = party == null ? '請填 1～50' : null;
+      _err['days'] = days == null ? '請填 1～60' : null;
       _err['slug'] = slugErr;
       if (slugErr != null) _slugOpen = true;
       _err['slots'] = _slots.isEmpty ? '至少要有一個訂位時段' : null;
@@ -203,6 +213,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       gErr,
       pErr,
       sErr,
+      _err['party'],
+      _err['days'],
     ].any((e) => e != null)) {
       return;
     }
@@ -245,6 +257,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         closedWeekdays: (_closed.toList()..sort()),
         maxGroups: groups,
         maxGuests: guests,
+        sameDayCutoff: _cutoffNow,
+        maxParty: party,
+        daysAhead: days,
       );
       // 每個時段最多幾組：建好之後另外存（資料庫還沒有這一欄就略過）
       if (slotGroups != null) {
@@ -335,6 +350,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _slots = normalizeSlots([..._slots, ...picked]);
       _err['slots'] = _slots.length > 48 ? '訂位時段最多 48 個' : null;
     });
+  }
+
+  Future<void> _pickCutoff() async {
+    final p = _cutoffNow!.split(':');
+    final t = await pickTime24(context, TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1])), help: '當天訂位收到幾點');
+    if (t == null || !mounted) return;
+    setState(() => _cutoff = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
   }
 
   Future<void> _openBookingPage() async {
@@ -605,6 +627,36 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             errorMaxLines: 3,
           ),
         ),
+        const SizedBox(height: 24),
+        _label('當天訂位收到幾點', '過了這個時間，客人當天就不能在網路上訂'),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const Key('onboard-cutoff'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), alignment: Alignment.centerLeft),
+          onPressed: _slots.isEmpty ? null : _pickCutoff,
+          icon: const Icon(Icons.schedule, size: 20),
+          label: Text(switch (_cutoffNow) {
+            null => '先選好時段',
+            final t => '${cutoffText(t)}${_cutoff == null ? '，最後時段前 1 小時' : ''}',
+          }),
+        ),
+        const SizedBox(height: 24),
+        _label('一組人數、開放天數', '超過的請客人直接聯絡店家'),
+        const SizedBox(height: 8),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final (key, c, label) in [('party', _party, '一組最多幾位'), ('days', _days, '開放幾天內')]) ...[
+            if (key == 'days') const SizedBox(width: 12),
+            Expanded(
+              child: NumberField(
+                key: Key('onboard-$key'),
+                controller: c,
+                grouping: false,
+                negative: '不能打負號',
+                decoration: InputDecoration(labelText: label, errorText: _err[key]),
+              ),
+            ),
+          ],
+        ]),
         if (AppConfig.selfSignup) _slugAdvanced(slug),
         if (_err['other'] != null) ...[
           const SizedBox(height: 16),

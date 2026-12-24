@@ -149,6 +149,8 @@ void main() {
         [1, 3],
         8
       ]);
+      // 沒另外選的：當天收到最後時段前 1 小時（原本一律下午 5 點）、一組 6 位、開放 14 天（A-08、ops 0362）
+      expect([s.sameDayCutoff, s.maxParty, s.daysAhead], ['19:00', 6, 14]);
       expect((await repo.bookingProfile(id))!.title, {'zh': '巷口小酒館'});
       st = await repo.onboardingStatus(id);
       expect([st.booking, st.slug, st.page], [true, 'moon-bar', false]);

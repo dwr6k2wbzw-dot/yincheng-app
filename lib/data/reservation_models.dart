@@ -189,6 +189,9 @@ class Reservation {
   final bool autoNoshow; // ops 0219（公版）：超過保留時間系統自動標的未到（不算進未到次數）
   /// ops 0244（公版）：過了訂位時間還沒入座，等店家確認來了還是沒來（狀態照舊是已確認）
   final bool noshowCheck;
+  /// ops 0362 店家取消、更改時寄給客人的信：cancel／change（沒有＝null）；[guestMailSent]＝已經寄出去
+  final String? guestMail;
+  final bool guestMailSent;
   const Reservation({
     required this.id,
     required this.date,
@@ -216,6 +219,8 @@ class Reservation {
     this.importBatchId,
     this.autoNoshow = false,
     this.noshowCheck = false,
+    this.guestMail,
+    this.guestMailSent = false,
   });
   factory Reservation.fromRow(Map<String, dynamic> r) => Reservation(
         id: r['id'] as String,
@@ -244,6 +249,8 @@ class Reservation {
         importBatchId: r['import_batch_id'] as String?,
         autoNoshow: r['auto_noshow'] as bool? ?? false,
         noshowCheck: r['noshow_check'] as bool? ?? false,
+        guestMail: (r['guest_mail'] as Map?)?['kind'] as String?,
+        guestMailSent: r['guest_mail_sent_at'] != null,
       );
 
   /// 0091 來源顯示名稱（網路訂位才有；null＝不知道從哪裡來）
@@ -262,7 +269,7 @@ class Reservation {
   Reservation copyWith({String? status, String? note, bool clearNote = false, List<String>? tableIds, DateTime? seatedAt,
           bool clearSeated = false, DateTime? clearedAt, bool clearCleared = false, int? party, String? partyRequestStatus, DateTime? hiddenAt, bool clearHidden = false,
           int? requestedParty, bool clearPartyRequest = false,
-          DateTime? date, String? time, String? name, String? phone, String? email, bool clearEmail = false}) =>
+          DateTime? date, String? time, String? name, String? phone, String? email, bool clearEmail = false, String? guestMail, bool? guestMailSent}) =>
       Reservation(
         id: id, date: date ?? this.date, time: time ?? this.time, party: party ?? this.party, name: name ?? this.name,
         phone: phone ?? this.phone, email: clearEmail ? null : (email ?? this.email),
@@ -279,12 +286,33 @@ class Reservation {
         autoNoshow: status != null && status != this.status ? false : autoNoshow,
         // 改了狀態、按入座就不用再確認（同資料庫 0244 的觸發器）
         noshowCheck: (status != null && status != this.status) || (seatedAt != null && this.seatedAt == null) ? false : noshowCheck,
+        guestMail: guestMail ?? this.guestMail, guestMailSent: guestMailSent ?? this.guestMailSent,
       );
   bool get partyPending => partyRequestStatus == 'pending' && requestedParty != null && status == 'confirmed';
   bool get active => status == 'confirmed' || status == 'arrived';
 
   /// 待確認：過了時間還沒入座、店家還沒說來了還是沒來（ops 0244）
   bool get needsCheck => noshowCheck && status == 'confirmed' && seatedAt == null;
+
+  /// 可以寄信通知（取消、改時間）：還沒到的訂位、不是現場客、有留 Email（ops 0362，跟資料庫同一套）
+  bool canMail(DateTime taipeiWallNow) =>
+      status == 'confirmed' && !walkIn && (email ?? '').isNotEmpty && (reservationAt(this)?.isAfter(taipeiWallNow) ?? false);
+
+  /// 寄信出了什麼問題（清單上那一行小字）；沒有問題回 null
+  String? get mailProblem => emailError == null
+      ? null
+      : guestMail != null && !guestMailSent
+          ? '${guestMail == 'cancel' ? '取消' : '更改'}通知信沒寄出去，請打電話'
+          : '確認信寄送失敗';
+}
+
+/// 店家取消訂位的結果（ops 0362），一筆一個。
+/// [result]：cancelled 取消了／already 本來就取消了／changed 剛剛被別人改過、沒有動／gone 找不到。
+/// [mail]：queued 信交出去了／no_email 沒有 Email／failed 寄不出去／off 不用寄
+class StaffCancelRow {
+  const StaffCancelRow(this.id, this.result, this.mail);
+  final String id, result, mail;
+  factory StaffCancelRow.fromRow(Map<String, dynamic> r) => StaffCancelRow(r['id'] as String, r['result'] as String, r['mail'] as String);
 }
 
 const reservationStatusLabel = {'confirmed': '已確認', 'arrived': '已入座', 'no_show': '未到', 'cancelled': '已取消'};
@@ -302,7 +330,7 @@ const seatEarlyAskMinutes = 60;
 /// 新版通知由資料庫保留各次結果。尚待確認的通知若能核對同一次申請，顯示剛讀到的結果。
 /// 舊通知沒有序號，訂位若已有多次申請，不能憑相同人數推測結果。
 String? reservationNoticeBody(String title, String? body, Reservation? r, {int? requestSeq}) {
-  if (body == null || r == null) return body;
+  if (body == null || r == null || title == '通知信沒寄出去') return body;
   const pending = '，待確認';
   final waiting = body.endsWith(pending);
   final text = waiting ? body.substring(0, body.length - pending.length) : body;

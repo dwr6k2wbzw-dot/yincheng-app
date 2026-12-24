@@ -61,7 +61,7 @@ void main() {
     }
     final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
     expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 14, reason: '點單的說明有幾篇，名單就要幾個');
-    expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 9);
+    expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 11);
   });
 
   test('商圈的說明只給看得到商圈的人（老闆 2026-12-23）', () {
