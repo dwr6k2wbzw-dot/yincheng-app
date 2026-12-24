@@ -98,6 +98,7 @@ class _CountSheetState extends State<_CountSheet> {
           onChanged: (_) => setState(() => _err = null),
           decoration: InputDecoration(labelText: '抽屜裡一共多少', prefixText: '\$ ', errorText: _err),
         ),
+        const SizedBox(height: 6),
         CheckboxListTile(
           key: const Key('pos-count-take'),
           contentPadding: EdgeInsets.zero,
@@ -107,6 +108,7 @@ class _CountSheetState extends State<_CountSheet> {
           title: Text(fl > 0 ? '點完把錢收走，抽屜只留找零金' : '點完把錢收走'),
           subtitle: _take && _v != null ? Text('收走 ${ntd(_taken)}', style: const TextStyle(fontSize: AppType.small)) : null,
         ),
+        const SizedBox(height: 6),
         TextField(
             key: const Key('pos-count-note'), controller: _note, maxLength: 60, decoration: const InputDecoration(labelText: '說明（不一定要填）', hintText: '例如 早班')),
         const SizedBox(height: 4),
@@ -145,7 +147,8 @@ class PosCashCountList extends StatelessWidget {
           if (c.cashFloat > 0) row('找零金', ntd(c.cashFloat)),
           row('今天到這時候應有的現金', ntd(c.expected)),
           row('這一班', PosCashCount.diffText(c.shiftDiff), color: c.shiftDiff <= -0.5 ? AppColors.bad : null),
-          row('今天到這時候', PosCashCount.diffText(c.diff), color: c.diff <= -0.5 ? AppColors.bad : null),
+          // 當天第一次點的，整天跟這一班是同一個數字，不用寫兩次
+          if ((c.diff - c.shiftDiff).abs() >= 0.5) row('今天到這時候', PosCashCount.diffText(c.diff), color: c.diff <= -0.5 ? AppColors.bad : null),
           if (c.taken > 0) row('收走', ntd(c.taken)),
           if (c.note != null) Padding(padding: const EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: Text(c.note!))),
         ]),

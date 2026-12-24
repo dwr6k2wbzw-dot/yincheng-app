@@ -57,7 +57,7 @@ class _PosDayEventsScreenState extends State<PosDayEventsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('${dateText(widget.day)}　打折、退款、取消')),
+        appBar: AppBar(title: const Text('打折、退款、取消')),
         body: FutureBuilder<PosDayEvents>(
           future: _future,
           builder: (context, snap) {
@@ -68,7 +68,8 @@ class _PosDayEventsScreenState extends State<PosDayEventsScreen> {
             final d = snap.data!;
             if (d.isEmpty) return Center(child: Text('這天沒有打折、退款、取消', style: TextStyle(color: AppColors.muted)));
             int sum(List<PosDayEvent> l) => l.fold(0, (s, e) => s + e.amount);
-            return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+            return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
+              Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(dateText(widget.day), style: TextStyle(color: AppColors.muted))),
               if (d.discounts.isNotEmpty)
                 _section('打折、招待 ${d.discounts.length} 張，少收 ${ntd(sum(d.discounts))}', [
                   for (final e in d.discounts)

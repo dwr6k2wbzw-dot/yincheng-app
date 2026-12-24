@@ -11,6 +11,12 @@ import '../theme.dart';
 import 'common.dart';
 import 'read_only.dart';
 
+/// 有好幾家店：先問別家店是不是點單的（App 剛打開只知道現在這一家），問到了按鈕自己出現
+void askPosMenuCopySources(BuildContext context, Membership m) {
+  final state = AppScope.of(context);
+  if (m.isManager && state.memberships.any((x) => x.storeId != m.storeId && x.isManager)) state.loadAllOrderModes().ignore();
+}
+
 /// 可以照哪幾家：自己也是老闆、店長，而且有用點單的其他店
 List<Membership> posMenuCopySources(BuildContext context, Membership m) {
   if (!m.isManager) return const [];
@@ -89,7 +95,8 @@ class PosMenuCopyDialog extends StatelessWidget {
             [
               if (plan.same > 0) '${plan.same} 樣本來就一樣。',
               if (plan.extra > 0) '這家自己多的 ${plan.extra} 樣不動。',
-              '照片和今天賣完的也不動。',
+              if (plan.changes.isNotEmpty || plan.same > 0) '這家的照片、今天賣完的不動。',
+              if (plan.adds.isNotEmpty) '新加的沒有照片，要另外放。',
             ].join(),
             style: muted),
       ]),

@@ -127,7 +127,7 @@ class _PosSplitSheetState extends State<PosSplitSheet> {
                 grouping: false,
                 maxDigits: 7,
                 style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.figure),
-                decoration: const InputDecoration(prefixText: '\$ ', hintText: '\$ 多少'),
+                decoration: const InputDecoration(prefixText: '\$ ', hintText: '多少'),
                 onChanged: (_) => _change(() => r.typed = r.ctl.text.trim().isNotEmpty),
               ),
             ),

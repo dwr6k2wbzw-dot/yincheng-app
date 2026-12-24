@@ -459,6 +459,7 @@ class _PosScreenState extends State<PosScreen>
       _cartRestored = true;
       await _changeParked((now) => now);
       _maybeAutoFull();
+      if (mounted && _menu!.isEmpty) askPosMenuCopySources(context, widget.membership);
     } catch (e) {
       if (mounted) setState(() => _err = e);
     }
@@ -1770,6 +1771,7 @@ class _PosScreenState extends State<PosScreen>
     final catBar = SizedBox(
       height: wide ? 52 : 60,
       child: ListView(
+          key: const Key('pos-cats'),
           scrollDirection: wide ? Axis.vertical : Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           children: [
@@ -2687,7 +2689,7 @@ class _PosScreenState extends State<PosScreen>
                   // 收款鈕排成一排、左右滑，結帳區不往上長（老闆 2026-12-17「明細擋到菜單」）
                   SizedBox(
                     height: 44,
-                    child: ListView(controller: _chipCtl, scrollDirection: Axis.horizontal, children: [
+                    child: ListView(key: const Key('pos-pay-row'), controller: _chipCtl, scrollDirection: Axis.horizontal, children: [
                       for (final w in <Widget>[
                     // 先放著的單：沒有在點的時候排第一個，一下就拿得回來
                     if (empty && _parked.isNotEmpty) _parkedChip(),
@@ -3408,6 +3410,8 @@ class _PosScreenState extends State<PosScreen>
               switch (v) {
                 case 'day':
                   showPosDaySheet(context, m, cashFloat: _settings.cashFloat);
+                case 'count':
+                  showPosCashCount(context, m, cashFloat: _settings.cashFloat ?? 0);
                 case 'big':
                   _stepCols(-1);
                 case 'small':
@@ -3429,7 +3433,10 @@ class _PosScreenState extends State<PosScreen>
               }
             },
             itemBuilder: (c) => [
-              if (today != null) PopupMenuItem(key: const Key('pos-day'), value: 'day', child: Text('今日 $today')),
+              if (today != null)
+                PopupMenuItem(key: const Key('pos-day'), value: 'day', child: Text('今日 $today'))
+              else if (_settings.cashFloat != null)
+                const PopupMenuItem(value: 'count', child: Text('交班點錢')),
               if (onBoard && _station.isAll && _tab == PosBoardTab.active)
                 _doneAllItem(posDoneAllTargets(_board(PosBoardTab.active), DateTime.now()).length),
               if (rail) ...[

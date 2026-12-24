@@ -352,7 +352,7 @@ void main() {
     // 先只放點現金那一段：收款方式、營收分類都收起來
     expect(find.byKey(const Key('cash-counted')), findsOneWidget);
     expect(find.text('收款方式'), findsNothing);
-    expect(find.text('應有現金'), findsOneWidget);
+    expect(find.text('應該要有'), findsOneWidget);
     await _tap(tester, find.text('存好'));
     expect(find.textContaining('填一下抽屜裡點到多少現金'), findsOneWidget, reason: '沒填不會存');
     await tester.enterText(find.byKey(const Key('cash-counted')), '45');

@@ -60,7 +60,7 @@ void main() {
       expect(helpShows(t, pos: false), isFalse, reason: t);
     }
     final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
-    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 20, reason: '點單的說明有幾篇，名單就要幾個');
+    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 26, reason: '點單的說明有幾篇，名單就要幾個');
     expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 13);
   });
 
@@ -70,7 +70,11 @@ void main() {
       for (final (q, want) in [
         ('離職', '員工離職了怎麼辦？'), ('報稅', '報稅、給會計師的資料在哪裡？'), ('會計師', '報稅、給會計師的資料在哪裡？'), ('發票', '可以開發票嗎？'),
         ('打平', '「打平」是什麼意思？'), ('鎖帳', '可以鎖帳嗎？怕舊的數字被改到'), ('電腦', '可以用電腦嗎？換手機要搬資料嗎？'),
-        ('換手機', '可以用電腦嗎？換手機要搬資料嗎？'), ('權限', '不想讓某個人看到營收，權限怎麼設？'), ('解約', '不想用了，怎麼解約？'),
+        ('換手機', '可以用電腦嗎？換手機要搬資料嗎？'),
+        if (pos) ...[
+          ('拆帳', '一張單可以分開付嗎？'), ('交班', '早班、晚班怎麼各自點錢？'), ('換桌', '客人改時間來拿、換桌，怎麼改？'),
+          ('掛單', '客人還在想，可以先幫下一位點嗎？'), ('外送費', '菜單上沒有的東西，怎麼點？'), ('第二家店', '開第二家店，菜單要重打一次嗎？'),
+        ], ('權限', '不想讓某個人看到營收，權限怎麼設？'), ('解約', '不想用了，怎麼解約？'),
       ]) {
         expect(hit(q), contains(want), reason: 'pos=$pos $q');
       }

@@ -36,8 +36,14 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_asked) {
+      _asked = true;
+      askPosMenuCopySources(context, widget.membership);
+    }
     if (_menu == null && _err == null) _load();
   }
+
+  bool _asked = false;
 
   Future<void> _load() async {
     try {

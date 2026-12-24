@@ -1747,10 +1747,12 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           ),
           InputDecorator(
             key: const Key('cash-diff'),
-            decoration: InputDecoration(labelText: diff == null ? '應有現金' : (diff > 0 ? '溢收' : diff < 0 ? '短收' : '現金對得上'),
+            decoration: InputDecoration(
+                labelText: diff == null ? (_setup == null ? '應有現金' : '應該要有') : (diff > 0 ? '溢收' : diff < 0 ? '短收' : '現金對得上'),
                 border: InputBorder.none, filled: false),
             child: Text(
-              diff == null ? ntd(d.cashDue ?? 0) : ntd(diff.abs()),
+              // 點單的店填抽屜裡全部的錢：旁邊也寫全部應該有多少，兩個數字才能比
+              diff == null ? ntd(_setup == null ? d.cashDue ?? 0 : posDrawerOf(d.cashDue ?? 0, _setup!)) : ntd(diff.abs()),
               style: TextStyle(
                   fontSize: AppType.title,
                   fontFeatures: tabular,
@@ -1775,10 +1777,16 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             _setup == null
                 ? '打烊點抽屜的錢，先扣掉備用的找零金。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。'
                 : [
-                    '把抽屜裡的錢全部數一數，不用自己扣找零金',
-                    if (_setup!.cashFloat > 0) '（${ntd(_setup!.cashFloat)}）',
-                    if (_setup!.taken > 0) '，交班收走的 ${ntd(_setup!.taken)} 也會加回來',
-                    '。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。',
+                    '把抽屜裡的錢全部數一數就好。',
+                    if (_setup!.cashFloat > 0 || _setup!.taken > 0)
+                      [
+                        '應該要有的＝',
+                        if (_setup!.cashFloat > 0) '找零金 ${ntd(_setup!.cashFloat)} ＋ ',
+                        '收的現金 ${ntd(d.cashDue ?? 0)}',
+                        if (_setup!.taken > 0) ' − 交班收走的 ${ntd(_setup!.taken)}',
+                        '。',
+                      ].join(),
+                    '差多少會記成短收或溢收，算進本月損益。',
                   ].join(),
             key: const Key('cash-count-help'),
             style: muted),
