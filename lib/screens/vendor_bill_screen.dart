@@ -369,7 +369,8 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
     if (member == null || storeReadOnly(context)) return;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => PurchaseFormScreen(membership: member, forVendor: (widget.vendor, widget.month), vendorBillFrom: _check?.from),
+        builder: (_) => PurchaseFormScreen(
+            membership: member, forVendor: (widget.vendor, widget.month), vendorBillFrom: _check?.from, vendorBillTo: _check?.to),
       ),
     );
     if (saved == true) await _purchasesChanged();

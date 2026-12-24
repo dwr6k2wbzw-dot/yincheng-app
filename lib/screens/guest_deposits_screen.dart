@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -10,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
 import '../widgets/stale_dialog.dart';
+import '../widgets/unsaved_guard.dart';
 
 /// 客人先付的訂金（公版的老闆、店長；C-26）：誰先付了多少、哪天來、用掉了沒有
 class GuestDepositsScreen extends StatefulWidget {
@@ -43,6 +45,7 @@ class _GuestDepositsScreenState extends State<GuestDepositsScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      enableDrag: false, // 往下滑會跳過「還沒儲存」的提醒
       backgroundColor: AppColors.card,
       builder: (_) => _DepositSheet(storeId: _store, deposit: d),
     );
@@ -192,6 +195,14 @@ class _DepositSheetState extends State<_DepositSheet> {
   late DateTime? _settled = _was?.settledOn;
   String? _nameErr, _amountErr, _dateErr;
   bool _busy = false;
+  late final List<Object?> _start = _now; // 打開時的內容：沒改過就直接關
+  List<Object?> get _now => [_name.text, _amount.text, _note.text, _received, _event, _method, _status, _settled];
+
+  @override
+  void initState() {
+    super.initState();
+    _start;
+  }
 
   @override
   void dispose() {
@@ -288,7 +299,10 @@ class _DepositSheetState extends State<_DepositSheet> {
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      UnsavedGuard(dirty: () => !listEquals(_now, _start), busy: _busy, child: _form(context));
+
+  Widget _form(BuildContext context) {
     final today = bizToday();
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45);
     return Padding(

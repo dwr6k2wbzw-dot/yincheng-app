@@ -56,7 +56,12 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   Membership get _m => widget.membership;
   Membership? get _acct => _m.sees('accounts') ? _m.inArea('accounts') : null; // 帳務那一塊的身分
   bool get _owner => _acct?.role == Role.owner;
-  bool _money(String area) => _m.sees(area) && AppScope.of(context).canSeeMoney(_m, area: area);
+  /// 看不看得到這一塊的錢：照打開之後的身分（兼職、調酒師也可以被打開；Codex P2）
+  bool _money(String area) {
+    final m = _m.inArea(area);
+    return m != null && _m.sees(area) && AppScope.of(context).canSeeMoney(m, area: area);
+  }
+
   bool get _rev => _money('revenue');
   bool get _pur => _money('purchases');
   /// 損益要營收、進貨都看得到才算得對（同總覽）

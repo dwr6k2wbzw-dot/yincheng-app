@@ -1013,14 +1013,15 @@ class PurchaseFormScreen extends StatefulWidget {
     this.billMonth,
     this.forVendor,
     this.vendorBillFrom,
+    this.vendorBillTo,
   });
   final Membership membership;
 
   /// 廠商核對頁按「新增進貨」：廠商先填好，日期先放在正在核對的那個月（照送貨單改）
   final (String, DateTime)? forVendor;
 
-  /// 那家廠商這一期從哪天的單子開始（設了每月結到幾號才有；ops 0370）
-  final DateTime? vendorBillFrom;
+  /// 那家廠商這一期從哪天的單子開始、到哪天（設了每月結到幾號才有；ops 0370）
+  final DateTime? vendorBillFrom, vendorBillTo;
 
   /// 廠商核對頁只帶入待補登的資料，仍由人確認收貨、選類別、存進貨。
   final String? initialVendor;
@@ -1337,7 +1338,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final (vendor, month) = widget.forVendor!;
     _vendor.text = vendor;
     // 今天不在那一期：放最後一天（月底，或廠商的結帳日），忘了改也不會記到別期的帳
-    final p = billPeriod(month, widget.vendorBillFrom);
+    final p = billPeriod(month, widget.vendorBillFrom, widget.vendorBillTo);
     if (_date!.isBefore(p.from) || _date!.isAfter(p.to)) _date = p.to;
   }
 

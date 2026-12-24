@@ -3047,17 +3047,28 @@ class SupabaseRepository implements Repository {
   Future<List<Purchase>> billPurchases(String storeId, DateTime month) async {
     if (!AppConfig.selfSignup) return monthPurchases(storeId, month);
     final m = DateTime(month.year, month.month);
-    final r = await Future.wait<dynamic>([
-      monthPurchases(storeId, m),
-      // 上個月結帳日之後進的（沒設結帳日的店是空的，不用多讀一個月）；資料庫還沒有那張表就當沒有
-      _db
-          .from('purchase_bill_shifts')
-          .select('purchase_id')
-          .eq('store_id', storeId)
-          .eq('bill_month', _day.format(m))
-          .onError<PostgrestException>((_, __) => <Map<String, dynamic>>[]),
-    ]);
-    final ids = {for (final x in r[1] as List<Map<String, dynamic>>) x['purchase_id'] as String};
+    // 上個月結帳日之後進的（沒設結帳日的店是空的，不用多讀一個月）；一頁 500 筆讀到完（Codex P2）。資料庫還沒有那張表就當沒有
+    Future<Set<String>> shifted() async {
+      final out = <String>{};
+      try {
+        while (true) {
+          final page = await _db
+              .from('purchase_bill_shifts')
+              .select('purchase_id')
+              .eq('store_id', storeId)
+              .eq('bill_month', _day.format(m))
+              .order('purchase_id')
+              .range(out.length, out.length + 499);
+          out.addAll([for (final x in page) x['purchase_id'] as String]);
+          if (page.length < 500) return out;
+        }
+      } on PostgrestException {
+        return const {};
+      }
+    }
+
+    final r = await Future.wait<dynamic>([monthPurchases(storeId, m), shifted()]);
+    final ids = r[1] as Set<String>;
     return [
       for (final p in r[0] as List<Purchase>) if (p.billMonth == null || p.billMonth == m) p,
       if (ids.isNotEmpty)
