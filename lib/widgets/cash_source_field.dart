@@ -27,7 +27,7 @@ class CashSourceField extends StatelessWidget {
       : switch (value.from) {
           CashFrom.drawer => '打烊點現金時，應有現金會扣掉這筆，不會變成短收。',
           CashFrom.petty => '從店裡的零用金扣。放了多少錢進去，在「帳務」的零用金記。',
-          CashFrom.staff => '會列在「帳務」的員工代墊，還了再打勾。',
+          CashFrom.staff => '會列在「帳務」的員工代墊，還他錢的時候到那裡記。',
           CashFrom.other => '老闆自己付的，不影響收銀機和零用金。',
         };
 
@@ -75,7 +75,7 @@ class CashSourceField extends StatelessWidget {
             error ??
                 (value.repaidOn == null
                     ? _hint
-                    : '${value.repaidOn!.month}/${value.repaidOn!.day} 已經還給${value.person}了。要改這一筆，先到「帳務」的員工代墊取消「已還」。'),
+                    : '${value.repaidOn!.month}/${value.repaidOn!.day} 已經還給${value.person}了。要改這一筆，先到「帳務」的員工代墊按「改回還沒還」。'),
             key: const Key('cash-hint'),
             style: error == null ? muted : muted.copyWith(color: AppColors.bad)),
       ]),

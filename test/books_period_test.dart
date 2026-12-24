@@ -3,6 +3,7 @@ import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/books_period.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/month_books.dart';
 import 'package:yincheng_ops/data/pl_statement.dart';
 import 'package:yincheng_ops/services/period_xlsx.dart';
 
@@ -73,11 +74,19 @@ void main() {
       }
     });
     test('哪個月還缺資料寫得出來', () => expect(p.warnings, ['11 月：尚未輸入租金']));
-    test('前面什麼都沒有的月份拿掉，中間空的留著', () {
-      final m = [for (var i = 1; i <= 4; i++) DateTime(2026, i)];
-      final x = trimEmptyStart(m, [st(1), st(2, drinks: 5), st(3), st(4, drinks: 6)]);
-      expect([for (final d in x.months) d.month], [2, 3, 4]);
-      expect(trimEmptyStart(m, [st(1), st(2), st(3), st(4)]).months.single.month, 4);
+    test('還沒開店的月份拿掉（沿用的房租、每月固定不算有帳），中間空的留著', () {
+      MonthBooks book(int m, {double revenue = 0, double? rent, bool carried = false, List<ExpenseItem> items = const []}) => MonthBooks()
+        ..month = DateTime(2026, m)
+        ..summary = summaryFromRows({'revenue': revenue}, null, DateTime(2026, m))
+        ..recurring = [RecurringExpenseItem(id: 'r', name: '網路費', category: 'misc', amount: 1299)]
+        ..items = items
+        ..fixed = FixedCosts(rent: rent)
+        ..rentCarriedFrom = carried ? DateTime(2025, 12) : null;
+      List<int> months(List<MonthBooks> b) => [for (final x in fromFirstMonth(b)) x.month.month];
+      expect(months([book(1), book(2, rent: 60000, carried: true), book(3, revenue: 5), book(4), book(5, revenue: 6)]), [3, 4, 5]);
+      expect(months([book(1), book(2, rent: 60000), book(3, revenue: 5)]), [2, 3], reason: '開店前先付的房租也是帳');
+      expect(months([book(1, items: [ExpenseItem(id: 'e', name: '裝潢', category: 'misc', amount: 1)]), book(2)]), [1, 2]);
+      expect(months([book(1), book(2)]), isEmpty);
     });
     test('Excel：一個月一欄、最後合計和占營收；缺資料的寫在最下面', () {
       final sh = Excel.decodeBytes(buildPeriodXlsx(p, title: '示範店　2026 年 損益表'))['損益表'];

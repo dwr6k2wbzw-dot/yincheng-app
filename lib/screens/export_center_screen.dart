@@ -7,7 +7,6 @@ import '../app_state.dart';
 import '../data/books_period.dart';
 import '../data/models.dart';
 import '../data/month_books.dart';
-import '../data/pl_statement.dart' show AccountStatement;
 import '../data/purchase_items_math.dart';
 import '../data/repository.dart';
 import '../data/store_features.dart';
@@ -135,11 +134,10 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   /// 打包用的損益表：今年一個月一欄（一月給去年整年），跟「年度報表」同一份
   Future<_File?> _booksFile() async {
     final repo = AppScope.of(context).repo, now = bizMonth(), year = now.month == 1 ? now.year - 1 : now.year;
-    final books = await loadMonthBooks(repo, _m.storeId, BooksSpan.year.monthsOf(year, now));
-    final x = trimEmptyStart([for (final b in books) b.month],
-        <AccountStatement>[for (final b in books) b.statement(b.summary!, storeId: _m.storeId, storeName: _m.storeName)]);
-    final p = PeriodStatement(x.months, x.statements);
-    if (p.revenueTotal.total == 0 && p.profit.total == 0) return null;
+    final books = fromFirstMonth(await loadMonthBooks(repo, _m.storeId, BooksSpan.year.monthsOf(year, now)));
+    if (books.isEmpty) return null;
+    final p = PeriodStatement([for (final b in books) b.month],
+        [for (final b in books) b.statement(b.summary!, storeId: _m.storeId, storeName: _m.storeName)]);
     return _File(periodXlsxName(_m.storeName, year, BooksSpan.year), buildPeriodXlsx(p, title: '${_m.storeName}　$year 年 損益表'),
         '${p.months.length} 個月');
   }

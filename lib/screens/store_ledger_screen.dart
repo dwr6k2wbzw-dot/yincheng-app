@@ -610,7 +610,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${d.month.month} 月的帳做完了？', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                Text('鎖起來，舊的數字就不會再被改到。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                Text('鎖起來就不會再被改到。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ]),
             ),
             const SizedBox(width: 8),

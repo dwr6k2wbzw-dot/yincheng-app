@@ -59,7 +59,7 @@ mixin DemoBooks {
     if (was?.repaidOn != null) {
       final row = booksPurchase(purchaseId!)!.row;
       if (c != was || row.amount != amount || row.paidBy != paidBy) {
-        throw _err('ADVANCE_REPAID：這筆 ${row.amount.round()} 元已經還給${was!.person}了，不能改金額或刪掉；要改請先到「帳務」的員工代墊取消「已還」');
+        throw _err('ADVANCE_REPAID：這筆 ${row.amount.round()} 元已經還給${was!.person}了，不能改金額或刪掉；要改請先到「帳務」的員工代墊按「改回還沒還」');
       }
       return was!;
     }
@@ -72,7 +72,7 @@ mixin DemoBooks {
   void repaidGuard(String purchaseId) {
     final c = demoCash[purchaseId];
     if (c?.repaidOn == null) return;
-    throw _err('ADVANCE_REPAID：這筆已經還給${c!.person}了，不能改金額或刪掉；要改請先到「帳務」的員工代墊取消「已還」');
+    throw _err('ADVANCE_REPAID：這筆已經還給${c!.person}了，不能改金額或刪掉；要改請先到「帳務」的員工代墊按「改回還沒還」');
   }
 
   Iterable<({Purchase row, CashSource cash})> _staffRows(String storeId) => [
@@ -103,7 +103,7 @@ mixin DemoBooks {
 
   Future<void> repayAdvances(String storeId, List<String> purchaseIds, CashFrom from, double expect) async {
     booksWritable();
-    if (!booksManager(storeId)) throw _err('只有老闆、店長能勾已還');
+    if (!booksManager(storeId)) throw _err('只有老闆、店長能記還了');
     final rows = [for (final x in _staffRows(storeId)) if (purchaseIds.contains(x.row.id) && x.cash.repaidOn == null) x];
     if (rows.length != purchaseIds.toSet().length || rows.fold(0.0, (a, x) => a + x.row.amount) != expect) {
       throw const StaleWrite('代墊的金額剛剛變了，這次沒有記，請看一下再勾');
@@ -118,7 +118,7 @@ mixin DemoBooks {
     booksWritable();
     final p = booksPurchase(purchaseId), c = demoCash[purchaseId];
     if (p == null || c?.repaidOn == null) return;
-    if (!booksManager(p.storeId)) throw _err('只有老闆、店長能取消已還');
+    if (!booksManager(p.storeId)) throw _err('只有老闆、店長能改回還沒還');
     if (_repaid[purchaseId]?.from == CashFrom.drawer && monthLocked(p.storeId, c!.repaidOn!)) {
       throw _err('ADVANCE：是 ${c.repaidOn!.month}/${c.repaidOn!.day} 從收銀機還的，那個月已月結鎖帳，不能取消');
     }

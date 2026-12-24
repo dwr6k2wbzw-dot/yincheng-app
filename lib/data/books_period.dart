@@ -86,16 +86,6 @@ class PeriodStatement {
       ];
 }
 
-/// 什麼都沒有的月份（還沒開店、還沒開始用）從前面拿掉；中間空的留著
-({List<DateTime> months, List<AccountStatement> statements}) trimEmptyStart(List<DateTime> months, List<AccountStatement> statements) {
-  bool empty(AccountStatement s) =>
-      s.revenueTotal == 0 && s.purchaseTotal == 0 && s.miscTotal == 0 && s.payrollTotal == 0 && s.rentTotal == 0;
-  final i = statements.indexWhere((s) => !empty(s));
-  // 只有沿用下來的房租、每月固定，還沒有營收的月份照樣算有開店；全部都是空的就留最後一個月
-  final from = i < 0 ? statements.length - 1 : i;
-  return from <= 0 ? (months: months, statements: statements) : (months: months.sublist(from), statements: statements.sublist(from));
-}
-
 // ---------------- 報稅：兩個月一期（一般營業人 5%） ----------------
 
 /// 報稅的一期：1–2 月、3–4 月……；下一個單數月 15 日前申報

@@ -26,6 +26,7 @@ class _Pen {
   CellIndex at(int c) => CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r);
   void put(int c, Object? v, [CellStyle? style]) {
     if (v == null) return;
+    sh.setRowHeight(r, r == 0 ? 30 : 20); // 每一列一樣高，格線才不會壓到字
     sh.updateCell(
         at(c),
         switch (v) {
@@ -66,14 +67,16 @@ Uint8List buildPeriodXlsx(PeriodStatement p, {required String title}) {
     ..put(pct, '占營收', head)
     ..r += 1;
 
+  // 存到分、顯示到元：用 Excel 自己加總也對得起來
+  double cents(double v) => (v * 100).roundToDouble() / 100;
   void line(PeriodRow row) {
     final s = CellStyle(numberFormat: _money, horizontalAlign: HorizontalAlign.Right);
     pen.put(0, row.label);
     for (final (i, v) in row.amounts.indexed) {
-      pen.put(i + 1, v.roundToDouble(), s);
+      pen.put(i + 1, cents(v), s);
     }
     pen
-      ..put(sum, row.total.roundToDouble(), s)
+      ..put(sum, cents(row.total), s)
       ..r += 1;
   }
 
@@ -83,10 +86,10 @@ Uint8List buildPeriodXlsx(PeriodStatement p, {required String title}) {
         bold: true, numberFormat: _money, horizontalAlign: HorizontalAlign.Right, topBorder: _thin, bottomBorder: bottom, backgroundColorHex: bg);
     pen.put(0, row.label, CellStyle(bold: true, topBorder: _thin, bottomBorder: bottom, backgroundColorHex: bg));
     for (final (i, v) in row.amounts.indexed) {
-      pen.put(i + 1, v.roundToDouble(), s);
+      pen.put(i + 1, cents(v), s);
     }
     pen
-      ..put(sum, row.total.roundToDouble(), s)
+      ..put(sum, cents(row.total), s)
       ..share(pct, revenue == 0 ? 0 : row.total / revenue, CellStyle(bold: true, numberFormat: _percent))
       ..r += 1;
   }
@@ -159,7 +162,7 @@ Uint8List buildTaxXlsx({
     a
       ..put(0, label, strong ? CellStyle(bold: true, topBorder: _thin, bottomBorder: _dbl) : null)
       ..put(1, v.roundToDouble(), strong ? boldMoney : money)
-      ..put(2, note, muted)
+      ..put(2, note == null ? null : '　$note', muted)
       ..r += 1;
   }
 

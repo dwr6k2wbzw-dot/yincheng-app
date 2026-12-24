@@ -130,6 +130,16 @@ class MonthBooks {
   List<DateTime> gapDays = const [];
   double ownerMiscAdd(MonthlySummary s) => itemsOf('misc') + recurringOf('misc') + cardFee(s) + deliveryFee(s);
 
+  /// 這個月有沒有自己的帳：沿用的房租、每月固定支出、照到職日估的薪資，開始用 App 以前的月份也算得出來，不算
+  bool get started {
+    final s = summary;
+    return (s != null && (s.revenue != 0 || s.guests != 0 || s.purchaseCost != 0 || s.miscCost != 0)) ||
+        items.isNotEmpty ||
+        (fixed.rent != null && rentCarriedFrom == null) ||
+        fixed.payroll != null ||
+        (payrollEst?.published ?? false);
+  }
+
   /// 還缺什麼（匯出、年度報表最下面的提醒）
   List<String> get warnings => [
         if (rentBase == null && rentFromExpenses == 0) '尚未輸入租金',
@@ -178,6 +188,11 @@ class MonthBooks {
   }
 }
 
+/// 從開始有帳的那個月排起：前面什麼都沒有的（還沒開店、還沒開始用）拿掉，中間空的留著。都沒有＝空的
+List<MonthBooks> fromFirstMonth(List<MonthBooks> books) {
+  final i = books.indexWhere((b) => b.started);
+  return i < 0 ? const [] : books.sublist(i);
+}
 
 /// 損益的租金沒填就沿用最近填的（公版一直都有；隱城跟待匯款一起，小城外不用）
 bool carriesRent(String storeId) => AppConfig.selfSignup || StoreFeatures.ofStore(storeId).payableExtras;

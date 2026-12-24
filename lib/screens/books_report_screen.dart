@@ -83,10 +83,8 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
         _loaded[b.month] = b;
       }
     }
-    final x = trimEmptyStart(months, [
-      for (final m in months) _loaded[m]!.statement(_loaded[m]!.summary!, storeId: _sid, storeName: _name),
-    ]);
-    return PeriodStatement(x.months, x.statements);
+    final books = fromFirstMonth([for (final m in months) _loaded[m]!]);
+    return PeriodStatement([for (final b in books) b.month], [for (final b in books) b.statement(b.summary!, storeId: _sid, storeName: _name)]);
   }
 
   void _pick({int? year, BooksSpan? span}) => setState(() {
@@ -168,21 +166,23 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
           child: _tax
               ? _exportButton<TaxPeriodData>(
                   _taxData,
+                  (_) => true,
                   (d) => _save(
                       taxXlsxName(_name, d.period),
                       () => buildTaxXlsx(
                           storeName: _name, period: d.period, totals: d.totals, inputs: d.inputs, days: d.days, unticked: d.unticked)))
               : _exportButton<PeriodStatement>(
                   _books,
+                  (p) => p.months.isNotEmpty,
                   (p) => _save(periodXlsxName(_name, _year, _span),
                       () => buildPeriodXlsx(p, title: '$_name　$_year 年${_span.key == 'year' ? '' : ' ${_span.label}'} 損益表'))),
         ),
       );
 
-  Widget _exportButton<T>(Future<T>? future, void Function(T) go) => FutureBuilder<T>(
+  Widget _exportButton<T>(Future<T>? future, bool Function(T) any, void Function(T) go) => FutureBuilder<T>(
         future: future,
         builder: (context, snap) {
-          final ready = snap.connectionState == ConnectionState.done && snap.hasData;
+          final ready = snap.connectionState == ConnectionState.done && snap.hasData && any(snap.data as T);
           return SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -211,7 +211,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
           if (snap.connectionState != ConnectionState.done) return _loading();
           if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: () => _pick());
           final p = snap.data!;
-          if (p.revenueTotal.total == 0 && p.profit.total == 0) {
+          if (p.months.isEmpty) {
             return Padding(padding: const EdgeInsets.symmetric(vertical: 40), child: Center(child: Text('$_year 年還沒有帳', style: _muted)));
           }
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -257,7 +257,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
         Text(
             [
               '營收 ${ntd(revenue)}',
-              '花了 ${ntd(revenue - profit)}',
+              '支出 ${ntd(revenue.round() - profit.round())}',
               if (revenue > 0) '淨利率 ${pct(profit / revenue)}',
             ].join('・'),
             style: _muted),
@@ -267,7 +267,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
   }
 
   /// 表格裡的金額：不寫錢字號，負的照樣用「−」
-  static String _plain(double v) => ntd(v).replaceFirst('\$', '');
+  static String _plain(num v) => ntd(v).replaceFirst('\$', '');
 
   /// 一格金額：太長就縮小，不換行
   Widget _cell(String text, {TextStyle? style}) => Expanded(
@@ -289,7 +289,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
             SizedBox(width: 48, child: Text(name, style: TextStyle(fontSize: AppType.small, fontWeight: w))),
             _cell(_plain(revenue), style: TextStyle(fontWeight: w)),
             const SizedBox(width: 8),
-            _cell(_plain(revenue - profit), style: TextStyle(fontWeight: w)),
+            _cell(_plain(revenue.round() - profit.round()), style: TextStyle(fontWeight: w)), // 四捨五入之後再減，一列加得起來
             const SizedBox(width: 8),
             _cell(_plain(profit), style: TextStyle(fontWeight: w, color: profit < 0 ? AppColors.bad : null)),
           ]),
@@ -304,7 +304,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
           const SizedBox(width: 48),
           _cell('營收', style: head),
           const SizedBox(width: 8),
-          _cell('花了', style: head),
+          _cell('支出', style: head),
           const SizedBox(width: 8),
           _cell('淨利', style: head),
         ]),
