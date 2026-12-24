@@ -105,8 +105,9 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
       final x = await Future.wait([for (final m in part) (repo.fixedCosts(sid, m), repo.expenseItems(sid, m)).wait]);
       months.addAll([for (final (k, m) in part.indexed) LedgerMonth(m, x[k].$1, x[k].$2)]);
     }
-    final payables = months.isEmpty ? <(DateTime, PayableItem)>[] : await repo.payablesExport(sid, months.first.month, now);
-    if (months.isEmpty && vendors.isEmpty && !(petty?.used ?? false)) return null;
+    // 待匯款自己看 24 個月：手動加的款項可能比第一筆營收、進貨還早（Codex P2）
+    final payables = await repo.payablesExport(sid, all.first, now);
+    if (months.isEmpty && payables.isEmpty && vendors.isEmpty && !(petty?.used ?? false)) return null;
     return _File(
         ledgerXlsxName(_m.storeName),
         buildLedgerXlsx(
@@ -116,7 +117,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
             payables: payables,
             vendors: vendors,
             petty: petty),
-        '${months.length} 個月');
+        months.isEmpty && payables.isNotEmpty ? '${payables.length} 筆待匯款' : '${months.length} 個月');
   }
 
   Future<String> _exportLedger() async {

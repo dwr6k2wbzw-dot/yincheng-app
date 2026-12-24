@@ -1,4 +1,6 @@
-// 年度報表、營業稅一期跟總覽、進貨是同一個數字（第 6 批 C-25）；示範版的員工代墊、零用金。公版才跑：--dart-define=SELF_SIGNUP=true
+// 補拍單據、年度報表、營業稅一期跟總覽、進貨是同一個數字（第 6 批 C-25）；示範版的員工代墊、零用金。公版才跑：--dart-define=SELF_SIGNUP=true
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/books_period.dart';
@@ -47,6 +49,23 @@ void main() {
     expect(RecurringExpenseItem.firstMonthOf([]), isNull);
     expect(RecurringExpenseItem.firstMonthOf([x(5000, {})]), isNull);
     expect(RecurringExpenseItem.firstMonthOf([x(0, {DateTime(2026, 3): 0, DateTime(2026, 5): 900}), x(0, {DateTime(2026, 7): 800})]), DateTime(2026, 5));
+  });
+
+  test('補拍單據：拍照時別台改了那一筆、或已經有照片了，這張就不掛（Codex P1）', () async {
+    final repo = DemoRepository();
+    final cat = (await repo.costCategories()).firstWhere((c) => c.selectable && c.belongsTo('yc', '示範酒吧')).code;
+    NewPurchase p(double amount) => NewPurchase(
+        storeId: 'yc', purchaseDate: bizToday(), categoryCode: cat, vendorName: '測試菜行', amount: amount, paidBy: 'vendor', clientRequestId: 'stale-photo', noReceipt: true);
+    final id = await repo.savePurchaseWithItems(purchase: p(500));
+    Future<Purchase> read() async => (await repo.monthPurchases('yc', bizMonth())).firstWhere((x) => x.id == id);
+    final seen = await read(), photo = Uint8List(1);
+    await repo.savePurchaseWithItems(purchaseId: id, purchase: p(800));
+    await expectLater(repo.addPurchasePhoto('yc', seen, photo), throwsA(isA<StaleWrite>()));
+    expect((await read()).photoPath, isNull);
+    final now = await read();
+    await repo.addPurchasePhoto('yc', now, photo);
+    expect((await read()).photoPath, isNotNull);
+    await expectLater(repo.addPurchasePhoto('yc', now, photo), throwsA(isA<StaleWrite>()), reason: '兩支手機同時拍，後到的不蓋掉');
   });
 
   test('讀到第幾個月有回報', () async {

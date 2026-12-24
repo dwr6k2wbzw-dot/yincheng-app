@@ -4639,11 +4639,17 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<void> addPurchasePhoto(String storeId, String purchaseId, Uint8List jpeg, {bool slipDraft = false}) async {
+  Future<void> addPurchasePhoto(String storeId, Purchase seen, Uint8List jpeg, {bool slipDraft = false}) async {
     _roGuard();
-    lockGuard(storeId, [booksPurchase(purchaseId)?.row.purchaseDate]);
-    final i = _purchases.indexWhere((x) => x.id == purchaseId), o = _purchases[i];
-    if (o.photoPath != null) throw Exception('message: 這一筆已經有照片了，或是你不能改這一筆,');
+    lockGuard(storeId, [booksPurchase(seen.id)?.row.purchaseDate]);
+    final i = _purchases.indexWhere((x) => x.id == seen.id);
+    if (i < 0) throw const StaleWrite(purchasePhotoStaleText);
+    final o = _purchases[i];
+    if (o.photoPath != null ||
+        (o.amount, o.purchaseDate, o.supplierName, o.memo, o.categoryCode, o.paidBy, o.noReceipt) !=
+            (seen.amount, seen.purchaseDate, seen.supplierName, seen.memo, seen.categoryCode, seen.paidBy, seen.noReceipt)) {
+      throw const StaleWrite(purchasePhotoStaleText);
+    }
     _purchases[i] = Purchase(
         id: o.id, purchaseDate: o.purchaseDate, categoryCode: o.categoryCode, supplierName: o.supplierName, vendorSlipNo: o.vendorSlipNo,
         memo: o.memo, amount: o.amount, paidBy: o.paidBy, reconciled: o.reconciled, source: o.source, supersededBy: o.supersededBy,

@@ -99,6 +99,8 @@ class StaleWrite implements Exception {
 const recurringStaleText = '這筆每月固定支出的金額剛剛被改過';
 const recurringGoneText = '這筆每月固定支出剛剛被刪掉了';
 const recurringInvoiceStaleText = '這筆每月固定支出的進項發票剛剛被改過';
+/// 補拍單據時，那一筆剛被別台改過、或已經掛了照片
+const purchasePhotoStaleText = '這筆進貨剛剛被改過，或已經有照片了。這張照片沒有存，請看一下再補拍';
 
 /// 資料庫擋下「打開之後被改過」的寫入：換成 [StaleWrite]；其他錯誤回 null
 StaleWrite? staleWriteOf(Object e) {
@@ -525,8 +527,9 @@ abstract class Repository {
   /// 回改好之後的那一筆（內容和版本同一次讀的，之後修改照這個比；Codex P2）；示範版回 null
   Future<Purchase?> setReconciled(String purchaseId, bool reconciled);
   Future<void> deletePurchase(String purchaseId);
-  /// 存好之後補拍的單據照片（第 6 批 C-27）：這一筆本來沒有照片才掛得上去。[slipDraft]＝有銷貨單分頁的店，順便建立銷貨單草稿
-  Future<void> addPurchasePhoto(String storeId, String purchaseId, Uint8List jpeg, {bool slipDraft = false}) async {}
+  /// 存好之後補拍的單據照片（第 6 批 C-27）：[seen] 畫面上看到的那一筆，拍照時別台改過（或已經有照片了）就不掛、丟 [StaleWrite]。
+  /// [slipDraft]＝有銷貨單分頁的店，順便建立銷貨單草稿
+  Future<void> addPurchasePhoto(String storeId, Purchase seen, Uint8List jpeg, {bool slipDraft = false}) async {}
   /// 進貨待確認清單（0104，只有老闆、店長；資料庫還沒更新或沒權限時回傳空清單）
   Future<List<PurchaseMatch>> purchaseMatchQueue(String storeId);
   /// 確認「是同一筆」（可以一次好幾筆）

@@ -3238,20 +3238,24 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> addPurchasePhoto(String storeId, String purchaseId, Uint8List jpeg, {bool slipDraft = false}) async {
+  Future<void> addPurchasePhoto(String storeId, Purchase seen, Uint8List jpeg, {bool slipDraft = false}) async {
+    final version = seen.updatedAtRaw;
+    if (version == null) throw const StaleWrite(purchasePhotoStaleText); // 沒有版本就比不出有沒有被改過
     // 路徑規則：receipts/{店家 id}/slips/…（資料庫與 Storage 權限都會檢查）
     final path = '$storeId/slips/${const Uuid().v4()}.jpg';
     await _db.storage.from('receipts').uploadBinary(path, jpeg, fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
     try {
-      // 本來沒有照片才掛：兩支手機同時補拍，後到的不會蓋掉前一張
+      // 還是畫面上看到的那一筆、本來沒有照片才掛：拍照時別台改了廠商或金額，不會把單據掛到改過的那筆（Codex P1）；
+      // 兩支手機同時補拍，後到的也不會蓋掉前一張
       final r = await _db
           .from('purchases')
           .update({'photo_path': path, 'no_receipt': false})
-          .eq('id', purchaseId)
+          .eq('id', seen.id)
           .eq('store_id', storeId)
+          .eq('updated_at', version)
           .isFilter('photo_path', null)
           .select('id, amount');
-      if (r.isEmpty) throw Exception('message: 這一筆已經有照片了，或是你不能改這一筆,');
+      if (r.isEmpty) throw const StaleWrite(purchasePhotoStaleText);
       if (slipDraft && toDouble(r.first['amount']) > 0) {
         try {
           await _db.rpc('create_photo_slip_draft', params: {'p_photo_path': path});

@@ -41,9 +41,9 @@ void _catchFiles() {
 class _Repo extends DemoRepository {
   final photos = <String>[];
   @override
-  Future<void> addPurchasePhoto(String storeId, String purchaseId, Uint8List jpeg, {bool slipDraft = false}) async {
-    photos.add(purchaseId);
-    await super.addPurchasePhoto(storeId, purchaseId, jpeg, slipDraft: slipDraft);
+  Future<void> addPurchasePhoto(String storeId, Purchase seen, Uint8List jpeg, {bool slipDraft = false}) async {
+    photos.add(seen.id);
+    await super.addPurchasePhoto(storeId, seen, jpeg, slipDraft: slipDraft);
   }
 }
 

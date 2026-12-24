@@ -216,10 +216,13 @@ Future<String?> _addPhoto(BuildContext context, Membership membership, Purchase 
   }
   if (url == null || !context.mounted) return null;
   try {
-    await repo.addPurchasePhoto(membership.storeId, p.id, dataUrlBytes(url),
+    await repo.addPurchasePhoto(membership.storeId, p, dataUrlBytes(url),
         slipDraft: StoreFeatures.ofStore(membership.storeId).vendorSlips);
     if (context.mounted) showMessage(context, '單據照片存好了');
     return 'edited';
+  } on StaleWrite catch (e) {
+    if (context.mounted) showMessage(context, e.message, error: true);
+    return 'edited'; // 清單重讀，看得到別台改成什麼
   } catch (e) {
     if (context.mounted) showMessage(context, friendlyError(e), error: true);
     return null;
