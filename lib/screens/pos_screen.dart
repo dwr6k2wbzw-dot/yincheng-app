@@ -953,7 +953,7 @@ class _PosScreenState extends State<PosScreen>
     }
   }
 
-  String _reachedText(PosOrder o) => '這張其實已經送到了，取餐號 ${o.noText}。客人不要了的話，打開那張單${o.isPaid ? '退款' : '取消'}';
+  String _reachedText(PosOrder o) => '這張其實已經送到了，取餐號 ${o.noText}。客人不要的話，要${o.isPaid ? '退款' : '取消那張單'}';
 
   /// 從先記著的拿掉。先問這張到底成立了沒：成立了回那張單；沒有就把代號作廢，路上晚到的那一次也不會成立（ops 0371，Codex P1）；
   /// 一次都沒送過的不用問。問不到就丟出去、紀錄留著。從頭到尾不讓背景送單，不會一邊送一邊拿掉
@@ -971,7 +971,7 @@ class _PosScreenState extends State<PosScreen>
   }
 
   /// 客人不要了：不能只把這台的紀錄刪掉，剛剛可能其實有送到（錢也算進去了）。
-  /// 送到了就打開那張單，照一般的取消、退款走；連不上先標「不要了」，網路好了自己確認
+  /// 送到了就問要不要取消、退款，照一般的走；連不上先標「不要了」，網路好了自己確認
   Future<void> _dropWaiting(PosWaiting was) async {
     final w = _waiting.list.where((x) => x.key == was.key).firstOrNull;
     if (w == null || _sendingWait) {
@@ -992,8 +992,24 @@ class _PosScreenState extends State<PosScreen>
     if (made == null || made.status == 'cancelled') return _say('離線 ${w.no} 號不要了', color: AppColors.warn, icon: Icons.info_outline);
     markPosRevenueChanged();
     autoRefresh().ignore();
-    _say(_reachedText(made), color: AppColors.warn, icon: Icons.info_outline, seconds: 10);
-    await _openOrder(made, title: '離線 ${w.no} 號其實送到了');
+    final o = made, can = !o.isPaid || widget.membership.isManager; // 退款只有老闆、店長可以
+    final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              key: const Key('pos-wait-reached'),
+              title: Text('離線 ${w.no} 號已經送到了'),
+              content: Text(
+                  '取餐號是 ${o.noText}，${o.isPaid ? '${ntd(o.total)} 已經算進營收' : '還沒收錢'}。'
+                  '客人不要的話，${o.isPaid ? can ? '要退款' : '請老闆或店長在「看單」那張單退款' : '要取消這張單'}。',
+                  style: const TextStyle(height: 1.5)),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c, false), child: Text(can ? '單留著' : '知道了')),
+                if (can)
+                  FilledButton(
+                      key: const Key('pos-wait-reached-go'), onPressed: () => Navigator.pop(c, true), child: Text(o.isPaid ? '退款' : '取消這張單')),
+              ],
+            ));
+    if (go == true && mounted) await _cancel(o);
   }
 
   /// 送不出去的放回點單改（換掉賣完的、照新價錢）。先查它到底成立了沒：斷線前可能其實有送到，不能再送成兩張
@@ -1043,7 +1059,7 @@ class _PosScreenState extends State<PosScreen>
                       stuck > 0
                           ? '$stuck 張離線的單沒送出去，點這裡處理'
                           : n == 0
-                              ? '${_waiting.list.length} 張不要了的，網路好了會確認剛剛有沒有送到'
+                              ? '${_waiting.list.length} 張不要了的，網路好了會確認一次'
                               : '$n 張等網路：離線 ${[for (final w in wanted.take(6)) w.no].join('、')}${n > 6 ? '…' : ''} 號，點開看要做什麼',
                       style: TextStyle(color: color, fontWeight: AppFont.heading, fontSize: big ? AppType.title : null))),
               Icon(Icons.chevron_right, color: color),
@@ -2451,7 +2467,7 @@ class _PosScreenState extends State<PosScreen>
     );
   }
 
-  Future<void> _openOrder(PosOrder o, {String title = '上一單'}) => showModalBottomSheet<void>(
+  Future<void> _openOrder(PosOrder o) => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -2462,7 +2478,7 @@ class _PosScreenState extends State<PosScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SheetTitle(title),
+                const SheetTitle('上一單'),
                 _orderCard(o, inSheet: true),
               ]),
         ),

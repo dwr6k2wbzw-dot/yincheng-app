@@ -87,7 +87,7 @@ class _WaitCard extends StatelessWidget {
                 onPressed: () => pick(PosWaitDo.drop),
                 child: const Text('不要了'))
           else if (w.error != null)
-            FilledButton(key: Key('pos-wait-open-${w.no}'), onPressed: () => pick(PosWaitDo.open), child: const Text('打開那張單')),
+            FilledButton(key: Key('pos-wait-open-${w.no}'), onPressed: () => pick(PosWaitDo.open), child: const Text('處理這張')),
           if (stuck) ...[
             TextButton(key: Key('pos-wait-back-${w.no}'), onPressed: () => pick(PosWaitDo.back), child: const Text('放回點單改')),
             FilledButton(key: Key('pos-wait-send-${w.no}'), onPressed: () => pick(PosWaitDo.send), child: Text(w.error == null ? '送出' : '再送一次')),
