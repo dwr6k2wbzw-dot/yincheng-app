@@ -3046,8 +3046,9 @@ class SupabaseRepository implements Repository {
       // 公版：貨款算在哪個月的帳（ops 0370）；資料庫還沒有那張表就少帶一個
       rows = !AppConfig.selfSignup
           ? await load(shifts)
-          : await load('$shifts, purchase_bill_shifts(bill_month)').onError<PostgrestException>((_, __) => load(shifts));
-    } on PostgrestException {
+          : await load('$shifts, purchase_bill_shifts(bill_month)').onError<PostgrestException>((_, __) => load(shifts), test: _oldDb);
+    } on PostgrestException catch (e) {
+      if (!_oldDb(e)) rethrow; // 逾時、連不上：少了「算在哪個月」會算錯，要說出來（Codex P2）
       rows = await load(''); // 資料庫還沒有 0187：照舊
     }
     return _withPhotos(rows.map(Purchase.fromRow).toList());
@@ -3072,7 +3073,8 @@ class SupabaseRepository implements Repository {
           out.addAll([for (final x in page) x['purchase_id'] as String]);
           if (page.length < 500) return out;
         }
-      } on PostgrestException {
+      } on PostgrestException catch (e) {
+        if (!_missingTable(e)) rethrow; // 讀不到、逾時：要說出來請他重試，不能少算貨款還當成正常（Codex P2）
         return const {};
       }
     }
@@ -5320,6 +5322,9 @@ class SupabaseRepository implements Repository {
   /// 資料庫還沒套用 0112：當作沒有這個功能
   static bool _missingFn(PostgrestException e) => e.code == 'PGRST202' || e.code == '42883';
   static bool _missingTable(PostgrestException e) => e.code == 'PGRST205' || e.code == '42P01';
+
+  /// 資料庫還沒更新：沒有那張表、那一欄、那個關聯（不是逾時、連不上這種再試就好的）
+  static bool _oldDb(PostgrestException e) => _missingTable(e) || const ['PGRST200', 'PGRST201', 'PGRST204', '42703'].contains(e.code);
 
   @override
   Future<KioskMine?> kioskMine() async {
