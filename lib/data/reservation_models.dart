@@ -881,12 +881,24 @@ String phoneTelUrl(String phone) {
 
 const guestTagPresets = ['VIP', '熟客', '吧台', '生日', '過敏', '素食', '不吃辣'];
 
-/// 上菜前一定要知道的：過敏、吃素、不吃什麼。排第一個、用紅字（B-05）
-bool isFoodAlert(String t) => RegExp('過敏|[素全純吃]素|素食|蛋奶|不吃|不能吃|忌口').hasMatch(t);
+/// 上菜前一定要知道的：過敏、吃素、不吃什麼。排第一個、用紅字（B-05）。
+/// 訂位頁有英文、日文：備註也可能這樣寫（最後一段是日文的過敏、素食、純素）
+bool isFoodAlert(String t) => _foodAlert.hasMatch(t);
+final _foodAlert = RegExp(
+    r'(?<!無|沒|沒有)過敏|[全純吃奶蛋邊便辛]素|素食|蛋奶|不吃|不能吃|忌口|清真'
+    r'|(?<!no |without )allerg|vegetarian|vegan|gluten|halal|kosher'
+    r'|\u30A2\u30EC\u30EB\u30AE\u30FC|\u30D9\u30B8\u30BF\u30EA\u30A2\u30F3|\u30F4\u30A3\u30FC\u30AC\u30F3|\u30D3\u30FC\u30AC\u30F3',
+    caseSensitive: false);
 
 /// 這位客人的標籤、備註裡跟吃有關的
 List<String> foodAlertsOf(GuestProfile? p) =>
     [for (final t in [...?p?.tags, if ((p?.note ?? '').trim().isNotEmpty) p!.note!.trim()]) if (isFoodAlert(t)) t];
+
+/// 這組訂位的：熟客資料裡的，加上客人這次在備註寫的
+List<String> bookingFoodAlerts(Reservation r, GuestProfile? p) {
+  final note = (r.note ?? '').trim();
+  return {...foodAlertsOf(p), if (isFoodAlert(note)) note}.toList();
+}
 
 /// 還沒入座、排的桌子坐不下的訂位：id → 那幾張桌一共幾個位子（B-09）。桌子不在清單裡的不猜
 Map<String, int> shortSeats(List<Reservation> all, List<ReservationTable> tables) {

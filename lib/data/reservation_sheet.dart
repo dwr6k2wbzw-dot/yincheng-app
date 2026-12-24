@@ -18,7 +18,7 @@ List<Reservation> sheetReservations(List<Reservation> list) => [for (final r in 
 
 /// 末三碼「…678」；沒留電話、不到三個數字的回空字串
 String sheetPhoneTail(String phone) {
-  final d = phoneDigitsOf(phone);
+  final (d, _) = phoneParts(phone); // 分機不算在末三碼
   return d.length < 3 ? '' : '…${d.substring(d.length - 3)}';
 }
 

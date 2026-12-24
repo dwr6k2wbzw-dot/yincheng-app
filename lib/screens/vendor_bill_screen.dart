@@ -560,8 +560,8 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
 
   /// 「（11/26～12/25 的貨）」：設了每月結到幾號的廠商才寫（ops 0370）
   String _periodText(VendorCheck v) {
-    if (v.from == null) return '';
-    final p = billPeriod(widget.month, v.from);
+    if (v.from == null && v.to == null) return '';
+    final p = billPeriod(widget.month, v.from, v.to);
     return '（${p.from.month}/${p.from.day}～${p.to.month}/${p.to.day} 的貨）';
   }
 

@@ -1269,7 +1269,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       child: Row(key: const Key('deposit-due'), children: [
         Expanded(
           child: Text(
-              '這天來的 ${[for (final x in _depositsDue) '${x.customer} ${ntd(x.amount)}'].join('、')} 先付過訂金。'
+              '這天來的客人先付過訂金：${[for (final x in _depositsDue) '${x.customer} ${ntd(x.amount)}'].join('、')}。'
               '${has ? '填在「訂金」那一格' : '收款方式加一格「訂金」再填'}，再到清單按「用掉了」。',
               style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.45)),
         ),

@@ -207,7 +207,8 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                                   contentPadding: EdgeInsets.zero,
                                   leading: Icon(Icons.percent, color: AppColors.primary),
                                   title: Text('刷卡手續費率 ${_pctText(_rate!)}%'),
-                                  subtitle: Text('標「算刷卡手續費」的收款加起來 × 這個費率，每個月自動算進雜項',
+                                  subtitle: Text(
+                                      '標「算刷卡手續費」${_set!.hasOwnCardRate ? '、沒填自己費率' : ''}的收款加起來 × 這個費率，每個月自動算進雜項',
                                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                                   trailing: const Icon(Icons.chevron_right),
                                   onTap: _editRate,
@@ -747,6 +748,7 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
                     decoration: _bucket == 'card'
                         ? InputDecoration(
                             labelText: '手續費率',
+                            floatingLabelBehavior: FloatingLabelBehavior.always, // 「空白＝用共用的 2%」要一直看得到
                             suffixText: '%',
                             hintText: widget.sharedRate == null ? '空白＝用共用的' : '空白＝用共用的 ${_rateText((widget.sharedRate! * 10000).round() / 100)}%')
                         : const InputDecoration(labelText: '抽成', suffixText: '%', hintText: '例如 30'),

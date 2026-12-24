@@ -537,7 +537,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                       ),
                     ],
                     if (_canLock(d)) ...[const SizedBox(height: 12), _lockCard(d)],
-                    if (_owner) ...[
+                    // 損益要算進貨：看不到進貨的人不放，不然淨利會少扣進貨、看起來賺很多（A-12）
+                    if (_owner && _seesBuys) ...[
                       const SizedBox(height: 12),
                       _linkCard(
                           key: const Key('ledger-report'),

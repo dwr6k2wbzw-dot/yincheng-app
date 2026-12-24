@@ -9398,6 +9398,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           holidays: r.holidays,
           payDays: r.payDays,
           leave: r.leave,
+          leaveHours: r.leaveHours,
         ),
       );
     }
@@ -10194,14 +10195,20 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final gone = e.leaveDate;
       if (gone == null || gone.isBefore(today.subtract(const Duration(days: 120)))) continue;
       final month = DateTime(gone.year, gone.month);
-      final left = e.kind == 'full' ? _leaveEnd(e.personId, month).clamp(0, 60).toDouble() : 0.0;
+      // 沒設定過特休的人不知道剩幾天（null）；到職未滿半年的沒有特休
+      final hired = e.hireDate, set = e.kind == 'full' && (!_addedByUser(e.personId) || _leaveAdj.containsKey(e.personId));
+      final left = set
+          ? _leaveEnd(e.personId, month).clamp(0, 60).toDouble()
+          : hired != null && DateTime(hired.year, hired.month + 6, hired.day).isAfter(gone)
+          ? 0.0
+          : null;
       final t = _leaveTicks[e.personId];
       out.add(StaffLeaveTodo(
         personId: e.personId,
         name: e.name,
         leaveDate: gone,
         specialLeft: left,
-        specialAmount: left <= 0 || e.rateAmount == null
+        specialAmount: left == null || left <= 0 || e.rateAmount == null
             ? null
             : switch (e.ratePayType) {
                 'monthly' => roundYuan(e.rateAmount! / 30 * left).toDouble(),
@@ -10338,6 +10345,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       pensionOverride: r.pensionOverride,
       holidays: r.holidays,
       payDays: r.payDays,
+      leaveHours: r.leaveHours,
       leave: lv,
       gross: g?.toDouble(),
       editable: (status ?? r.status) == 'draft',
@@ -11098,6 +11106,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         pensionOverride: self,
         holidays: hols,
         payDays: r.payDays,
+        leaveHours: r.leaveHours,
         leave: LeaveCut(sick: r.leave.sick, personal: r.leave.personal, override: cut),
       ),
     );

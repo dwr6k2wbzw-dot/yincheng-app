@@ -956,7 +956,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
               decoration: dim ? TextDecoration.lineThrough : null,
               color: dim ? AppColors.muted : null)),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(
+        _infoText(
           [
             if (_tableNames(r).isNotEmpty) '桌 ${_tableNames(r)}${_clash.contains(r.id) ? '（撞桌）' : ''}${_short.containsKey(r.id) ? '（位子不夠）' : ''}',
             r.phone.isEmpty ? '沒留電話' : _phoneOf(r),
@@ -969,8 +969,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             if (r.lang == 'ja') '日文客人',
             if ((r.note ?? '').isNotEmpty) '備註：${r.note}',
             if (r.mailProblem case final p?) p,
-          ].join('・'),
-          style: const TextStyle(fontSize: AppType.small),
+          ],
+          '・',
+          '備註：${r.note}',
         ),
         // 0055 客人申請改人數（待店家確認）
         if (r.partyPending)
@@ -1002,8 +1003,23 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   String _tableNames(Reservation r) =>
       [for (final id in r.tableIds) _tables.where((t) => t.id == id).firstOrNull?.name].whereType<String>().join('、');
 
-  /// 熟客資料裡跟吃有關的（過敏、吃素、不吃什麼）：列表、時間軸、座位圖、入座都先寫這個（B-05）
-  List<String> _alertsOf(Reservation r) => foodAlertsOf(_guests[phoneDigitsOf(r.phone)]?.profile);
+  /// 熟客資料、這次備註裡跟吃有關的（過敏、吃素、不吃什麼）：時間軸、座位圖、入座都先寫這個（B-05）
+  List<String> _alertsOf(Reservation r) => bookingFoodAlerts(r, _guests[phoneDigitsOf(r.phone)]?.profile);
+
+  /// 一行小字；備註寫到過敏、吃素的，那一段用紅字
+  Text _infoText(List<String> parts, String sep, String? note) {
+    const style = TextStyle(fontSize: AppType.small);
+    final i = note == null || !isFoodAlert(note) ? -1 : parts.indexOf(note);
+    if (i < 0) return Text(parts.join(sep), style: style);
+    return Text.rich(
+      TextSpan(children: [
+        TextSpan(text: [...parts.take(i), ''].join(sep)),
+        TextSpan(text: note, style: TextStyle(color: AppColors.bad, fontWeight: FontWeight.w700)),
+        if (i < parts.length - 1) TextSpan(text: ['', ...parts.skip(i + 1)].join(sep)),
+      ]),
+      style: style,
+    );
+  }
 
   List<Widget> _guestBadges(Reservation r) {
     final g = _guests[phoneDigitsOf(r.phone)];
@@ -1026,7 +1042,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   /// 入座時順便提醒：「過敏、不吃花生、VIP」（B-05）
   String _guestWords(Reservation r) {
     final p = _guests[phoneDigitsOf(r.phone)]?.profile;
-    return {...foodAlertsOf(p), ...?p?.tags, if ((p?.note ?? '').trim().isNotEmpty) p!.note!.trim()}.join('、');
+    return {...bookingFoodAlerts(r, p), ...?p?.tags, if ((p?.note ?? '').trim().isNotEmpty) p!.note!.trim()}.join('、');
   }
 
   /// 熟客資料：標籤、備註；未到達到門檻時可以「解除」（之後可以再線上訂位）
@@ -1137,12 +1153,13 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             title: Text('${r.name}・${r.party} 位・${slotTimeText(r.date, r.time)}', style: const TextStyle(fontWeight: FontWeight.w700)),
             // 時間軸點進來也看得到電話與完整備註（老闆 2026-10-23）
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
+              _infoText(
                 [
                   r.phone.isEmpty ? '沒留電話' : _phoneOf(r),
                   if ((r.note ?? '').trim().isNotEmpty) '備註：${r.note!.trim()}',
-                ].join('\n'),
-                style: const TextStyle(fontSize: AppType.small),
+                ],
+                '\n',
+                '備註：${(r.note ?? '').trim()}',
               ),
               if (_guestBadges(r) case final b when b.isNotEmpty)
                 Padding(

@@ -22,6 +22,7 @@ import 'attendance_manage_screen.dart' show StaffEditScreen, canEditStaffRate;
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'payroll_settings_screen.dart';
 import 'payables_screen.dart';
+import 'staff_leave_todo.dart' show askLeaveDayHours;
 import '../services/payroll_export.dart' as px;
 import '../services/pl_export.dart' as pl;
 import '../widgets/month_lock_bar.dart';
@@ -368,6 +369,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
     );
   }
 
+  Future<void> _askLeaveHours(PayrollEstimateRow r) async {
+    final h = await askLeaveDayHours(context, storeId: _store, personId: r.personId, name: r.name);
+    if (h != null && mounted) _reload();
+  }
+
   /// 只讀取排班草稿已排的工時，與薪資草稿及主班表分開。未設定的時間不當作完整金額。
   Future<void> _planPreview(_MonthData d) async {
     final plan = d.plan;
@@ -649,6 +655,24 @@ class _PayrollScreenState extends State<PayrollScreen> {
               label: const Text('設定班的時間'),
             ),
           ),
+        // 領時薪、劃了特休，還沒填一天給幾小時（ops 0369，D-23）：原本默默不算錢
+        if (e.leaveUnpaid.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                '${e.leaveUnpaid.map((r) => r.name).join('、')} 領時薪、${month.month} 月有劃特休，還沒填特休一天給幾小時，這幾天沒算錢。'
+                '${e.published ? '' : '填好後，已有草稿請再按「$_prepareLabel」。'}',
+                key: const Key('payroll-leave-unpaid'),
+                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ),
+          Wrap(spacing: 8, children: [
+            for (final r in e.leaveUnpaid)
+              TextButton(
+                  key: Key('leave-hours-${r.personId}'),
+                  onPressed: locked ? null : () => _askLeaveHours(r),
+                  child: Text('${r.name}・填時數')),
+          ]),
+        ],
         if (e.hasHidden)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -1889,6 +1913,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         empDays: _empNow,
         pensionSelf: _penNow,
         leave: _leaveNow,
+        leaveHours: r.payType == 'hourly' && _override == null ? r.leaveHours : 0,
         holidays: r.lsaManual || (r.lsaApplies && !(_autoNow != null && _lsaSame(_autoNow!))) ? const [] : _holDoubled,
         companyName: widget.companyName,
         note: _note.text.trim(),
@@ -2035,8 +2060,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                   controlAffinity: ListTileControlAffinity.leading,
                   value: advance ?? PayItem.looksAdvance(name.text),
                   onChanged: (v) => set(() => advance = v),
-                  title: const Text('是之前先給他的薪水（預支）'),
-                  subtitle: Text('從這個月扣回來，人事成本照算', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+                  title: const Text('這是預支的薪水'),
+                  subtitle: Text('之前先給過了，這個月扣回來；人事成本照算', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
           ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
@@ -2175,10 +2200,10 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                   ? (r.payType == 'hourly' ? '手動填，0.5 小時的倍數' : '手動填')
                   : r.scheduleBased && r.approvedOt > 0
                       ? (r.payType == 'hourly'
-                          ? '班表 ${_n(_auto! - r.approvedOt)} 小時＋核准的加班 ${_n(r.approvedOt)} 小時。留空就用這個數字。'
+                          ? '班表 ${_n(_auto! - r.approvedOt)} 小時${r.leaveHours > 0 ? '（含特休 ${_n(r.leaveHours)} 小時）' : ''}＋核准的加班 ${_n(r.approvedOt)} 小時。留空就用這個數字。'
                           : '班表 ${_n(_auto!)} 天。核准的加班 ${_n(r.approvedOt)} 小時另外照加班算。')
                       : r.scheduleBased
-                      ? '留空會使用班表帶入的 ${_n(_auto!)} $unit${r.payType == 'hourly' ? '（全月合計取到半小時）' : '（含有薪特休）'}。手動調整會保留紀錄。'
+                      ? '留空會使用班表帶入的 ${_n(_auto!)} $unit${r.payType == 'hourly' ? '（全月合計取到半小時${r.leaveHours > 0 ? '，含特休 ${_n(r.leaveHours)} 小時' : ''}）' : '（含有薪特休）'}。手動調整會保留紀錄。'
                       : '留空會使用打卡帶入的 ${_n(_auto!)} $unit（只算已確認的${r.payType == 'hourly' ? '，每段四捨五入到半小時' : ''}）；改了會保留原始值和修改紀錄'),
         if (r.payType != 'monthly' && _auto != null && _override != null)
           Align(

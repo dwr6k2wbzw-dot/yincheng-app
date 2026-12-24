@@ -1152,7 +1152,7 @@ class PayrollEstimateRow {
       // ops 0360：沒做滿的月份才有天數
       'monthly' => '月薪$r${days == null || days! >= 30 ? '' : '，在職 ${n(days!)} 天'}${leave.amount > 0 ? '，請假扣 ${g(leave.amount)}' : ''}$lsa',
       'daily' => '日薪$r × ${n(days ?? 0)} 天$lsa（$src）',
-      'hourly' => '時薪$r × ${n(hours ?? 0)} 小時${(leaveHours ?? 0) > 0 ? '（含特休 ${n(leaveHours!)} 小時）' : ''}$lsa（$src）',
+      'hourly' => '時薪$r × ${n(hours ?? 0)} 小時$lsa（$src${(leaveHours ?? 0) > 0 ? '，含特休 ${n(leaveHours!)} 小時' : ''}）',
       _ => '',
     };
   }

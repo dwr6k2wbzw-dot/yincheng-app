@@ -102,12 +102,11 @@ bool _sameMonth(DateTime date, DateTime? month) =>
     month == null || (date.year == month.year && date.month == month.month);
 
 /// 一家廠商這個月的帳從哪天到哪天：平常是整個月；設了「每月結到幾號」的是上個月結帳日的隔天～這個月結帳日（ops 0370）。
-/// [from]：資料庫說這一期從哪一天的單子開始（空的＝1 號）
-({DateTime from, DateTime to}) billPeriod(DateTime month, DateTime? from) {
-  final first = DateTime(month.year, month.month), end = DateTime(month.year, month.month + 1, 0);
-  if (from == null || !from.isBefore(first)) return (from: first, to: end);
-  return (from: from, to: from.day == 1 ? end : DateTime(month.year, month.month, from.day - 1));
-}
+/// [from]、[to]：資料庫說這一期從哪一天到哪一天（空的＝1 號、月底）
+({DateTime from, DateTime to}) billPeriod(DateTime month, DateTime? from, [DateTime? to]) => (
+      from: from ?? DateTime(month.year, month.month),
+      to: to ?? DateTime(month.year, month.month + 1, 0),
+    );
 
 /// 這個日期的單子能不能放進這一期（結帳日之後、還在同一個月的照樣收，跟資料庫一樣）
 bool inBillPeriod(DateTime date, DateTime month, DateTime? from) =>
@@ -281,8 +280,8 @@ class VendorCheck {
   final String vendor;
   final DateTime? month;
 
-  /// 設了「每月結到幾號」的廠商：這一期從哪一天的單子開始（ops 0370）；空的＝照月份
-  final DateTime? from;
+  /// 設了「每月結到幾號」的廠商：這一期從哪一天到哪一天的單子（ops 0370）；空的＝照月份
+  final DateTime? from, to;
   final int revision;
   final String snapshot;
   final bool done;
@@ -310,7 +309,7 @@ class VendorCheck {
   final int? count;
 
   VendorCheck({
-    required this.vendor, this.month, this.from, this.revision = 0, required this.snapshot, this.done = false,
+    required this.vendor, this.month, this.from, this.to, this.revision = 0, required this.snapshot, this.done = false,
     this.completedName, this.completedAt, this.locked = false,
     this.changed = false, this.fromCents, this.paid = false,
     this.quickCents, this.quickDraftCents,
@@ -333,6 +332,7 @@ class VendorCheck {
       vendor: _required(json['vendor']),
       month: month,
       from: json['bill_from'] == null ? null : _date(json['bill_from']),
+      to: json['bill_to'] == null ? null : _date(json['bill_to']),
       revision: _integer(json['revision']),
       snapshot: _required(json['snapshot']),
       done: json['done'] == true,
@@ -380,6 +380,7 @@ class VendorCheck {
     'completed_name': completedName, 'completed_at': completedAt?.toUtc().toIso8601String(),
     'locked': locked, 'changed': changed, 'from_cents': fromCents, 'paid': paid,
     if (from != null) 'bill_from': _dateKey(from!),
+    if (to != null) 'bill_to': _dateKey(to!),
     'rows': [for (final row in rows) row.toJson()],
     'state': <String, dynamic>{
       if (quickCents != null) 'quick_cents': quickCents,
@@ -787,7 +788,7 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
       throw const FormatException('無法辨認對帳操作，請重新讀取');
   }
   return VendorCheck(
-    vendor: check.vendor, month: check.month, from: check.from, revision: check.revision + 1, snapshot: check.snapshot,
+    vendor: check.vendor, month: check.month, from: check.from, to: check.to, revision: check.revision + 1, snapshot: check.snapshot,
     rows: check.rows, statement: statement, marks: marks, links: links, waits: waits,
     extras: extras, total: total, count: count, done: done,
     quickCents: quick, quickDraftCents: done ? null : quickDraft, paid: check.paid,

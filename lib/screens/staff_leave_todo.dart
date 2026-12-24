@@ -63,13 +63,15 @@ Future<StaffLeaveTodo> showStaffLeaveTodo(BuildContext context, StaffLeaveTodo t
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
             const SizedBox(height: 8),
             row('insurance', '退勞保、健保', '勞保離職當天要退，健保三天內'),
-            if (t.specialLeft > 0)
+            if (t.specialLeft == null)
+              row('leave', '沒休完的特休，折成錢給他', '他的特休沒有在 App 設定過，剩幾天請自己算；有剩的在 ${t.payMonth.month} 月的薪資單加一項收入，沒有剩就直接打勾')
+            else if (t.specialLeft! > 0)
               row(
                   'leave',
-                  '沒休完的特休 ${dayText(t.specialLeft)} 天，折成錢給他',
+                  '沒休完的特休 ${dayText(t.specialLeft!)} 天，折成錢給他',
                   t.specialAmount == null
-                      ? '在 $m的薪資單加一項收入'
-                      : '照他的薪資大約 ${ntd(t.specialAmount!)}，在 $m的薪資單加一項收入')
+                      ? '在 ${t.payMonth.month} 月的薪資單加一項收入'
+                      : '照他的薪資大約 ${ntd(t.specialAmount!)}，在 ${t.payMonth.month} 月的薪資單加一項收入')
             else
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 0, 10),

@@ -58,7 +58,7 @@ class _GuestDepositsScreenState extends State<GuestDepositsScreen> {
     try {
       final today = bizToday();
       await _repo.saveGuestDeposit(_store, d.settled('applied', d.eventOn != null && d.eventOn!.isBefore(today) ? d.eventOn : today));
-      if (mounted) showMessage(context, '${d.customer.isEmpty ? '這筆訂金' : d.customer}用掉了', top: true);
+      if (mounted) showMessage(context, '記好了，${d.customer.isEmpty ? '這筆' : '${d.customer}的'}訂金用掉了', top: true);
     } on StaleWrite catch (s) {
       if (mounted) showMessage(context, '${s.message}。', error: true);
     } catch (e) {
@@ -303,7 +303,8 @@ class _DepositSheetState extends State<_DepositSheet> {
               autofocus: _was == null,
               maxLength: 40,
               onChanged: (_) => _nameErr == null ? null : setState(() => _nameErr = null),
-              decoration: InputDecoration(labelText: '客人', hintText: '例：陳小姐 生日包場', errorText: _nameErr)),
+              decoration: InputDecoration(labelText: '客人', hintText: '例：陳小姐 生日包場', errorText: _nameErr, counterText: '')),
+          const SizedBox(height: 12),
           NumberField.money(
               key: const Key('deposit-amount'),
               controller: _amount,
@@ -345,8 +346,8 @@ class _DepositSheetState extends State<_DepositSheet> {
           ],
           if (_dateErr != null) FieldNote(_dateErr!),
           TextField(
-              key: const Key('deposit-note'), controller: _note, maxLength: 200, decoration: const InputDecoration(labelText: '備註（不一定要填）')),
-          const SizedBox(height: 8),
+              key: const Key('deposit-note'), controller: _note, maxLength: 200, decoration: const InputDecoration(labelText: '備註（不一定要填）', counterText: '')),
+          const SizedBox(height: 16),
           FilledButton(
               key: const Key('deposit-save'),
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),

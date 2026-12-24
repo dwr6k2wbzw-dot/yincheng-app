@@ -6,9 +6,8 @@ class StaffLeaveTodo {
   final String personId, name;
   final DateTime leaveDate;
 
-  /// 最後工作日那天還剩幾天特休、折現大約多少（看不到薪資、時薪還沒填一天幾小時＝null）
-  final double specialLeft;
-  final double? specialAmount;
+  /// 最後工作日那天還剩幾天特休（沒設定過特休＝null，不知道剩幾天）、折現大約多少（看不到薪資、時薪還沒填一天幾小時＝null）
+  final double? specialLeft, specialAmount;
 
   /// 最後一個月，和那個月的薪資：none 還沒建立、draft 草稿、published 已發布
   final DateTime payMonth;
@@ -32,7 +31,7 @@ class StaffLeaveTodo {
         personId: r['person_id'] as String,
         name: r['name'] as String? ?? '',
         leaveDate: DateTime.parse(r['leave_date'] as String),
-        specialLeft: (r['special_left'] as num?)?.toDouble() ?? 0,
+        specialLeft: (r['special_left'] as num?)?.toDouble(),
         specialAmount: (r['special_amount'] as num?)?.toDouble(),
         payMonth: DateTime.parse(r['pay_month'] as String),
         payStatus: r['pay_status'] as String? ?? 'none',
@@ -57,10 +56,12 @@ class StaffLeaveTodo {
         pay: item == 'pay' ? t : pay,
       );
 
+  bool get hasLeave => specialLeft == null || specialLeft! > 0;
+
   /// 還沒處理的（特休沒有剩就不用列）
   List<String> get open => [
         if (insurance == null) '退保',
-        if (specialLeft > 0 && leave == null) '沒休完的特休',
+        if (hasLeave && leave == null) '沒休完的特休',
         if (pay == null) '最後的薪水',
       ];
 

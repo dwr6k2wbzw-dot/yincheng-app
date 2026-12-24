@@ -761,6 +761,12 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
       dot(AppColors.primary, '有訂位'),
       dot(AppColors.good, '已入座'),
       dot(AppColors.muted, '剛清桌'),
+      if (widget.list.any((r) => r.active && widget.alertsOf(r).isNotEmpty))
+        Row(key: const Key('floor-legend-food'), mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.no_food, size: 12, color: AppColors.bad),
+          const SizedBox(width: 5),
+          Text('過敏、吃素', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+        ]),
     ]);
   }
 
