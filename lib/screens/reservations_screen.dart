@@ -376,21 +376,32 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
 
   /// 今天先不收網路訂位／恢復（第 5 批 B-24）：過了今天自動恢復，不用進設定
   Future<void> _setTodayOff(bool off) async {
-    try {
-      await _repo.setTodayWebOff(_store, off);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          persist: false,
-          duration: const Duration(seconds: 6),
-          content: Text(off ? '今天先不收網路訂位，明天自動恢復' : '今天恢復收網路訂位'),
-          action: SnackBarAction(label: '復原', onPressed: () => _setTodayOff(!off)),
-        ));
-      _reload();
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+    // 「復原」還在的時候換到別頁也要按得到：不靠這一頁的 context
+    final repo = _repo, store = _store, bar = ScaffoldMessenger.of(context);
+    Future<void> set(bool v) async {
+      try {
+        await repo.setTodayWebOff(store, v);
+        if (bar.mounted) {
+          bar
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+              persist: false,
+              duration: const Duration(seconds: 6),
+              content: Text(v ? '今天先不收網路訂位，明天自動恢復' : '今天恢復收網路訂位'),
+              action: SnackBarAction(label: '復原', onPressed: () => set(!v)),
+            ));
+        }
+        if (mounted) _reload();
+      } catch (e) {
+        if (mounted) {
+          showMessage(context, friendlyError(e), error: true);
+        } else if (bar.mounted) {
+          bar.showSnackBar(SnackBar(content: Text(friendlyError(e))));
+        }
+      }
     }
+
+    await set(off);
   }
 
   /// 訂位頁上面的工具：搜尋、分享訂位網址、桌位設定、匯入匯出、訂位設定（照身分）

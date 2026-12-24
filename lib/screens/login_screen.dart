@@ -65,8 +65,14 @@ class _LoginScreenState extends State<LoginScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
         final docs = await AppScope.of(context).repo.termsCurrent();
-        // 已經勾了才讀到的：條款沒有換，只是知道是哪一版（連結都是現在這一版）
-        if (mounted && docs.isNotEmpty) setState(() => _current = docs);
+        if (!mounted || docs.isEmpty) return;
+        setState(() {
+          final before = _signupDocs.length;
+          _current = docs;
+          // 已經勾了才讀到：條款沒有換，只是知道是哪一版。多出一份的（自己開店的「資料處理約定」）
+          // 勾的時候還沒看到，不能算同意過，請他再勾一次
+          if (_signupDocs.length > before) _agree = false;
+        });
       });
     }
     final code = inviteLinkCode;
