@@ -86,9 +86,9 @@ class PosMenuCopyDialog extends StatelessWidget {
       scrollable: true,
       title: Text('照「$store」的菜單'),
       content: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        if (plan.adds.isNotEmpty) part('加進來 ${plan.adds.length} 樣', [for (final a in plan.adds) '${a.name}　${ntd(a.price)}']),
+        if (plan.adds.isNotEmpty) part('會加 ${plan.adds.length} 樣', [for (final a in plan.adds) '${a.name}　${ntd(a.price)}']),
         if (plan.changes.isNotEmpty)
-          part('改成一樣 ${plan.changes.length} 樣', [
+          part('會改 ${plan.changes.length} 樣', [
             for (final c in plan.changes) c.from == c.to ? '${c.name}　大小或選項' : '${c.name}　${ntd(c.from)} → ${ntd(c.to)}'
           ]),
         Text(
