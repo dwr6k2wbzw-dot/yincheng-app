@@ -1594,7 +1594,7 @@ bool posCheckoutRejected(Object error, {bool retry = false}) {
   if (retry && (text.contains('POS_OFF：') || text.contains('POS_ITEMS：訂單代號重複'))) return false;
   // 第一次送就被資料庫擋下（只能看、沒有權限、時間太久取消…，5 碼的錯誤代號）：整筆沒有成立，不用鎖住購物車（GPT CR-POS-25）
   if (!retry && RegExp(r'code: (?!PGRST)[0-9A-Z]{5}[,)]').hasMatch(text)) return true;
-  return RegExp(r'POS_(ITEMS|SOLD_OUT|GUEST|PRICE|PAY|CASH_LINE|STATE|OFF)：').hasMatch(text);
+  return RegExp(r'POS_(ITEMS|SOLD_OUT|GUEST|PRICE|PAY|CASH_LINE|STATE|OFF|VOID)：').hasMatch(text);
 }
 
 /// 今天淨收多少：櫃檯右上角「今日 \$534」。照收款那天算（昨天下單、今天收的算今天；跟每日營收同一套，GPT CR-POS-17），
