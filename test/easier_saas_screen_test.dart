@@ -173,6 +173,53 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('一次改價錢：存的時候別台剛改過，那一樣換成最新的給你看，其他改的留著再存（Codex P1）', (tester) async {
+    final repo = _Repo();
+    await _pump(tester, repo, (m) => PosMenuScreen(membership: m),
+        kind: 'drink');
+    await _tap(tester, find.byKey(const Key('pos-prices-all')));
+    Finder box(String k) => find.descendant(
+        of: find.byKey(Key('pos-price-$k')), matching: find.byType(TextField));
+    String shown(String k) =>
+        tester.widget<TextField>(box(k)).controller!.text;
+    Future<PosMenu> menu() async =>
+        (await tester.runAsync(() => repo.posMenu(_store)))!;
+    List<int> cups(PosMenu m, String name) => [
+          for (final z in m.sizesOf(m.items.firstWhere((i) => i.name == name)))
+            z.price
+        ];
+
+    await tester.enterText(box('紅茶-中杯'), '31');
+    await tester.enterText(box('綠茶-中杯'), '33');
+    await tester.pump();
+    final black = (await menu()).items.firstWhere((i) => i.name == '紅茶').id;
+    await tester.runAsync(() => repo.posMenuQuickSave(_store, [
+          {
+            'id': black,
+            'sizes': [
+              ['中杯', 77],
+              ['大杯', 88]
+            ]
+          }
+        ]));
+
+    await _tap(tester, find.byKey(const Key('pos-prices-next')));
+    expect(find.byKey(const Key('pos-prices-stale')), findsOneWidget);
+    expect(find.textContaining('有人在別台改了「紅茶」，已經換成最新的'), findsOneWidget);
+    expect(cups(await menu(), '綠茶'), [30, 35], reason: '還沒存');
+    await _tap(tester, find.text('知道了'));
+    expect((shown('紅茶-中杯'), shown('紅茶-大杯'), shown('綠茶-中杯')),
+        ('77', '88', '33'));
+
+    await _tap(tester, find.byKey(const Key('pos-prices-next')));
+    final m = await menu();
+    expect(cups(m, '紅茶'), [77, 88], reason: '別台的價錢沒有被蓋掉');
+    expect(cups(m, '綠茶'), [33, 35]);
+    expect(find.byKey(const Key('pos-prices-all')), findsOneWidget,
+        reason: '回到菜單');
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('看單：平板把寬度排滿、一排三張；全螢幕短單上下疊兩張', (tester) async {
     final now = DateTime.now();
     _Repo busy() => _Repo()

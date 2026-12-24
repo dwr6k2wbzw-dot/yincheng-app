@@ -307,8 +307,9 @@ class GuestNoteField extends StatelessWidget {
       );
 }
 
-/// 設定存好之後，照剛剛選的取消訂位、寄信；要打電話的列出來。[saved]＝存好的那句話
-Future<void> cancelBooked(BuildContext context, Repository repo, String storeId, BookedChoice choice, {required String saved}) async {
+/// 設定存好之後，照剛剛選的取消訂位、寄信；要打電話的列出來。[saved]＝存好的那句話；
+/// [partly]＝只存到一半，那句話用錯誤的樣子（下面還有事要做，不能像做完了一樣）
+Future<void> cancelBooked(BuildContext context, Repository repo, String storeId, BookedChoice choice, {required String saved, bool partly = false}) async {
   final hit = choice.cancel;
   if (hit.isEmpty) return showMessage(context, saved, top: true);
   final List<StaffCancelRow> rows;
@@ -326,7 +327,7 @@ Future<void> cancelBooked(BuildContext context, Repository repo, String storeId,
   final moved = {for (final x in rows) if (x.result == 'changed') x.id};
   final changed = [for (final r in hit) if (moved.contains(r.id)) r];
   if (call.isEmpty && changed.isEmpty) {
-    return showMessage(context, '$saved，也取消了 $done 組訂位，通知信寄出中', top: true);
+    return showMessage(context, '$saved，也取消了 $done 組訂位，通知信寄出中', top: true, error: partly);
   }
   await showDialog<void>(
     context: context,
@@ -350,6 +351,16 @@ Future<void> cancelBooked(BuildContext context, Repository repo, String storeId,
       actions: [FilledButton(key: const Key('booked-result-ok'), onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
     ),
   );
+}
+
+/// 一次設好幾天、存到一半斷線：已經存好的 [done] 那幾天，剛剛選的取消、通知照樣做（不做的話，
+/// 那幾天已經不開放了，客人卻沒有人通知；Codex P2），再說 [left] 那幾天還沒存到
+Future<void> cancelBookedPartly(BuildContext context, Repository repo, String storeId, BookedChoice? choice,
+    {required List<DateTime> done, required List<DateTime> left}) async {
+  final hit = [for (final r in choice?.cancel ?? const <Reservation>[]) if (done.any((d) => sameDay(d, r.date))) r];
+  if (hit.isEmpty) return showMessage(context, '${dayRunsText(done)}設好了，${dayRunsText(left)}還沒存到，請再加一次', error: true);
+  await cancelBooked(context, repo, storeId, BookedChoice(hit, choice?.note),
+      saved: '${dayRunsText(left)}還沒存到，請再加一次。${dayRunsText(done)}設好了', partly: true);
 }
 
 /// 取消一筆訂位：要不要寄信、信上怎麼寫。回 null＝不取消

@@ -107,6 +107,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     setState(() => _daysBusy = true);
     var saved = 0;
     var todo = const <DateTime>[];
+    BookedChoice? booked;
     try {
       final list = await repo.specialDays(store, days.first, days.last);
       ReservationSpecialDay? cur(DateTime d) => list.where((x) => isSameDay(x.day, d)).firstOrNull;
@@ -115,17 +116,18 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       // 那天原本的說明太長、加上「公休・」會超過上限：不截掉原文，請先改短（Codex P2）
       final long = [for (final d in days) if (noteOf(d) == null) d];
       if (long.isNotEmpty) {
-        showMessage(context, '${dayRunsText(long)} 在訂位的特殊日期有一段很長的說明，請先到「訂位設定 → 特殊日期」改短一點再設公休', error: true);
+        showMessage(context, '${dayRunsText(long)}在訂位的特殊日期有一段很長的說明，請先到「訂位設定 → 特殊日期」改短一點再設公休', error: true);
         return;
       }
       todo = [for (final d in days) if (cur(d) case final x when x == null || !isClosedDay(x)) d];
+      // 那幾天已經有客人訂了：先問要取消通知、還是留著（訂位的特殊日期同一套；Codex P2、B-14）。
+      // 本來就是公休的也一起問：上次存到一半斷線，那幾天的客人可能還沒處理
+      booked = await askBookedDays(context, repo, store, days, why: '公休');
+      if (booked == null || !mounted) return;
       if (todo.isEmpty) {
-        showMessage(context, '${dayRunsText(days)} 本來就是公休了');
+        await cancelBooked(context, repo, store, booked, saved: '${dayRunsText(days)}本來就是公休');
         return;
       }
-      // 那幾天已經有客人訂了：先問要取消通知、還是留著（訂位的特殊日期同一套；Codex P2、B-14）
-      final booked = await askBookedDays(context, repo, store, todo, why: '公休');
-      if (booked == null || !mounted) return;
       for (final day in todo) {
         // 那天原本有設包場、改名額：照舊留著，只把「公休」打開
         final c = cur(day);
@@ -142,12 +144,14 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                 note: noteOf(day)));
         saved++;
       }
-      if (mounted) await cancelBooked(context, repo, store, booked, saved: '${dayRunsText(todo)} 設成公休了');
+      if (mounted) await cancelBooked(context, repo, store, booked, saved: '${dayRunsText(todo)}設成公休了');
     } catch (e) {
-      // 存到一半斷線：說清楚存到哪一天，剩下的再加一次就好（已經訂的客人這次都還沒動）
-      if (mounted) {
-        showMessage(
-            context, saved == 0 ? friendlyError(e) : '${dayRunsText(todo.take(saved))} 設好了，${dayRunsText(todo.skip(saved))} 還沒存到，請再加一次', error: true);
+      // 存到一半斷線：說清楚存到哪一天，剩下的再加一次就好
+      if (!mounted) return;
+      if (saved == 0) {
+        showMessage(context, friendlyError(e), error: true);
+      } else {
+        await cancelBookedPartly(context, repo, store, booked, done: todo.take(saved).toList(), left: todo.skip(saved).toList());
       }
     } finally {
       if (mounted) setState(() => _daysBusy = false);
@@ -192,7 +196,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       if (!sel.contains(d.day)) continue;
       if (!mounted || !await _removeDay(d, quiet: true)) return;
     }
-    if (mounted) showMessage(context, '${dayRunsText(sel)} 不公休了');
+    if (mounted) showMessage(context, '${dayRunsText(sel)}不公休了');
   }
 
   /// 取消一天的公休；存好回 true。[quiet]＝整段一起取消時，最後才講一次

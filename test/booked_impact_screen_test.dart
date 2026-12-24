@@ -25,10 +25,23 @@ class _Repo extends DemoRepository {
   /// 每一筆回什麼（沒寫的：取消了，有 Email 就寄）
   final answer = <String, StaffCancelRow>{};
 
+  /// 已經設好的特殊日期；[breakOn] 那天存的時候斷線
+  List<ReservationSpecialDay> special = const [];
+  DateTime? breakOn;
+
   @override
-  Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async => offline ? throw Exception('message: 連不上,') : booked;
+  Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async => offline
+      ? throw Exception('message: 連不上,')
+      : [for (final r in booked) if (!r.date.isBefore(from) && !r.date.isAfter(to)) r];
   @override
-  Future<List<ReservationSpecialDay>> specialDays(String storeId, DateTime from, DateTime to) async => const [];
+  Future<List<ReservationSpecialDay>> specialDays(String storeId, DateTime from, DateTime to) async => special;
+  @override
+  Future<void> saveSpecialDay(String storeId, ReservationSpecialDay d) async {
+    if (breakOn != null && sameDay(d.day, breakOn!)) throw Exception('message: 連不上,');
+    special = [...special, d];
+    log.add('公休 ${d.day.month}/${d.day.day}');
+  }
+
   @override
   Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days}) async {
     log.add('存 $closed');
@@ -188,6 +201,79 @@ void main() {
       await _closeWed(tester, repo);
       expect(repo.log, ['存 [3]']);
       await tester.pump(const Duration(seconds: 4));
+    });
+  });
+
+  group('一次公休三天', () {
+    final days = [for (var i = 0; i < 3; i++) DateTime(_wed.year, _wed.month, _wed.day + i)];
+    String md(int i) => '${days[i].month}/${days[i].day}';
+
+    /// 按「加公休」選這三天（用打的：月曆上同一個數字有好幾個）
+    Future<void> add(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('hours-day-add')));
+      await tester.tap(find.byKey(const Key('hours-day-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.byIcon(Icons.edit_outlined)));
+      await tester.pumpAndSettle();
+      final box = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+      for (final (i, d) in [days.first, days.last].indexed) {
+        await tester.enterText(box.at(i), '${d.month}/${d.day}/${d.year}');
+      }
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open(WidgetTester tester, _Repo repo) => _host(
+        tester,
+        repo,
+        StoreHoursScreen(
+            membership: Membership(storeId: 'yc', storeName: '示範酒吧', role: Role.owner, displayName: '阿本'), hours: const StoreHours(saas: true)));
+
+    Future<void> cancelAll(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('booked-cancel')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('booked-cancel-go')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('存到第三天斷線：前兩天的客人照樣取消、通知，說第三天還沒存到；再加一次只處理第三天的（Codex P2）', (tester) async {
+      final repo = _Repo()
+        ..booked = [_r('甲', email: 'a@example.com', date: days[0]), _r('丙', email: 'c@example.com', date: days[2])]
+        ..breakOn = days[2];
+      await open(tester, repo);
+      await add(tester);
+      expect(find.text('有 2 組客人已經訂了'), findsOneWidget);
+      await cancelAll(tester);
+      expect(repo.log, ['公休 ${md(0)}', '公休 ${md(1)}', '取消 甲 notify=true sorry=true note=null']);
+      expect(find.textContaining('還沒存到，請再加一次'), findsOneWidget);
+      expect(find.textContaining('也取消了 1 組訂位'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      repo
+        ..breakOn = null
+        ..booked = [repo.booked.last]
+        ..log.clear();
+      await add(tester);
+      expect(find.text('有 1 組客人已經訂了'), findsOneWidget);
+      await cancelAll(tester);
+      expect(repo.log, ['公休 ${md(2)}', '取消 丙 notify=true sorry=true note=null']);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('那幾天本來就是公休、還有客人沒處理：一樣問，不會說一句「本來就是公休」就沒了', (tester) async {
+      final repo = _Repo()
+        ..booked = [_r('甲', email: 'a@example.com', date: days[1])]
+        ..special = [for (final d in days) ReservationSpecialDay(day: d, closed: true, note: '公休')];
+      await open(tester, repo);
+      await add(tester);
+      expect(find.text('有 1 組客人已經訂了'), findsOneWidget);
+      await cancelAll(tester);
+      expect(repo.log, ['取消 甲 notify=true sorry=true note=null'], reason: '公休不用再存一次');
+      expect(find.textContaining('本來就是公休，也取消了 1 組訂位'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
     });
   });
 

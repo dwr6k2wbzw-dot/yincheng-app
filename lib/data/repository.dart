@@ -1223,7 +1223,8 @@ abstract class Repository {
   /// 開店範本菜單（western／chinese／noodle／bento／tea／juice；空菜單才能套），回放了幾樣
   Future<int> posMenuTemplate(String storeId, String template);
 
-  /// 一頁改價：[{id, name?, price?, active?, featured?, sizes?: [[名稱, 價錢]…]}]
+  /// 一頁改價：[{id, name?, price?, active?, featured?, sizes?: [[名稱, 價錢]…], was?: 打開時看到的（[posQuickWas]）}]。
+  /// 有一樣別台先改過就整次都不存，丟 [StaleWrite]（POS_MENU_STALE）
   Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> items);
   /// 看板用：還沒結束的單（不分哪一天）＋這個營業日的全部
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday);

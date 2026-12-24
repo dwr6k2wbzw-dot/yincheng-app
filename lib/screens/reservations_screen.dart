@@ -3548,13 +3548,9 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
       setState(() => _future = _load());
     } catch (e) {
       if (!mounted) return;
-      showMessage(
-          context,
-          saved == 0
-              ? friendlyError(e)
-              : '${dayRunsText(days.take(saved))} 設好了，${dayRunsText(days.skip(saved))} 還沒存到，請再加一次',
-          error: true);
-      if (saved > 0) setState(() => _future = _load());
+      if (saved == 0) return showMessage(context, friendlyError(e), error: true);
+      await cancelBookedPartly(context, _repo, store, booked, done: days.take(saved).toList(), left: days.skip(saved).toList());
+      if (mounted) setState(() => _future = _load());
     }
   }
 

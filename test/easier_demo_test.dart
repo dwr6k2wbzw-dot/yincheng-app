@@ -82,6 +82,55 @@ void main() {
         ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       expect([for (final i in items) i.id], inCat.reversed);
     });
+
+    test('一次改價錢：打開之後別台先改過的不蓋掉；換成最新的，其他改的留著再存一次（Codex P1）', () async {
+      final repo = await _shop(kind: 'drink');
+      await repo.posMenuTemplate(_store, 'tea');
+      final seen = await repo.posMenu(_store); // 兩台都是這時候打開的
+      PosItem of(PosMenu m, String name) => m.items.firstWhere((i) => i.name == name);
+      List<(String, int)> cups(PosMenu m, String id) => [for (final z in m.sizesOf(m.items.firstWhere((i) => i.id == id))) (z.option.name, z.price)];
+      List<Map<String, dynamic>> rows(PosMenu m, Map<String, Map<String, dynamic>> edits) =>
+          [for (final MapEntry(key: id, value: e) in edits.entries) {...e, 'was': posQuickWas(m, m.items.firstWhere((i) => i.id == id), e.keys)}];
+      final black = of(seen, '紅茶').id, green = of(seen, '綠茶').id, bag = of(seen, '提袋').id, milk = of(seen, '奶茶').id;
+
+      // 別台先存好：紅茶的兩種價錢、提袋的價錢、奶茶不賣了
+      await repo.posMenuQuickSave(_store, rows(seen, {
+        black: {'id': black, 'sizes': [['中杯', 32], ['大杯', 42]]},
+        bag: {'id': bag, 'price': 2},
+        milk: {'id': milk, 'active': false},
+      }));
+
+      final edits = <String, Map<String, dynamic>>{
+        black: {'id': black, 'name': '古早味紅茶', 'sizes': [['中杯', 35], ['大杯', 45]]},
+        green: {'id': green, 'sizes': [['中杯', 33], ['大杯', 43]]},
+        bag: {'id': bag, 'price': 3, 'featured': true},
+        milk: {'id': milk, 'name': '厚奶茶'}, // 別台改的是別的欄位：照存
+      };
+      await expectLater(repo.posMenuQuickSave(_store, rows(seen, edits)), throwsA(isA<StaleWrite>()));
+      final now = await repo.posMenu(_store);
+      expect(cups(now, green), [('中杯', 30), ('大杯', 35)], reason: '有一樣被擋，整次都不存');
+
+      final moved = dropStaleEdits(edits, seen, now);
+      expect([for (final i in moved) i.id], [black, bag]);
+      expect(edits, {
+        black: {'id': black, 'name': '古早味紅茶'},
+        green: {'id': green, 'sizes': [['中杯', 33], ['大杯', 43]]},
+        bag: {'id': bag, 'featured': true},
+        milk: {'id': milk, 'name': '厚奶茶'},
+      });
+      await repo.posMenuQuickSave(_store, rows(now, edits));
+      final done = await repo.posMenu(_store);
+      expect(cups(done, black), [('中杯', 32), ('大杯', 42)], reason: '別台的價錢還在');
+      expect(cups(done, green), [('中杯', 33), ('大杯', 43)]);
+      expect((of(done, '古早味紅茶').id, of(done, '提袋').price, of(done, '提袋').featured, of(done, '厚奶茶').active), (black, 2, true, false));
+
+      // 別台刪掉的：不再送、告訴他；全部都是別台改過的就沒有東西要存
+      final gone = PosMenu(categories: done.categories, items: [for (final i in done.items) if (i.id != bag) i], groups: done.groups);
+      final left = <String, Map<String, dynamic>>{bag: {'id': bag, 'price': 5}};
+      expect([for (final i in dropStaleEdits(left, done, gone)) i.name], ['提袋']);
+      expect(left, isEmpty);
+      expect(dropStaleEdits({green: {'id': green, 'price': 40}}, done, done), isEmpty);
+    });
   });
 
   group('新手待辦存在資料庫（A-27）', () {
@@ -146,7 +195,8 @@ void main() {
     test('找客人：姓名中間有沒有空白都找得到；電話打幾個數字就好（B-23）', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final all = await repo.reservations('yc', bizToday(), bizToday().add(const Duration(days: 6)));
+      // 示範的訂位照手機的時間擺：手機時區不在台灣時會差一天，前後都看
+      final all = await repo.reservations('yc', bizToday().subtract(const Duration(days: 1)), bizToday().add(const Duration(days: 6)));
       final r = all.firstWhere((x) => x.name.replaceAll(' ', '').length >= 3 && x.phone.replaceAll(RegExp(r'\D'), '').length >= 8);
       final bare = r.name.replaceAll(' ', '');
       for (final q in [bare, '${bare[0]} ${bare.substring(1)}', bare[0]]) {

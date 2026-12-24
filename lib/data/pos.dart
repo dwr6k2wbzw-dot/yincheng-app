@@ -1067,6 +1067,49 @@ int posRailCols(double width, int? pref) => (pref ?? (width / 340).floor()).clam
 /// 大字單子的字級倍數：單子 360 寬＝1 倍，越寬越大（0.6～2 倍；最小那級品名還有 17 點）
 double posTicketScale(double ticketWidth) => (ticketWidth / 360).clamp(0.6, 2.0).toDouble();
 
+/// 一次改價錢：這樣餐點打開時是什麼樣子（只放改到的那幾格）。存檔時一起送，別台先改過的資料庫會擋（ops 0364，Codex P1）。
+/// 價錢和大小杯一起比：別台剛把它分成中杯、大杯，也算改過
+Map<String, dynamic> posQuickWas(PosMenu menu, PosItem it, Iterable<String> fields) => {
+      if (fields.contains('name')) 'name': it.name,
+      if (fields.contains('active')) 'active': it.active,
+      if (fields.contains('featured')) 'featured': it.featured,
+      if (fields.contains('price') || fields.contains('sizes')) ...{
+        'price': it.price,
+        'sizes': {for (final z in menu.sizesOf(it)) z.option.name: z.price},
+      },
+    };
+
+/// 存的時候才知道別台先改過：那幾格照最新的、不存，其他改的留在 [edits]。
+/// [seen] 打開時的菜單、[now] 最新的；回被改過的餐點（刪掉的用原本那一份）
+List<PosItem> dropStaleEdits(Map<String, Map<String, dynamic>> edits, PosMenu seen, PosMenu now) {
+  bool same(Object? a, Object? b) =>
+      a is Map && b is Map ? a.length == b.length && a.keys.every((k) => a[k] == b[k]) : a == b;
+  final out = <PosItem>[];
+  for (final id in edits.keys.toList()) {
+    final a = seen.items.where((i) => i.id == id).firstOrNull, b = now.items.where((i) => i.id == id).firstOrNull;
+    if (a == null) continue;
+    if (b == null) {
+      edits.remove(id);
+      out.add(a);
+      continue;
+    }
+    final e = edits[id]!, was = posQuickWas(seen, a, e.keys), cur = posQuickWas(now, b, e.keys);
+    final moved = [for (final k in was.keys) if (!same(was[k], cur[k])) k];
+    if (moved.isEmpty) continue;
+    for (final k in moved) {
+      e.remove(k);
+      if (k == 'price' || k == 'sizes') {
+        e
+          ..remove('price')
+          ..remove('sizes');
+      }
+    }
+    if (e.keys.every((k) => k == 'id')) edits.remove(id);
+    out.add(b);
+  }
+  return out;
+}
+
 /// 看單上一張大字單子大概多高（[s] 字級倍數、[w] 單子寬），短的單上下疊的時候用。
 /// 字數用「幾個全形字」估；估少了單子裡面會自己捲，不會蓋到別張。[lines] 這台要做的幾樣；[money] 有沒有金額那一行
 double posTicketHeight(PosOrder o, double s, double w, {required List<PosOrderLine> lines, bool money = true}) {

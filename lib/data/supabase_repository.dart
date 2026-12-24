@@ -5916,8 +5916,13 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> items) =>
-      _db.rpc('pos_menu_quick_save', params: {'p_store': storeId, 'p_items': items});
+  Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> items) async {
+    try {
+      await _db.rpc('pos_menu_quick_save', params: {'p_store': storeId, 'p_items': items});
+    } catch (e) {
+      throw staleWriteOf(e) ?? e;
+    }
+  }
 
   @override
   Future<PosCheckoutResult> posCheckout(String storeId,

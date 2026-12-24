@@ -38,6 +38,8 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
   final Map<String, TextEditingController> _names = {};
   final Map<String, TextEditingController> _prices = {};
   final Map<String, List<TextEditingController>> _sizes = {}; // 分大小杯的：每種大小一格
+  final _old = <TextEditingController>[]; // 換成最新的之後，換下來的輸入框
+  int _round = 0; // 換過幾次最新的：整頁的格子跟著重畫
   PosSettings _habits = const PosSettings();
   Object? _err;
 
@@ -64,7 +66,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
 
   @override
   void dispose() {
-    for (final c in [..._names.values, ..._prices.values, for (final z in _sizes.values) ...z]) {
+    for (final c in [..._names.values, ..._prices.values, for (final z in _sizes.values) ...z, ..._old]) {
       c.dispose();
     }
     super.dispose();
@@ -116,8 +118,18 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             throw Exception('message: POS_MENU：「${_names[it.id]?.text.trim() ?? it.name}」的價錢要填,');
           }
         }
-        if (_edits.isNotEmpty)
-          await _repo.posMenuQuickSave(_store, _edits.values.toList());
+        if (_edits.isNotEmpty) {
+          final seen = _menu!, items = {for (final i in seen.items) i.id: i};
+          try {
+            await _repo.posMenuQuickSave(_store, [
+              for (final MapEntry(key: id, value: e) in _edits.entries)
+                {...e, if (items[id] case final it?) 'was': posQuickWas(seen, it, e.keys)}
+            ]);
+          } on StaleWrite {
+            await _takeLatest(seen);
+            return;
+          }
+        }
         markPosMenuChanged();
         if (!mounted) return;
         if (widget.pricesOnly) {
@@ -127,6 +139,41 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
           setState(() => _step = 2);
         }
       });
+
+  /// 存的時候別台先改過了：那幾樣換成最新的，這裡改的其他價錢留著，看過再存一次（Codex P1）
+  Future<void> _takeLatest(PosMenu seen) async {
+    final now = await _repo.posMenu(_store);
+    if (!mounted) return;
+    final moved = dropStaleEdits(_edits, seen, now);
+    // 沒在改的格子全部照最新的重畫；換下來的輸入框離開這一頁再收
+    void renew<T>(Map<String, T> held, String field, void Function(T) keep) =>
+        held.removeWhere((id, c) {
+          if (_edits[id]?.containsKey(field) ?? false) return false;
+          keep(c);
+          return true;
+        });
+    setState(() {
+      renew(_names, 'name', _old.add);
+      renew(_prices, 'price', _old.add);
+      renew(_sizes, 'sizes', _old.addAll);
+      _menu = now;
+      _round++;
+    });
+    final names = [for (final i in moved.take(5)) '「${i.name}」'].join();
+    final save = widget.pricesOnly ? '存好' : '下一步';
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('pos-prices-stale'),
+        title: const Text('菜單剛剛被改過'),
+        content: Text(
+            '${moved.isEmpty ? '' : '有人在別台改了$names${moved.length > 5 ? '等 ${moved.length} 樣' : ''}，'}已經換成最新的。'
+            '${_edits.isEmpty ? '' : '你改的其他地方還在，看過再按一次「$save」。'}',
+            style: const TextStyle(height: 1.5)),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+      ),
+    );
+  }
 
   Future<void> _finish() => _run(() async {
         await _repo.setPosCounter(_store, posHabitsJson(_habits));
@@ -229,7 +276,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
                   Text(name,
                       style: TextStyle(
                           color: AppColors.muted, fontWeight: AppFont.heading)),
-                  for (final it in items) _priceRow(it),
+                  for (final it in items) KeyedSubtree(key: ValueKey('${it.id}-$_round'), child: _priceRow(it)),
                 ],
             ]),
       ),

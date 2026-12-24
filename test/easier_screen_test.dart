@@ -30,6 +30,9 @@ class _Repo extends DemoRepository {
       check ?? await super.scheduleCheck(storeId, from, to);
 }
 
+/// 拉長的手機畫面：表單裡要按的都看得到，不用捲（測試的字比較寬）
+const _tall = Size(390, 1700);
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -64,11 +67,9 @@ void main() {
     testWidgets('電話訂位：人數直接點、稱呼可以不選；之後打電話幾個字找得到，點了就打開那一組', (tester) async {
       final repo = _Repo();
       final t = bizToday(), day = DateTime(t.year, t.month, t.day + 3);
-      await _pump(
-          tester,
-          repo,
-          ReservationsScreen(
-              membership: _m(Role.owner), initialDay: day, embedded: true));
+      await _pump(tester, repo,
+          ReservationsScreen(membership: _m(Role.owner), initialDay: day),
+          size: _tall);
       expect(find.byKey(const Key('res-walkin')), findsNothing,
           reason: '別天沒有現場客');
       await tester.tap(find.byKey(const Key('res-add')));
@@ -83,14 +84,11 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const Key('res-known')), findsNothing,
           reason: '第一次來的客人');
-      final go = find.widgetWithText(FilledButton, '新增訂位');
-      await tester.scrollUntilVisible(go, 160,
-          scrollable: find.byType(Scrollable).first);
-      await tester.pumpAndSettle();
-      await tester.tap(go);
+      await tester.tap(find.widgetWithText(FilledButton, '新增訂位'));
       await _settle(tester);
-      final r = (await repo.reservations('yc', day, day))
-          .firstWhere((x) => x.phone == '0987654321');
+      final r =
+          (await tester.runAsync(() => repo.reservations('yc', day, day)))!
+              .firstWhere((x) => x.phone == '0987654321');
       expect((r.name, r.party, r.time), ('陳', 4, '20:30'));
 
       await tester.tap(find.byKey(const Key('res-search')));
@@ -111,8 +109,8 @@ void main() {
           repo,
           ReservationsScreen(
               membership: _m(Role.owner),
-              initialDay: DateTime(t.year, t.month, t.day + 3),
-              embedded: true));
+              initialDay: DateTime(t.year, t.month, t.day + 3)),
+          size: _tall);
       await tester.tap(find.byKey(const Key('res-add')));
       await _settle(tester);
       await tester.tap(find.byKey(const Key('party-more')));
@@ -126,8 +124,9 @@ void main() {
 
     testWidgets('今天先不收：老闆兩下就好，提示自己會收掉，上面一直寫著、按恢復就好；店長看得到、不能改', (tester) async {
       final repo = _Repo();
-      await _pump(tester, repo,
-          ReservationsScreen(membership: _m(Role.owner), embedded: true));
+      await _pump(
+          tester, repo, ReservationsScreen(membership: _m(Role.owner)),
+          size: _tall);
       expect(find.byKey(const Key('res-walkin')), findsOneWidget);
       await tester.tap(find.byKey(const Key('res-summary')));
       await _settle(tester);
@@ -144,16 +143,17 @@ void main() {
           tester,
           repo,
           ReservationsScreen(
-              key: UniqueKey(), membership: _m(Role.manager), embedded: true),
-          email: 'manager@x');
+              key: UniqueKey(), membership: _m(Role.manager)),
+          email: 'manager@x',
+          size: _tall);
       expect(find.byKey(const Key('res-today-off-on')), findsOneWidget);
       expect(find.byKey(const Key('res-today-off-undo')), findsNothing);
 
       await _pump(
           tester,
           repo,
-          ReservationsScreen(
-              key: UniqueKey(), membership: _m(Role.owner), embedded: true));
+          ReservationsScreen(key: UniqueKey(), membership: _m(Role.owner)),
+          size: _tall);
       await tester.tap(find.byKey(const Key('res-today-off-undo')));
       await _settle(tester);
       expect(find.byKey(const Key('res-today-off-on')), findsNothing);

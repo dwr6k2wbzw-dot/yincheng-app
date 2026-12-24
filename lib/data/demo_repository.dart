@@ -12191,6 +12191,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       if (r.containsKey('price') && (r['price'] is! int || (r['price'] as int) < 0 || (r['price'] as int) > 99999)) {
         throw Exception('message: POS_MENU：價錢要是 0～99999 的整數,');
       }
+      // 打開之後別台改過（ops 0364）
+      if (r['was'] case final Map<String, dynamic> was) {
+        final it = m.items.firstWhere((i) => i.id == r['id']);
+        if (jsonEncode(posQuickWas(m, it, was.keys)) != jsonEncode(was)) {
+          throw StaleWrite('「${it.name}」剛剛在別台改過了，請看過再改');
+        }
+      }
     }
     var next = m.copyWith(items: [
       for (final i in m.items)
