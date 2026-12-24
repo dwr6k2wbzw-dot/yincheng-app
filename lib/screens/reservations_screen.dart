@@ -314,7 +314,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             appBar: widget.embedded
                 ? null
                 : AppBar(
-                    title: Text(pageTitle('訂位', widget.membership.storeName)),
+                    // 右邊圖示多了列印，手機上放不下就縮小一點，不把店名切掉（兩家店要看得出是哪一家）
+                    title: FittedBox(
+                        fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(pageTitle('訂位', widget.membership.storeName))),
                     actions: widget.labeled || settings == null
                         ? null
                         : [

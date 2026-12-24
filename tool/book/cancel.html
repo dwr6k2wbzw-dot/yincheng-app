@@ -196,9 +196,10 @@
     };
     say(''); mv.innerHTML = '<p class="note">' + T('loading') + '</p>';
     let o, day = null, time = null, month = null, busy = false;
-    const load = async () => { o = await YC.rpc('reservation_move_options', { p_token: t }); };
+    let cut = '06:00'; // 每次重讀都換成最新的：店家改了換日時間，半夜的時段到店日會不一樣（Codex P2）
+    const load = async () => { o = await YC.rpc('reservation_move_options', { p_token: t }); cut = o.day_cutoff || '06:00'; };
     try { await load(); } catch (ex) { mv.innerHTML = ''; say(YCI.err(ex.message)); return; }
-    const cut = o.day_cutoff || '06:00', late = (x) => x < cut;
+    const late = (x) => x < cut;
     const slotsOf = (d) => (d.slots || []).slice().sort((a, b) => (late(a.time) - late(b.time)) || (a.time < b.time ? -1 : 1));
     const same = (d, x) => d === r.date && x === r.time;
     // 這天放不放得下他們幾位；這天有沒有可以改的時段

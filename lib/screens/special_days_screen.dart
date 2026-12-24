@@ -38,10 +38,10 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
 
   Future<(List<ReservationSpecialDay>, ReservationSettings?)> _load() async {
     final store = widget.membership.storeId;
+    // 訂位設定讀不到就整頁請他重試：不知道有哪些時段，存下去會把關掉的時段打開（Codex P2）
     final r = await Future.wait<dynamic>([
       _repo.specialDays(store, _from, _from.add(const Duration(days: 365))),
-      // 時段讀不到：照樣可以設整天、改名額，只是沒有「只關幾個時段」
-      _repo.reservationSettings(store).then<ReservationSettings?>((v) => v, onError: (_) => null),
+      _repo.reservationSettings(store),
     ]);
     return (r[0] as List<ReservationSpecialDay>, r[1] as ReservationSettings?);
   }

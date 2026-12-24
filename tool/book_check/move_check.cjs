@@ -125,6 +125,20 @@ const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= doc
     await p.close();
   }
   {
+    // 選到一半店家把換日時間從 06:00 改成 00:00：重讀之後 00:30 是當天，按鈕和送出的到店日都跟著換
+    const { p, log } = await open({ move: (n) => (n === 1 ? { code: 'P0001', message: 'ARRIVAL_CHANGED：到店日期已更新，請重新確認時間' } : null), opt: (n) => ({ ...options(), day_cutoff: n > 1 ? '00:00' : '06:00' }) });
+    await p.click('#mgo'); await p.waitForSelector('#mcal');
+    await p.click('#mcal button[data-d="2099-12-26"]'); await p.click('#mslots button[data-t="00:30"]');
+    check('換日時間改之前：00:30 是隔天', await text(p, '#myes'), '改成 12/27（週日） 00:30');
+    await p.click('#myes'); await p.waitForTimeout(400);
+    check('換日時間剛改過：請他重選，時段照新的排', [await p.isDisabled('#myes'), (await chips(p))[0], await p.locator('#mslots .after').count()], [true, '00:30', 0]);
+    await p.click('#mslots button[data-t="00:30"]');
+    check('重選之後寫新的到店日', await text(p, '#myes'), '改成 12/26（週六） 00:30');
+    await p.click('#myes'); await p.waitForSelector('.ok');
+    check('送出的到店日也是新的', log.headers, ['yc-book/2099-12-27', 'yc-book/2099-12-26']);
+    await p.close();
+  }
+  {
     const { p } = await open({ opt: () => ({ ...options(), days: [day('2099-12-25', [slot('18:00', 0)])] }) });
     await p.click('#mgo'); await p.waitForTimeout(300);
     check('都滿了：請他打電話', await text(p, '#mv'), '最近都訂滿了，要改時間請直接來電。');

@@ -38,7 +38,12 @@ SpecialDayPlan planSpecialDays(List<DateTime> days, SpecialDayDraft v,
 }
 
 ReservationSpecialDay _one(DateTime d, SpecialDayDraft v, List<String> slots, ReservationSpecialDay? editing) {
-  final off = v.kind == SpecialDayKind.slots ? [for (final t in slots) if (v.off.contains(t)) t] : const <String>[];
+  // 不知道那天有哪些時段（還沒有訂位設定）：原本關掉的照舊留著，不能默默打開
+  final off = v.kind == SpecialDayKind.slots
+      ? [for (final t in slots) if (v.off.contains(t)) t]
+      : slots.isEmpty
+          ? editing?.closedSlots ?? const <String>[]
+          : const <String>[];
   final closed = v.kind == SpecialDayKind.closed || (off.isNotEmpty && off.length == slots.length);
   return ReservationSpecialDay(
     day: d,

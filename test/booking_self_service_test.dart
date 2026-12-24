@@ -79,6 +79,11 @@ void main() {
       final p = plan([_fri], const SpecialDayDraft(SpecialDayKind.closed, note: '公休・旅遊'), now: [was], editing: was);
       expect((p.save.single.updatedAtRaw, p.save.single.closedBeforeHoliday), ('v1', false));
     });
+    test('不知道那天有哪些時段：只改說明、名額，原本關掉的照舊（Codex P2）', () {
+      final was = ReservationSpecialDay(day: _fri, closedSlots: const ['12:00'], note: '包場');
+      final p = planSpecialDays([_fri], const SpecialDayDraft(SpecialDayKind.open, note: '中午包場', maxGroups: 3), slotsOf: (_) => const [], now: [was], editing: was);
+      expect((p.save.single.closed, p.save.single.closedSlots.join(' '), p.save.single.maxGroups), (false, '12:00', 3));
+    });
     test('哪幾組會落空：整天不開放的全部；只關時段的看時段，本來就關著的不算', () {
       final all = [_r('中午', _fri, '12:00'), _r('中午晚一點', _fri, '13:00'), _r('晚上', _fri, '18:00'), _r('隔天', _sat, '18:00'), _r('後天', _sun, '12:00')];
       final save = [ReservationSpecialDay(day: _fri, closedSlots: const ['12:00', '13:00']), ReservationSpecialDay(day: _sat, closed: true)];
