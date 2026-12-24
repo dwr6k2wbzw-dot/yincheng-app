@@ -12831,10 +12831,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (lines.isEmpty) throw Exception('message: POS_ITEMS：還沒點東西,');
     return [
       for (final l in lines) () {
-        // 其他金額（同資料庫 0368）
+        // 菜單沒有的東西（同資料庫 0368）
         if (l.isCustom) {
           if (l.name.trim().isEmpty || l.name.trim().length > 30 || l.unitPrice < 1 || l.unitPrice > 99999) {
-            throw Exception('message: POS_ITEMS：其他金額請填名稱（30 字內）和 1～99999 元,');
+            throw Exception('message: POS_ITEMS：菜單沒有的東西，請填名稱（30 字內）和 1～99999 元');
           }
           return PosOrderLine(id: 'pl-${++_posSeq}', name: l.name.trim(), unitPrice: l.unitPrice, qty: l.qty, lineTotal: l.unitPrice * l.qty, note: l.note, custom: true);
         }

@@ -1,4 +1,4 @@
-// 點單的銷售分析（ops 0285 pos_sales_report；老闆、店長、正職）：今天／近 7 天／本月，
+// 點單的銷售分析（ops 0285 pos_sales_report；老闆、店長、正職）：一天／7 天／一個月，左右箭頭看以前的、點日期自己選，
 // 哪樣賣最多、加料和選項的排行、每個小時幾張單。只算收到錢的單（退款的不算）。
 // 從點單頁上面的「今日 $X」→「銷售分析」進來。
 import 'package:flutter/material.dart';
@@ -12,15 +12,19 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 class PosSalesScreen extends StatefulWidget {
-  const PosSalesScreen({super.key, required this.membership});
+  const PosSalesScreen({super.key, required this.membership, this.month});
   final Membership membership;
+
+  /// 一打開就看這個月（從總覽那個月點進來的）；null＝看今天
+  final DateTime? month;
   @override
   State<PosSalesScreen> createState() => _PosSalesScreenState();
 }
 
 class _PosSalesScreenState extends State<PosSalesScreen> {
   Repository get _repo => AppScope.of(context).repo;
-  PosSalesRange _range = PosSalesRange.today;
+  late PosSalesRange _range = widget.month == null ? PosSalesRange.today : PosSalesRange.month;
+  late DateTime? _anchor = widget.month; // 看以前的哪一段；null＝現在這一段
   PosSalesReport? _r;
   Object? _err;
   int _seq = 0;
@@ -34,9 +38,24 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
     if (_r == null && _err == null && _seq == 0) _load();
   }
 
+  (DateTime, DateTime) get _want => posSalesRange(_range, bizToday(), anchor: _anchor);
+
+  /// 換一段看；到今天就跟著今天走（放過了換日時間會自己換）
+  void _go(DateTime? anchor) {
+    setState(() => _anchor = anchor == null || !posSalesRange(_range, bizToday(), anchor: anchor).$2.isBefore(bizToday()) ? null : anchor);
+    _load();
+  }
+
+  Future<void> _pick() async {
+    final now = bizToday();
+    final d = await showDatePicker(
+        context: context, initialDate: _span.$2, firstDate: DateTime(now.year - 5), lastDate: now, helpText: _range == PosSalesRange.month ? '選那個月的哪一天都可以' : null);
+    if (d != null && mounted) _go(d);
+  }
+
   Future<void> _load() async {
     final seq = ++_seq;
-    _span = posSalesRange(_range, bizToday());
+    _span = _want;
     final (from, to) = _span;
     setState(() {
       _err = null;
@@ -56,7 +75,7 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
     final r = _r;
     final (from, to) = _span;
     // 開著放過了換日時間：重讀新的那一段
-    if (r != null && _span != posSalesRange(_range, bizToday())) {
+    if (r != null && _span != _want) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _r != null) _load();
       });
@@ -69,23 +88,34 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
           SegmentedButton<PosSalesRange>(
             key: const Key('pos-sales-range'),
             segments: const [
-              ButtonSegment(value: PosSalesRange.today, label: Text('今天')),
-              ButtonSegment(value: PosSalesRange.week, label: Text('近 7 天')),
-              ButtonSegment(value: PosSalesRange.month, label: Text('本月')),
+              ButtonSegment(value: PosSalesRange.today, label: Text('一天')),
+              ButtonSegment(value: PosSalesRange.week, label: Text('7 天')),
+              ButtonSegment(value: PosSalesRange.month, label: Text('一個月')),
             ],
             selected: {_range},
             showSelectedIcon: false,
             onSelectionChanged: (v) {
-              setState(() => _range = v.first);
-              _load();
+              _range = v.first;
+              _go(_anchor);
             },
           ),
-          const SizedBox(height: 8),
-          Text(
-              from == to ? dateText(from) : '${dateText(from)}～${dateText(to)}',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted)),
-          const SizedBox(height: 12),
+          Row(children: [
+            IconButton(
+                key: const Key('pos-sales-prev'), tooltip: '往前', onPressed: () => _go(posSalesStep(_range, _span.$2, -1)), icon: const Icon(Icons.chevron_left)),
+            Expanded(
+              child: TextButton(
+                key: const Key('pos-sales-pick'),
+                onPressed: _pick,
+                child: Text(from == to ? '${to == bizToday() ? '今天　' : ''}${dateText(from)}' : '${dateText(from)}～${dateText(to)}', textAlign: TextAlign.center),
+              ),
+            ),
+            IconButton(
+                key: const Key('pos-sales-next'),
+                tooltip: '往後',
+                onPressed: to.isBefore(bizToday()) ? () => _go(posSalesStep(_range, _span.$2, 1)) : null,
+                icon: const Icon(Icons.chevron_right)),
+          ]),
+          const SizedBox(height: 4),
           if (_err != null)
             ErrorView(message: friendlyError(_err!), onRetry: _load)
           else if (r == null)
@@ -148,7 +178,7 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
       const SizedBox(height: 16),
       _hoursCard(r),
       const SizedBox(height: 12),
-      Text('只計已收款且未退款的訂單。套餐飲料另列份數，金額計入套餐。',
+      Text('只算收到錢的，退掉的不算。套餐飲料另列份數，金額計入套餐。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
     ];
   }

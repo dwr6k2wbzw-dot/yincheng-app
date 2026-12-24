@@ -657,9 +657,13 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         (sub ? '<p class="muted">' + esc(sub) + '</p>' : '') + '<p style="color:' + (noPay ? 'var(--muted)' : (o.pay_status === 'unpaid' ? 'var(--warn)' : 'var(--ok)')) + '">' + esc(pay) + '</p></div>';
       h += '<div class="card">' + (o.items || []).map(function (i) {
         var extra = (i.options || []).map(function (x) { return x.name; }).concat(i.note ? [i.note] : []).join('・');
-        return '<div class="line"><div class="t">' + i.qty + ' × ' + esc(i.name) + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div><span>' + money(i.total) + '</span></div>';
+        // 店家退掉的那幾樣（ops 0368）：整樣退的畫掉，只退幾份的寫退了幾份
+        var back = i.refund_qty || 0, gone = back >= i.qty && o.pay_status === 'paid', name = i.qty + ' × ' + esc(i.name);
+        if (back > 0 && o.pay_status === 'paid') extra += (extra ? '・' : '') + (gone ? '退了' : '退了 ' + back + ' 份');
+        return '<div class="line"><div class="t">' + (gone ? '<s>' + name + '</s>' : name) + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div><span>' + money(i.total) + '</span></div>';
       }).join('') + (o.discount > 0 ? '<div class="line"><div class="t">折扣</div><span>−' + money(o.discount) + '</span></div>' : '') +
-        '<div class="total"><span>合計</span><span>' + money(o.total) + '</span></div>' + (o.note ? '<p class="muted">備註：' + esc(o.note) + '</p>' : '') + '</div>';
+        (o.refunded > 0 && o.pay_status === 'paid' ? '<div class="line" id="backLine"><div class="t">退款</div><span>−' + money(o.refunded) + '</span></div>' : '') +
+        '<div class="total"><span>合計</span><span>' + money(o.pay_status === 'paid' ? o.total - (o.refunded || 0) : o.total) + '</span></div>' + (o.note ? '<p class="muted">備註：' + esc(o.note) + '</p>' : '') + '</div>';
       if (DEMO) h += '<p class="muted">示範版：用同一個瀏覽器打開示範版 App 的「點單」再切到「看單」，會看到這張單；在那邊按接單、完成，這一頁會跟著變。</p>';
       // 店家還沒接單：客人點錯可以自己取消（測試報告 E-20）；資料庫還沒更新時沒有 can_cancel，不出現
       if (cancelErr && !final) h += '<p class="muted" id="cancelErr" role="alert">' + esc(cancelErr) + '</p>';

@@ -1406,9 +1406,13 @@ String _dayWord(DateTime n, DateTime t) => switch (calendarDaysBetween(n, t)) {
     };
 String _clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+/// 「14:35」「昨天 14:35」
+String posWhenText(DateTime at, {DateTime? now}) => '${_dayWord(toTaipei(now ?? DateTime.now()), toTaipei(at))}${_clock(toTaipei(at))}';
+
 /// 什麼時候點的：今天的寫「3 分鐘前」，昨天留下來的寫「昨天 14:35 點的」（原本寫「1920 分鐘前」）
 String posAgoText(PosOrder o, DateTime now) {
-  if (!posIsOld(o, now)) return o.minutesSince(now) < 1 ? '剛剛' : '${o.minutesSince(now)} 分鐘前';
+  final mins = o.minutesSince(now);
+  if (!posIsOld(o, now) && mins < 180) return mins < 1 ? '剛剛' : '$mins 分鐘前'; // 昨天先訂、今天來拿的也寫幾點點的，不寫「1950 分鐘前」
   final t = toTaipei(o.createdAt);
   return '${_dayWord(toTaipei(now), t)}${_clock(t)} 點的';
 }
@@ -1756,18 +1760,29 @@ class PosSalesReport {
 
 enum PosSalesRange { today, week, month }
 
-/// 銷售分析的範圍（ops 0285）：第一天、最後一天（最後一天都是今天的營業日）
-(DateTime, DateTime) posSalesRange(PosSalesRange r, DateTime today) {
-  final t = DateTime(today.year, today.month, today.day);
+/// 銷售分析的範圍（ops 0285）：第一天、最後一天。[anchor]＝看哪一段（不給就是現在這一段；第 6 批可以往前看，測試報告 E-27）：
+/// 一天＝那天、7 天＝到那天為止、一個月＝那天的那個月；都不會超過今天的營業日
+(DateTime, DateTime) posSalesRange(PosSalesRange r, DateTime today, {DateTime? anchor}) {
+  DateTime day(DateTime x) => DateTime(x.year, x.month, x.day);
+  final t = day(today), a = anchor == null || day(anchor).isAfter(t) ? t : day(anchor);
+  final monthEnd = DateTime(a.year, a.month + 1, 0);
   return switch (r) {
-    PosSalesRange.today => (t, t),
-    PosSalesRange.week => (t.subtract(const Duration(days: 6)), t),
-    PosSalesRange.month => (DateTime(t.year, t.month, 1), t),
+    PosSalesRange.today => (a, a),
+    PosSalesRange.week => (DateTime(a.year, a.month, a.day - 6), a),
+    PosSalesRange.month => (DateTime(a.year, a.month), monthEnd.isAfter(t) ? t : monthEnd),
   };
 }
 
+/// 往前一段（[by] −1）、往後一段（1）要看的那天
+DateTime posSalesStep(PosSalesRange r, DateTime anchor, int by) => switch (r) {
+      PosSalesRange.today => DateTime(anchor.year, anchor.month, anchor.day + by),
+      PosSalesRange.week => DateTime(anchor.year, anchor.month, anchor.day + 7 * by),
+      PosSalesRange.month => DateTime(anchor.year, anchor.month + by),
+    };
+
 /// 銷售分析：從訂單算（示範版用；跟 ops pos_sales_report 同一套規則：收到錢、沒退款、收款那天在範圍裡）
-PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to, {DateTime Function(PosOrder o)? paidDay}) {
+/// [most]＝排行最多列幾樣（匯出時全部列）
+PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to, {DateTime Function(PosOrder o)? paidDay, int most = 60}) {
   DateTime d(DateTime x) => DateTime(x.year, x.month, x.day);
   final f = d(from), t = d(to);
   final orders = [
@@ -1817,7 +1832,7 @@ PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to
     qty: qty,
     discount: orders.fold(0, (s, o) => s + o.discount),
     discountOrders: orders.where((o) => o.discount > 0).length,
-    items: items.take(60).toList(),
+    items: items.take(most).toList(),
     options: ([for (final v in opts.values) PosSalesOption(group: v.$1, name: v.$2, qty: v.$3)]
           ..sort((a, b) => b.qty.compareTo(a.qty)))
         .take(40)

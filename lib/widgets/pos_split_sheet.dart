@@ -120,13 +120,14 @@ class _PosSplitSheetState extends State<PosSplitSheet> {
           Row(children: [
             Expanded(child: Text('第 ${i + 1} 筆', style: const TextStyle(fontWeight: AppFont.heading))),
             SizedBox(
-              width: 132,
+              width: 150,
               child: NumberField(
                 key: Key('pos-split-amount-$i'),
                 controller: r.ctl,
                 grouping: false,
                 maxDigits: 7,
-                decoration: const InputDecoration(prefixText: '\$ ', isDense: true),
+                style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.figure),
+                decoration: const InputDecoration(prefixText: '\$ ', hintText: '\$ 多少'),
                 onChanged: (_) => _change(() => r.typed = r.ctl.text.trim().isNotEmpty),
               ),
             ),
@@ -135,7 +136,8 @@ class _PosSplitSheetState extends State<PosSplitSheet> {
           ]),
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final m in {...widget.methods, r.method})
+            // 外送平台的單是平台整張收，不會分開付
+            for (final m in {...widget.methods.where((m) => m != 'delivery'), r.method})
               SelectChip(
                   key: Key('pos-split-$i-$m'), large: true, label: Text(posPayText(m)), selected: r.method == m, onSelected: (_) => _change(() => r.method = m)),
           ]),

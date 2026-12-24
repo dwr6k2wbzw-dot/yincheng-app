@@ -6,7 +6,9 @@ import 'package:intl/intl.dart';
 import '../data/cash_source.dart';
 import '../data/models.dart';
 import '../data/payables.dart';
+import '../data/pos.dart';
 import '../data/purchase_export.dart';
+import 'clock.dart' show toTaipei;
 
 /// 匯出資料（公版，交辦任務 BILLING-01／條款第 7 條，2026-12-04）：進貨明細、帳務、班表。
 /// 其他資料（營收、訂位、品項、員工名冊、損益、薪資、打卡）用各自那一頁原本的匯出。
@@ -98,6 +100,87 @@ Uint8List buildPurchasesXlsx(PurchaseExport x, String Function(String code) catN
         m.rows.fold<double>(0, (t, r) => t + r.total),
       ]);
   excel.setDefaultSheet('進貨');
+  return Uint8List.fromList(excel.encode()!);
+}
+
+String posXlsxName(String storeName, DateTime from, DateTime to) =>
+    '點單_${storeName}_${DateFormat('yyyyMMdd').format(from)}-${DateFormat('yyyyMMdd').format(to)}.xlsx';
+
+/// 點單明細（第 6 批，測試報告 E-27）：每張單一列、每一樣一列、哪樣賣多少（收款在這段時間的，扣掉折扣和退款）。
+/// [category]＝餐點的代號 → 分類名稱
+Uint8List buildPosXlsx(List<PosOrder> orders, DateTime from, DateTime to, {String? Function(String itemId)? category}) {
+  final excel = Excel.createExcel();
+  excel.rename('Sheet1', '每張單');
+  String hm(DateTime? t) => t == null ? '' : DateFormat('HH:mm').format(toTaipei(t));
+  double? n(int v) => v == 0 ? null : v.toDouble();
+  String cat(String? id) => id == null ? '' : category?.call(id) ?? '';
+  String state(PosOrder o) => switch (o.payStatus) {
+        'paid' => o.refunded > 0 ? '退了幾樣' : '已收',
+        'refunded' => '整張退款',
+        _ => o.status == 'cancelled' ? '取消（沒收錢）' : '還沒收',
+      };
+  final rows = [...orders]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  _sheet(excel, '每張單', const [
+    ('日期', 12), ('時間', 8), ('取餐號', 8), ('從哪裡點', 9), ('內用外帶', 14), ('稱呼', 12), ('點了什麼', 36), ('原價', 9), ('折扣', 9), ('怎麼折', 12), //
+    ('應收', 9), ('付款方式', 22), ('收款日', 12), ('收款時間', 9), ('退款', 9), ('退款日', 12), ('實收', 9), ('狀態', 13), ('原因', 14), ('備註', 18),
+  ], [
+    for (final o in rows)
+      [
+        _ymd(o.bizDate),
+        hm(o.createdAt),
+        o.number.toDouble(),
+        o.sourceText,
+        o.dine == 'in' ? '內用${o.tableName == null ? '' : ' ${o.tableName}'}' : '外帶',
+        [if (o.guestName != null) o.guestName!, if (o.phoneTail != null) o.phoneTail!].join(' '),
+        [for (final l in o.lines) '${l.name}${l.options.isEmpty ? '' : '（${l.optionText}）'}${l.qty > 1 ? ' ×${l.qty}' : ''}'].join('、'),
+        (o.total + o.discount).toDouble(),
+        n(o.discount),
+        o.discount > 0 ? o.discountRule?.label : null,
+        o.total.toDouble(),
+        o.payStatus == 'unpaid' ? null : o.pays.isEmpty ? posPayText(o.payMethod) : posPartsText(o.pays),
+        if (o.paidBizDate case final d?) _ymd(d) else null,
+        hm(o.paidAt),
+        n(o.payStatus == 'refunded' ? o.total : o.refunded),
+        if (o.refundBizDate case final d?) _ymd(d) else null,
+        o.isPaid ? o.kept.toDouble() : null,
+        state(o),
+        o.cancelReason,
+        o.note,
+      ],
+  ]);
+  _sheet(excel, '每一樣', const [
+    ('日期', 12), ('取餐號', 8), ('分類', 12), ('品項', 20), ('選項', 24), ('份數', 7), ('單價', 8), ('小計', 9), ('折扣', 8), //
+    ('退了幾份', 9), ('退款', 8), ('備註', 16), ('狀態', 13),
+  ], [
+    for (final o in rows)
+      for (final l in o.lines)
+        [
+          _ymd(o.bizDate),
+          o.number.toDouble(),
+          l.custom ? '菜單沒有的' : cat(l.itemId),
+          l.name,
+          l.optionText,
+          l.qty.toDouble(),
+          l.unitPrice.toDouble(),
+          l.lineTotal.toDouble(),
+          n(l.discount),
+          n(o.payStatus == 'refunded' ? l.qty : l.refundQty),
+          n(o.payStatus == 'refunded' ? l.net : l.refundAmount),
+          l.note,
+          state(o),
+        ],
+  ]);
+  final r = posSalesReportFrom(orders, from, to, paidDay: (o) => o.paidBizDate ?? o.bizDate, most: 100000);
+  _sheet(
+      excel,
+      '哪樣賣多少',
+      const [('分類', 12), ('品項', 20), ('單點份數', 10), ('套餐裡的份數', 13), ('一共幾份', 10), ('金額', 11)],
+      [
+        for (final i in r.items)
+          [cat(i.itemId), i.name, n(i.qty), n(i.comboQty), i.totalQty.toDouble(), n(i.amount)]
+      ],
+      foot: ['合計', '收到錢的 ${r.orders} 張', r.qty.toDouble(), null, null, r.amount.toDouble()]);
+  excel.setDefaultSheet('每張單');
   return Uint8List.fromList(excel.encode()!);
 }
 

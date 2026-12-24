@@ -14,6 +14,7 @@ import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/pos_dialogs.dart' show askPosFloat;
 import '../widgets/unsaved_guard.dart';
 import 'pos_menu_screen.dart';
 
@@ -405,6 +406,7 @@ Map<String, dynamic> posHabitsJson(PosSettings s) => {
       'default_dine': s.defaultDine,
       'staff_discount': s.staffDiscount,
       if (s.autoDone != null) 'auto_done': s.autoDone, // ops 0363；資料庫還沒有這個開關就不送
+      if (s.cashFloat != null) 'cash_float': s.cashFloat, // ops 0368
     };
 
 /// 收錢習慣：先收後做或先做後收、外帶或內用、收哪些錢、一滑結帳（開店第 3 步、點單設定共用）
@@ -478,6 +480,21 @@ class PosHabitsForm extends StatelessWidget {
               if (p == m ? x == true : v.payMethods.contains(p)) p
           ])),
         ),
+      // 交班點錢、打烊點現金自動扣掉（ops 0368，測試報告 E-25）
+      if (v.cashFloat case final fl?) ...[
+        title('收銀機平常放多少找零金？'),
+        ListTile(
+          key: const Key('pos-habit-float'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(fl == 0 ? '沒有設定' : ntd(fl)),
+          subtitle: const Text('交班、打烊點現金時，直接數抽屜裡全部的錢，找零金會自動扣掉。'),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () async {
+            final n = await askPosFloat(context, fl);
+            if (n != null && n != fl) onChanged(v.copyWith(cashFloat: n));
+          },
+        ),
+      ],
       title('誰可以打折？'),
       SwitchListTile(
         key: const Key('pos-habit-discount'),

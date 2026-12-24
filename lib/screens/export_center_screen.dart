@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../data/books_period.dart';
 import '../data/models.dart';
 import '../data/month_books.dart';
+import '../data/pos.dart';
 import '../data/purchase_items_math.dart';
 import '../data/repository.dart';
 import '../data/store_features.dart';
@@ -127,6 +128,59 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     return r == 'downloaded' ? '已下載 ${f.name}（${f.count}）' : '已匯出 ${f.count}';
   }
 
+  /// 點單（第 6 批 E-27）：每張單、每一樣、哪樣賣多少。一次最多三個月（尖峰店一個月好幾千張，太多手機會卡住）
+  Future<_File?> _posFile(DateTime from, DateTime to) async {
+    final repo = AppScope.of(context).repo;
+    final r = await Future.wait<dynamic>([repo.posOrdersBetween(_m.storeId, from, to), repo.posMenu(_m.storeId)]);
+    final orders = r[0] as List<PosOrder>, menu = r[1] as PosMenu;
+    if (orders.isEmpty) return null;
+    final cats = {for (final c in menu.categories) c.id: c.name};
+    final of = {for (final i in menu.items) i.id: cats[i.categoryId]};
+    return _File(posXlsxName(_m.storeName, from, to), buildPosXlsx(orders, from, to, category: (id) => of[id]), '${orders.length} 張單');
+  }
+
+  static (DateTime, DateTime) _lastMonths(int n) {
+    final t = bizToday();
+    return (DateTime(t.year, t.month - n + 1), t);
+  }
+
+  Future<void> _exportPos() async {
+    final t = bizToday();
+    final span = await showModalBottomSheet<(DateTime, DateTime)>(
+      context: context,
+      useSafeArea: true,
+      builder: (c) {
+        Widget pick(String key, String label, (DateTime, DateTime) v) => ListTile(
+            key: Key('export-pos-$key'), title: Text(label), subtitle: Text('${dateText(v.$1)}～${dateText(v.$2)}'), onTap: () => Navigator.pop(c, v));
+        return SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: SheetTitle('要匯出哪一段？')),
+            pick('month', '這個月', _lastMonths(1)),
+            pick('last', '上個月', (DateTime(t.year, t.month - 1), DateTime(t.year, t.month, 0))),
+            pick('three', '最近三個月', _lastMonths(3)),
+            ListTile(
+              key: const Key('export-pos-custom'),
+              title: const Text('自己選'),
+              subtitle: const Text('一次最多三個月'),
+              onTap: () async {
+                final r = await showDateRangePicker(context: c, firstDate: DateTime(t.year - 5), lastDate: t, initialDateRange: DateTimeRange(start: DateTime(t.year, t.month), end: t));
+                if (r != null && c.mounted) Navigator.pop(c, (r.start, r.end));
+              },
+            ),
+          ]),
+        );
+      },
+    );
+    if (span == null || !mounted) return;
+    if (span.$2.difference(span.$1).inDays > 92) return showMessage(context, '一次最多三個月，請分幾次匯出', error: true);
+    await _run('pos', () async {
+      final f = await _posFile(span.$1, span.$2);
+      if (f == null) return '這段時間沒有點單';
+      final r = await pl.saveFile(f.bytes, f.name, exportXlsxMime);
+      return r == 'downloaded' ? '已下載 ${f.name}（${f.count}）' : '已匯出 ${f.count}';
+    });
+  }
+
   /// 打包用的損益表：今年一個月一欄（一月給去年整年），跟「年度報表」同一份
   Future<_File?> _booksFile() async {
     final repo = AppScope.of(context).repo, now = bizMonth(), year = now.month == 1 ? now.year - 1 : now.year;
@@ -237,7 +291,13 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
       (_owner ? '支出、待匯款、廠商資料（最近兩年）' : '廠商資料', _ledgerFile),
       if (_owner) ('損益表（一個月一欄）', _booksFile),
       ('品項、最後盤點量、進貨單價', _productsFile),
-      if (!posStoreOf(context)) ('全部訂位', _reservationsFile),
+      if (posStoreOf(context))
+        ('點單（最近三個月）', () {
+          final (a, b) = _lastMonths(3);
+          return _posFile(a, b);
+        })
+      else
+        ('全部訂位', _reservationsFile),
       ('班表（最近一年）', _shiftsFile),
       ('員工名冊', _staffFile),
     ];
@@ -345,7 +405,10 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
                 row('prod', Icons.inventory_2_outlined, '品項、最後盤點量、進貨單價',
                     '庫存品項和最近的進貨單價',
                     onTap: () => _open(ProductImportScreen(membership: _m))),
-                if (!posStoreOf(context))
+                if (posStoreOf(context))
+                  row('pos', Icons.receipt_outlined, '點單', '每張單、每一樣、哪樣賣多少；選日期匯出',
+                      download: true, onTap: _exportPos)
+                else
                   row('res', Icons.event_seat_outlined, '全部訂位', '每一組訂位（含已取消、未到）',
                       onTap: () => _open(BookingImportScreen(membership: _m))),
                 row('shift', Icons.calendar_month_outlined, '班表',

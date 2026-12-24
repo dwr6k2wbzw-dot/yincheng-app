@@ -1,14 +1,32 @@
 // 退款（ops 0368，測試報告 E-23）：整張退，或只退其中幾樣、選幾份；錢可以照原本付的方式退，也可以改拿現金退。
 // 只有老闆、店長（資料庫也擋）。
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/pos.dart';
+import '../data/repository.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'pos_format.dart';
 
 /// [items] null＝整張（剩下的全部退）；[from] null＝照原本付的方式退
 typedef PosRefundPick = ({List<PosRefundItem>? items, String reason, String? from});
+
+/// 照選的退，回退好之後要說的那一句；[already]＝剛剛已經有人整張退過了，這次沒做事。
+/// 帶畫面上看到已經退了多少：別台剛退過、或上一次其實有退成功，資料庫就不會再退一次
+Future<({String text, bool already})> refundPosOrder(Repository repo, PosOrder o, PosRefundPick p) async {
+  final r = await repo.posRefundOrder(o.id, items: p.items, reason: p.reason, from: p.from, seenRefunded: o.refunded, requestId: const Uuid().v4());
+  if (r.already) return (text: '第 ${o.number} 號剛剛已經有人退款了，這次沒有再退', already: true);
+  final ways = posPartsByMethod(r.pays);
+  return (
+    text: r.amount == 0 || ways.isEmpty
+        ? '第 ${o.number} 號退款了'
+        : ways.length > 1
+            ? '第 ${o.number} 號退款：${posPartsText(ways)}'
+            : '第 ${o.number} 號退了 ${ntd(r.amount)}，${ways.first.method == 'cash' ? '請拿現金給客人' : '記得從${posPayText(ways.first.method)}退給客人'}',
+    already: false,
+  );
+}
 
 Future<PosRefundPick?> showPosRefundSheet(BuildContext context, PosOrder o, {List<PosOrder> addOns = const []}) => showModalBottomSheet<PosRefundPick>(
       context: context,
@@ -149,7 +167,7 @@ class _PosRefundSheetState extends State<PosRefundSheet> {
                 }),
               ),
           ]),
-        if (from == 'cash' && o.payMethod != 'cash')
+        if (_amount > 0 && from == 'cash' && o.payMethod != 'cash')
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text('從收銀機拿 ${ntd(_amount)} 給客人，打烊點現金會自動扣掉。', style: muted),

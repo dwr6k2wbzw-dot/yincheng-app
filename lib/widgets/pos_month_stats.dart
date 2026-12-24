@@ -68,7 +68,7 @@ class _PosMonthStatsState extends State<PosMonthStats> {
         key: const Key('pos-month-stats'),
         borderRadius: BorderRadius.circular(AppRadius.lg),
         onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => PosSalesScreen(membership: widget.membership))),
+            .push(MaterialPageRoute<void>(builder: (_) => PosSalesScreen(membership: widget.membership, month: widget.month))),
         child: IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(child: StatTile(label: '點單張數', value: '${r.orders}', unit: '張')),

@@ -491,6 +491,23 @@ async function page(b, url, routes) {
     await p.close();
   }
 
+  console.log('正式版：店家只退其中幾樣（ops 0368）');
+  {
+    let o = { pay_status: 'paid', status: 'open', refunded: 65 };
+    const { p } = await page(b, `http://localhost:${port}/order/?k=storekey&v=${'d'.repeat(32)}`, () => [200, Object.assign({ store: '測試早餐', number: 9, dine: 'out', table: null, make_status: 'doing', ahead: 0, total: 145,
+      created_at: new Date().toISOString(), items: [{ name: '原味蛋餅', qty: 1, options: [], total: 30, refund_qty: 1 }, { name: '奶茶', qty: 2, options: [{ name: '去冰' }], total: 70, refund_qty: 1 }, { name: '蘿蔔糕', qty: 1, options: [], total: 45 }] }, o)]);
+    await p.waitForSelector('.num');
+    const t = await p.locator('main').textContent();
+    ok(await p.locator('s').count() === 1 && (await p.locator('s').textContent()).includes('原味蛋餅'), '整樣退的畫掉');
+    ok(t.includes('退了 1 份') && t.includes('去冰'), '兩份只退一份：寫退了 1 份');
+    ok((await p.locator('#backLine').textContent()).includes('−$65') && (await p.locator('.total').textContent()).includes('$80'), '合計是退款後的');
+    // 整張退的照舊：不畫掉、合計寫原本收的
+    o = { pay_status: 'refunded', status: 'cancelled', refunded: 145 };
+    await p.reload(); await p.waitForSelector('.num');
+    ok(await p.locator('s').count() === 0 && await p.locator('#backLine').count() === 0 && (await p.locator('main').textContent()).includes('已退款'), '整張退的照舊寫已退款');
+    await p.close();
+  }
+
   await b.close();
   console.log(fail ? `失敗 ${fail} 項` : '全部通過');
   process.exit(fail ? 1 : 0);
