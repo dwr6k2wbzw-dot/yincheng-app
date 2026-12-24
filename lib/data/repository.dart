@@ -32,6 +32,7 @@ import 'employer_ins.dart';
 import 'cloud_links.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
+import 'purchase_export.dart';
 import 'purchase_items_math.dart';
 import 'stock_receive_history.dart';
 import 'reservation_models.dart';
@@ -373,7 +374,7 @@ abstract class Repository {
   Future<void> reopenAdvance(String purchaseId) async {}
 
   /// 零用金（老闆、店長）：現在應該剩多少、最近三個月的進出。null＝資料庫還沒更新、兩家店
-  Future<PettyCash?> pettyCash(String storeId) async => null;
+  Future<PettyCash?> pettyCash(String storeId, {DateTime? from}) async => null;
 
   /// 放進去（負的＝拿出來）；[requestId] 擋重送
   Future<void> addPettyCash(String storeId, String requestId, DateTime day, double amount, {bool fromDrawer = false, String? note}) async {}
@@ -480,8 +481,9 @@ abstract class Repository {
   Future<List<String>> memberNames(String storeId);
   Future<List<Purchase>> recentPurchases(String storeId, {int limit = 30});
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month);
-  /// 匯出用：[fromMonth] 那個月起的每一筆進貨，一頁一頁讀到完（不像 monthPurchases 有筆數上限；Codex P2）
-  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth);
+  /// 匯出、報稅用：進貨日期 [from]～[to]（不給＝到最新）的每一筆，一頁一頁讀到完（Codex P2）；
+  /// 帶有沒有進項發票、成本算在哪個月、現金從哪裡來。讀不到進項發票就丟錯，不會給一份少勾的（第 6 批 C-14）
+  Future<PurchaseExport> purchaseExport(String storeId, DateTime from, {DateTime? to});
   /// 每個人的到職日、離職日（ops 0338；只有能排班的人讀得到，只有日期，沒有電話、薪資）：排班不排還沒到職、已經離職的人
   Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId);
 

@@ -27,6 +27,7 @@ import 'pl_template.dart';
 import 'onboarding.dart';
 import 'product_import.dart';
 import 'polling.dart';
+import 'purchase_export.dart';
 import 'purchase_items_math.dart';
 import 'stock_receive_history.dart';
 import 'row_cache.dart';
@@ -1221,10 +1222,10 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<PettyCash?> pettyCash(String storeId) async {
+  Future<PettyCash?> pettyCash(String storeId, {DateTime? from}) async {
     if (!AppConfig.selfSignup) return null;
     try {
-      return PettyCash.fromJson(await _db.rpc('petty_cash', params: {'p_store': storeId}) as Map);
+      return PettyCash.fromJson(await _db.rpc('petty_cash', params: {'p_store': storeId, if (from != null) 'p_from': _day.format(from)}) as Map);
     } on PostgrestException catch (e) {
       if (!_missingFn(e)) rethrow;
       return null;
@@ -1513,9 +1514,11 @@ class SupabaseRepository implements Repository {
             if (item.payableDay != null) 'payable_day': item.payableDay,
           }
         : const <String, dynamic>{};
+    // ops 0366：新增時勾了有進項發票，從開始算的那個月起
+    final invoice = {if (isNew && item.invoiceMonths != null) 'input_invoice_months': item.invoiceMonths!.toPg()};
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
-        final r = await _db.from('recurring_expense_items').insert({...row, ...payable, 'store_id': storeId}).select('id').single();
+        final r = await _db.from('recurring_expense_items').insert({...row, ...payable, ...invoice, 'store_id': storeId}).select('id').single();
         if (start) await setRecurringAmountFrom(r['id'] as String, fromMonth, item.amount);
       } else {
         final r = await _db.from('recurring_expense_items').update(row).eq('id', item.id).select('id');
@@ -2909,24 +2912,49 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth) async {
+  Future<PurchaseExport> purchaseExport(String storeId, DateTime from, {DateTime? to}) async {
+    const invoice = 'purchase_input_invoices!purchase_input_invoices_store_id_purchase_id_fkey(purchase_id)';
+    const drawer = 'purchase_drawer_cash!purchase_drawer_cash_store_id_purchase_id_fkey(purchase_id)';
+    const cash = 'purchase_cash_sources!purchase_cash_sources_store_id_purchase_id_fkey(source, person_id, person_name, repaid_on)';
     // 一次最多拿到資料庫設定的上限（Supabase 預設 1000 筆）：照日期、id 排好，一頁一頁讀到沒有為止
-    final out = <Map<String, dynamic>>[];
-    for (var offset = 0;;) {
-      final rows = await _purchaseRows((slip) => _db
-          .from('purchases')
-          .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at$slip, '
-              'suppliers!purchases_supplier_same_store(name)')
-          .eq('store_id', storeId)
-          .gte('period_month', _day.format(DateTime(fromMonth.year, fromMonth.month, 1)))
-          .order('purchase_date', ascending: false)
-          .order('id', ascending: true)
-          .range(offset, offset + 499));
-      if (rows.isEmpty) break;
-      out.addAll(rows);
-      offset += rows.length;
+    Future<List<Map<String, dynamic>>> load(String extra) async {
+      final out = <Map<String, dynamic>>[];
+      while (true) {
+        final rows = await _purchaseRows((slip) {
+          var q = _db
+              .from('purchases')
+              .select('id, purchase_date, period_month, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at$slip, '
+                  'suppliers!purchases_supplier_same_store(name), $_costShiftEmbed(purchase_id), $invoice$extra')
+              .eq('store_id', storeId)
+              .gte('purchase_date', _day.format(from));
+          if (to != null) q = q.lte('purchase_date', _day.format(to));
+          return q.order('purchase_date', ascending: false).order('id', ascending: true).range(out.length, out.length + 499);
+        });
+        if (rows.isEmpty) return out;
+        out.addAll(rows);
+      }
     }
-    return out.map(Purchase.fromRow).toList();
+
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await load(', $drawer, $cash');
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST200') rethrow;
+      rows = await load(''); // 資料庫還沒有 0366：不寫現金從哪裡來；進項發票照樣要有
+    }
+    // 一對一的關聯，PostgREST 回物件或陣列都接
+    Map? one(Object? v) => switch (v) { final Map m => m, final List l when l.isNotEmpty => l.first as Map, _ => null };
+    return PurchaseExport(
+      rows.map(Purchase.fromRow).toList(),
+      invoices: {for (final r in rows) if (one(r['purchase_input_invoices']) != null) r['id'] as String},
+      cash: {
+        for (final r in rows)
+          if (one(r['purchase_cash_sources']) case final c?)
+            r['id'] as String: _cashSourceOf(c)
+          else if (one(r['purchase_drawer_cash']) != null)
+            r['id'] as String: const CashSource(CashFrom.drawer),
+      },
+    );
   }
 
   /// 只有排班權限、看不到員工資料的人（老闆把「排班」開給正職）：離職日那張表讀不到，改問只給日期的函式

@@ -1,14 +1,20 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/books_period.dart';
 import '../data/models.dart';
+import '../data/month_books.dart';
+import '../data/pl_statement.dart' show AccountStatement;
 import '../data/purchase_items_math.dart';
 import '../data/repository.dart';
 import '../data/store_features.dart';
+import '../data/tax_period_load.dart';
 import '../services/export_bundle.dart';
 import '../services/export_xlsx.dart';
+import '../services/period_xlsx.dart';
 import '../services/pl_export.dart' as pl;
 import '../services/product_xlsx.dart';
 import '../services/reservation_xlsx.dart';
@@ -17,13 +23,14 @@ import '../services/staff_xlsx.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'booking_import_screen.dart';
+import 'books_report_screen.dart';
 import 'product_import_screen.dart';
 import 'revenue_import_screen.dart';
 import 'staff_import_screen.dart';
 
 /// 匯出資料（公版；交辦任務 BILLING-01、條款第 7 條，2026-12-04）：店家的主要資料都從這裡匯出。
 /// 原本 7 種匯出散在各頁（Gemini 實測以為只有營收、損益），這一頁全部列出來；
-/// 進貨明細、班表是這次新增的，直接在這裡下載；其他點了到那一頁按「匯出」。
+/// 進貨明細、帳務（支出、待匯款、廠商）、班表直接在這裡下載；其他點了到那一頁按「匯出」。
 /// 老闆、店長（照各自看得到的資料；店長看不到損益、自己的薪資）
 class ExportCenterScreen extends StatefulWidget {
   const ExportCenterScreen({super.key, required this.membership});
@@ -34,6 +41,16 @@ class ExportCenterScreen extends StatefulWidget {
 
 class _ExportCenterScreenState extends State<ExportCenterScreen> {
   String? _busy; // 正在匯出哪一項
+  bool _filesTax = false; // 這家店要自己申報營業稅（一般營業人）
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_owner || _filesTax) return;
+    filesSalesTax(AppScope.of(context).repo, _m.storeId).then((v) {
+      if (mounted && v) setState(() => _filesTax = true);
+    }, onError: (_) {});
+  }
 
   Membership get _m => widget.membership;
   bool get _owner => _m.role == Role.owner;
@@ -56,15 +73,75 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     final repo = AppScope.of(context).repo;
     final now = DateTime.now();
     // 一頁一頁讀到完：每個月不管幾筆都會全部匯出（Codex P2：原本每個月最多 2,000 筆，多的會默默不見）
-    final rows = await repo.purchasesForExport(_m.storeId, DateTime(now.year, now.month - 23));
-    if (rows.isEmpty) return null;
+    final data = await repo.purchaseExport(_m.storeId, DateTime(now.year, now.month - 23));
+    if (data.rows.isEmpty) return null;
     final cats = await repo.costCategories();
     final names = {
       for (final c in categoriesOfStore(cats, _m.storeId, _m.storeName))
         c.code: c.name
     };
-    return _File(purchasesXlsxName(_m.storeName),
-        buildPurchasesXlsx(rows, (code) => names[code] ?? code), '${rows.length} 筆');
+    return _File(
+        purchasesXlsxName(_m.storeName),
+        buildPurchasesXlsx(data, (code) => names[code] ?? code, order: names.keys.toList()),
+        '${data.rows.length} 筆');
+  }
+
+  /// 帳務（第 6 批 C-33）：最近 24 個月的支出、待匯款（老闆才有），廠商資料、零用金。什麼都沒有回 null
+  Future<_File?> _ledgerFile() async {
+    final repo = AppScope.of(context).repo, sid = _m.storeId, now = bizMonth();
+    final all = [for (var i = 23; i >= 0; i--) DateTime(now.year, now.month - i)];
+    final vendors = await repo.vendorContacts(sid);
+    final petty = await repo.pettyCash(sid, from: all.first);
+    if (!_owner) {
+      if (vendors.isEmpty && !(petty?.used ?? false)) return null;
+      return _File(ledgerXlsxName(_m.storeName), buildLedgerXlsx(vendors: vendors, petty: petty), '${vendors.length} 家廠商');
+    }
+    final r = await Future.wait<dynamic>([repo.monthlySummaries(sid, all), repo.recurringExpenseItems(sid), repo.plAccounts(sid)]);
+    final sums = r[0] as List<MonthlySummary>;
+    final months = <LedgerMonth>[];
+    var started = false; // 還沒開店的月份不列（每月固定支出沒寫從哪個月開始的，會往前列到很久以前）
+    for (var i = 0; i < all.length; i += 6) {
+      // 一次讀半年，不一口氣送幾十個請求
+      final part = all.skip(i).take(6).toList();
+      final x = await Future.wait([for (final m in part) (repo.fixedCosts(sid, m), repo.expenseItems(sid, m)).wait]);
+      for (final (k, m) in part.indexed) {
+        final (fixed, items) = x[k];
+        final s = sums[i + k];
+        started = started || s.revenue != 0 || s.purchaseCost != 0 || s.miscCost != 0 || fixed.rent != null || fixed.payroll != null || items.isNotEmpty;
+        if (started) months.add(LedgerMonth(m, fixed, items));
+      }
+    }
+    final payables = months.isEmpty ? <(DateTime, PayableItem)>[] : await repo.payablesExport(sid, months.first.month, now);
+    if (months.isEmpty && vendors.isEmpty && !(petty?.used ?? false)) return null;
+    return _File(
+        ledgerXlsxName(_m.storeName),
+        buildLedgerXlsx(
+            months: months,
+            recurring: r[1] as List<RecurringExpenseItem>,
+            accounts: r[2] as List<PlAccount>,
+            payables: payables,
+            vendors: vendors,
+            petty: petty),
+        '${months.length} 個月');
+  }
+
+  Future<String> _exportLedger() async {
+    final f = await _ledgerFile();
+    if (f == null) return _owner ? '還沒有支出、待匯款、廠商資料可以匯出' : '還沒有廠商資料可以匯出';
+    final r = await pl.saveFile(f.bytes, f.name, exportXlsxMime);
+    return r == 'downloaded' ? '已下載 ${f.name}（${f.count}）' : '已匯出 ${f.count}';
+  }
+
+  /// 打包用的損益表：今年一個月一欄（一月給去年整年），跟「年度報表」同一份
+  Future<_File?> _booksFile() async {
+    final repo = AppScope.of(context).repo, now = bizMonth(), year = now.month == 1 ? now.year - 1 : now.year;
+    final books = await loadMonthBooks(repo, _m.storeId, BooksSpan.year.monthsOf(year, now));
+    final x = trimEmptyStart([for (final b in books) b.month],
+        <AccountStatement>[for (final b in books) b.statement(b.summary!, storeId: _m.storeId, storeName: _m.storeName)]);
+    final p = PeriodStatement(x.months, x.statements);
+    if (p.revenueTotal.total == 0 && p.profit.total == 0) return null;
+    return _File(periodXlsxName(_m.storeName, year, BooksSpan.year), buildPeriodXlsx(p, title: '${_m.storeName}　$year 年 損益表'),
+        '${p.months.length} 個月');
   }
 
   Future<String> _exportPurchases() async {
@@ -162,6 +239,8 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     final parts = <(String, Future<_File?> Function())>[
       ('每日營收', _revenueFile),
       ('進貨明細（最近兩年）', _purchasesFile),
+      (_owner ? '支出、待匯款、廠商資料（最近兩年）' : '廠商資料', _ledgerFile),
+      if (_owner) ('損益表（一個月一欄）', _booksFile),
       ('品項、最後盤點量、進貨單價', _productsFile),
       if (!posStoreOf(context)) ('全部訂位', _reservationsFile),
       ('班表（最近一年）', _shiftsFile),
@@ -192,7 +271,8 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
           included: included,
           skipped: skipped,
           elsewhere: [
-            if (_owner) '損益表：總覽 → 本月損益 → 匯出損益表',
+            if (_owner) '以前年度的損益表、營業稅資料：帳務 → 年度報表',
+            if (_owner) '單月損益表：總覽 → 本月損益 → 匯出損益表',
             '薪資表：班表 → 打卡・薪資（還沒開打卡的店叫「薪資」）→ ○ 月薪資 → 匯出薪資表',
             '打卡紀錄：班表 → 打卡・薪資 → 出勤管理 → 匯出 CSV',
           ],
@@ -246,7 +326,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
               ),
             ),
             const SizedBox(height: 6),
-            Text('下面六種一次下載，損益表、薪資表、打卡紀錄是每個月一份，照舊在各自那一頁匯出。',
+            Text(_filesTax ? '下面這些一次下載；營業稅、薪資表、打卡紀錄另外匯出。' : '下面這些一次下載；薪資表、打卡紀錄另外匯出。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
             const SizedBox(height: 16),
             Card(
@@ -256,8 +336,17 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
                     '每天的收款、分類、來客；另有每月合計',
                     onTap: () => _open(RevenueImportScreen(membership: _m))),
                 row('pur', Icons.receipt_long_outlined, '進貨明細',
-                    '最近兩年每一筆進貨（日期、類別、廠商、金額、付款方式）',
+                    '最近兩年每一筆進貨，有沒有進項發票、成本算在哪個月；另有每月合計',
                     download: true, onTap: () => _run('pur', _exportPurchases)),
+                row('ledger', Icons.account_balance_wallet_outlined, _owner ? '支出、待匯款、廠商資料' : '廠商資料',
+                    _owner ? '最近兩年每個月的支出、匯過的款，廠商的聯絡方式和帳號' : '廠商的聯絡方式、品項和帳號',
+                    download: true, onTap: () => _run('ledger', _exportLedger)),
+                if (_owner)
+                  row('books', Icons.summarize_outlined, '損益表', '全年、半年、一季，一個月一欄',
+                      onTap: () => _open(BooksReportScreen(membership: _m))),
+                if (_filesTax)
+                  row('tax', Icons.request_quote_outlined, '營業稅', '兩個月一期的銷項、進項，給會計師報稅用',
+                      onTap: () => _open(BooksReportScreen(membership: _m, tax: true))),
                 row('prod', Icons.inventory_2_outlined, '品項、最後盤點量、進貨單價',
                     '庫存品項和最近的進貨單價',
                     onTap: () => _open(ProductImportScreen(membership: _m))),
@@ -285,7 +374,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (_owner)
-                        const _Where('損益表', '總覽 → 本月損益 → 匯出損益表（每個月一份）'),
+                        const _Where('單月損益表', '總覽 → 本月損益 → 匯出損益表'),
                       const _Where('薪資表', '班表 → 打卡・薪資（還沒開打卡的店叫「薪資」）→ ○ 月薪資 → 匯出薪資表（每個月一份）'),
                       const _Where(
                           '打卡紀錄', '班表 → 打卡・薪資 → 出勤管理 → 匯出 CSV（依法要保存 5 年）'),
@@ -305,7 +394,7 @@ class _Where extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
-              width: 72,
+              width: 84,
               child: Text(title,
                   style: const TextStyle(fontWeight: AppFont.label))),
           Expanded(

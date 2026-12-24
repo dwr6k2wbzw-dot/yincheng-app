@@ -144,7 +144,7 @@ mixin DemoBooks {
     if (!booksManager(storeId)) throw _err('零用金只有老闆、店長看得到');
   }
 
-  Future<PettyCash?> pettyCash(String storeId) async {
+  Future<PettyCash?> pettyCash(String storeId, {DateTime? from}) async {
     _pettyGuard(storeId);
     final moves = _petty[storeId] ?? const <PettyRow>[], spent = _spent(storeId).toList();
     final last = moves.lastIndexWhere((x) => x.kind == 'count');

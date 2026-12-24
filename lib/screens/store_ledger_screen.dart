@@ -9,6 +9,7 @@ import '../data/payables.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/serial_writes.dart';
+import '../data/tax_period_load.dart';
 import '../data/vendor_check_service.dart';
 import '../data/vendor_rules.dart';
 import '../data/vendor_ticks.dart';
@@ -17,6 +18,7 @@ import '../widgets/salary_confirm.dart';
 import '../widgets/common.dart';
 import '../widgets/dot_leader.dart';
 import '../widgets/month_lock_bar.dart';
+import 'books_report_screen.dart';
 import 'dashboard_screen.dart';
 import 'payables_screen.dart';
 import 'payroll_screen.dart';
@@ -87,6 +89,9 @@ class _LedgerData {
   /// 員工代墊、零用金（ops 0366，只有公版）：不分月份，看現在還欠多少、剩多少；null＝沒有這個功能或看不到
   List<StaffAdvance>? advances;
   PettyCash? petty;
+
+  /// 這家店要自己申報營業稅（公版選了一般營業人）：年度報表多一頁
+  bool filesTax = false;
 
   /// 整家扣完是負的廠商（退貨比進貨多，只有公版列出來；第 6 批 C-28）：不用匯，下個月記得跟他扣
   List<_Vendor> owing = const [], lastOwing = const [];
@@ -231,6 +236,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
         Future.value(null),
         Future.value(const <Purchase>[]),
       ],
+      if (AppConfig.selfSignup && owner) filesSalesTax(repo, sid).then<bool>((v) => v, onError: (_) => false) else Future.value(false),
     ]);
     // 類別名稱、舊類別合併（0048）、廠商名稱設定（0166）：跟「進貨與庫存」同一套
     final costCats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
@@ -242,6 +248,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     d.locks = r[5] as Map<DateTime, MonthLock>?;
     d.advances = r[6] as List<StaffAdvance>?;
     d.petty = r[7] as PettyCash?;
+    d.filesTax = r[9] as bool;
     d.categoryNames = {for (final c in costCats) c.code: c.name};
     d.displayAs = {for (final c in costCats) if (c.displayAs != null) c.code: c.displayAs!};
     final byCat = <String, _VendorCat>{};
@@ -525,6 +532,15 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                       ),
                     ],
                     if (_canLock(d)) ...[const SizedBox(height: 12), _lockCard(d)],
+                    if (_owner) ...[
+                      const SizedBox(height: 12),
+                      _linkCard(
+                          key: const Key('ledger-report'),
+                          icon: Icons.summarize_outlined,
+                          title: '年度報表',
+                          line: d.filesTax ? '全年、半年、一季的損益，還有營業稅' : '全年、半年、一季的損益',
+                          page: () => BooksReportScreen(membership: _m)),
+                    ],
                     if (d.petty != null && !d.petty!.used) _pettyStart(),
                   ])),
                 ]),
@@ -700,7 +716,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   }
 
   // ---------------- 員工代墊、零用金（第 6 批 C-24，ops 0366，只有公版） ----------------
-  Widget _cashCard({required Key key, required IconData icon, required String title, required String line, String? value, required Widget Function() page}) =>
+  Widget _linkCard({required Key key, required IconData icon, required String title, required String line, String? value, required Widget Function() page}) =>
       Card(
         key: key,
         margin: _cardMargin,
@@ -734,7 +750,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     return [
       if ((d.advances ?? const []).isNotEmpty) ...[
         const SizedBox(height: 12),
-        _cashCard(
+        _linkCard(
             key: const Key('ledger-advances'),
             icon: Icons.volunteer_activism_outlined,
             title: '員工代墊',
@@ -743,7 +759,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       ],
       if (d.petty?.used ?? false) ...[
         const SizedBox(height: 12),
-        _cashCard(
+        _linkCard(
             key: const Key('ledger-petty'),
             icon: Icons.savings_outlined,
             title: '零用金',

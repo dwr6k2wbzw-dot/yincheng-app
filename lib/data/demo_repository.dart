@@ -31,6 +31,7 @@ import 'pl_template.dart';
 import 'onboarding.dart';
 import 'product_import.dart';
 import 'person_names.dart';
+import 'purchase_export.dart';
 import 'purchase_items_math.dart';
 import 'stock_receive_history.dart';
 import 'rent_base.dart';
@@ -3349,6 +3350,13 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       for (final p in await monthPurchases(storeId, m)) {
         if (_inputInvoices.contains(p.id)) amt += p.amount;
       }
+      // 支出勾了「有進項發票」的也算（ops 0366）
+      for (final e in await expenseItems(storeId, m)) {
+        if (e.inputInvoice) amt += e.amount;
+      }
+      for (final e in await recurringExpenseItems(storeId)) {
+        if (e.invoiceIn(m)) amt += e.amountFor(m);
+      }
       out[m] = PlMonthSettings(
         month: m,
         cardFeeRate: _valueAt(_rateFrom[storeId], m, rate),
@@ -4289,13 +4297,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           .toList();
 
   @override
-  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth) async {
-    final now = DateTime.now();
-    final out = <Purchase>[];
-    for (var m = DateTime(fromMonth.year, fromMonth.month); !m.isAfter(DateTime(now.year, now.month)); m = DateTime(m.year, m.month + 1)) {
-      out.addAll(await monthPurchases(storeId, m));
-    }
-    return out;
+  Future<PurchaseExport> purchaseExport(String storeId, DateTime from, {DateTime? to}) async {
+    final rows = [
+      for (final p in _purchases)
+        if (_purchaseSeen(p, storeId) && !p.purchaseDate.isBefore(from) && (to == null || !p.purchaseDate.isAfter(to))) p,
+    ]..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+    return PurchaseExport(rows,
+        invoices: {for (final p in rows) if (_inputInvoices.contains(p.id)) p.id},
+        cash: {for (final p in rows) if (demoCash[p.id] case final c? when p.paidBy == 'petty_cash') p.id: c});
   }
 
   @override
