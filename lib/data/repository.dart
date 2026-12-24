@@ -296,6 +296,9 @@ abstract class Repository {
   Future<List<DateTime>> revenueGapPendingDays(String storeId);
   /// 最早一筆每日營收的營業日；還沒有任何紀錄回 null（營收頁月份最早切到哪）
   Future<DateTime?> firstRevenueDate(String storeId);
+  /// 從哪個月開始有帳（營收、進貨、支出、房租最早的那一筆）；都沒有＝null。
+  /// 年度報表、匯出從這個月列起：沿用的房租、每月固定支出、照到職日估的薪資，開始用 App 以前的月份也算得出來
+  Future<DateTime?> firstBooksMonth(String storeId);
   Future<RevenueEntry?> revenueEntryFor(String storeId, DateTime bizDate);
   Future<void> saveRevenueEntry(String storeId, RevenueEntry e);
   /// 刪掉一天的營收（公版，試用報告 2026-12-02）。權限照資料庫：老闆、店長都能刪；正職只能刪自己手動登記的
@@ -371,7 +374,8 @@ abstract class Repository {
 
   /// 還了：[expect]＝畫面上看到的合計，被改過就丟 [StaleWrite]、不記
   Future<void> repayAdvances(String storeId, List<String> purchaseIds, CashFrom from, double expect) async {}
-  Future<void> reopenAdvance(String purchaseId) async {}
+  /// 改回還沒還：[seen]＝畫面上那一次還的時間（[StaffAdvance.repaidAt]）。別人改回去又重新記過就丟 [StaleWrite]、不動新的那次
+  Future<void> reopenAdvance(String purchaseId, String? seen) async {}
 
   /// 零用金（老闆、店長）：現在應該剩多少、最近三個月的進出。null＝資料庫還沒更新、兩家店
   Future<PettyCash?> pettyCash(String storeId, {DateTime? from}) async => null;

@@ -614,6 +614,23 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<DateTime?> firstBooksMonth(String storeId) async {
+    Future<DateTime?> first(String table, String col) async {
+      final r = await _db.from(table).select(col).eq('store_id', storeId).order(col, ascending: true).limit(1);
+      return r.isEmpty ? null : toDate(r.first[col]);
+    }
+
+    final days = (await Future.wait([
+      first('daily_revenue', 'biz_date'),
+      first('purchases', 'purchase_date'),
+      first('expense_items', 'period_month'),
+      first('expenses', 'period_month'),
+    ])).nonNulls.toList()
+      ..sort();
+    return days.isEmpty ? null : DateTime(days.first.year, days.first.month);
+  }
+
+  @override
   Future<RevenueEntry?> revenueEntryFor(String storeId, DateTime bizDate) async {
     final r = await _db
         .from('daily_revenue')
@@ -1192,6 +1209,7 @@ class SupabaseRepository implements Repository {
             repaidOn: toDate(r['repaid_on']),
             repaidFrom: r['repaid_from'] == null ? null : CashFrom.of(r['repaid_from']),
             repaidBy: r['repaid_by'] as String?,
+            repaidAt: r['repaid_at'] as String?,
           ),
       ];
     } on PostgrestException catch (e) {
@@ -1217,9 +1235,9 @@ class SupabaseRepository implements Repository {
       });
 
   @override
-  Future<void> reopenAdvance(String purchaseId) async {
-    await _db.rpc('staff_advance_reopen', params: {'p_purchase': purchaseId});
-  }
+  Future<void> reopenAdvance(String purchaseId, String? seen) => _stale(() async {
+        await _db.rpc('staff_advance_reopen', params: {'p_purchase': purchaseId, 'p_seen': seen});
+      });
 
   @override
   Future<PettyCash?> pettyCash(String storeId, {DateTime? from}) async {

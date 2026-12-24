@@ -28,6 +28,15 @@ void main() {
     expect(p.profit.total, closeTo(p.statements.fold<double>(0, (t, s) => t + s.profit), 0.001));
   });
 
+  test('從哪個月開始有帳：最早的營收、進貨、支出、房租；自己開的新店什麼都沒有', () async {
+    final repo = DemoRepository();
+    final first = (await repo.firstBooksMonth('yc'))!;
+    final revenue = (await repo.firstRevenueDate('yc'))!;
+    expect(first.isAfter(DateTime(revenue.year, revenue.month)), isFalse);
+    await repo.saveFixedCost('yc', DateTime(first.year, first.month - 2), 'rent', 60000);
+    expect(await repo.firstBooksMonth('yc'), DateTime(first.year, first.month - 2), reason: '開店前先付的房租也是帳');
+  });
+
   test('讀到第幾個月有回報', () async {
     final seen = <int>[];
     await loadMonthBooks(DemoRepository(), 'yc', months, onProgress: seen.add);

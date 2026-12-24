@@ -44,7 +44,8 @@ mixin DemoBooks {
 
   // ---------------- 現金進貨的錢從哪裡來 ----------------
   final demoCash = <String, CashSource>{};
-  final _repaid = <String, ({CashFrom from, String by})>{};
+  final _repaid = <String, ({CashFrom from, String by, String at})>{};
+  int _repaidSeq = 0;
   bool get cashSourcesReady => true;
   Future<CashSource?> purchaseCashSource(String? purchaseId) async => demoCash[purchaseId] ?? const CashSource(CashFrom.other);
   Future<Map<String, CashSource>> purchaseCashSources(String storeId, List<String> purchaseIds) async => {
@@ -97,6 +98,7 @@ mixin DemoBooks {
             repaidOn: x.cash.repaidOn,
             repaidFrom: _repaid[x.row.id]?.from,
             repaidBy: _repaid[x.row.id]?.by,
+            repaidAt: _repaid[x.row.id]?.at,
           ),
     ];
   }
@@ -110,15 +112,16 @@ mixin DemoBooks {
     }
     for (final x in rows) {
       demoCash[x.row.id] = CashSource(CashFrom.staff, personId: x.cash.personId, person: x.cash.person, repaidOn: _today());
-      _repaid[x.row.id] = (from: from, by: booksMe(storeId));
+      _repaid[x.row.id] = (from: from, by: booksMe(storeId), at: '${++_repaidSeq}');
     }
   }
 
-  Future<void> reopenAdvance(String purchaseId) async {
+  Future<void> reopenAdvance(String purchaseId, String? seen) async {
     booksWritable();
     final p = booksPurchase(purchaseId), c = demoCash[purchaseId];
     if (p == null || c?.repaidOn == null) return;
     if (!booksManager(p.storeId)) throw _err('只有老闆、店長能改回還沒還');
+    if (_repaid[purchaseId]?.at != seen) throw const StaleWrite('這一筆剛剛又有人記過，這次沒有改，請看一下再按');
     if (_repaid[purchaseId]?.from == CashFrom.drawer && monthLocked(p.storeId, c!.repaidOn!)) {
       throw _err('ADVANCE：是 ${c.repaidOn!.month}/${c.repaidOn!.day} 從收銀機還的，那個月已月結鎖帳，不能取消');
     }

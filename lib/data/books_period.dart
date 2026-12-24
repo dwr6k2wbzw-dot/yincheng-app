@@ -22,10 +22,12 @@ class BooksSpan {
     BooksSpan('q4', '第 4 季', 10, 12),
   ];
 
-  /// 這一段到 [now] 為止的月份；還沒到的不列
-  List<DateTime> monthsOf(int year, DateTime now) => [
+  /// 這一段到 [now] 為止的月份；還沒到的不列。[since]＝這家店從哪個月開始有帳（Repository.firstBooksMonth），之前的不列；
+  /// 開始之後的月份就算沒有營收也列（停業的月份照樣要付房租；Codex P2）
+  List<DateTime> monthsOf(int year, DateTime now, {DateTime? since}) => [
         for (var m = first; m <= last; m++)
-          if (!DateTime(year, m).isAfter(DateTime(now.year, now.month))) DateTime(year, m),
+          if (!DateTime(year, m).isAfter(DateTime(now.year, now.month)) && (since == null || !DateTime(year, m).isBefore(DateTime(since.year, since.month))))
+            DateTime(year, m),
       ];
 }
 

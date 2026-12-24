@@ -3,7 +3,6 @@ import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/books_period.dart';
 import 'package:yincheng_ops/data/models.dart';
-import 'package:yincheng_ops/data/month_books.dart';
 import 'package:yincheng_ops/data/pl_statement.dart';
 import 'package:yincheng_ops/services/period_xlsx.dart';
 
@@ -51,6 +50,15 @@ void main() {
       expect(of('q3'), [7, 8, 9]);
       expect(of('h2'), [7, 8, 9, 10, 11, 12]);
     });
+    test('從開始有帳的那個月列起；開始之後的月份一個都不少，不管選哪一段（停業的月份照樣要付房租）', () {
+      List<int> of(String key, int year) => [
+            for (final m in BooksSpan.all.firstWhere((s) => s.key == key).monthsOf(year, DateTime(2026, 11, 20), since: DateTime(2025, 11, 7))) m.month,
+          ];
+      expect(of('year', 2025), [11, 12]);
+      expect(of('q4', 2026), [10, 11]);
+      expect(of('year', 2026).length, 11);
+      expect(of('q3', 2025), isEmpty);
+    });
   });
 
   group('好幾個月並排', () {
@@ -74,20 +82,6 @@ void main() {
       }
     });
     test('哪個月還缺資料寫得出來', () => expect(p.warnings, ['11 月：尚未輸入租金']));
-    test('還沒開店的月份拿掉（沿用的房租、每月固定不算有帳），中間空的留著', () {
-      MonthBooks book(int m, {double revenue = 0, double? rent, bool carried = false, List<ExpenseItem> items = const []}) => MonthBooks()
-        ..month = DateTime(2026, m)
-        ..summary = summaryFromRows({'revenue': revenue}, null, DateTime(2026, m))
-        ..recurring = [RecurringExpenseItem(id: 'r', name: '網路費', category: 'misc', amount: 1299)]
-        ..items = items
-        ..fixed = FixedCosts(rent: rent)
-        ..rentCarriedFrom = carried ? DateTime(2025, 12) : null;
-      List<int> months(List<MonthBooks> b) => [for (final x in fromFirstMonth(b)) x.month.month];
-      expect(months([book(1), book(2, rent: 60000, carried: true), book(3, revenue: 5), book(4), book(5, revenue: 6)]), [3, 4, 5]);
-      expect(months([book(1), book(2, rent: 60000), book(3, revenue: 5)]), [2, 3], reason: '開店前先付的房租也是帳');
-      expect(months([book(1, items: [ExpenseItem(id: 'e', name: '裝潢', category: 'misc', amount: 1)]), book(2)]), [1, 2]);
-      expect(months([book(1), book(2)]), isEmpty);
-    });
     test('Excel：一個月一欄、最後合計和占營收；缺資料的寫在最下面', () {
       final sh = Excel.decodeBytes(buildPeriodXlsx(p, title: '示範店　2026 年 損益表'))['損益表'];
       expect([for (var c = 0; c < 5; c++) cell(sh, c, 1)], ['摘要', '10 月', '11 月', '合計', '占營收']);

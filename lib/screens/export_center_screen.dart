@@ -95,20 +95,15 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
       if (vendors.isEmpty && !(petty?.used ?? false)) return null;
       return _File(ledgerXlsxName(_m.storeName), buildLedgerXlsx(vendors: vendors, petty: petty), '${vendors.length} 家廠商');
     }
-    final r = await Future.wait<dynamic>([repo.monthlySummaries(sid, all), repo.recurringExpenseItems(sid), repo.plAccounts(sid)]);
-    final sums = r[0] as List<MonthlySummary>;
+    final r = await Future.wait<dynamic>([repo.firstBooksMonth(sid), repo.recurringExpenseItems(sid), repo.plAccounts(sid)]);
+    // 還沒開始用的月份不列（每月固定支出沒寫從哪個月開始的，會往前列到很久以前）
+    final since = r[0] as DateTime?, used = [for (final m in all) if (since != null && !m.isBefore(since)) m];
     final months = <LedgerMonth>[];
-    var started = false; // 還沒開店的月份不列（每月固定支出沒寫從哪個月開始的，會往前列到很久以前）
-    for (var i = 0; i < all.length; i += 6) {
+    for (var i = 0; i < used.length; i += 6) {
       // 一次讀半年，不一口氣送幾十個請求
-      final part = all.skip(i).take(6).toList();
+      final part = used.skip(i).take(6).toList();
       final x = await Future.wait([for (final m in part) (repo.fixedCosts(sid, m), repo.expenseItems(sid, m)).wait]);
-      for (final (k, m) in part.indexed) {
-        final (fixed, items) = x[k];
-        final s = sums[i + k];
-        started = started || s.revenue != 0 || s.purchaseCost != 0 || s.miscCost != 0 || fixed.rent != null || fixed.payroll != null || items.isNotEmpty;
-        if (started) months.add(LedgerMonth(m, fixed, items));
-      }
+      months.addAll([for (final (k, m) in part.indexed) LedgerMonth(m, x[k].$1, x[k].$2)]);
     }
     final payables = months.isEmpty ? <(DateTime, PayableItem)>[] : await repo.payablesExport(sid, months.first.month, now);
     if (months.isEmpty && vendors.isEmpty && !(petty?.used ?? false)) return null;
@@ -134,8 +129,9 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   /// 打包用的損益表：今年一個月一欄（一月給去年整年），跟「年度報表」同一份
   Future<_File?> _booksFile() async {
     final repo = AppScope.of(context).repo, now = bizMonth(), year = now.month == 1 ? now.year - 1 : now.year;
-    final books = fromFirstMonth(await loadMonthBooks(repo, _m.storeId, BooksSpan.year.monthsOf(year, now)));
-    if (books.isEmpty) return null;
+    final since = await repo.firstBooksMonth(_m.storeId), months = BooksSpan.year.monthsOf(year, now, since: since);
+    if (since == null || months.isEmpty) return null;
+    final books = await loadMonthBooks(repo, _m.storeId, months);
     final p = PeriodStatement([for (final b in books) b.month],
         [for (final b in books) b.statement(b.summary!, storeId: _m.storeId, storeName: _m.storeName)]);
     return _File(periodXlsxName(_m.storeName, year, BooksSpan.year), buildPeriodXlsx(p, title: '${_m.storeName}　$year 年 損益表'),

@@ -84,7 +84,7 @@ class _StaffAdvancesScreenState extends State<StaffAdvancesScreen> {
         ],
       ),
     );
-    if (ok == true && mounted) await _run(() => _repo.reopenAdvance(x.purchaseId), '改回還沒還了');
+    if (ok == true && mounted) await _run(() => _repo.reopenAdvance(x.purchaseId, x.repaidAt), '改回還沒還了');
   }
 
   static String _md(DateTime d) => '${d.month}/${d.day}';

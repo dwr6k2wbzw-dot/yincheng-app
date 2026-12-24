@@ -2819,6 +2819,20 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           .fold<DateTime?>(null, (a, d) => a == null || d.isBefore(a) ? d : a);
 
   @override
+  Future<DateTime?> firstBooksMonth(String storeId) async {
+    bool same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month;
+    for (var m = DateTime(bizMonth().year - 3, bizMonth().month); !m.isAfter(bizMonth()); m = DateTime(m.year, m.month + 1)) {
+      final f = await fixedCosts(storeId, m);
+      if (_revList(storeId).any((e) => same(e.bizDate, m)) ||
+          booksPurchases(storeId).any((p) => same(p.purchaseDate, m)) ||
+          f.rent != null ||
+          f.payroll != null ||
+          (await expenseItems(storeId, m)).isNotEmpty) return m;
+    }
+    return null;
+  }
+
+  @override
   Future<RevenueEntry?> revenueEntryFor(
     String storeId,
     DateTime bizDate,

@@ -32,6 +32,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
   late int _year;
   BooksSpan _span = BooksSpan.year;
   TaxPeriod _period = TaxPeriod.current(bizToday());
+  DateTime? _since; // 這家店從哪個月開始有帳
   final _loaded = <DateTime, MonthBooks>{};
   final _done = ValueNotifier<int>(0);
   int _wanted = 0;
@@ -71,7 +72,10 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
 
   // ---------------- 損益 ----------------
   Future<PeriodStatement> _loadBooks() async {
-    final repo = _repo, months = _span.monthsOf(_year, bizMonth());
+    final repo = _repo, span = _span, year = _year;
+    final since = _since ??= await repo.firstBooksMonth(_sid);
+    if (since == null) return PeriodStatement(const [], const []); // 一筆帳都還沒有
+    final months = span.monthsOf(year, bizMonth(), since: since);
     final want = [for (final m in months) if (!_loaded.containsKey(m)) m];
     _wanted = want.length;
     _done.value = 0;
@@ -83,8 +87,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
         _loaded[b.month] = b;
       }
     }
-    final books = fromFirstMonth([for (final m in months) _loaded[m]!]);
-    return PeriodStatement([for (final b in books) b.month], [for (final b in books) b.statement(b.summary!, storeId: _sid, storeName: _name)]);
+    return PeriodStatement(months, [for (final m in months) _loaded[m]!.statement(_loaded[m]!.summary!, storeId: _sid, storeName: _name)]);
   }
 
   void _pick({int? year, BooksSpan? span}) => setState(() {

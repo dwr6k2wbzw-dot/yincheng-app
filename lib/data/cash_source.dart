@@ -47,7 +47,8 @@ class StaffAdvance {
       this.category,
       this.repaidOn,
       this.repaidFrom,
-      this.repaidBy});
+      this.repaidBy,
+      this.repaidAt});
   final String purchaseId;
   final String? personId;
   final String person;
@@ -60,6 +61,9 @@ class StaffAdvance {
   final DateTime? repaidOn;
   final CashFrom? repaidFrom;
   final String? repaidBy;
+
+  /// 這一次還是什麼時候記的（資料庫的原字串，改回還沒還時帶著比）
+  final String? repaidAt;
   bool get open => repaidOn == null;
 }
 

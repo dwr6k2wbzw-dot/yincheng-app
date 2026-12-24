@@ -141,7 +141,9 @@ void main() {
     _catchFiles();
     final repo = await _open(tester, (m) => BooksReportScreen(membership: m));
     final now = bizMonth(), year = now.month == 1 ? now.year - 1 : now.year;
-    final books = (await tester.runAsync(() async => fromFirstMonth(await loadMonthBooks(repo, 'yc', BooksSpan.year.monthsOf(year, now)))))!;
+    final List<MonthBooks>? loaded = await tester.runAsync(() async =>
+        loadMonthBooks(repo, 'yc', BooksSpan.year.monthsOf(year, now, since: await repo.firstBooksMonth('yc'))));
+    final books = loaded!;
     expect(books, isNotEmpty);
     double profit(MonthBooks b) => b.statement(b.summary!, storeId: 'yc', storeName: '隱城').profit;
     expect(tester.widget<Text>(find.byKey(const Key('report-profit'))).data, ntd(books.fold<double>(0, (t, b) => t + profit(b))));
