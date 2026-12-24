@@ -594,6 +594,35 @@ async function page(b, url, routes) {
     await p.close();
   }
   {
+    // 選好明天之後，今天最後一格過了（日期剩一天）：照樣送得出去，還是剛剛選的那個時間（Codex P2）
+    const step = 15 * 60e3, slot = Math.ceil((Date.now() + step) / step) * step;
+    const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => {
+      if (fn === 'pos_order_place') return [200, { number: 9, view_key: 'd'.repeat(32), total: 30, status: 'pending' }];
+      if (fn === 'pos_order_view') return [200, { store: '測試早餐', number: 9, dine: 'out', table: null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: 30, items: [], created_at: new Date().toISOString() }];
+      return [200, Object.assign({}, MENU, { later_only: false, pickup: { today: [[iso(0), new Date(slot + 60e3).toISOString()]], later: [[iso(24 * 60), iso(27 * 60)]] } })];
+    });
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(String(e)));
+    await p.waitForSelector('[data-item]');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    await p.locator('#barGo').click();
+    await p.locator('[data-k="-1"]').click();
+    ok(await p.locator('[data-day]').count() === 2, '剛打開：今天、下一天都選得到');
+    await p.locator('[data-day="1"]').click();
+    const pick = await p.locator('#pickSel option').nth(2).getAttribute('value');
+    await p.locator('#pickSel').selectOption(pick);
+    await p.evaluate(() => {
+      const D = Date, off = 16 * 60e3;
+      window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } };
+    });
+    await p.locator('#send').click();
+    await p.waitForTimeout(500);
+    const place = calls.find((c) => c.fn === 'pos_order_place');
+    ok(place && new Date(place.body.p_pickup_at).getTime() === +pick, '今天的時間選完了才送：送出的還是剛剛選的那個時間');
+    ok(!errs.length, '沒有出錯' + (errs.length ? '：' + errs[0] : ''));
+    await p.close();
+  }
+  {
     // 今天的單子滿了、開放先訂：送得出去，只能選之後的；店家沒開放先訂就照舊送不出去
     for (const pre of [true, false]) {
       const { p } = await page(b, `http://localhost:${port}/order/?k=storekey`, () => [200, Object.assign({}, MENU, { accepting: false, reason: 'busy', later_only: pre, pickup: { today: [], later: pre ? [[iso(24 * 60), iso(27 * 60)]] : null } })]);

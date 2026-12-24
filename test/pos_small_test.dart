@@ -8,6 +8,7 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/pos.dart';
 import 'package:yincheng_ops/data/pos_kitchen.dart';
 import 'package:yincheng_ops/data/pos_wait.dart';
+import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
 
 /// 蛋餅 55（原本 45）、蘿蔔糕 35、紅茶 20、薯餅 25、漢堡套餐 80（要選飲料、小點）
 const _menu = PosMenu(categories: [
@@ -47,6 +48,38 @@ PosDraftLine _d(String item, int unit, int qty, {List<String> opts = const [], S
 String _show(List<PosDraftLine> l) => [for (final x in l) '${x.itemId}${x.qty}×${x.unitPrice}'].join(' ');
 
 void main() {
+  group('選錯範本整份換掉（E-01）', () {
+    test('帶給資料庫比的樣子（ops app.pos_menu_seen 同一份，改一邊要改另一邊）', () {
+      const m = PosMenu(categories: [
+        PosCategory(id: 'c', name: '飲料')
+      ], items: [
+        PosItem(id: 'i', categoryId: 'c', name: '紅茶', price: 30, groupIds: ['g2', 'g1'])
+      ], groups: [
+        PosOptionGroup(id: 'g1', name: '冰量', min: 1, options: [PosOption(id: 'o', groupId: 'g1', name: '去冰', priceDelta: 5)])
+      ]);
+      expect(posMenuSeen(m), {
+        'items': {'i': ['紅茶', 30, true, false, '', ['g1', 'g2']]},
+        'groups': {'g1': ['冰量', 1, 1, 'normal', true]},
+        'options': {'o': ['去冰', 5, true]},
+        'categories': {'c': '飲料'},
+      });
+    });
+
+    test('確認的時候別台剛改過菜單：不換，照最新看到的才換（Codex P1）', () async {
+      final repo = DemoRepository();
+      const store = 'demo-new';
+      await repo.signIn('new@demo', 'demo');
+      await repo.signupCreateStore('轉角早餐', '阿闆', kind: 'other');
+      await repo.posMenuTemplate(store, 'juice');
+      final seen = await repo.posMenu(store), it = seen.items.first;
+      await repo.savePosItem(store, id: it.id, name: it.name, price: it.price + 5, categoryId: it.categoryId, groupIds: it.groupIds, sortOrder: it.sortOrder);
+      await expectLater(repo.posMenuTemplate(store, 'western', replacing: seen), throwsA(isA<StaleWrite>()));
+      final now = await repo.posMenu(store);
+      expect([now.items.length, now.items.firstWhere((i) => i.id == it.id).price], [seen.items.length, it.price + 5], reason: '剛存好的還在');
+      expect(await repo.posMenuTemplate(store, 'western', replacing: now), 21);
+    });
+  });
+
   group('改單：原本點的照原本的價錢（跟 ops app.pos_keep_prices 同一套）', () {
     final had = _order([_line('a', 'egg', 45, 1), _line('b', 'radish', 35, 2)]);
     String keep(List<PosDraftLine> l, {PosOrder? order}) => _show(posKeepPrices(order ?? had, l, _menu).lines);

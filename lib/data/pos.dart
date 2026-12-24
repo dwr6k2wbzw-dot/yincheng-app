@@ -1265,6 +1265,14 @@ Map<String, dynamic> posQuickWas(PosMenu menu, PosItem it, Iterable<String> fiel
       },
     };
 
+/// 整份換範本之前，畫面上看到的菜單：帶給資料庫比，別台剛改過就不換（同 ops app.pos_menu_seen，兩邊一起改；Codex P1）
+Map<String, Object> posMenuSeen(PosMenu m) => {
+      'items': {for (final i in m.items) i.id: [i.name, i.price, i.active, i.featured, i.description ?? '', [...i.groupIds]..sort()]},
+      'groups': {for (final g in m.groups) g.id: [g.name, g.min, g.max, g.kind, g.active]},
+      'options': {for (final g in m.groups) for (final o in g.options) o.id: [o.name, o.priceDelta, o.active]},
+      'categories': {for (final c in m.categories) c.id: c.name},
+    };
+
 /// 存的時候才知道別台先改過：那幾格照最新的、不存，其他改的留在 [edits]。
 /// [seen] 打開時的菜單、[now] 最新的；回被改過的餐點（刪掉的用原本那一份）
 List<PosItem> dropStaleEdits(Map<String, Map<String, dynamic>> edits, PosMenu seen, PosMenu now) {

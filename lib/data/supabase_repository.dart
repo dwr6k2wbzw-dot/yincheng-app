@@ -6464,9 +6464,15 @@ class SupabaseRepository implements Repository {
       _db.rpc('pos_counter_set', params: {'p_store': storeId, 'p_settings': settings});
 
   @override
-  Future<int> posMenuTemplate(String storeId, String template, {bool replace = false}) async {
-    final r = await _db.rpc('pos_menu_template', params: {'p_store': storeId, 'p_template': template, if (replace) 'p_replace': true});
-    return ((r as Map)['items'] as num?)?.toInt() ?? 0;
+  Future<int> posMenuTemplate(String storeId, String template, {PosMenu? replacing}) async {
+    try {
+      final r = await _db.rpc('pos_menu_template', params: {
+        'p_store': storeId, 'p_template': template, if (replacing != null) ...{'p_replace': true, 'p_seen': posMenuSeen(replacing)},
+      });
+      return ((r as Map)['items'] as num?)?.toInt() ?? 0;
+    } catch (e) {
+      throw staleWriteOf(e) ?? e;
+    }
   }
 
   @override

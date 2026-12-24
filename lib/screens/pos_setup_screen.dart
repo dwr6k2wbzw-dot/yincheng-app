@@ -112,7 +112,24 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
       if (ok != true || !mounted) return;
     }
     await _run(() async {
-      await _repo.posMenuTemplate(_store, kind, replace: _hasMenu);
+      try {
+        await _repo.posMenuTemplate(_store, kind, replacing: _hasMenu ? m : null);
+      } on StaleWrite {
+        // 確認的時候別台剛改過菜單：沒換，換成最新的給他看（Codex P1）
+        final now = await _repo.posMenu(_store);
+        if (!mounted) return;
+        _show(now, 0);
+        await showDialog<void>(
+            context: context,
+            builder: (c) => AlertDialog(
+                  key: const Key('pos-tpl-stale'),
+                  title: const Text('菜單剛剛被改過'),
+                  content: Text('有人在別台改了菜單，這次沒有換成「$name」。現在有 ${now.items.length} 樣餐點，還是要換就再選一次。',
+                      style: const TextStyle(height: 1.5)),
+                  actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+                ));
+        return;
+      }
       final next = await _repo.posMenu(_store);
       markPosMenuChanged();
       if (mounted) _show(next, 1);
