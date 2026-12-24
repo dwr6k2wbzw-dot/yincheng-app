@@ -122,6 +122,12 @@ void main() {
     expect(await left(), 850);
     await repo.savePurchaseWithItems(purchaseId: after, purchase: p('petty-b', 80), cash: petty);
     expect(await left(), 820);
+    // 補記數的前一天放的：數的時候已經在裡面了，應該剩的不變，視窗先講清楚
+    final counted = (await repo.pettyCash('yc'))!, yesterday = DateTime(bizToday().year, bizToday().month, bizToday().day - 1);
+    expect(counted.lateNote(bizToday()), isNull);
+    expect(counted.lateNote(yesterday), contains('${bizToday().month}/${bizToday().day} 數過了'));
+    await repo.addPettyCash('yc', 'in-late', yesterday, 700);
+    expect(await left(), 820);
     await repo.countPettyCash('yc', 'count-2', 820, 820);
     final count = (await repo.pettyCash('yc'))!.rows.firstWhere((r) => r.kind == 'count' && r.counted == 820);
     await repo.deletePettyRow('yc', count.id);

@@ -161,6 +161,12 @@ class PettyCash {
         rows: [for (final r in (j['rows'] as List? ?? const [])) PettyRow.fromJson(r as Map)],
         from: j['from'] == null ? null : DateTime.parse('${j['from']}'),
       );
+
+  /// 補記「數一數」之前放的、拿的：數的時候已經在裡面了，應該剩的不會變——先講清楚，才不會以為沒存到
+  String? lateNote(DateTime day) => switch (rows.where((r) => r.kind == 'count').firstOrNull?.day) {
+        final c? when DateTime(day.year, day.month, day.day).isBefore(c) => '${c.month}/${c.day} 數過了，那時候已經算在裡面，「現在應該剩」不會變',
+        _ => null,
+      };
 }
 
 /// 那天從收銀機拿走的現金分幾種（ops 0366）：buy 買東西、repay 還員工代墊、petty 放進零用金（負的＝放回收銀機）

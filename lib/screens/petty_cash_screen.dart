@@ -62,13 +62,13 @@ class _PettyCashScreenState extends State<PettyCashScreen> {
   _PettyIn? _againIn;
   _PettyCount? _againCount;
 
-  Future<void> _add() async {
+  Future<void> _add(PettyCash p) async {
     if (_busy || storeReadOnly(context)) return;
-    final v = await showDialog<_PettyIn>(context: context, builder: (_) => _PettyInDialog(again: _againIn));
+    final v = await showDialog<_PettyIn>(context: context, builder: (_) => _PettyInDialog(petty: p, again: _againIn));
     _againIn = null;
     if (v == null || !mounted) return;
     final ok = await _run(() => _repo.addPettyCash(_store, v.requestId, v.day, v.amount, fromDrawer: v.fromDrawer, note: v.note),
-        v.amount < 0 ? '記好了，拿出 ${ntd(-v.amount)}' : '記好了，放進 ${ntd(v.amount)}');
+        p.lateNote(v.day) != null ? '記好了。${p.lateNote(v.day)}。' : v.amount < 0 ? '記好了，拿出 ${ntd(-v.amount)}' : '記好了，放進 ${ntd(v.amount)}');
     if (!ok) _againIn = v;
   }
 
@@ -140,7 +140,7 @@ class _PettyCashScreenState extends State<PettyCashScreen> {
                       Expanded(
                           child: ReadOnlyGate(
                               label: '放錢進去',
-                              child: FilledButton(key: const Key('petty-add'), onPressed: _busy ? null : _add, child: const Text('放錢進去')))),
+                              child: FilledButton(key: const Key('petty-add'), onPressed: _busy ? null : () => _add(p), child: const Text('放錢進去')))),
                       const SizedBox(width: 10),
                       Expanded(
                           child: ReadOnlyGate(
@@ -200,7 +200,8 @@ class _AgainHint extends StatelessWidget {
 }
 
 class _PettyInDialog extends StatefulWidget {
-  const _PettyInDialog({this.again});
+  const _PettyInDialog({required this.petty, this.again});
+  final PettyCash petty;
   final _PettyIn? again;
   @override
   State<_PettyInDialog> createState() => _PettyInDialogState();
@@ -272,6 +273,10 @@ class _PettyInDialogState extends State<_PettyInDialog> {
               key: const Key('petty-day'),
               contentPadding: EdgeInsets.zero,
               title: const Text('哪一天'),
+              subtitle: switch (widget.petty.lateNote(_day)) {
+                final s? => Text(s, key: const Key('petty-late'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.4)),
+                _ => null,
+              },
               trailing: Text('${_day.month}/${_day.day}', style: const TextStyle(fontSize: AppType.title)),
               onTap: () async {
                 final today = bizToday();
