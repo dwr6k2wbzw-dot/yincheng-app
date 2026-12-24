@@ -58,7 +58,7 @@ jobs:
       - name: 公版示範版的規則（收費前第 1 批：小掌櫃給正職兼職、訂位網址改一次；要用公版的建置參數）
         run: flutter test --dart-define=SELF_SIGNUP=true test/prepay_b1_saas_test.dart test/money_0361_saas_test.dart test/easier_saas_test.dart test/books_demo_saas_test.dart test/pos_money_saas_test.dart test/two_shops_7_1_saas_test.dart
       - name: 公版的畫面（早餐店、飲料店點單，老闆 2026-12-22；錢的數字，ops 0361；要用瀏覽器和公版的建置參數）
-        run: flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/pos_drink_screen_test.dart test/money_0361_screen_test.dart test/stuck_work_saas_screen_test.dart test/easier_saas_screen_test.dart test/books_saas_screen_test.dart test/shift_payroll_screen_test.dart test/pos_money_saas_screen_test.dart test/two_shops_7_1_saas_screen_test.dart
+        run: flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/pos_drink_screen_test.dart test/money_0361_screen_test.dart test/stuck_work_saas_screen_test.dart test/easier_saas_screen_test.dart test/books_saas_screen_test.dart test/shift_payroll_screen_test.dart test/pos_money_saas_screen_test.dart test/two_shops_7_1_saas_screen_test.dart test/pos_small_saas_screen_test.dart
       - name: 靜態檢查（只擋錯誤）
         run: |
           set +e
