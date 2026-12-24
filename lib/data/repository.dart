@@ -439,8 +439,9 @@ abstract class Repository {
   Future<Map<DateTime, MonthLock>?> monthLocks(String storeId) async => null;
   /// 上次讀到的（先畫出來，背景再讀）；沒讀過＝null
   Map<DateTime, MonthLock>? peekMonthLocks(String storeId) => null;
-  /// 鎖（老闆、店長；過去的月份）／解鎖（只有老闆）
-  Future<void> setMonthLock(String storeId, DateTime month, bool on) async {}
+  /// 鎖（老闆、店長；過去的月份）／解鎖（只有老闆）。解鎖要帶畫面上看到的那一次 [seen]：
+  /// 別台解鎖、改完又重新鎖起來的就不解，丟 [StaleWrite]
+  Future<void> setMonthLock(String storeId, DateTime month, bool on, {MonthLock? seen}) async {}
 
   // 廠商資料（0076：只有老闆、店長；資料庫 RLS 也只允許這兩種角色）
   Future<List<VendorContact>> vendorContacts(String storeId);

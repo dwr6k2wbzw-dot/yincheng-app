@@ -695,19 +695,19 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
         ],
       ),
     );
-    if (ok == true && mounted) await _setLock(d.month, false);
+    if (ok == true && mounted) await _setLock(d.month, false, seen: d.locks?[d.month]);
   }
 
-  Future<void> _setLock(DateTime month, bool on) async {
+  Future<void> _setLock(DateTime month, bool on, {MonthLock? seen}) async {
     if (_locking) return;
     final sid = _sid;
     setState(() => _locking = true);
     try {
-      await _repo.setMonthLock(sid, month, on);
+      await _repo.setMonthLock(sid, month, on, seen: seen);
       monthLocksChanged.value++;
       if (mounted) showMessage(context, on ? '${month.month} 月鎖起來了' : '${month.month} 月解鎖了', top: true);
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (mounted) showMessage(context, e is StaleWrite ? '${e.message}。' : friendlyError(e), error: true);
     } finally {
       if (mounted) {
         _locking = false;

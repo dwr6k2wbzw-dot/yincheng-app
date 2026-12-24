@@ -32,16 +32,20 @@ mixin DemoBooks {
 
   Future<Map<DateTime, MonthLock>?> monthLocks(String storeId) async => peekMonthLocks(storeId);
   Map<DateTime, MonthLock>? peekMonthLocks(String storeId) => {...?_locks[storeId]};
-  Future<void> setMonthLock(String storeId, DateTime month, bool on) async {
+  int _lockSeq = 0;
+  Future<void> setMonthLock(String storeId, DateTime month, bool on, {MonthLock? seen}) async {
     booksWritable();
     if (!booksManager(storeId)) throw _err('只有老闆、店長能把月份鎖起來');
     if (!on) {
       if (!booksOwner(storeId)) throw _err('已經鎖起來的月份只有老闆能解鎖');
+      final now = _locks[storeId]?[_m(month)];
+      if (now == null) return;
+      if (now.atRaw != seen?.atRaw) throw StaleWrite('${month.month} 月剛剛有人解鎖、又重新鎖起來了，這次沒有解鎖，請看一下再按');
       _locks[storeId]?.remove(_m(month));
       return;
     }
     if (!_m(month).isBefore(_m(_today()))) throw _err('MONTH_LOCK：${month.month} 月還沒過完，月底過了再鎖');
-    (_locks[storeId] ??= {}).putIfAbsent(_m(month), () => MonthLock(_m(month), by: booksMe(storeId), at: DateTime.now()));
+    (_locks[storeId] ??= {}).putIfAbsent(_m(month), () => MonthLock(_m(month), by: booksMe(storeId), at: DateTime.now(), atRaw: 'k${++_lockSeq}'));
   }
 
   // ---------------- 現金進貨的錢從哪裡來 ----------------

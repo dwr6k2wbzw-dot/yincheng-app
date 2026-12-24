@@ -1284,7 +1284,8 @@ class SupabaseRepository implements Repository {
   // ---------------- 0366 這個月做完了，鎖起來 ----------------
   static Map<DateTime, MonthLock> _locksOf(dynamic raw) => {
         for (final r in _rows(raw))
-          toDate(r['month'])!: MonthLock(toDate(r['month'])!, by: r['locked_by'] as String? ?? '', at: toDate(r['locked_at'])?.toLocal()),
+          toDate(r['month'])!: MonthLock(toDate(r['month'])!,
+              by: r['locked_by'] as String? ?? '', at: toDate(r['locked_at'])?.toLocal(), atRaw: r['locked_at'] as String?),
       };
 
   @override
@@ -1303,8 +1304,17 @@ class SupabaseRepository implements Repository {
   Map<DateTime, MonthLock>? peekMonthLocks(String storeId) => _peek(_ck('locks', [storeId]), _locksOf);
 
   @override
-  Future<void> setMonthLock(String storeId, DateTime month, bool on) async {
-    await _db.rpc('month_lock_set', params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month)), 'p_on': on});
+  Future<void> setMonthLock(String storeId, DateTime month, bool on, {MonthLock? seen}) async {
+    try {
+      await _db.rpc('month_lock_set', params: {
+        'p_store': storeId,
+        'p_month': _day.format(DateTime(month.year, month.month)),
+        'p_on': on,
+        if (!on) 'p_seen': seen?.atRaw,
+      });
+    } catch (e) {
+      throw staleWriteOf(e) ?? e;
+    }
   }
 
   @override
@@ -3255,14 +3265,19 @@ class SupabaseRepository implements Repository {
           .eq('updated_at', version)
           .isFilter('photo_path', null)
           .select('id, amount');
-      if (r.isEmpty) throw const StaleWrite(purchasePhotoStaleText);
+      if (r.isEmpty) {
+        // 確定沒有掛上去（別台改過了、已經有照片）：剛上傳的這張收掉
+        await _db.storage.from('receipts').remove([path]).then<void>((_) {}, onError: (_) {});
+        throw const StaleWrite(purchasePhotoStaleText);
+      }
       if (slipDraft && toDouble(r.first['amount']) > 0) {
         try {
           await _db.rpc('create_photo_slip_draft', params: {'p_photo_path': path});
         } catch (_) {} // 照片已經掛好了，草稿沒建成不影響進貨
       }
     } catch (e) {
-      await _db.storage.from('receipts').remove([path]).then<void>((_) {}, onError: (_) {});
+      // 資料庫明確拒絕才刪照片；斷線、不知道有沒有存成的先留著，不然進貨會指到一張不見的照片（Codex P1）
+      await _dropReceipt(path, e);
       rethrow;
     }
   }

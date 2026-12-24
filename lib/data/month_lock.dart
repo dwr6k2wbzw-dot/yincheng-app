@@ -8,8 +8,11 @@ import '../widgets/format.dart' show noBreak;
 import 'store_hours.dart' show dayRunsText;
 
 class MonthLock {
-  const MonthLock(this.month, {this.by = '', this.at});
+  const MonthLock(this.month, {this.by = '', this.at, this.atRaw});
   final DateTime month;
+
+  /// 資料庫給的原字串：解鎖時帶回去，中間被人解鎖、改完又重新鎖起來的就不解（Codex P1）
+  final String? atRaw;
 
   /// 誰鎖的（已經不在店裡的人是空的）
   final String by;

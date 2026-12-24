@@ -21,10 +21,12 @@ Future<TaxPeriodData> loadTaxPeriod(Repository repo, String storeId, String stor
     repo.costCategories(),
   ]);
   final settings = r[5] as Map<DateTime, PlMonthSettings>?;
+  // 讀不到每個月的課稅方式：不能當成兩個月都是一般營業人，會把不用報的那個月也算進去（Codex P2）
+  if (settings == null) throw Exception('message: 讀不到這兩個月的課稅方式，請再試一次,');
   // 中途才改成一般營業人的：只算那幾個月
   final months = {
     for (final m in [p.from, p.second])
-      if (settings == null || settings[m]?.taxMode == SalesTaxMode.general) m,
+      if (settings[m]?.taxMode == SalesTaxMode.general) m,
   };
   bool counts(DateTime d) => months.contains(DateTime(d.year, d.month));
   final names = {for (final c in categoriesOfStore(r[6] as List<CostCategory>, storeId, storeName)) c.code: c.name};

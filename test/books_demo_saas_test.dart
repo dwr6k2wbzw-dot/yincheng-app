@@ -8,9 +8,16 @@ import 'package:yincheng_ops/data/cash_source.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/month_books.dart';
+import 'package:yincheng_ops/data/month_lock.dart';
 import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
 import 'package:yincheng_ops/data/sales_tax.dart';
 import 'package:yincheng_ops/data/tax_period_load.dart';
+
+/// 讀不到每個月的課稅方式（斷線）
+class _NoSettings extends DemoRepository {
+  @override
+  Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async => null;
+}
 
 void main() {
   if (!AppConfig.selfSignup) return;
@@ -93,6 +100,28 @@ void main() {
     await repo.setPurchaseInputInvoice((await repo.purchaseExport('yc', p.from, to: p.to)).rows.firstWhere((x) => x.counted && x.paidBy == 'petty_cash').id, true);
     final ticked = await loadTaxPeriod(repo, 'yc', '示範酒吧', p);
     expect((ticked.inputs.length, ticked.unticked.length), (after.inputs.length + 1, after.unticked.length - 1));
+  });
+
+  test('營業稅一期：讀不到每個月的課稅方式就不算，不會當成兩個月都要報（Codex P2）', () async {
+    final repo = _NoSettings();
+    await repo.saveSalesTaxMode('yc', SalesTaxMode.general);
+    await expectLater(loadTaxPeriod(repo, 'yc', '示範酒吧', TaxPeriod.current(bizToday())), throwsA(predicate((e) => '$e'.contains('讀不到這兩個月的課稅方式'))));
+  });
+
+  test('解鎖月份帶畫面上看到的那一次：別台解鎖、改完又重新鎖起來的，舊畫面解不開（Codex P1）', () async {
+    final repo = DemoRepository();
+    await repo.signIn('owner@demo', 'demo');
+    final m = DateTime(now.year, now.month - 1);
+    Future<MonthLock?> lock() async => (await repo.monthLocks('yc'))![m];
+    await repo.setMonthLock('yc', m, true);
+    final old = await lock();
+    await repo.setMonthLock('yc', m, false, seen: old);
+    await repo.setMonthLock('yc', m, true);
+    await expectLater(repo.setMonthLock('yc', m, false, seen: old), throwsA(isA<StaleWrite>()));
+    expect(await lock(), isNotNull);
+    await repo.setMonthLock('yc', m, false, seen: await lock());
+    expect(await lock(), isNull);
+    await repo.setMonthLock('yc', m, false, seen: old); // 已經解鎖了：再按沒事
   });
 
   test('範例酒吧一打開就看得到員工代墊、零用金；自己開的新店是空的', () async {
