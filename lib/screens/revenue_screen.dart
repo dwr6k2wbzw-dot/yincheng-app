@@ -1794,7 +1794,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
                       [
                         '應該要有的＝',
                         if (_setup!.cashFloat > 0) '找零金 ${ntd(_setup!.cashFloat)} ＋ ',
-                        '收的現金 ${ntd(d.cashDue ?? 0)}',
+                        '${cashDueText(d, drawer: drawer.name) == null ? '收的現金' : '應有現金'} ${ntd(d.cashDue ?? 0)}',
                         if (_setup!.taken > 0) ' − 交班收走的 ${ntd(_setup!.taken)}',
                         '。',
                       ].join(),
