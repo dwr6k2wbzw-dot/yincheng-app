@@ -1690,10 +1690,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final missing = [if (d.rentBase == null && d.rentFromExpenses == 0) '租金', if (d.payrollBase == null) '人事'];
     // 百分比＝占當月營業收入（老闆 2026-10-12）；營收 0 時顯示 —
     String ofRevenue(double v) => pct(revenue > 0 ? v / revenue : null);
-    Widget line(String k, double v, {bool minus = true}) => Padding(
+    final lineStyle = TextStyle(color: AppColors.muted, fontSize: AppType.small);
+    // [more]＝點了還有明細：箭頭放在名稱旁邊，右邊的金額、百分比才會跟其他列對齊
+    Widget line(String k, double v, {bool minus = true, bool more = false}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           // 名稱和金額中間點點線，跟帳務頁同一套（unslop 檢查，老闆 2026-12-10；同一天老闆說點點線留著）
-          child: LeaderRow(name: Text(k, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)), trailing: [
+          child: LeaderRow(name: !more
+              ? Text(k, style: lineStyle)
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(child: Text(k, style: lineStyle)),
+                  Icon(Icons.chevron_right, size: 16, color: AppColors.muted),
+                ]), trailing: [
             Text(minus ? ntdLess(v) : ntd(v), style: const TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),
             // 收尾清單 #6：營收很少時百分比很長（2272.7%），原本固定 58 寬會疊到金額上；至少 58、長了就往左撐，中間固定空 6
             const SizedBox(width: 6),
@@ -1831,13 +1838,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             InkWell(
               key: const Key('pl-cash-diff'),
               onTap: () => _showCashDiffDays(d),
-              child: Row(children: [
-                Expanded(
-                    child: d.cashShort(s) > 0
-                        ? line('現金短收', d.cashShort(s))
-                        : line('現金溢收', -d.cashShort(s), minus: false)),
-                Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
-              ]),
+              child: d.cashShort(s) > 0
+                  ? line('現金短收', d.cashShort(s), more: true)
+                  : line('現金溢收', -d.cashShort(s), minus: false, more: true),
             ),
         ] else
           line('雜項', misc),
