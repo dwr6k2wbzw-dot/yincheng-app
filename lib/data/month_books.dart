@@ -181,8 +181,9 @@ class MonthBooks {
 /// 損益的租金沒填就沿用最近填的（公版一直都有；隱城跟待匯款一起，小城外不用）
 bool carriesRent(String storeId) => AppConfig.selfSignup || StoreFeatures.ofStore(storeId).payableExtras;
 
-/// 資料庫明確說沒有、不行的（這個身分看不到、還沒有這個功能）當作沒有；斷線、逾時照樣往上丟，不然報表少了一塊沒有人知道
-T? _noneIfDenied<T>(Object e) => RegExp(r'code: (?:[0-9A-Z]{5}|PGRST\d+)[,)]').hasMatch('$e') ? null : throw e;
+/// 只有「這個身分看不到」「資料庫還沒有這個功能」當作沒有；其他的（斷線、逾時、資料庫忙）照樣往上丟，不然報表少了一塊沒有人知道
+T? _noneIfDenied<T>(Object e) =>
+    RegExp(r'code: (?:42501|42883|42P01|42703|PGRST202|PGRST204|PGRST205)[,)]').hasMatch('$e') ? null : throw e;
 
 /// 讀好幾個月的損益（年度報表）：一個月一個月讀，不一次送幾十個請求；[onProgress]＝讀好幾個月了。
 /// 要給記帳士的，讀不到任何一塊就整個丟錯、請他再試一次，不拿別的數字代替（Codex P2：總覽可以先畫出來再補，這裡不行）

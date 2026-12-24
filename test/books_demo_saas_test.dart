@@ -94,6 +94,9 @@ void main() {
     await expectLater(loadMonthBooks(_NoSettings(), 'yc', months), throwsA(predicate((e) => '$e'.contains('讀不到每個月的刷卡費率'))));
     await expectLater(loadMonthBooks(_NoInsurance(), 'yc', months), throwsA(predicate((e) => '$e'.contains('讀不到勞健保公司負擔'))));
     await expectLater(loadMonthBooks(_PayrollFails(Exception('Connection closed')), 'yc', months), throwsA(predicate((e) => '$e'.contains('Connection closed'))));
+    // 資料庫算到一半逾時也有錯誤代碼，一樣不能當成沒有薪資
+    await expectLater(loadMonthBooks(_PayrollFails(Exception('PostgrestException(message: canceling statement due to statement timeout, code: 57014, details: , hint: null)')), 'yc', months),
+        throwsA(predicate((e) => '$e'.contains('57014'))));
     expect((await loadMonthBooks(_PayrollFails(Exception('PostgrestException(message: 沒有權限, code: 42501, details: , hint: null)')), 'yc', months)).length, 3);
   });
 
