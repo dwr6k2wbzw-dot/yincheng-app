@@ -59,10 +59,10 @@ void main() {
     await r.signupCreateStore('巷口早餐', '老闆', kind: 'other');
     expect((await r.posMenu(s)).items, isEmpty);
     final read = (await r.readMenuPhoto(s, '')).items;
-    expect(read.where((d) => d.problem != null).map((d) => d.name), ['現榨柳橙汁']);
+    expect(read.where((d) => d.problem != null).map((d) => d.name), ['柳橙汁']);
     await expectLater(r.importPosMenu(s, read), throwsA(isA<Exception>()), reason: '有一樣沒價錢：整批都不加');
     expect((await r.posMenu(s)).items, isEmpty);
-    read.firstWhere((d) => d.name == '現榨柳橙汁').price = 50;
+    read.firstWhere((d) => d.name == '柳橙汁').price = 50;
     final x = await r.importPosMenu(s, read);
     expect(x.added, read.length);
     expect(x.skipped, isEmpty);

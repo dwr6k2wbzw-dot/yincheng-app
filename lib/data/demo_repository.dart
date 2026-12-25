@@ -13647,10 +13647,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         PosMenuDraft(category: cat, name: name, price: price, sizes: sizes, note: note, unsure: unsure);
     return PosMenuReading([
       d('蛋餅', '原味蛋餅', 30), d('蛋餅', '起司蛋餅', 40), d('蛋餅', '鮪魚蛋餅', 45, unsure: true), d('蛋餅', '蔬菜蛋餅', 40),
-      d('漢堡吐司', '卡啦雞腿堡', 65), d('漢堡吐司', '總匯三明治', 60, note: '火腿、蛋、生菜'), d('漢堡吐司', '花生厚片', 30),
-      d('鐵板麵', '蘑菇鐵板麵', 55, note: '附蛋'), d('鐵板麵', '黑胡椒鐵板麵', 55, note: '附蛋'),
+      d('漢堡吐司', '香雞堡', 65), d('漢堡吐司', '總匯三明治', 60, note: '火腿、蛋、生菜'), d('漢堡吐司', '花生厚片', 30),
+      d('鐵板麵', '番茄鐵板麵', 55, note: '附蛋'), d('鐵板麵', '黑胡椒鐵板麵', 55, note: '附蛋'),
       d('飲料', '古早味紅茶', 20, sizes: const [('中杯', 20), ('大杯', 25)]), d('飲料', '鮮奶茶', 35, sizes: const [('中杯', 35), ('大杯', 45)]),
-      d('飲料', '現榨柳橙汁', null, unsure: true),
+      d('飲料', '柳橙汁', null, unsure: true),
     ], notes: '有加料（加蛋、加起司 +10），到「選項」設定');
   }
 

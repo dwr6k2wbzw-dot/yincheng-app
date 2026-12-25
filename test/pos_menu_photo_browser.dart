@@ -141,7 +141,7 @@ void menuPhotoScreens() {
     expect(find.text('收錢習慣'), findsOneWidget);
     final names = [for (final i in (await tester.runAsync(() => repo.posMenu(_store)))!.items) i.name];
     expect(names.length, 11);
-    expect(names, containsAll(['招牌蛋餅', '現榨柳橙汁']));
+    expect(names, containsAll(['招牌蛋餅', '柳橙汁']));
     expect(names, isNot(contains('花生厚片')));
     await _end(tester);
   });
