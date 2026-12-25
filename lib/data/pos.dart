@@ -1561,6 +1561,12 @@ String posPickupText(DateTime at, {DateTime? now}) {
   return '${_dayWord(n, t)}${_clock(t)} 取';
 }
 
+/// 「12:30 來」：桌況上，預訂內用、快到了的那一桌
+String posComeText(DateTime at, {DateTime? now}) {
+  final t = toTaipei(at), n = toTaipei(now ?? DateTime.now());
+  return '${_dayWord(n, t)}${_clock(t)} 來';
+}
+
 /// 不是今天的寫清楚（自訂時間選到已經過了的＝明天；GPT 第四輪 P1-4。昨天的也要寫，不然像等一下就要來拿；測試報告 E-33）
 String _dayWord(DateTime n, DateTime t) => switch (calendarDaysBetween(n, t)) {
       0 => '',

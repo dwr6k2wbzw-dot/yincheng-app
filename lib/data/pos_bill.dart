@@ -169,13 +169,17 @@ double posBillHeight(PosBill b, double s, double w) {
 
 int posSharesSum(Iterable<PosShare> shares) => shares.fold(0, (s, x) => s + x.amount);
 
+/// 預訂內用、還沒到的：半小時以後才來，不算坐在那一桌，也不跟現在坐著的客人一起付（同資料庫 pos_table_clear）
+bool posNotYet(PosOrder o, DateTime now) =>
+    o.isOpen && o.makeStatus != 'served' && o.pickupAt != null && o.pickupAt!.isAfter(now.add(const Duration(minutes: 30)));
+
 /// 還沒收錢的單照「誰一起付」分：內用同一桌的一起，其他的跟追加單一起。昨天留下來的不跟今天的混在一起
 List<PosBill> posBills(List<PosOrder> all, {required DateTime now}) {
   final byId = {for (final o in all) o.id: o};
   final out = <String, List<PosOrder>>{};
   for (final o in boardOrders(all, PosBoardTab.unpaid, bizToday())) {
     final String who;
-    if (o.dine == 'in' && o.tableId != null) {
+    if (o.dine == 'in' && o.tableId != null && !posNotYet(o, now)) {
       who = 't|${o.tableId}';
     } else {
       var root = o;
@@ -218,8 +222,8 @@ class PosTableNow {
   final List<PosOrder> orders;
   const PosTableNow(this.table, this.state, this.orders);
 
-  /// 第一張單什麼時候點的：坐多久從這裡算
-  DateTime? get since => orders.isEmpty ? null : orders.first.createdAt;
+  /// 第一張單什麼時候點的（預訂的是幾點來）：坐多久從這裡算
+  DateTime? get since => orders.isEmpty ? null : orders.first.boardTime;
   int get due => orders.fold(0, (s, o) => s + o.due);
 
   /// 還沒收錢的那幾張（沒有就是都收好了）
@@ -235,10 +239,10 @@ List<PosTableNow> posTableBoard(List<PosTable> tables, List<PosOrder> all, DateT
         () {
           final here = [
             for (final o in all)
-              if (o.dine == 'in' && o.tableId == t.id && o.leftAt == null && !posIsOld(o, now) &&
+              if (o.dine == 'in' && o.tableId == t.id && o.leftAt == null && !posIsOld(o, now) && !posNotYet(o, now) &&
                   (o.isOpen || (o.status == 'closed' && now.difference(o.closedAt ?? o.paidAt ?? o.createdAt) < posTableEatFor)))
                 o
-          ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+          ]..sort((a, b) => a.boardTime.compareTo(b.boardTime));
           final state = here.isEmpty
               ? PosTableState.empty
               : here.any((o) => o.status == 'pending')
@@ -252,8 +256,9 @@ List<PosTableNow> posTableBoard(List<PosTable> tables, List<PosOrder> all, DateT
         }()
     ];
 
-/// 「坐 25 分」「坐 1 小時 5 分」
+/// 「坐 25 分」「坐 1 小時 5 分」；預訂快到了的是「12:30 來」
 String posSatText(DateTime since, DateTime now) {
+  if (since.difference(now).inMinutes >= 1) return posComeText(since, now: now);
   final m = now.difference(since).inMinutes;
   if (m < 1) return '剛坐下';
   return m < 60 ? '坐 $m 分' : '坐 ${m ~/ 60} 小時${m % 60 == 0 ? '' : ' ${m % 60} 分'}';

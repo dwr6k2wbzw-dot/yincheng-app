@@ -13629,7 +13629,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<void> posTableClear(String tableId) async {
     _roGuard();
     for (final e in _posOrdersBy.entries) {
-      final here = [for (final o in e.value) if (o.tableId == tableId && !posIsOld(o, DateTime.now())) o];
+      final now = DateTime.now(), here = [for (final o in e.value) if (o.tableId == tableId && !posIsOld(o, now) && !posNotYet(o, now)) o];
       final busy = here.where((o) => o.isOpen).firstOrNull;
       if (busy != null) throw Exception('message: POS_STATE：「${busy.tableName}」的第 ${busy.number} 號還沒做好或還沒收錢，先處理完再清桌,');
       for (final o in here) {

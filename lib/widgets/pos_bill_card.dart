@@ -87,7 +87,7 @@ class PosBillCard extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${bill.orders.length} 張單', style: TextStyle(fontSize: f(AppType.body, 20), fontWeight: AppFont.heading)),
-              Text(posSatText(bill.orders.first.createdAt, now), style: muted),
+              Text(posSatText(bill.orders.first.boardTime, now), style: muted),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [

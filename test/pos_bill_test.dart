@@ -13,10 +13,10 @@ PosOrderLine _l(String id, String name, int each, {int qty = 1, int? net}) => Po
 
 PosOrder _o(int n,
         {String dine = 'in', String? table, List<PosOrderLine>? lines, int? total, String status = 'open', String make = 'served', String pay = 'unpaid',
-        List<PosTake> takes = const [], String? parent, int mins = 10, DateTime? closed, DateTime? left, bool can = true}) =>
+        List<PosTake> takes = const [], String? parent, int mins = 10, DateTime? closed, DateTime? left, DateTime? come, bool can = true}) =>
     PosOrder(
         id: 'o$n', bizDate: _day, number: n, dine: dine, tableId: table, tableName: table, status: status, makeStatus: make, payStatus: pay, takes: takes,
-        canCollect: can, parentId: parent, createdAt: _now.subtract(Duration(minutes: mins)), closedAt: closed, leftAt: left, lines: lines ?? const [],
+        canCollect: can, parentId: parent, createdAt: _now.subtract(Duration(minutes: mins)), closedAt: closed, leftAt: left, pickupAt: come, lines: lines ?? const [],
         total: total ?? (lines ?? const <PosOrderLine>[]).fold(0, (s, l) => s + l.net));
 
 void main() {
@@ -130,6 +130,21 @@ void main() {
       expect(state([_o(1, table: 'A3', total: 50, status: 'cancelled')]), PosTableState.empty);
       expect(state([_o(1, dine: 'out', total: 50), _o(2, table: 'B1', total: 50)]), PosTableState.empty);
       expect(state([_o(1, table: 'A3', total: 50, mins: 60 * 30)]), PosTableState.empty, reason: '昨天留下來的不佔今天的桌子');
+    });
+
+    test('預訂內用的：半小時內要來的才佔桌子、寫幾點來；還早的不佔，也不跟現在坐著的一起付', () {
+      final soon = _o(1, table: 'A3', total: 50, make: 'todo', mins: 60 * 40, come: _now.add(const Duration(minutes: 20)));
+      final later = _o(2, table: 'A3', total: 70, make: 'todo', mins: 60 * 40, come: _now.add(const Duration(hours: 3)));
+      final here = _o(3, table: 'A3', total: 30);
+      expect(state([later]), PosTableState.empty);
+      expect(state([soon]), PosTableState.making);
+      expect(posSatText(posTableBoard(const [t], [soon], _now).single.since!, _now), endsWith(' 來'));
+      expect(posTableBoard(const [t], [later, here], _now).single.due, 30);
+      expect([for (final b in posBills([later, here], now: _now)) b.due], unorderedEquals([70, 30]));
+      expect(state([_o(2, table: 'A3', total: 70, mins: 60, come: _now.add(const Duration(hours: 3)))]), PosTableState.toPay, reason: '提早來、已經出好的照樣算');
+      // 前兩天訂、今天來吃完的：從幾點來開始算，不是從訂的那天
+      final done = _o(4, table: 'A3', total: 50, status: 'closed', pay: 'paid', mins: 60 * 48, come: _now.subtract(const Duration(minutes: 40)), closed: _now);
+      expect(posSatText(posTableBoard(const [t], [done], _now).single.since!, _now), '坐 40 分');
     });
 
     test('坐多久', () {
