@@ -48,12 +48,14 @@ List<PosPiece> posPieces(PosOrderLine l, PosMenu menu) {
       if (i.categoryId == l.categoryId && i.id != l.itemId && !isCombo(i) && !drinks.values.any((d) => d?.id == i.id)) ...i.groupIds
   };
   bool ofDrink(String? g) => g != null && drinks.values.any((d) => d?.groupIds.contains(g) ?? false);
+  // 點完之後菜單才改的（選項、群組或那樣飲料拿掉了）：分不出是誰的，主餐和飲料兩邊都寫，不能漏掉客人要的（Codex P2）
+  bool forPart(PosItem? it, String? g) => it == null || g == null ? !mains.contains(g) : it.groupIds.contains(g);
   return [
     PosPiece(line: l, part: 'main', itemId: l.itemId, name: l.name, categoryId: l.categoryId,
         options: [for (final o in plain) if (!ofDrink(o.group) || mains.contains(o.group)) o.name]),
     for (final MapEntry(key: o, value: it) in drinks.entries)
       PosPiece(line: l, part: '${o['id']}', itemId: '${o['item']}', name: nameOf(o), categoryId: it?.categoryId,
-          options: [for (final x in plain) if (x.group != null && (it?.groupIds.contains(x.group) ?? false)) x.name]),
+          options: [for (final x in plain) if (forPart(it, x.group)) x.name]),
   ];
 }
 

@@ -800,6 +800,8 @@ class _PosScreenState extends State<PosScreen>
   /// 沒網路：這時候按結帳直接先記著，不用等它轉半天
   bool get _cutOff => _offline && _noNet;
 
+  /// 裝置存不下來、已經說過一次了（背景每幾秒試一次，不要一直跳）
+  bool _waitFull = false;
   Future<bool> _changeWaiting(PosWaitBox Function(PosWaitBox now) f, {String? key}) async {
     final k = key ?? _waitKey;
     try {
@@ -892,7 +894,14 @@ class _PosScreenState extends State<PosScreen>
               continue;
             }
           }
-          if (w.fresh) await _changeWaiting((b) => b.tried(w.key), key: box); // 從這一刻起，沒回應也可能其實成立了
+          // 從這一刻起，沒回應也可能其實成立了：「送過了」要先存得下來才送。沒存成就先不送，不然之後按「不要了」
+          // 會以為一次都沒送過、不去查（Codex P2）
+          if (w.fresh && !await _changeWaiting((b) => b.tried(w.key), key: box)) {
+            if (mounted && (only != null || !_waitFull)) _fail('裝置沒存下來，離線 ${w.no} 號先不送。請清一下瀏覽器的儲存空間，再按「送出」');
+            _waitFull = true;
+            break;
+          }
+          _waitFull = false;
           final r = await repo
               .posCheckout(store,
                   clientKey: w.key,

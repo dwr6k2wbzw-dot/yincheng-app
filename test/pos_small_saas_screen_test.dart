@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -69,6 +70,15 @@ Future<void> _settle(WidgetTester tester, [int times = 3]) async {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
     await tester.pump(const Duration(milliseconds: 300));
   }
+}
+
+/// 裝置的儲存空間滿了：[full] 打開之後，先記著的單那一格寫不進去
+class _FullStore extends InMemorySharedPreferencesStore {
+  _FullStore() : super.empty();
+  bool full = false;
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      full && key.contains('pos_wait_') ? false : await super.setValue(valueType, key, value);
 }
 
 typedef _App = ({_Repo repo, PosMenu menu});
@@ -288,6 +298,33 @@ void main() {
     expect(find.byKey(const Key('pos-wait-strip')), findsNothing);
     final list = await _orders(tester, app);
     expect([for (final o in list) '${o.lines.single.name} ${o.isPaid}'], unorderedEquals(['珍珠奶茶 true', '紅茶 true']));
+    await _end(tester);
+  });
+
+  testWidgets('裝置存不下「送過了」：沒送過的那張先不送，空出來再自己送（Codex P2）', (tester) async {
+    final app = await _pump(tester);
+    final store = _FullStore();
+    SharedPreferencesStorePlatform.instance = store;
+    app.repo.down = true;
+    await _addCup(tester, app.menu, '珍珠奶茶');
+    await _key(tester, 'pos-checkout', 6);
+    await _key(tester, 'pos-wait-keep', 3);
+    await _addCup(tester, app.menu, '紅茶');
+    await _key(tester, 'pos-checkout', 4); // 已經知道沒網路：一次都沒送過
+    store.full = true;
+    app.repo.down = false;
+    await _board(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
+    await tester.pump(const Duration(seconds: 11));
+    await _settle(tester, 4);
+    expect([for (final o in await _orders(tester, app)) o.lines.single.name], ['珍珠奶茶']);
+    expect(find.textContaining('離線 2 號先不送'), findsWidgets);
+    store.full = false;
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
+    await tester.pump(const Duration(seconds: 11));
+    await _settle(tester, 8);
+    expect([for (final o in await _orders(tester, app)) o.lines.single.name], unorderedEquals(['珍珠奶茶', '紅茶']));
+    expect(find.byKey(const Key('pos-wait-strip')), findsNothing);
     await _end(tester);
   });
 
