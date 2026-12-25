@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
@@ -11,6 +10,7 @@ import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/copy_text.dart';
 
 /// AI 設定（ops 0157；只有老闆；2026-12-01 起兩家店也有）：接上自己的 Claude／GPT／Gemini。
 /// 金鑰先實際測過才存，存進加密保管庫；之後畫面上只看得到末 4 碼。
@@ -222,9 +222,9 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
   }
 
   Future<void> _paste() async {
-    final d = await Clipboard.getData(Clipboard.kTextPlain);
-    final t = (d?.text ?? '').trim();
+    final t = await pasteText();
     if (!mounted) return;
+    if (t == null) return showMessage(context, pasteRefusedText, error: true);
     if (t.isEmpty) {
       showMessage(context, '剪貼簿是空的，請先到網站上按「複製」', error: true);
       return;

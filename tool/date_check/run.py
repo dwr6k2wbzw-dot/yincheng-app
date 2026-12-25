@@ -88,9 +88,15 @@ def main():
             continue
         bad += 1
         fails = sorted({re.sub(r'^[0-9:]+ \+\d+( ~\d+)?( -\d+)?: ', '', l).replace(f'{ROOT}/test/', '')[:200] for l in lines if l.endswith('[E]')})
-        why = [l.strip()[:200] for l in lines if re.match(r'\s*(Expected|Actual|Which|  *Expected|  *Actual)|The following', l)][:16]
+        # 每一段「The following … was thrown」連同後面幾行（原因寫在那裡）
+        why, left = [], 0
+        for l in lines:
+            left = 7 if l.startswith('The following') else left
+            if left and l.strip():
+                why.append(l.strip()[:200])
+                left -= 1
         print('\n'.join(l for l in lines if l.strip())[-20000:])
-        msg = '\n'.join([*(fails or ['（沒有列出是哪一項，看紀錄）']), '', *why])
+        msg = '\n'.join([*(fails or ['（沒有列出是哪一項，看紀錄）']), '', *why[:80]])
         print(f'::error title={when} {name} 有 {len(fails)} 項失敗::' + msg.replace('%', '%25').replace('\n', '%0A'))
     sys.exit(1 if bad else 0)
 

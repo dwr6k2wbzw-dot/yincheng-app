@@ -21,6 +21,18 @@ Future<void> copyAndTell(BuildContext context, String text, String done, {Global
   ok ? showMessage(context, done, above: above) : await showCopyByHand(context, text);
 }
 
+/// 讀剪貼簿的文字（「貼上」按鈕）。手機、瀏覽器不讓網頁讀、或跳出來問的時候按了不允許：回 null，不丟錯誤
+Future<String?> pasteText() async {
+  try {
+    return (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 「貼上」讀不到的時候說什麼
+const pasteRefusedText = '這台裝置不讓 App 直接貼上：長按欄位，再選「貼上」';
+
 /// 沒複製到：把內容攤開來，長按就能自己複製
 Future<void> showCopyByHand(BuildContext context, String text) => showDialog<void>(
       context: context,

@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
@@ -92,6 +93,29 @@ void main() {
     expect(find.textContaining('/functions/v1/line-notify?k='), findsOneWidget);
     // 最上面的狀態卡片一顆；「怎麼接」第 7 步展開著的話裡面也有一顆（第四批驗收：第 7 步寫「按下面」卻沒有按鈕）
     expect(find.text('產生群組綁定代碼'), findsWidgets);
+  });
+
+  testWidgets('貼上：裝置不讓 App 讀剪貼簿時教他長按，讀得到就直接填好（程式碼檢查 2026-12-25）', (tester) async {
+    await _open(tester);
+    String? text; // null＝這台裝置不讓 App 讀剪貼簿
+    final m = tester.binding.defaultBinaryMessenger;
+    addTearDown(() => m.setMockMethodCallHandler(SystemChannels.platform, null));
+    m.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method != 'Clipboard.getData') return null;
+      if (text == null) throw PlatformException(code: 'paste_fail');
+      return <String, dynamic>{'text': text};
+    });
+    final paste = find.byKey(const Key('line-paste-secret'));
+    String secret() => tester.widget<TextField>(_field('Channel secret')).controller!.text;
+    await tester.ensureVisible(paste);
+    await tester.tap(paste);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('長按欄位'), findsOneWidget, reason: '原本按了完全沒反應');
+    expect(secret(), isEmpty);
+    text = ' $_secret\n';
+    await tester.tap(paste);
+    await tester.pumpAndSettle();
+    expect(secret(), _secret);
   });
 
   testWidgets('secret 不對：存了但提醒還差一步，狀態標紅', (tester) async {

@@ -58,7 +58,9 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   }
 
   /// 進貨頁下拉重新整理、新增進貨後呼叫
-  void reload() => setState(() => _future = _load());
+  void reload() => setState(() {
+        _future = _load();
+      });
 
   bool get _canEdit => widget.membership.isManager;
 

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
@@ -550,9 +549,9 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
         onPressed: _busy
             ? null
             : () async {
-                final d = await Clipboard.getData(Clipboard.kTextPlain);
-                final t = d?.text?.trim() ?? '';
+                final t = await pasteText();
                 if (!mounted) return;
+                if (t == null) return showMessage(context, pasteRefusedText, error: true);
                 if (t.isEmpty) {
                   showMessage(context, '剪貼簿是空的：先到 LINE 按複製，再回來按這顆');
                   return;

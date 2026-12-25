@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
@@ -92,6 +93,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '模型'), findsOneWidget);
     expect(find.text('gpt-6.1-terra'), findsWidgets);
+  });
+
+  testWidgets('貼上：裝置不讓 App 讀剪貼簿時教他長按，讀得到就直接填好（程式碼檢查 2026-12-25）', (tester) async {
+    await _open(tester);
+    String? text; // null＝這台裝置不讓 App 讀剪貼簿
+    final m = tester.binding.defaultBinaryMessenger;
+    addTearDown(() => m.setMockMethodCallHandler(SystemChannels.platform, null));
+    m.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method != 'Clipboard.getData') return null;
+      if (text == null) throw PlatformException(code: 'paste_fail');
+      return <String, dynamic>{'text': text};
+    });
+    String key() => tester.widget<TextField>(find.byType(TextField).last).controller!.text;
+    await tester.ensureVisible(find.text('貼上'));
+    await tester.tap(find.text('貼上'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('長按欄位'), findsOneWidget, reason: '原本按了完全沒反應');
+    expect(key(), isEmpty);
+    text = ' sk-ant-0000000000000000000000ABCD ';
+    await tester.tap(find.text('貼上'));
+    await tester.pumpAndSettle();
+    expect(key(), 'sk-ant-0000000000000000000000ABCD');
   });
 
   testWidgets('測試連線、改回平台時斷線：按鈕放開、顯示原因', (tester) async {
