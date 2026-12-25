@@ -5,7 +5,7 @@ import 'package:yincheng_ops/data/breakeven_auto.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/month_books.dart';
 import 'package:yincheng_ops/data/payroll.dart';
-import 'package:yincheng_ops/data/repository.dart' show RevenueLine, RevenueLineSet, friendlyError;
+import 'package:yincheng_ops/data/repository.dart' show friendlyError;
 import 'package:yincheng_ops/data/attendance_models.dart' show PayRate;
 import 'package:yincheng_ops/data/insurance.dart' show pensionSelfMonth;
 import 'package:yincheng_ops/data/push_open.dart';
