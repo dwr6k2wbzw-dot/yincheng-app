@@ -41,6 +41,7 @@ import 'store_docs.dart';
 import 'store_owner.dart';
 import 'support_ticket.dart';
 import 'pos.dart';
+import 'pos_menu_photo.dart';
 import 'pos_preset.dart';
 import 'schedule_publish.dart';
 import 'signup_mail.dart';
@@ -6845,6 +6846,56 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> posUndoPay(String orderId) =>
       _afterUpdate(() => _db.rpc('pos_order_pay_undo', params: {'p_order': orderId}));
+
+  @override
+  Future<PosCollected> posCollect(String key, String method, List<PosShare> shares, {int? received}) => _afterUpdate(() async {
+        final r = await _db.rpc('pos_orders_collect', params: {
+          'p_key': key,
+          'p_method': method,
+          'p_orders': [
+            for (final s in shares)
+              {'id': s.order.id, 'left': s.order.due, 'amount': s.amount, if (s.items.isNotEmpty) 'items': s.items}
+          ],
+          'p_received': method == 'cash' ? received : null,
+        });
+        final m = r as Map;
+        return (
+          total: (m['total'] as num).toInt(),
+          change: (m['change'] as num).toInt(),
+          again: m['again'] == true,
+          already: m['already'] == true,
+        );
+      });
+
+  @override
+  Future<void> posCollectUndo(String key, List<String> orderIds) =>
+      _afterUpdate(() => _db.rpc('pos_orders_collect_undo', params: {'p_key': key, 'p_orders': orderIds}));
+
+  @override
+  Future<PosMenuReading> readMenuPhoto(String storeId, String image) async {
+    const again = '暫時不能讀菜單，請晚點再試，或先自己打';
+    try {
+      final r = await _db.functions.invoke('slip-read', body: {'mode': 'menu', 'store_id': storeId, 'image': image});
+      final data = r.data;
+      if (data is Map && data['ok'] == true) return PosMenuReading.fromJson(data);
+      throw Exception('message: ${data is Map && data['error'] is String ? data['error'] : again},');
+    } on FunctionException catch (e) {
+      final d = e.details;
+      // 雲端還沒更新（舊的那一支不認得 mode）回的是 bad request
+      final said = d is Map && d['error'] is String && d['error'] != 'bad request' ? d['error'] as String : again;
+      throw Exception('message: $said,');
+    }
+  }
+
+  @override
+  Future<({int added, List<String> skipped})> importPosMenu(String storeId, List<PosMenuDraft> items) => _afterUpdate(() async {
+        final r = await _db.rpc('pos_menu_import', params: {'p_store': storeId, 'p_rows': [for (final d in items) d.toJson()]});
+        final m = r as Map;
+        return (added: (m['added'] as num).toInt(), skipped: [for (final x in m['skipped'] as List) '$x']);
+      });
+
+  @override
+  Future<void> posTableClear(String tableId) => _afterUpdate(() => _db.rpc('pos_table_clear', params: {'p_table': tableId}));
 
   @override
   Future<PosPayResult> posPayOrder(String orderId, String method,

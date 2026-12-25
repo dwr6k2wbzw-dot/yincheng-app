@@ -16,6 +16,7 @@ import '../widgets/number_field.dart';
 import '../widgets/pos_menu_copy.dart';
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
+import 'pos_menu_photo_screen.dart';
 import 'pos_setup_screen.dart';
 
 class PosMenuScreen extends StatefulWidget {
@@ -221,6 +222,24 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
       _sectionTitle(_canEdit ? '點一下可以改；右邊關掉＝今天賣完' : '右邊關掉＝今天賣完', _canEdit ? () => _editItem(null) : null,
           'pos-add-item'),
       if (menu.items.isEmpty) _empty('還沒有餐點'),
+      // 拍菜單：讀出品名、價錢，對過才加（ops 0376）
+      if (_canEdit)
+        ReadOnlyGate(
+          label: '拍菜單',
+          child: ListTile(
+            key: const Key('pos-menu-photo'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('拍菜單'),
+            subtitle: const Text('品名、價錢、大小杯自己讀出來，對過再加；原本的不會動'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final ok = await Navigator.of(context)
+                  .push<bool>(MaterialPageRoute(builder: (_) => PosMenuPhotoScreen(membership: widget.membership)));
+              if (ok == true && mounted) await _load();
+            },
+          ),
+        ),
       if (!drink) ...combo,
       if (_canEdit && menu.featuredItems.length >= 2)
         ListTile(

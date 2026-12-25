@@ -7,11 +7,14 @@ import 'dart:math' as math;
 
 import '../config.dart';
 import '../services/clock.dart';
+import '../widgets/format.dart' show ntd;
 import 'biz_cutoff.dart';
 import 'models.dart' show bizToday;
+import 'pos_bill.dart';
 import 'pos_discount.dart';
 import 'pos_money.dart';
 
+export 'pos_bill.dart';
 export 'pos_discount.dart';
 export 'pos_money.dart';
 
@@ -1044,6 +1047,13 @@ class PosOrder {
   /// 退掉多少（只退其中幾樣的也算）；[refundedDay]＝最後一次退款那天一共退了多少（ops 0368）
   final int refunded, refundedDay;
   final String? tableId;
+
+  /// 一份一份收（ops 0375）：收滿 [total] 才是已收；[canCollect]＝資料庫有這個功能
+  final List<PosTake> takes;
+  final bool canCollect;
+
+  /// 做好又收好的時間、內用的客人走了（清桌）的時間：桌況用
+  final DateTime? closedAt, leftAt;
   const PosOrder({
     required this.id,
     required this.bizDate,
@@ -1080,6 +1090,10 @@ class PosOrder {
     this.refunded = 0,
     this.refundedDay = 0,
     this.tableId,
+    this.takes = const [],
+    this.canCollect = false,
+    this.closedAt,
+    this.leftAt,
   });
 
   factory PosOrder.fromRow(Map<String, dynamic> r) {
@@ -1126,6 +1140,10 @@ class PosOrder {
       refunded: (r['refunded'] as num?)?.toInt() ?? 0,
       refundedDay: (r['refunded_day'] as num?)?.toInt() ?? 0,
       tableId: r['table_id'] as String?,
+      takes: PosTake.listFrom(r['takes']),
+      canCollect: r.containsKey('takes'),
+      closedAt: ts('closed_at'),
+      leftAt: ts('left_at'),
     );
   }
 
@@ -1145,6 +1163,10 @@ class PosOrder {
   bool get isPaid => payStatus == 'paid';
   bool get isUnpaid => payStatus == 'unpaid' && isOpen;
 
+  /// 已經先收了多少（分開付收到一半）；還差多少
+  int get taken => isUnpaid ? takes.fold(0, (s, t) => s + t.amount) : 0;
+  int get due => isUnpaid ? total - taken : 0;
+
   /// 重新開啟時找回原單。已取消、已退款都不能引導再收。
   String get recoveredText {
     if (payStatus == 'refunded') return '第 $number 號已退款，不用再收';
@@ -1157,9 +1179,9 @@ class PosOrder {
   /// 已經出餐、還沒收錢：最容易漏收，卡片要醒目
   bool get servedUnpaid => isUnpaid && makeStatus == 'served';
 
-  /// 還能改單（還沒付款、還沒出餐）
+  /// 還能改單（還沒付款、還沒出餐；分開付收到一半的要先退回去，ops 0375）
   bool get editable =>
-      isOpen && payStatus == 'unpaid' && makeStatus != 'served';
+      isOpen && payStatus == 'unpaid' && makeStatus != 'served' && takes.isEmpty;
 
   /// 誰的單：「內用 A3」「外帶・王先生」「電話・李小姐 1234」
   String get whoText {
@@ -1184,6 +1206,7 @@ class PosOrder {
         'paid' => '已收 ${pays.isEmpty ? posPayText(payMethod) : [for (final p in posPartsByMethod(pays)) '${posPayText(p.method)} ${p.amount}'].join('＋')}',
         'refunded' => '已退款',
         _ when status == 'cancelled' => '已取消・不用收',
+        _ when taken > 0 => '收了 ${ntd(taken)}，還差 ${ntd(due)}',
         _ when servedUnpaid => '已完成、還沒收錢',
         _ => '還沒收錢',
       };
@@ -1205,7 +1228,8 @@ class PosOrder {
       status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: newTotal, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: version ?? updatedAtRaw, clientKey: clientKey,
-      pickupAt: pickupAt, discount: off, discountRule: rule, paidBy: paidBy, pays: pays, refunded: refunded, refundedDay: refundedDay, tableId: tableId);
+      pickupAt: pickupAt, discount: off, discountRule: rule, paidBy: paidBy, pays: pays, refunded: refunded, refundedDay: refundedDay, tableId: tableId,
+      takes: takes, canCollect: canCollect, closedAt: closedAt, leftAt: leftAt);
 
   /// 剛收的錢按錯了：回到還沒收錢（ops 0364 的復原，示範版用）
   PosOrder asUnpaid({required String make}) => PosOrder(
@@ -1213,7 +1237,7 @@ class PosOrder {
       status: status == 'closed' ? 'open' : status, makeStatus: make, total: total, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
-      pickupAt: pickupAt, discount: discount, discountRule: discountRule, tableId: tableId);
+      pickupAt: pickupAt, discount: discount, discountRule: discountRule, tableId: tableId, canCollect: canCollect);
 
   /// 有一樣做好、又點回來（看單上打勾）：先換畫面，不等資料庫
   PosOrder withLines(List<PosOrderLine> next) => PosOrder(
@@ -1221,7 +1245,18 @@ class PosOrder {
       status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: total, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: next, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
-      pickupAt: pickupAt, discount: discount, discountRule: discountRule, paidBy: paidBy, pays: pays, refunded: refunded, refundedDay: refundedDay, tableId: tableId);
+      pickupAt: pickupAt, discount: discount, discountRule: discountRule, paidBy: paidBy, pays: pays, refunded: refunded, refundedDay: refundedDay, tableId: tableId,
+      takes: takes, canCollect: canCollect, closedAt: closedAt, leftAt: leftAt);
+
+  /// 換上收過的每一份；[paid]＝收滿了（收款視窗先換畫面用，ops 0375）
+  PosOrder withTakes(List<PosTake> next, {bool? paid}) => PosOrder(
+      id: id, bizDate: bizDate, paidBizDate: paidBizDate, refundBizDate: refundBizDate, paidAt: paidAt, number: number, source: source, dine: dine, tableName: tableName,
+      status: status == 'pending' ? 'open' : status, makeStatus: makeStatus, payStatus: paid == null ? payStatus : (paid ? 'paid' : 'unpaid'), payMethod: payMethod,
+      total: total, itemCount: itemCount, note: note,
+      guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
+      cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
+      pickupAt: pickupAt, discount: discount, discountRule: discountRule, paidBy: paidBy, pays: pays, refunded: refunded, refundedDay: refundedDay, tableId: tableId,
+      takes: next, canCollect: canCollect, closedAt: closedAt, leftAt: leftAt);
 
   /// 「9 折 −\$10」；沒打折是空字串
   String get discountText => discount <= 0 ? '' : '${discountRule?.label ?? '折扣'} −\$$discount';
@@ -1381,12 +1416,14 @@ List<List<T>> posStack<T>(List<T> list, double height, double Function(T) height
   return (scale, rail);
 }
 
-/// 出單：進行中（還沒完成，含掃碼要接的）、合計（在做的合起來看，同一樣一共幾份；老闆 2026-12-22）、待收款（還沒收錢）、今天
-enum PosBoardTab { active, totals, unpaid, today }
+/// 出單：進行中（還沒完成，含掃碼要接的）、桌況（有設桌子的店才有；ops 0375）、
+/// 合計（在做的合起來看，同一樣一共幾份；老闆 2026-12-22）、待收款（還沒收錢）、今天
+enum PosBoardTab { active, tables, totals, unpaid, today }
 
 extension PosBoardTabText on PosBoardTab {
   String get label => switch (this) {
         PosBoardTab.active => '進行中',
+        PosBoardTab.tables => '桌況',
         PosBoardTab.totals => '合計',
         PosBoardTab.unpaid => '待收款',
         PosBoardTab.today => '今天',
@@ -1480,6 +1517,7 @@ List<PosOrder> boardOrders(List<PosOrder> all, PosBoardTab tab, DateTime bizToda
       if (switch (tab) {
         PosBoardTab.active || PosBoardTab.totals =>
           o.isOpen && o.makeStatus != 'served' && (now == null || !posIsOld(o, now)),
+        PosBoardTab.tables => false, // 桌況不是一張一張列，看 [posTableBoard]
         PosBoardTab.unpaid => o.isUnpaid,
         PosBoardTab.today => sameDay(o.bizDate),
       })
