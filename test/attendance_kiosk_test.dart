@@ -242,7 +242,7 @@ final repo = DemoRepository();
       await tester.pumpAndSettle();
       await tester.tap(find.text('近 7 天')); // 一打開是「這週」：那一筆在上週的日子會找不到
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('余曉雯（小魚）・上班'));
+      await tester.tap(find.textContaining('余曉雯・上班'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '確認'));
       await tester.pumpAndSettle();
