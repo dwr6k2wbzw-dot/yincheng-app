@@ -189,9 +189,9 @@
 - 第 7 批（老闆 2026-12-25 選的，測試報告剩下的 52 件；ops 0369～0372，全部在 ops `docs/handover/功能紀錄.md`「小毛病一次修好」「點單剩下的 10 件」「公版其他的 16 件」），之後會踩到的：
   - 電話一律走 `phoneParts`／`phoneDigitsOf`（`lib/data/reservation_models.dart`），跟資料庫 `app.phone_key` 同一套；顯示用 `phoneLabel`、撥號用 `phoneTelUrl`。
   - 點單：改單的價錢 `posKeepPrices` 跟資料庫 `app.pos_keep_prices` 同一套；套餐拆給各台做的 `posPieces`（點完之後菜單才改的，分不出是誰的選項兩邊都寫，不能漏）；換範本帶的 `posMenuSeen` 跟 `app.pos_menu_seen` 同一份。
-  - 斷網先記著的單（`lib/data/pos_wait.dart`，存在 `pos_wait_<店>`）：「送過了」存得下來才送；不要了、放回去改，都要先問資料庫這個代號成立了沒（`posVoidKey`）。
+  - 斷網先記著的單（`lib/data/pos_wait.dart`，存在 `pos_wait_<店>`）：「送過了」存得下來才送；不要了、放回去改，都要先問資料庫這個代號成立了沒（`posVoidKey`）。裝置存不下的時候，送到了的用 `_waitDone` 拿掉（記在 `_waitGone`，不會送第二次）；這台要存的東西寫失敗要改回來的，用 `_savePref`。
   - 看有沒有線上訂位不要只看訂位設定在不在：改成點單的店設定還在、`retired_at` 有值。一律用 `AppState.isPosMode`。
-  - 老闆可能不只一位（`lib/data/store_owner.dart`）：方案、付款、刪店看「開這個帳號的老闆」（`OwnerState.meHolder`）。打開 App 就跳的問題（`HomeShell._askOwnerInvite`）要等條款看完（`AppState.termsAsked`）。
+  - 老闆可能不只一位（`lib/data/store_owner.dart`）：方案、付款看「開這個帳號的老闆」（`OwnerState.meHolder`），新增分店也只有他能加（`SubscriptionStatus.canAddBranch`）；刪店、關分店要每一家店都是老闆的人。打開 App 就跳的問題（`HomeShell._askOwnerInvite`）要等條款看完（`AppState.termsAsked`）。
   - 日薪扣不扣勞健保一律問 `insuredPayType()`（公版扣、兩家店不扣），不要自己寫 `payType != 'daily'`。
   - 讀 Excel 一律用 `readXlsxCells`（`lib/services/reservation_xlsx.dart`，底下是 `xlsx_cells.dart`）：別的系統匯出的檔案路徑、樣式常常怪怪的，直接給套件會丟英文錯誤。
   - 上傳、匯入這類網頁功能的瀏覽器測試：把 `globalContext['ycPickFile']`／`['ycSaveFile']` 換成假的就能測（`test/saas_small_7_3_screen_test.dart`、`test/books_saas_screen_test.dart`）。
