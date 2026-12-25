@@ -303,14 +303,15 @@ void main() {
 
   testWidgets('裝置存不下「送過了」：沒送過的那張先不送，空出來再自己送（Codex P2）', (tester) async {
     final app = await _pump(tester);
-    final store = SharedPreferencesStorePlatform.instance = _FullStore();
+    final store = _FullStore();
+    SharedPreferencesStorePlatform.instance = store;
     app.repo.down = true;
     await _addCup(tester, app.menu, '珍珠奶茶');
     await _key(tester, 'pos-checkout', 6);
     await _key(tester, 'pos-wait-keep', 3);
     await _addCup(tester, app.menu, '紅茶');
     await _key(tester, 'pos-checkout', 4); // 已經知道沒網路：一次都沒送過
-    (store as _FullStore).full = true;
+    store.full = true;
     app.repo.down = false;
     await _board(tester);
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
