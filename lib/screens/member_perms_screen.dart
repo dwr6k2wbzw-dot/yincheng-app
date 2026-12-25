@@ -203,6 +203,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
             ReadOnlyGate(
               label: '權限開關',
               child: PermSwitchList(
+                role: _m.role,
                 values: _isOwnerTarget ? {for (final a in permAreas) a.key: true} : _effective,
                 adjusted: adjusted,
                 busyKey: _saving,

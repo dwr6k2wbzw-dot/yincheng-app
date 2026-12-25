@@ -318,17 +318,19 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                 label: Text(AppConfig.selfSignup ? '改地址、電話' : '改店名、地址、電話'),
               ),
             ),
+          if (!_owner)
+            Text('店名、地址、電話由老闆在這裡修改',
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 8),
-          if (_owner) ...[
+          // 訂位設定、訂位頁的樣子店長也能改（ops 0374）；「訂位」被老闆關掉的店長不行
+          if (m.inArea('reservations')?.isManager ?? false) ...[
             Divider(height: 1, color: AppColors.line),
             _link(Icons.tune, '訂位設定', '時段、名額',
                 () => _push(ReservationSettingsScreen(membership: m, settings: rs))),
             _link(Icons.palette_outlined, '訂位頁的樣子', AppConfig.selfSignup ? '改 logo、封面照、外語、低消' : '改 logo、封面照、大標、低消',
                 () => _push(BookingPageScreen(membership: m, settings: rs))),
-          ] else
-            Text('店名、地址、電話由老闆在這裡修改',
-                style:
-                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ],
         ],
       ]),
     );

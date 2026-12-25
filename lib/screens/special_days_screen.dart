@@ -13,7 +13,7 @@ import '../widgets/read_only.dart';
 import '../widgets/special_day_dialog.dart';
 import 'booked_impact.dart';
 
-/// 特殊日期（0052，只有老闆）：整天不開放（公休／包場，可寫說明給客人看）、只關幾個時段（ops 0365），或這天改名額
+/// 特殊日期（0052；老闆、店長，ops 0374）：整天不開放（公休／包場，可寫說明給客人看）、只關幾個時段（ops 0365），或這天改名額
 class SpecialDaysScreen extends StatefulWidget {
   const SpecialDaysScreen({super.key, required this.membership});
   final Membership membership;

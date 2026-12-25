@@ -1,4 +1,4 @@
-// 營業時間與公休的畫面（ops 0215，修改清單 #37；兩家店 0253 起也有）：選公休、不能每天都公休、清掉營業時間、存檔；店長只能看。
+// 營業時間與公休的畫面（ops 0215，修改清單 #37；兩家店 0253 起也有）：選公休、不能每天都公休、清掉營業時間、存檔；老闆、店長能改（ops 0374）。
 // AppState 會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/store_hours_screen_test.dart
 @TestOn('browser')
@@ -15,6 +15,8 @@ import 'package:yincheng_ops/data/reservation_models.dart';
 import 'package:yincheng_ops/data/store_hours.dart';
 import 'package:yincheng_ops/screens/store_hours_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+
+import 'manager_booking_browser.dart';
 
 class _Repo extends DemoRepository {
   /// 已經訂好的客人：預設沒有（示範資料有今天的訂位，公休選到今天的星期幾會多問一題；ops 0362）
@@ -57,6 +59,7 @@ Future<void> _pump(
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
+  registerManagerBookingTests();
 
   testWidgets('老闆：選公休、清掉營業時間、存檔', (tester) async {
     final repo = _Repo();
@@ -168,15 +171,15 @@ void main() {
     expect(repo.saved, isEmpty);
   });
 
-  testWidgets('店長只能看：沒有儲存、沒有改營業時間', (tester) async {
+  testWidgets('正職只能看：沒有儲存、沒有改營業時間', (tester) async {
     final repo = _Repo();
     await _pump(
         tester,
         repo,
-        Role.manager,
+        Role.staff,
         const StoreHours(
             closed: [1], open: '11:00', close: '21:00', saas: true));
-    expect(find.text('只有老闆可以改。'), findsOneWidget);
+    expect(find.text('只有老闆、店長可以改。'), findsOneWidget);
     expect(find.byKey(const Key('hours-save')), findsNothing);
     expect(find.byKey(const Key('hours-set')), findsNothing);
     await tester.tap(find.byKey(const Key('hours-closed-3')));

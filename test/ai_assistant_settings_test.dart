@@ -1,5 +1,5 @@
 // 公版 AI 助理只留一個入口（老闆 2026-12-08）：原本訂位設定、排班條件裡的「用講的改」收進 AI 助理——
-// 說要改就列出改前改後、按確認才改、最近的修改可以改回去；店長只能改排班；兩家店照舊只回答。
+// 說要改就列出改前改後、按確認才改、最近的修改可以改回去；店長也可以（訂位 ops 0374 起）；兩家店照舊只回答。
 // App 會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/ai_assistant_settings_test.dart
 @TestOn('browser')
@@ -32,14 +32,14 @@ class _Repo extends DemoRepository {
   }
 }
 
-Future<_Repo> _open(WidgetTester tester, {Role role = Role.owner, bool saas = true, String? screen}) async {
+Future<_Repo> _open(WidgetTester tester, {Role role = Role.owner, bool saas = true, String? screen, Map<String, bool> perms = const {}}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390 * 3, 844 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final repo = _Repo();
   await tester.runAsync(() => repo.signIn(role == Role.manager ? 'manager@demo' : 'owner@demo', 'x'));
-  final m = Membership(storeId: 'yc', storeName: '隱城', role: role, displayName: '示範');
+  final m = Membership(storeId: 'yc', storeName: '隱城', role: role, displayName: '示範', perms: perms);
   await tester.pumpWidget(AppScope(
       state: AppState(repo),
       child: MaterialApp(
@@ -113,12 +113,14 @@ void main() {
     expect(repo.booking, 0);
   });
 
-  testWidgets('店長：只能改排班；說要改訂位不會列出改法', (tester) async {
+  testWidgets('店長：訂位、排班都能改（訂位 ops 0374 起）；「訂位」被老闆關掉的只寫排班', (tester) async {
     final repo = await _open(tester, role: Role.manager);
-    expect(find.textContaining('也能用講的改排班設定'), findsOneWidget);
-    expect(find.textContaining('改訂位、排班'), findsNothing);
+    expect(find.textContaining('也能用講的改訂位、排班設定'), findsOneWidget);
     await _say(tester, '低消改 700');
-    expect(find.text('確認套用'), findsNothing);
+    await tester.tap(find.text('確認套用'));
+    await tester.pumpAndSettle();
+    expect(repo.booking, 1);
+    await _waitToast(tester);
     await _say(tester, '週五要 5 個人');
     await tester.tap(find.text('確認套用'));
     await tester.pumpAndSettle();
@@ -126,8 +128,13 @@ void main() {
     await _waitToast(tester);
     await tester.tap(find.byKey(const Key('ai-history')));
     await tester.pumpAndSettle();
-    expect(_inSheet(find.textContaining('訂位・')), findsNothing);
+    expect(_inSheet(find.textContaining('訂位・')), findsOneWidget);
     expect(_inSheet(find.textContaining('排班・')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    await _open(tester, role: Role.manager, perms: const {'reservations': false});
+    expect(find.textContaining('也能用講的改排班設定'), findsOneWidget);
+    expect(find.textContaining('改訂位、排班'), findsNothing);
   });
 
   testWidgets('問怎麼用 App：照說明回答', (tester) async {

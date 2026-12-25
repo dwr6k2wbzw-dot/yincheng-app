@@ -800,7 +800,7 @@ abstract class Repository {
   /// 今天先不收網路訂位（ops 0364；0365 起店長也可以，按了通知老闆）；[off]＝false 恢復。過了這個營業日自動恢復。
   /// 回傳通知了幾則（老闆自己按的、舊資料庫是 0）
   Future<int> setTodayWebOff(String storeId, bool off);
-  // 訂位頁的樣子（ops 0135／0145；只有老闆能改）
+  // 訂位頁的樣子（ops 0135／0145；老闆、店長能改，0374）
   /// 這家店的訂位頁資料；還沒建立過＝null
   Future<BookingProfile?> bookingProfile(String storeId);
   // 開店精靈（ops 0155，公版）：新店建第一份訂位設定、看開店設定做到哪
@@ -834,7 +834,7 @@ abstract class Repository {
   Future<String> uploadBookingAsset(String storeId, String kind, Uint8List bytes, String contentType);
   /// 刪掉沒在用的舊圖（失敗不影響畫面；訂位頁正在用的資料庫會擋）
   Future<void> deleteBookingAsset(String path);
-  // 訂位的 AI 設定助理（ops 0147；只有老闆）：AI 只提出建議，老闆按確認才套用、可以整筆改回去
+  // 訂位的 AI 設定助理（ops 0147；老闆、店長，0374）：AI 只提出建議，按確認才套用、可以整筆改回去
   /// 問 AI（Edge Function booking-assistant）；[history] 是前面幾則對話（最多 6 則）
   Future<AssistReply> askBookingAssistant(String storeId, String message, List<AssistTurn> history);
   /// 套用 AI 的建議（老闆自己的身分；問完之後設定被改過會整筆不套用）
@@ -926,7 +926,7 @@ abstract class Repository {
   /// 營業時間與公休（ops 0215，公版）：同店成員都看得到；null＝資料庫還沒有 0215（畫面不顯示）
   Future<StoreHours?> storeHours(String storeId);
 
-  /// 改營業時間與公休（只有老闆、只限公版的店）；公休會一起改到訂位設定的每週公休
+  /// 改營業時間與公休（老闆、店長，ops 0374）；公休會一起改到訂位設定的每週公休
   /// [days]：每天不同（ops 0339，只在公版送）；null＝每天一樣，照 [open]、[close]
   Future<StoreHours> setStoreHours(String storeId,
       {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days});

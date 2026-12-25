@@ -24,7 +24,7 @@ void main() {
       final q = supportQuestions(screen: s, owner: false);
       expect(q.length, 4, reason: '$s');
       expect(q.any((x) => x.contains('人事') || x.contains('賺') || x.contains('電費')), isFalse, reason: '$s');
-      expect(q.any((x) => x.contains('包場')), isFalse, reason: '店長不能改訂位設定');
+      expect(q.any((x) => x.contains('包場')), s == '訂位', reason: '訂位那一頁：店長也能用講的改訂位設定（ops 0374）');
     }
   });
 

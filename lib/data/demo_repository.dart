@@ -5520,9 +5520,18 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     String? expectUpdatedAt,
   }) async {
     _roGuard();
+    // 同 ops 0374：店長改得到「訂位設定」那一頁的欄位；店名、地址、電話只有老闆
+    if (_isStaff) throw Exception('message: 只有老闆、店長可以修改訂位設定,');
+    if (_isManager && !values.keys.every(bookingSettingsNames.containsKey)) {
+      throw Exception('message: 這一項只有老闆能改（訂位頁的店名、地址、電話、網址）,');
+    }
     if (expectUpdatedAt != null && _resRow(storeId)?['updated_at'] != expectUpdatedAt) {
       throw const StaleWrite('訂位設定剛剛被改過，這次沒有存');
     }
+    await _putResSettings(storeId, values);
+  }
+
+  Future<void> _putResSettings(String storeId, Map<String, dynamic> values) async {
     _demoResSettings.putIfAbsent(storeId, () => {}).addAll({...values, 'updated_at': '${++_demoResVersion}'});
     if (values.containsKey('closed_weekdays')) _syncHoursRow(storeId);
     await _republishBooking(storeId);
@@ -5530,7 +5539,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<int> setTodayWebOff(String storeId, bool off) async {
-    await saveReservationSettings(storeId, {'web_off_on': off ? bizToday().toIso8601String().substring(0, 10) : null});
+    _roGuard();
+    await _putResSettings(storeId, {'web_off_on': off ? bizToday().toIso8601String().substring(0, 10) : null});
     return 0; // 示範版不傳通知
   }
 
@@ -5608,6 +5618,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
     _roGuard();
+    if (_isStaff) throw Exception('message: 只有老闆、店長可以修改訂位頁,');
+    // 同 ops 0374：中文大標、簡稱就是店名，店長不能改
+    if (_isManager) {
+      final cur = await bookingProfile(storeId) ?? const BookingProfile();
+      String zh(Map<String, String> m) => (m['zh'] ?? '').trim();
+      if (zh(p.title) != zh(cur.title) || zh(p.shortName) != zh(cur.shortName)) {
+        throw Exception('message: 訂位頁上的店名只有老闆能改,');
+      }
+    }
     _demoProfiles[storeId] = p;
     await _republishBooking(storeId);
   }
@@ -6478,7 +6497,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days}) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以改營業時間與公休,');
+    if (_isStaff) throw Exception('message: 只有老闆、店長可以改營業時間與公休,');
     // ops 0253 起兩家店也能改（訂位頁手寫的營業時間那一列不動：_syncHoursRow 只在公版）
     final c = closed.toSet().toList()..sort();
     if (c.any((d) => d < 1 || d > 7)) throw Exception('message: STORE_HOURS_DAY：公休要選星期一到星期日,');
@@ -12259,11 +12278,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
               body: '・$t',
               screen: screen));
     }
-    // 公版：要改訂位／排班設定（老闆 2026-12-08 合進 AI 助理）。示範版照設定助理認得的幾種說法；
-    // 訂位設定只有老闆能用（跟後台一樣）
+    // 公版：要改訂位／排班設定（老闆 2026-12-08 合進 AI 助理；店長也可以，ops 0374）。示範版照設定助理認得的幾種說法
     final owner = !_isManager;
     for (final kind in const ['booking', 'shift']) {
-      if (!routes.contains(kind) || (kind == 'booking' && !owner)) continue;
+      if (!routes.contains(kind)) continue;
       final r = kind == 'booking'
           ? await askBookingAssistant(storeId, question, const [])
           : await askShiftAssistant(storeId, question, const []);

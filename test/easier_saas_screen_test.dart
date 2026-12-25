@@ -21,6 +21,8 @@ import 'package:yincheng_ops/screens/pos_screen.dart';
 import 'package:yincheng_ops/screens/start_todo.dart';
 import 'package:yincheng_ops/theme.dart';
 
+import 'manager_booking_browser.dart';
+
 const _store = 'demo-new';
 
 class _Repo extends DemoRepository {
@@ -130,6 +132,7 @@ void main() {
     test('要用 --dart-define=SELF_SIGNUP=true 跑', () {}, skip: '沒加公版的建置參數');
     return;
   }
+  registerManagerBookingTests();
 
   testWidgets('菜單排順序：移到第一個、存好，菜單和點單都照新的先後', (tester) async {
     final repo = _Repo();

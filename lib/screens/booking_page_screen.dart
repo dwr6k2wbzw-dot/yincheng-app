@@ -22,7 +22,7 @@ import '../widgets/unsaved_guard.dart';
 const _bookBase = AppConfig.bookBase;
 
 /// 訂位頁的樣子（公版階段 2 第 3 步；資料在 ops 0135 booking_profiles，圖在 0145 booking-assets）：
-/// logo、封面照、大標、介紹、外語地址、低消、資訊卡、姊妹店。只有老闆能改。
+/// logo、封面照、大標、介紹、外語地址、低消、資訊卡、姊妹店。老闆、店長能改（ops 0374）；中文大標、簡稱就是店名，只有老闆。
 class BookingPageScreen extends StatefulWidget {
   const BookingPageScreen(
       {super.key,
@@ -36,7 +36,7 @@ class BookingPageScreen extends StatefulWidget {
   /// 存好之後回上一頁（從開店設定進來的；試用報告 2026-12-02：存完還停在原頁，要自己按返回）
   final bool returnAfterSave;
 
-  /// 可以設成姊妹店的店；沒給就自己找（同一個人當老闆的其他店）。
+  /// 可以設成姊妹店的店；沒給就自己找（他在那邊的身分不低於這家店的其他店：老闆看自己的店，店長看自己也當店長的）。
   /// 原本只有從「訂位設定」進來才有給，從「設定」「店家資料」進來就少一塊（B-21）
   final List<Membership>? sisterChoices;
   @override
@@ -95,7 +95,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       widget.sisterChoices ??
       [
         for (final m in AppScope.of(context).memberships)
-          if (m.role == Role.owner && m.storeId != widget.membership.storeId) m,
+          if (m.storeId != widget.membership.storeId && roleRank(m.role) >= roleRank(widget.membership.role)) m,
       ];
 
   // 改到一半按返回先問（A-09）：讀進來時的內容
@@ -712,8 +712,10 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
     // 掌櫃只有一個店名（老闆 2026-12-15）：中文的大標、簡稱不在這裡改——大標用店名、簡稱在「店家資料」。
     // 以前填過中文大標的照樣看得到，可以清掉改用店名
     final saasZh = AppConfig.selfSignup && zh;
+    // 中文的大標、簡稱就是店名：店長不能改（ops 0374），不放這兩格
+    final owner = widget.membership.role == Role.owner;
     return [
-      if (!saasZh || f.title.text.trim().isNotEmpty)
+      if (owner ? !saasZh || f.title.text.trim().isNotEmpty : !zh)
       TextField(
         controller: f.title,
         maxLength: 40,
@@ -727,7 +729,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       // 簡稱、一句話介紹只出現在另一家店的姊妹店卡片上：只有一家店（沒有可以設的姊妹店、也沒設過）就不顯示
       // （試用報告 2026-12-02：只有一家店的店家用不到這兩欄）
       if (_sisters.isNotEmpty || _sister != null) ...[
-        if (!saasZh)
+        if (owner ? !saasZh : !zh)
         TextField(
             controller: f.shortName,
             maxLength: 40,
@@ -749,7 +751,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       ] else
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text('中文地址與電話請到「店家資料」修改。',
+          child: Text(owner ? '中文地址與電話請到「店家資料」修改。' : '店名、中文地址與電話由老闆在「店家資料」修改。',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         ),
@@ -916,11 +918,12 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 8),
           DropdownButtonFormField<String?>(
-            initialValue: _sisters.any((m) => m.storeId == _sister)
-                ? _sister
-                : null,
+            initialValue: _sister,
             items: [
               const DropdownMenuItem<String?>(value: null, child: Text('不顯示')),
+              // 老闆設的那家店，這個人不是那邊的店長：照樣列出來，存檔時才不會不見
+              if (_orig.sisterStoreId case final was? when !_sisters.any((m) => m.storeId == was))
+                DropdownMenuItem<String?>(value: was, child: const Text('照原本設的那家店')),
               for (final m in _sisters)
                 DropdownMenuItem<String?>(
                     value: m.storeId, child: Text(m.storeName)),
