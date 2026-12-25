@@ -237,7 +237,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (cur != null) maybeShowDemoWelcome(context, fresh: !state.repo.isSampleStore(cur.storeId));
     // 加到手機桌面（老闆 2026-12-08）：每台裝置自動跳一次，之後在 ⋯／更多裡找得到
     if (cur != null && !state.loading) maybeShowInstallHint(context);
-    if (cur != null && !state.loading && state.ownerInvites.isNotEmpty && !_askingOwner) {
+    if (cur != null && !state.loading && state.ownerInvites.isNotEmpty && state.termsAsked && state.termsPending.isEmpty && !_askingOwner) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _askOwnerInvite(state);
       });

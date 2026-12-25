@@ -355,6 +355,8 @@ class AppState extends ChangeNotifier {
 
   /// 公版：我還沒同意的條款（ops 0188）。有的話主畫面先請他看過、同意（條款改版）
   List<TermsDoc> termsPending = const [];
+  /// 條款問過一次了（連不上也算）：先看完條款，才跳別的要他決定的事（老闆移交的邀請）
+  bool termsAsked = false;
   int _termsSeq = 0;
 
   Future<void> loadTerms() async {
@@ -365,6 +367,10 @@ class AppState extends ChangeNotifier {
     try {
       v = await repo.termsPending();
     } catch (_) {
+      if (seq == _termsSeq && !termsAsked) {
+        termsAsked = true;
+        notifyListeners();
+      }
       return; // 連不上：不擋主畫面，下次打開再問
     }
     // 註冊時就勾過同意的（同一份、同一版）：直接記下來，不用再看一次（測試報告 A-02）。
@@ -377,6 +383,7 @@ class AppState extends ChangeNotifier {
     }
     if (seq != _termsSeq || uid == null || repo.currentUserId != uid) return;
     termsPending = v;
+    termsAsked = true;
     notifyListeners();
   }
 
@@ -621,6 +628,7 @@ class AppState extends ChangeNotifier {
     _apiSeq++;
     _apiViewer = null;
     termsPending = const [];
+    termsAsked = false;
     _termsSeq++;
     ownerInvites = const [];
     notifyListeners();

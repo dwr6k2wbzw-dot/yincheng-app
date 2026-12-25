@@ -50,13 +50,25 @@ class _StoreOwnerScreenState extends State<StoreOwnerScreen> {
         _err = _s == null ? '現在讀不到，請晚一點再試。' : null;
       });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _err = friendlyError(e);
-        });
-      }
+      if (!mounted) return;
+      if (_notOwner(e)) return _lost();
+      setState(() {
+        _loading = false;
+        _err = friendlyError(e);
+      });
     }
+  }
+
+  bool _notOwner(Object e) => '$e'.contains('OWNER_ONLY');
+
+  /// 這一頁開著的時候，對方已經接手（或被另一位老闆改回店長）：身分重讀，回主畫面說清楚，不要只跳「只有老闆可以改」
+  Future<void> _lost() async {
+    final state = AppScope.of(context), nav = Navigator.of(context), messenger = ScaffoldMessenger.of(context);
+    final o = _s?.offer;
+    await state.refreshRoles();
+    nav.popUntil((r) => r.isFirst);
+    messenger.showSnackBar(SnackBar(
+        content: Text(o != null && o.transfer ? '${o.toName} 已經接手「$_name」，你現在是店長' : '你現在不是「$_name」的老闆了'), behavior: SnackBarBehavior.floating));
   }
 
   List<MemberInfo> get _owners => [for (final m in _members) if (m.active && m.role == Role.owner) m];
@@ -75,7 +87,13 @@ class _StoreOwnerScreenState extends State<StoreOwnerScreen> {
       await _load();
       return true;
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (!mounted) return false;
+      if (_notOwner(e)) {
+        await _lost();
+      } else {
+        showMessage(context, friendlyError(e), error: true);
+        _load().ignore(); // 對方剛剛回覆了、過期了：照最新的重畫
+      }
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -99,7 +117,7 @@ class _StoreOwnerScreenState extends State<StoreOwnerScreen> {
                 key: Key('owner-pick-${m.userId}'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(m.displayName),
-                subtitle: Text('店長・${m.email}', style: const TextStyle(fontSize: AppType.small)),
+                subtitle: Text('店長・${m.email}', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.pop(c, m),
               ),
@@ -221,7 +239,7 @@ class _StoreOwnerScreenState extends State<StoreOwnerScreen> {
               key: Key('owner-row-${m.userId}'),
               contentPadding: EdgeInsets.zero,
               title: Text('${m.displayName}${m.userId == _me ? '（你）' : ''}'),
-              subtitle: Text([m.email, if (many && m.userId == s.holderId) '開這個帳號的'].join('・'), style: const TextStyle(fontSize: AppType.small)),
+              subtitle: Text([m.email, if (many && m.userId == s.holderId) '開這個帳號的'].join('・'), style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
               trailing: s.meHolder && m.userId != _me
                   ? TextButton(key: Key('owner-remove-${m.userId}'), onPressed: _busy ? null : () => _remove(m), child: const Text('改回店長'))
                   : null,
