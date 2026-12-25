@@ -11,7 +11,8 @@ enum PosWaitDo { send, back, drop, open }
 
 typedef PosWaitPick = ({PosWaiting item, PosWaitDo what});
 
-Future<PosWaitPick?> showPosWaitSheet(BuildContext context, PosWaitBox box, {required DateTime bizDay, required bool offline}) =>
+/// [full]＝這台存不下了，還沒送過的先不送（不能叫人清瀏覽器的資料：先記著的單就存在那裡）
+Future<PosWaitPick?> showPosWaitSheet(BuildContext context, PosWaitBox box, {required DateTime bizDay, required bool offline, bool full = false}) =>
     showModalBottomSheet<PosWaitPick>(
       context: context,
       isScrollControlled: true,
@@ -20,7 +21,12 @@ Future<PosWaitPick?> showPosWaitSheet(BuildContext context, PosWaitBox box, {req
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           SheetTitle('等網路的單 ${box.list.length} 張'),
-          Text(offline ? '先照這裡做，叫離線幾號。網路好了會自己送出、換成正式的取餐號，不會重複收錢。' : '送出後會換成正式的取餐號，不會重複收錢。',
+          Text(
+              offline
+                  ? '先照這裡做，叫離線幾號。網路好了會自己送出、換成正式的取餐號，不會重複收錢。'
+                  : full
+                      ? '這台裝置的儲存空間滿了，怕重複收錢先不送。刪掉一些照片或檔案，空出來就會自己送。不要清除瀏覽器的資料，這幾張會不見。'
+                      : '送出後會換成正式的取餐號，不會重複收錢。',
               style: TextStyle(color: AppColors.muted, height: 1.45)),
           for (final w in box.list) _WaitCard(w: w, today: w.day == PosWaitBox.dayText(bizDay)),
         ]),

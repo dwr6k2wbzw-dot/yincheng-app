@@ -201,6 +201,7 @@ void main() {
       await _pump(tester, _Repo()..canAddBranch = false, (m) => PlanScreen(membership: m));
       expect(find.byKey(const Key('plan-branch-holder')), findsOneWidget);
       expect(find.textContaining('新增分店（每月'), findsNothing);
+      expect(find.textContaining('這個帳號的店：'), findsOneWidget);
       await _end(tester);
       await _pump(tester, _Repo(), (m) => PlanScreen(membership: m));
       expect(find.byKey(const Key('plan-branch-holder')), findsNothing);

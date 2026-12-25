@@ -821,7 +821,7 @@ class _PosScreenState extends State<PosScreen>
   bool _waitFull = false;
   String? get _heldText {
     final held = _waitFull ? [for (final w in _waiting.due(bizToday())) if (w.fresh) w.no] : const <int>[];
-    return held.isEmpty ? null : '離線 ${held.take(6).join('、')}${held.length > 6 ? '…' : ''} 號先不送，請清一下瀏覽器儲存空間';
+    return held.isEmpty ? null : '離線 ${held.take(6).join('、')}${held.length > 6 ? '…' : ''} 號先不送，這台空間滿了';
   }
 
   /// 處理完了、裝置卻存不下來所以還留在裡面的代號：不再送第二次，之後存得下來一起拿掉
@@ -938,7 +938,7 @@ class _PosScreenState extends State<PosScreen>
           // 從這一刻起，沒回應也可能其實成立了：「送過了」要先存得下來才送。沒存成就先不送，不然之後按「不要了」
           // 會以為一次都沒送過、不去查（Codex P2）。已經送過的不用存，照送
           if (w.fresh && (full || !await _changeWaiting((b) => b.tried(w.key), key: box))) {
-            if (mounted && only != null) _fail('裝置沒存下來，離線 ${w.no} 號先不送。請清一下瀏覽器儲存空間，再按一次');
+            if (mounted && only != null) _fail('裝置沒存下來，離線 ${w.no} 號先不送。請先刪掉一些照片或檔案，再按一次');
             full = true;
             continue;
           }
@@ -993,7 +993,7 @@ class _PosScreenState extends State<PosScreen>
 
   Future<void> _openWaiting() async {
     if (_busy) return;
-    final r = await showPosWaitSheet(context, _waiting, bizDay: bizToday(), offline: _offline);
+    final r = await showPosWaitSheet(context, _waiting, bizDay: bizToday(), offline: _offline, full: _heldText != null);
     if (r == null || !mounted) return;
     final w = r.item;
     if (_sendingWait) return _say('正在送先記著的單，等一下再看', color: AppColors.warn, icon: Icons.info_outline);
@@ -1056,7 +1056,7 @@ class _PosScreenState extends State<PosScreen>
       if (!posNoNetwork(e)) return _fail(e);
       final ok = await _changeWaiting((b) => b.drop(w.key));
       if (!mounted) return;
-      if (!ok) return _fail('裝置沒存下來，離線 ${w.no} 號還在。請清一下瀏覽器儲存空間，再按一次');
+      if (!ok) return _fail('裝置沒存下來，離線 ${w.no} 號還在。請先刪掉一些照片或檔案，再按一次');
       return _say('離線 ${w.no} 號不會再送了。剛剛可能已經送到，網路好了會自己確認', color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
     }
     if (!mounted) return;

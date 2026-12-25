@@ -320,6 +320,10 @@ void main() {
     expect([for (final o in await _orders(tester, app)) o.lines.single.name], ['珍珠奶茶']);
     expect(app.repo.sentKeys, hasLength(2)); // 斷線那次、網路好了那次：裝置拿不掉這張，也不會一直重送
     expect(find.textContaining('離線 2 號先不送'), findsWidgets);
+    await _key(tester, 'pos-wait-strip');
+    expect(find.textContaining('不要清除瀏覽器的資料'), findsOneWidget); // 清掉的話，先記著的單會不見
+    Navigator.of(tester.element(find.textContaining('不要清除瀏覽器的資料'))).pop();
+    await _settle(tester);
     store.full = false;
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
     await tester.pump(const Duration(seconds: 11));

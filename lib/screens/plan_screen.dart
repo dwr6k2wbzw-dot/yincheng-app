@@ -212,7 +212,8 @@ class _PriceCard extends StatelessWidget {
           if (formula != null) ...[
             const Divider(height: 24),
             // 店名選單也列了你不是老闆的店（例：在別人的店當正職）：那幾家不算月費，寫出來才對得起來（第四份報告 Q31）
-            _row('你是老闆的店：${s.storeCount} 家', formula, strong: true),
+            // 後來加的老闆不一定每一家都是（ops 0372）：寫這個帳號的店
+            _row('${s.canAddBranch ? '你是老闆的店' : '這個帳號的店'}：${s.storeCount} 家', formula, strong: true),
             if (notOwned.isNotEmpty)
               Text('${notOwned.map((m) => '「${m.storeName}」').join('')}你不是老闆，不算在這裡',
                   key: const Key('plan-not-owned'),
