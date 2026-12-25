@@ -34,6 +34,7 @@ import 'package:yincheng_ops/screens/staff_screen.dart';
 import 'package:yincheng_ops/screens/store_info_screen.dart';
 import 'package:yincheng_ops/screens/store_owner_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/terms_consent.dart' show TermsGateView;
 import 'package:yincheng_ops/widgets/format.dart' show ntd;
 
 const _store = 'demo-new';
@@ -49,6 +50,7 @@ class _Repo extends DemoRepository {
   List<OwnerInvite> invites = const [];
   StoreKindPlan? plan;
   bool readOnly = false; // 試用到期
+  List<TermsDoc> terms = const []; // 還沒同意的條款
   String? fail;
   final did = <String>[];
   final copies = <List<String>>[];
@@ -73,7 +75,12 @@ class _Repo extends DemoRepository {
   }
 
   @override
+  Future<List<TermsDoc>> termsPending() async => terms;
+  @override
+  Future<List<TermsDoc>> termsAccept(List<TermsDoc> docs) async => terms = const [];
+  @override
   Future<OwnerState> cancelOwnerOffer(String storeId) async {
+    if (fail case final f?) throw Exception('message: $f');
     did.add('cancel');
     return owner = OwnerState(holderId: owner.holderId, meHolder: owner.meHolder, owners: owner.owners, stores: owner.stores, linked: owner.linked);
   }
@@ -222,6 +229,22 @@ void main() {
       await _end(tester);
     });
 
+    testWidgets('按取消的時候對方已經接手：不是只跳「只有老闆可以改」，回主畫面說清楚', (tester) async {
+      final repo = _Repo()
+        ..others = [_person('u2', '阿長', Role.manager)]
+        ..owner = OwnerState(
+            holderId: 'demo-user', meHolder: true,
+            offer: OwnerOffer(id: 'o', transfer: true, toUserId: 'u2', toName: '阿長', fromName: '阿闆', expiresAt: DateTime(2027, 1, 1, 12)));
+      final state = await _pump(tester, repo, (m) => StoreOwnerScreen(membership: m));
+      repo
+        ..role = Role.manager
+        ..fail = 'OWNER_ONLY：只有老闆可以改';
+      await _key(tester, 'owner-cancel', 4);
+      expect(state.current?.role, Role.manager);
+      expect(find.text('阿長 已經接手「轉角酒吧」，你現在是店長'), findsOneWidget);
+      await _end(tester);
+    });
+
     testWidgets('兩位老闆：開帳號的可以改回店長；後來的只能自己退', (tester) async {
       final repo = _Repo()
         ..others = [_person('u2', '阿長', Role.owner)]
@@ -282,6 +305,21 @@ void main() {
       expect(find.text('「轉角酒吧」交給你了'), findsOneWidget);
       await _tap(tester, find.text('知道了'));
       expect(find.byKey(const Key('owner-invite')), findsNothing);
+      await _end(tester);
+    });
+
+    testWidgets('還沒同意條款的：先看條款，同意之後才問要不要接手', (tester) async {
+      final repo = _Repo()
+        ..role = Role.manager
+        ..terms = const [TermsDoc(doc: 'tos', version: '1', title: '服務條款', url: 'legal/terms.html')]
+        ..invites = [invite()];
+      final state = await _pump(tester, repo, (m) => const HomeShell(), size: _phone);
+      await _settle(tester, 4);
+      expect(find.byType(TermsGateView), findsOneWidget);
+      expect(find.byKey(const Key('owner-invite')), findsNothing);
+      await tester.runAsync(() => state.acceptTerms(state.termsPending));
+      await _settle(tester, 4);
+      expect(find.byKey(const Key('owner-invite')), findsOneWidget);
       await _end(tester);
     });
 

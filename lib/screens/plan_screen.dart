@@ -101,7 +101,7 @@ class _PlanScreenState extends State<PlanScreen> {
               key: const Key('plan-owner'),
               leading: const Icon(Icons.manage_accounts_outlined),
               title: const Text('老闆與移交'),
-              subtitle: const Text('加一位老闆（合夥、夫妻），或把店交給別人（頂讓）', style: TextStyle(fontSize: AppType.small)),
+              subtitle: Text('加一位老闆（合夥、夫妻），或把店交給別人（頂讓）', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
               trailing: const Icon(Icons.chevron_right),
               minTileHeight: 60,
               onTap: () => Navigator.of(context)
