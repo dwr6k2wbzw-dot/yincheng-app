@@ -386,6 +386,45 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   #community .history .cell-label { grid-column: 1; }
   #community .history .decision { color: var(--color-focus); font-weight: 600; }
 }
+/* 需求單（0267）：一張一卡，回覆的表單直接在卡片下面；分頁跟商圈同一種 */
+#tickets .head h1 { font-size: var(--text-2xl); letter-spacing: .04em; }
+#tickets .tools { margin-top: var(--space-lg); }
+#tTabs { overflow: visible; flex-wrap: wrap; border-bottom: 1px solid var(--color-rule); }
+#tTabs .tab { min-height: 44px; border: 0; border-radius: 0; border-bottom: 2px solid transparent; color: var(--color-ink-2); }
+#tTabs .tab[aria-pressed="true"] { color: var(--color-focus); border-bottom-color: var(--color-accent); background: transparent; font-weight: 600; }
+#tSaid { margin-top: var(--space-md); font-size: var(--text-sm); color: var(--color-good); outline: none; }
+#tSaid.bad { color: var(--color-bad); }
+#tSaid:empty { display: none; }
+.tk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-lg); background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-card); overflow-wrap: anywhere; }
+.tk + .tk { margin-top: var(--space-md); }
+.tk .rephead .muted { font-size: var(--text-sm); }
+.tk .kind { border-color: var(--color-accent); color: var(--color-focus); }
+.tk .kind.bug { border-color: color-mix(in oklab, var(--color-bad) 60%, var(--color-rule)); color: var(--color-bad); }
+.tk .late { color: var(--color-warn); }
+.tk h2 { font-size: var(--text-lg); }
+.tk .body { max-width: 70ch; color: var(--color-ink-2); white-space: pre-wrap; }
+.tk .quote { background: var(--color-paper); border-left-color: var(--color-accent); max-width: 46rem; }
+.tkform { display: grid; gap: var(--space-sm); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); }
+.tkform textarea { width: 100%; max-width: 46rem; min-height: 84px; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-control); border: 1px solid var(--color-rule); background: var(--color-paper); color: var(--color-ink); font: inherit; line-height: 1.55; resize: vertical; }
+.tkform textarea:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -1px; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: 0; padding: 0; border: 0; min-width: 0; }
+.chips label { position: relative; cursor: pointer; }
+.chips input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.chips span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: 1px solid var(--color-rule); color: var(--color-ink-2); font-size: var(--text-sm); transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out); }
+.chips label:hover span { border-color: var(--color-muted); }
+.chips input:checked + span { border-color: var(--color-accent); background: color-mix(in oklab, var(--color-accent) 16%, transparent); color: var(--color-focus); font-weight: 500; }
+.chips input:focus-visible + span { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.tkform .send { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); }
+.tkform .paymsg:empty { display: none; }
+@media (pointer: coarse) { .chips span { min-height: 44px; } }
+@media (max-width: 40rem) {
+  #tickets .head { padding-top: var(--space-md); }
+  #tickets .tools { margin-top: var(--space-sm); }
+  .tk { padding: var(--space-md); }
+  .chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .chips span { width: 100%; justify-content: center; padding: 0 var(--space-3xs); }
+  .tkform .send .btn { width: 100%; min-height: 44px; }
+}
 @media (max-width: 40rem) {
   #community .head { padding-top: var(--space-md); }
   #community .tools { margin-top: var(--space-sm); }
@@ -403,6 +442,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     <a class="mark" href="./zg-admin.html" aria-label="掌燈平台後台首頁"><svg aria-hidden="true"><use href="#zg"/></svg><b>掌燈</b><span>平台後台</span></a>
     <div class="views" role="group" aria-label="切換頁面" id="views" hidden>
       <button class="nav" type="button" data-view="stores" aria-pressed="true">店家</button>
+      <button class="nav" type="button" data-view="tickets" aria-pressed="false">需求單<span class="n" id="tkCount"></span></button>
       <button class="nav" type="button" data-view="community" aria-pressed="false">掌燈商圈<span class="n" id="repCount"></span></button>
     </div>
     <button class="btn quiet" type="button" id="refresh" title="重新整理" hidden><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.8 10.4a5.8 5.8 0 1 1-1.6-4.5"/><path d="M14.8 2.8v3.4h-3.4"/></svg><span id="updated" role="status">重新整理</span></button>
@@ -450,6 +490,18 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   <section class="wrap" id="store" hidden></section>
 
+  <section class="wrap" id="tickets" hidden>
+    <div class="head">
+      <h1>需求單</h1>
+    </div>
+    <p class="cstat">店家跟小燈說、按了「送出」的都在這裡。你回覆以後，那家店的老闆和店長會跳通知。</p>
+    <div class="tools">
+      <div class="tabs" role="group" aria-label="需求單" id="tTabs"></div>
+    </div>
+    <p id="tSaid" role="status" tabindex="-1"></p>
+    <div class="ledger" id="tList"></div>
+  </section>
+
   <section class="wrap" id="community" hidden>
     <div class="head">
       <h1>掌燈商圈</h1>
@@ -491,7 +543,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     ['reservations', '訂位'], ['reservations_web', '網路訂位'], ['pos_orders', '點單'], ['daily_revenue', '營收'], ['expenses', '支出'],
     ['purchases', '進貨'], ['products', '品項'], ['stock_counts', '盤點'], ['shift_people', '員工'],
     ['shift_entries', '排班'], ['handover_notes', '交接'], ['work_reminders', '提醒'], ['attendance', '打卡'],
-    ['payable_marks', '待匯款'], ['documents', '文件庫'], ['wishes', '許願單'], ['line_groups', 'LINE']
+    ['payable_marks', '待匯款'], ['documents', '文件庫'], ['wishes', '需求單'], ['line_groups', 'LINE']
   ];
   // 清單上一個功能一欄，只放每天會用到的八個；其他的在點進去那一頁。
   // 早餐店、飲料店沒有訂位、每天幾十張單：原本沒有「點單」這一欄，看起來像沒在用（測試報告 F-07）
@@ -688,6 +740,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   }
 
   function render() {
+    $('refresh').disabled = false; // 別頁讀到一半切過來的
     $('updated').textContent = hm(data.generated_at) + ' 更新';
     $('refresh').title = '重新整理（上次更新 ' + dt(data.generated_at) + '）';
     if (current) { renderStore(); return; }
@@ -939,24 +992,24 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   function show(which) {
     if (which !== 'community') document.querySelectorAll('#cList [data-photos][aria-expanded="true"]').forEach(closeReportPhotos);
-    ['signin', 'board', 'store', 'community', 'notAdmin'].forEach(function (k) { $(k).hidden = k !== which; });
-    var inBoard = which === 'board' || which === 'store' || which === 'community';
+    ['signin', 'board', 'store', 'tickets', 'community', 'notAdmin'].forEach(function (k) { $(k).hidden = k !== which; });
+    var page = which === 'community' || which === 'tickets' ? which : 'stores', inBoard = page !== 'stores' || which === 'board' || which === 'store';
     $('views').hidden = !inBoard;
-    document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.getAttribute('data-view') === 'community') === (which === 'community'))); });
+    document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === page)); });
     $('refresh').hidden = !inBoard; $('signout').hidden = which === 'signin';
     hideTip();
   }
 
-  // 網址記著看到哪裡：f 分類、q 搜尋、o 排序、own=1 也列自己和測試的店、s 哪一家、p=community 商圈
+  // 網址記著看到哪裡：f 分類、q 搜尋、o 排序、own=1 也列自己和測試的店、s 哪一家、p=tickets 需求單、p=community 商圈
   function readUrl() {
     var p = new URLSearchParams(location.search);
     filter = FILTERS.some(function (f) { return f[0] === p.get('f'); }) ? p.get('f') : 'all';
-    view = p.get('p') === 'community' ? 'community' : 'stores';
+    view = ['tickets', 'community'].indexOf(p.get('p')) >= 0 ? p.get('p') : 'stores';
     sort = ['active', 'due'].indexOf(p.get('o')) >= 0 ? p.get('o') : 'new';
     query = p.get('q') || ''; showOwn = p.get('own') === '1'; current = view === 'stores' ? p.get('s') : null;
   }
   function urlOf(x) {
-    var p = new URLSearchParams(), v = Object.assign({ f: filter === 'all' ? null : filter, q: query, o: sort === 'new' ? null : sort, own: showOwn ? '1' : null, s: current, p: view === 'community' ? 'community' : null }, x);
+    var p = new URLSearchParams(), v = Object.assign({ f: filter === 'all' ? null : filter, q: query, o: sort === 'new' ? null : sort, own: showOwn ? '1' : null, s: current, p: view === 'stores' ? null : view }, x);
     for (var k in v) if (v[k]) p.set(k, v[k]);
     var s = p.toString();
     return location.pathname + (s ? '?' + s : '');
@@ -964,8 +1017,12 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function writeUrl(push) { history[push ? 'pushState' : 'replaceState'](push || history.state, '', urlOf()); }
 
   function openStore(id) {
-    if (!current) listY = window.scrollY;
-    current = id; writeUrl({ list: 1 }); renderStore(); window.scrollTo(0, 0);
+    // 從需求單點過來的：那一頁的「所有店家」回清單，不是回需求單
+    var from = view; view = 'stores';
+    if (from === 'stores' && !current) listY = window.scrollY;
+    current = id; writeUrl(from === 'stores' ? { list: 1 } : { top: 1 });
+    if (!data) { load(); return; }
+    render(); window.scrollTo(0, 0);
     var h = $('sName'); if (h) h.focus({ preventScroll: true });
   }
   function backToList() {
@@ -977,6 +1034,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     if ($('signout').hidden) return; // 還沒登入
     var was = current; readUrl();
     if (view === 'community') { loadCommunity(); return; }
+    if (view === 'tickets') { loadTickets(); return; }
     if (!data) { load(); return; }
     if (current) { renderStore(); window.scrollTo(0, 0); } else if (was) { current = was; backToList(); } else render();
   });
@@ -988,7 +1046,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     else { show('board'); ['figs', 'todo', 'tabs'].forEach(function (k) { $(k).innerHTML = ''; }); $('kpiNote').textContent = ''; $('ledger').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>'; }
     try {
       var rs = await Promise.all([sb.rpc('platform_admin_overview'), sb.auth.getSession(), sb.rpc('platform_admin_own_orgs')]), r = rs[0], o = rs[2], u = rs[1].data && rs[1].data.session && rs[1].data.session.user;
-      if (view !== 'stores') return; // 等資料時切到商圈了
+      if (view !== 'stores') return; // 等資料時切到別頁了
       if (r.error) {
         if (r.error.code === '42501') { data = null; show('notAdmin'); return; }
         if (/JWT|token|auth/i.test(r.error.message || '')) { data = null; show('signin'); return; }
@@ -999,7 +1057,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       me = String((u && u.email) || '').toLowerCase();
       data = r.data || { stores: [] }; data.stores = data.stores || [];
       render();
-      loadRepCount();
+      loadRepCount(); loadTkCount();
     } catch (e) {
       if (view !== 'stores') return;
       data = null; show('board'); $('updated').textContent = '重新整理';
@@ -1031,10 +1089,10 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     btn.disabled = false; btn.textContent = '登入';
     if (r.error) { note.textContent = signinError(r.error); $('password').focus(); return; }
     $('password').value = '';
-    load();
+    go();
   });
 
-  async function signOut() { await sb.auth.signOut(); data = null; current = null; show('signin'); $('email').focus(); }
+  async function signOut() { await sb.auth.signOut(); data = null; current = null; tdata = null; tdraft = {}; tmore = {}; tkSay(''); show('signin'); $('email').focus(); }
   $('signout').addEventListener('click', signOut);
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest('[data-signout]'); if (t) { signOut(); return; }
@@ -1074,11 +1132,12 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   var qt;
   $('q').addEventListener('input', function () { clearTimeout(qt); qt = setTimeout(function () { query = $('q').value.trim(); writeUrl(); renderTabs(); renderLedger(); }, 150); });
   $('sort').addEventListener('change', function () { sort = $('sort').value; writeUrl(); renderLedger(); });
-  $('refresh').addEventListener('click', function () { if (view === 'community') loadCommunity(); else load(); });
+  function go() { if (view === 'community') loadCommunity(); else if (view === 'tickets') loadTickets(); else load(); }
+  $('refresh').addEventListener('click', go);
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-25a';
+  var ADMIN_VERSION = '2026-12-26a';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
@@ -1091,6 +1150,118 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       }
     } catch (e) {}
   })();
+
+  // ---------------------------------------------------------------
+  // 需求單（0267）：店家跟小燈說、按「送出」的。看、選狀態、回覆（0159 platform_admin_reply），那家店會跳通知
+  // ---------------------------------------------------------------
+  // 狀態：代號、按鈕上的字（店家看到的也是這個）、小鈴鐺上寫的、回覆的例子
+  var TST = [
+    ['new', '收到了', '收到了', '例：收到了，我們看一下再回你。'],
+    ['planned', '排進待辦', '排進待辦了', '例：收到，排進下個月，做好會再通知你。'],
+    ['declined', '先不做', '先不做', '例：目前需要的店不多，先不做。可以先用訂位的備註代替。'],
+    ['done', '做好了', '做好了', '例：做好了，App 關掉再打開就看得到，在「訂位」右上角。']
+  ];
+  var TTABS = [['open', '待回覆', '沒有等你回覆的需求單', '有新的會寄信到平台信箱，上面的「需求單」也會出現紅色數字。'],
+               ['doing', '處理中', '沒有處理中的需求單', '回覆「收到了」或「排進待辦」的會放在這裡。'],
+               ['closed', '結案', '還沒有結案的需求單', '回覆「先不做」或「做好了」的會放在這裡。']];
+  var tview = 'open', tdata = null, tseq = 0, tdraft = {}, tmore = {}; // tdraft：打到一半的回覆，換分頁、重新整理都留著
+
+  function tst(k) { return TST.find(function (x) { return x[0] === k; }) || TST[0]; }
+  function tbox(t) { return t.status === 'declined' || t.status === 'done' ? 'closed' : t.status === 'new' && !t.reply ? 'open' : 'doing'; }
+  async function loadTkCount() {
+    var r = await sb.rpc('platform_admin_wishes', { p_status: 'new' });
+    if (!r.error && view !== 'tickets') $('tkCount').textContent = (r.data || []).filter(function (t) { return tbox(t) === 'open'; }).length || '';
+  }
+  function tkForm(t) {
+    var id = esc(t.id), df = tdraft[t.id] || {}, st = df.status || t.status;
+    return '<form class="tkform" data-tk="' + id + '" novalidate><div class="field"><label for="tr-' + id + '">回覆（店家看得到）</label>' +
+      '<textarea id="tr-' + id + '" rows="3" maxlength="1000" placeholder="' + esc(t.reply ? '不寫就只改狀態，店家看到的還是原本那句' : tst(st)[3]) + '">' + esc(df.text || '') + '</textarea></div>' +
+      '<fieldset class="chips"><legend class="vh">狀態</legend>' + TST.map(function (x) {
+        return '<label><input type="radio" name="ts-' + id + '" value="' + x[0] + '"' + (x[0] === st ? ' checked' : '') + '><span>' + x[1] + '</span></label>';
+      }).join('') + '</fieldset>' +
+      '<div class="send"><button class="btn primary" type="submit">送出回覆</button><span class="note">店家的小鈴鐺會寫「需求單：<span data-bell>' + tst(st)[2] + '</span>」</span></div>' +
+      '<p class="paymsg bad" role="alert"></p></form>';
+  }
+  function tkCard(t) {
+    var box = tbox(t), wait = daysAgo(t.created_at);
+    return '<article class="tk"><div class="rephead"><span class="kind' + (t.kind === 'bug' ? ' bug' : '') + '">' + (t.kind === 'bug' ? '問題' : '功能') + '</span>' +
+      '<a class="who" href="' + esc(urlOf({ p: null, s: t.store_id })) + '" data-open="' + esc(t.store_id) + '">' + esc(t.store_name) + '</a>' +
+      '<span class="muted">' + esc([t.author_name, dt(t.created_at), t.screen ? '從「' + t.screen + '」送的' : ''].filter(Boolean).join('・')) + '</span>' +
+      (box === 'open' && wait >= 2 ? '<span class="muted late">等了 ' + wait + ' 天</span>' : '') + '</div>' +
+      '<h2>' + esc(t.title) + '</h2><p class="body">' + esc(t.body) + '</p>' +
+      (box === 'open' ? '' : '<blockquote class="quote"><b>' + tst(t.status)[1] + '</b>' + (t.reply ? '<p>' + esc(t.reply) + '</p><span class="note">你回覆的・' + esc(dt(t.replied_at)) + '</span>' : '<span class="note">沒有寫回覆</span>') + '</blockquote>') +
+      (box === 'open' || tmore[t.id] ? tkForm(t) : '<div><button class="btn" type="button" data-tkmore="' + esc(t.id) + '">再回覆、改狀態</button></div>') + '</article>';
+  }
+  function renderTickets() {
+    var by = { open: [], doing: [], closed: [] };
+    (tdata || []).forEach(function (t) { by[tbox(t)].push(t); });
+    if (tdata) $('tkCount').textContent = by.open.length || '';
+    $('tTabs').innerHTML = TTABS.map(function (x) {
+      return '<button type="button" class="tab" data-tview="' + x[0] + '" aria-pressed="' + (tview === x[0]) + '">' + x[1] + (tdata ? '<span class="n">' + by[x[0]].length + '</span>' : '') + '</button>';
+    }).join('');
+    if (!tdata) { $('tList').innerHTML = '<div class="skel"></div><div class="skel"></div>'; return; }
+    var now = TTABS.find(function (x) { return x[0] === tview; });
+    $('tList').innerHTML = by[tview].length
+      ? by[tview].map(tkCard).join('') + (tdata.length >= 500 ? '<p class="foot">只列出最新的 500 張。</p>' : '')
+      : '<div class="state"><h2>' + now[2] + '</h2><p>' + now[3] + '</p></div>';
+  }
+  function tkSay(text, bad) { var x = $('tSaid'); x.className = bad ? 'bad' : ''; x.textContent = text || ''; }
+  async function loadTickets() {
+    var seq = ++tseq;
+    show('tickets'); view = 'tickets'; writeUrl(); tkSay('');
+    renderTickets(); $('updated').textContent = '更新中…'; $('refresh').disabled = true;
+    var r = await sb.rpc('platform_admin_wishes', { p_status: null });
+    if (seq !== tseq || view !== 'tickets') return;
+    $('refresh').disabled = false;
+    if (r.error) {
+      if (r.error.code === '42501') { show('notAdmin'); return; }
+      if (/JWT|token|auth/i.test(r.error.message || '')) { show('signin'); return; }
+      $('updated').textContent = '重新整理';
+      $('tList').innerHTML = '<div class="state"><h2>讀不到資料</h2><p>' + esc(r.error.message || '連線失敗') + '</p><button class="btn" type="button" data-treload>再試一次</button></div>';
+      return;
+    }
+    tdata = r.data || [];
+    $('updated').textContent = hm(Date.now()) + ' 更新';
+    renderTickets();
+  }
+  async function sendTicket(form) {
+    var id = form.getAttribute('data-tk'), t = tdata.find(function (x) { return x.id === id; }), box = form.querySelector('textarea');
+    var text = box.value.trim(), st = form.querySelector('input:checked').value, msg = form.querySelector('.paymsg'), btn = form.querySelector('.btn');
+    if (!text && st === t.status) { msg.textContent = t.reply ? '寫幾句，或換一個狀態' : '寫幾句，或選一個狀態'; box.focus(); return; }
+    btn.disabled = true; btn.textContent = '送出中…'; msg.textContent = ''; tkSay('');
+    // 帶畫面上看到的狀態、回覆時間：別人剛回覆過的不照舊畫面蓋掉
+    var r = await sb.rpc('platform_admin_reply', { p_id: id, p_status: st, p_reply: text || null, p_expected_status: t.status, p_expected_replied_at: t.replied_at });
+    if (r.error && r.error.code !== '40001') {
+      btn.disabled = false; btn.textContent = '送出回覆';
+      msg.textContent = '沒有送出：' + (r.error.code === '42501' ? '這個帳號不是平台管理者' : r.error.message || '連線失敗');
+      return;
+    }
+    if (!r.error) { delete tdraft[id]; delete tmore[id]; }
+    if (view !== 'tickets') { loadTkCount(); return; } // 送出時切到別頁了
+    await loadTickets();
+    if (view !== 'tickets') return;
+    var fresh = r.error && tdata.find(function (x) { return x.id === id; });
+    if (fresh) { tmore[id] = 1; tview = tbox(fresh); renderTickets(); } // 別人剛回覆過：換到那張單現在的分頁
+    if (r.error) tkSay('「' + t.title + '」剛剛有人回覆過，已經換成最新的。你寫的還在，看過再送一次。', true);
+    else tkSay('已回覆' + t.store_name + '的「' + t.title + '」，店家會收到通知。');
+    $('tSaid').focus({ preventScroll: true });
+  }
+  function draftOf(el) {
+    var f = el.closest('[data-tk]'); if (!f) return;
+    var st = f.querySelector('input:checked').value, t = tdata.find(function (x) { return x.id === f.getAttribute('data-tk'); });
+    tdraft[t.id] = { text: f.querySelector('textarea').value, status: st };
+    f.querySelector('[data-bell]').textContent = tst(st)[2];
+    if (!t.reply) f.querySelector('textarea').placeholder = tst(st)[3];
+  }
+  $('tList').addEventListener('input', function (ev) { draftOf(ev.target); });
+  $('tList').addEventListener('submit', function (ev) { ev.preventDefault(); sendTicket(ev.target); });
+  $('tickets').addEventListener('click', function (ev) {
+    var x = ev.target.closest('[data-tview]');
+    if (x) { tview = x.getAttribute('data-tview'); tkSay(''); renderTickets(); document.querySelector('[data-tview="' + tview + '"]').focus({ preventScroll: true }); return; }
+    if (ev.target.closest('[data-treload]')) { loadTickets(); return; }
+    var m = ev.target.closest('[data-tkmore]');
+    if (m) { var id = m.getAttribute('data-tkmore'); tmore[id] = 1; renderTickets(); $('tr-' + id).focus(); }
+  });
 
   // ---------------------------------------------------------------
   // 掌燈商圈（0320）：被檢舉的內容、加入的店、處理紀錄
@@ -1110,7 +1281,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   async function loadRepCount() {
     var target = cdata;
     var r = await sb.rpc('community_admin_reports', { p_status: 'open' });
-    if (!r.error && target === cdata && view === 'stores') { cdata.open = r.data || []; $('repCount').textContent = cdata.open.length || ''; }
+    if (!r.error && target === cdata && view !== 'community') { cdata.open = r.data || []; $('repCount').textContent = cdata.open.length || ''; }
   }
   function storeLine(st) {
     if (!st) return '';
@@ -1364,7 +1535,13 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   }
   document.addEventListener('click', async function (ev) {
     var v = ev.target.closest('[data-view]');
-    if (v) { if (v.getAttribute('data-view') === 'community') { view = 'community'; current = null; writeUrl({ top: 1 }); loadCommunity(); } else goList(); return; }
+    if (v) {
+      var to = v.getAttribute('data-view');
+      if (to === 'stores') { goList(); return; }
+      view = to; current = null; writeUrl({ top: 1 }); window.scrollTo(0, 0);
+      if (to === 'tickets') loadTickets(); else loadCommunity();
+      return;
+    }
     var ct = ev.target.closest('[data-cview]');
     if (ct) {
       cview = ct.getAttribute('data-cview');
@@ -1380,7 +1557,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   readUrl();
   sb.auth.getSession().then(function (r) {
-    if (r.data && r.data.session) { if (view === 'community') loadCommunity(); else load(); } else { show('signin'); }
+    if (r.data && r.data.session) { go(); } else { show('signin'); }
   });
 })();
 </script>

@@ -231,7 +231,7 @@ const enc = encodeURIComponent;
   for (const [name, pay] of Object.entries(PAY)) {
     const wrap = `(function(){var P=${JSON.stringify(pay)},K=${KEEP};function z(v,k){return typeof v==='string'?(K.test(k||'')?v:P.indexOf('javascript:')===0?(/url|link/i.test(k||'')?P:v+P):v+P):Array.isArray(v)?v.map(function(x){return z(x,k)}):v&&typeof v==='object'?Object.keys(v).reduce(function(o,a){o[a]=z(v[a],a);return o},{}):v}
       var c=window.supabase.createClient;window.supabase.createClient=function(){var s=c.apply(this,arguments),r=s.rpc;s.rpc=function(n,p){return Promise.resolve(r.call(s,n,p)).then(function(x){return{data:z(x.data),error:x.error}})};return s}})();`;
-    for (const q of ['', '?s=s-river', '?s=s-north', '?view=community', '?c=1', '#community', '?s=' + enc(pay)]) {
+    for (const q of ['', '?s=s-river', '?s=s-north', '?p=community', '?p=tickets', '?s=' + enc(pay)]) {
       const files = { '/zg-admin.html': PAGE };
       const ctx = await b.newContext({ viewport: { width: 1100, height: 900 }, locale: 'zh-TW', timezoneId: 'Asia/Taipei', reducedMotion: 'reduce' });
       const p = await ctx.newPage();
@@ -243,9 +243,16 @@ const enc = encodeURIComponent;
         return r.fulfill({ status: 404, body: '' });
       });
       await p.goto('http://page.test/zg-admin.html' + q); await p.waitForTimeout(700);
+      // 需求單的每一個分頁、每一張的回覆表單都打開看過
+      const found = [];
+      if (q === '?p=tickets') for (const v of ['open', 'doing', 'closed']) {
+        await p.click(`[data-tview="${v}"]`); while (await p.$('[data-tkmore]')) await p.click('[data-tkmore]');
+        if (!(await p.$('#tList .tk'))) found.push('需求單沒有打開：' + v);
+        found.push(...await probe(p));
+      }
       // 商圈那一頁的每一個分頁也點過
       for (const s of await p.$$('[data-view], [data-cview], #cTabs button, #tabs button, nav a, nav button')) { await s.click({ timeout: 800 }).catch(() => {}); await p.waitForTimeout(120); }
-      await poke(p); const r = await probe(p);
+      await poke(p); const r = found.concat(await probe(p));
       ok(r.length === 0, `平台後台 ${name} ${q.startsWith('?s=%') ? '?s=攻擊碼' : q || '（清單）'}`, r); await ctx.close();
     }
   }

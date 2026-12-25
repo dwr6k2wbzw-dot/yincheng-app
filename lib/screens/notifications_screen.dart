@@ -15,6 +15,7 @@ import '../widgets/common.dart';
 import 'change_requests_screen.dart';
 import 'attendance_manage_screen.dart';
 import 'payables_screen.dart';
+import 'platform_wishes_screen.dart';
 import 'payroll_screen.dart';
 import 'cloud_links_screen.dart';
 import 'store_docs_screen.dart';
@@ -245,8 +246,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ? OpenApiScreen(membership: m, client: AppScope.of(c).openApiFor(m))
                 : StoreOwnerScreen(membership: m)));
       case 'platform_wish':
-        // 許願單（ops 0149）：平台回覆了。老闆 2026-12-15 拿掉許願單，以前的這種通知點了不再打開
-        break;
+        // 需求單（ops 0267，公版）：平台回覆了，打開那一張
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => PlatformWishesScreen(membership: widget.membership, openId: n.refId)));
     }
   }
 
@@ -256,7 +258,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'schedule' => Icons.calendar_month_outlined,
         'reservation' => Icons.event_seat_outlined,
         'change_request' => Icons.auto_awesome,
-        'platform_wish' => Icons.lightbulb_outline,
+        'platform_wish' => Icons.assignment_outlined,
         'document' => Icons.event_note_outlined,
         'payables' => Icons.payments_outlined,
         'payslip' => Icons.request_quote_outlined,

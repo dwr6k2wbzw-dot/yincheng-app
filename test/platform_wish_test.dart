@@ -1,4 +1,4 @@
-// 許願單（ops 0149）：資料轉換、狀態文字、送出前檢查、這個月寫了幾則
+// 需求單（ops 0149、0267）：資料轉換、狀態文字、這個月送了幾張
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/platform_wish.dart';
 
@@ -31,22 +31,7 @@ void main() {
     expect(platformWishStatusOf('奇怪的值'), PlatformWishStatus.received);
   });
 
-  test('想要什麼＋為什麼合成內容；為什麼可以不寫', () {
-    expect(composeWishBody(' 選座位 ', ''), '選座位');
-    expect(composeWishBody('選座位', ' 常有人問 '), '選座位\n\n為什麼需要：常有人問');
-  });
-
-  test('送出前檢查跟資料庫同一套', () {
-    expect(validateWish('', '要', ''), '請寫一個標題');
-    expect(validateWish('   ', '要', ''), '請寫一個標題');
-    expect(validateWish('長' * 61, '要', ''), '標題最多 60 個字');
-    expect(validateWish('長' * 60, '要', ''), isNull);
-    expect(validateWish('標題', '  ', '為什麼'), '請寫你想要什麼');
-    expect(validateWish('標題', '長' * 990, '長' * 20), '內容最多 1000 個字');
-    expect(validateWish('標題', '要', ''), isNull);
-  });
-
-  test('這個月寫了幾則（用台北時間切月份）', () {
+  test('這個月送了幾張（用台北時間切月份）', () {
     PlatformWish at(String utc) => PlatformWish(
         id: utc, title: 't', body: 'b', authorName: '', status: PlatformWishStatus.received, createdAt: DateTime.parse(utc));
     final items = [

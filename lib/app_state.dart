@@ -148,25 +148,6 @@ class AppState extends ChangeNotifier {
     if (uid != null && repo.currentUserId == uid && me.unbound) await repo.signOut();
   }
 
-  /// 平台管理者（ops 0159）：只有公版那一份才問；是的話 ⋯ 選單多「客戶許願（平台）」
-  bool platformAdmin = false;
-  int _adminSeq = 0;
-
-  Future<void> _loadPlatformAdmin() async {
-    if (!AppConfig.selfSignup) return;
-    final seq = ++_adminSeq;
-    final uid = repo.currentUserId;
-    bool v;
-    try {
-      v = await repo.platformAdminMe();
-    } catch (_) {
-      return;
-    }
-    if (seq != _adminSeq || uid == null || repo.currentUserId != uid || v == platformAdmin) return;
-    platformAdmin = v;
-    notifyListeners();
-  }
-
   /// 公版：正職看不看得到全店營收、進貨成本率、進貨單價（ops 0209，第四份報告 Q09）。目前這家店的。
   /// 兩家店一律 true；公版還沒問到之前先當看不到（資料庫也只給最近的營收、進貨）
   bool staffMoney = !AppConfig.selfSignup;
@@ -398,7 +379,6 @@ class AppState extends ChangeNotifier {
 
   Future<void> loadMemberships() async {
     _loadKiosk();
-    _loadPlatformAdmin();
     loadTerms();
     // 先用手機裡存的上次店家清單直接進主畫面，背景再向資料庫確認（老闆 2026-10-16：打開太慢）
     final cached = repo.peekMemberships();
@@ -621,8 +601,6 @@ class AppState extends ChangeNotifier {
     kiosk = null;
     kioskPaired = false;
     _kioskSeq++;
-    platformAdmin = false;
-    _adminSeq++;
     sub = SubscriptionStatus.none;
     _subSeq++;
     community = CommunityStatus.hidden;
