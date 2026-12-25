@@ -57,11 +57,11 @@ void main() {
       await expectLater(repo.createLineGroupBindCode('yc'), throwsA(predicate((e) => '$e'.contains('READONLY：'))));
     });
 
-    test('示範版只能看：許願單、小鈴鐺已讀照常（正式版也放行）', () async {
+    test('示範版只能看：需求單、小鈴鐺已讀照常（正式版也放行）', () async {
       final repo = await signIn('owner@demo');
       DemoRepository.debugReadOnly = true;
       await repo.markNotificationsSeen('yc');
-      expect(await repo.createPlatformWish('yc', '想要年繳', '可以開年繳嗎'), isNotEmpty);
+      expect(await repo.createSupportTicket('yc', kind: 'feature', title: '想要年繳', body: '可以開年繳嗎'), isNotEmpty);
     });
 
     test('不是只能看：照常寫得進去', () async {

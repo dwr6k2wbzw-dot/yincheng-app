@@ -204,8 +204,10 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     // 只開放一天、今天又過了截止時間：說截止了、請來電（GPT CR-BK-35：原本只寫「沒有可以訂的日期」）
     if (!info.days.length) { $('contact').textContent += '\n' + (todayNote() || T('noDays')); }
     // 「僅開放一週內訂位」：天數跟著 App 設定（可訂天數）變；由最後一天推回（老闆 2026-10-18）
-    const tpToday = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-    const nDays = info.days.length ? Math.round((Date.parse(info.days[info.days.length - 1].date) - Date.parse(tpToday)) / 864e5) + 1 : 0;
+    // 從哪天算起照營業日，跟資料庫一樣：半夜 12 點到換日之間還算前一天，不然「一週內」會寫成「6日內」（程式碼檢查 2026-12-25）
+    const cut = cutoff().split(':').map(Number);
+    const bizToday = new Date(Date.now() + 8 * 3600e3 - (cut[0] * 60 + cut[1]) * 6e4).toISOString().slice(0, 10);
+    const nDays = info.days.length ? Math.round((Date.parse(info.days[info.days.length - 1].date) - Date.parse(bizToday)) / 864e5) + 1 : 0;
     $('window').textContent = nDays > 0 ? T('window', nDays) : '';
     $('window').hidden = !(nDays > 0);
     // 至少幾小時前（ops 0365）：店家有設才寫，客人才知道為什麼最近的時段選不到

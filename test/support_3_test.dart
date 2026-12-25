@@ -122,23 +122,9 @@ void main() {
     });
     expect(wishTicketTag(f), '需求單・功能');
     expect(f.screen, isNull);
-    final admin = PlatformAdminWish.fromRow({
-      'id': 'd',
-      'title': 't',
-      'body': 'b',
-      'status': 'new',
-      'created_at': '2026-12-15T01:00:00Z',
-      'store_id': 's',
-      'store_name': '示範酒吧',
-      'kind': 'bug',
-      'screen': '班表',
-      'via': 'assistant',
-    });
-    expect(wishTicketTag(admin.wish), '需求單・問題');
-    expect(admin.wish.screen, '班表');
   });
 
-  test('示範版：送出的需求單出現在許願單清單、標成客服寫的；附圖回說明、說要回報才寫示範需求單', () async {
+  test('示範版：送出的需求單出現在清單、標成客服寫的；附圖回說明、說要回報才寫示範需求單', () async {
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'x');
     final id = await repo.createSupportTicket('yc', kind: 'bug', title: '班表存不起來', body: '按儲存沒反應', screen: '班表');

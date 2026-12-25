@@ -51,7 +51,8 @@ const storeAiProviders = <StoreAiProviderInfo>[
   StoreAiProviderInfo(
     provider: StoreAiProvider.openai,
     label: 'GPT',
-    models: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini'],
+    // 2026-12-25 換過：gpt-5-mini、gpt-5 在 12/11 停用，gpt-4.1-mini 在 2027/1/14 停用；換成 OpenAI 停用公告上寫的接替型號
+    models: ['gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6-luna'],
     keyHint: 'sk-…',
     whereToGet: '到 platform.openai.com 的 API keys 建立一把',
     url: 'https://platform.openai.com/api-keys',
@@ -62,7 +63,8 @@ const storeAiProviders = <StoreAiProviderInfo>[
   StoreAiProviderInfo(
     provider: StoreAiProvider.gemini,
     label: 'Gemini',
-    models: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+    // 2026-12-25 換過：2.5 兩個從 12/1 起 Google 自動轉到這兩個、照新的價錢算
+    models: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
     keyHint: 'AIza…',
     whereToGet: '到 aistudio.google.com 的 Get API key 建立一把',
     url: 'https://aistudio.google.com/apikey',

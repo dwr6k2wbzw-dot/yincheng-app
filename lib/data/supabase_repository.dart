@@ -3295,50 +3295,6 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<String> saveVendorSlip(String storeId, VendorSlip s) async {
-    final id = await _db.rpc('save_vendor_slip', params: {
-      'p_id': s.id.isEmpty ? null : s.id,
-      'p_store': storeId,
-      'p_vendor': s.vendor,
-      'p_slip_no': s.slipNo,
-      'p_date': _day.format(s.date),
-      'p_total': s.total,
-      'p_note': s.note ?? '',
-      'p_status': s.status,
-      if (s.periodMonth != null) 'p_period': _day.format(s.periodMonth!),
-      'p_lines': [
-        for (final l in s.lines)
-          {
-            'item_code': l.itemCode ?? '',
-            'item_name': l.itemName,
-            'qty': l.qty,
-            'unit': l.unit ?? '',
-            'unit_price': l.unitPrice,
-            'amount': l.amount,
-          }
-      ],
-    });
-    return id as String;
-  }
-
-  @override
-  Future<void> deleteVendorSlip(String slipId) async {
-    final rows = await _db.from('vendor_slips').delete().eq('id', slipId).select('id');
-    if (rows.isEmpty) throw Exception('message: 沒有權限刪除這張單據,');
-  }
-
-  @override
-  Future<List<String>> failedSlipFiles(String storeId) async {
-    final rows = await _db
-        .from('vendor_slip_files')
-        .select('file_name')
-        .eq('store_id', storeId)
-        .eq('status', 'failed')
-        .order('processed_at', ascending: true);
-    return rows.map((r) => r['file_name'] as String).toList();
-  }
-
-  @override
   Future<String> savePurchaseWithItems({
     String? purchaseId,
     required NewPurchase purchase,
@@ -4412,7 +4368,7 @@ class SupabaseRepository implements Repository {
         .select(select)
         .eq('store_id', storeId)
         .order('created_at', ascending: false)
-        .limit(200);
+        .limit(1000); // 一個月最多 20 張，夠放 4 年；只讀 200 張的話，平台回覆更早的那張，點通知會找不到（Codex P2）
     List<Map<String, dynamic>> rows;
     try {
       // 需求單（掌櫃客服第 3 輪）多三欄；資料庫還沒更新時退回舊的欄位
@@ -4423,10 +4379,6 @@ class SupabaseRepository implements Repository {
     }
     return [for (final r in rows) PlatformWish.fromRow(r)];
   }
-
-  @override
-  Future<String> createPlatformWish(String storeId, String title, String body) async =>
-      await _db.rpc('platform_wish_create', params: {'p_store': storeId, 'p_title': title, 'p_body': body}) as String;
 
   // ops 0188：試用與帳號狀態、條款
   static bool _noSubscriptionFn(Object e) {
@@ -4516,40 +4468,6 @@ class SupabaseRepository implements Repository {
               ? '刪除帳號的功能還沒開通，請稍後再試'
               : '暫時連不上，請稍後再試');
     }
-  }
-
-  @override
-  Future<bool> platformAdminMe() async {
-    try {
-      return await _db.rpc('platform_admin_me') == true;
-    } catch (_) {
-      return false; // 資料庫還沒有 0159：當作不是
-    }
-  }
-
-  @override
-  Future<List<PlatformAdminWish>> platformAdminWishes() async {
-    final rows = await _db.rpc('platform_admin_wishes') as List;
-    return [for (final r in rows) PlatformAdminWish.fromRow(Map<String, dynamic>.from(r as Map))];
-  }
-
-  @override
-  Future<Map<PlatformWishStatus, int>> platformAdminWishCounts() async {
-    final rows = await _db.rpc('platform_admin_wish_counts') as List;
-    return platformWishCountsOf([
-      for (final r in rows) MapEntry((r as Map)['status'] as String, (r['n'] as num).toInt()),
-    ]);
-  }
-
-  @override
-  Future<void> platformAdminReply(PlatformAdminWish w, PlatformWishStatus status, String reply) async {
-    await _db.rpc('platform_admin_reply', params: {
-      'p_id': w.wish.id,
-      'p_status': platformWishStatusCode(status),
-      'p_reply': reply.trim(),
-      'p_expected_status': platformWishStatusCode(w.wish.status),
-      'p_expected_replied_at': w.repliedAtRaw,
-    });
   }
 
   @override

@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/biz_cutoff.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
-import 'package:yincheng_ops/data/payroll_schedule_save.dart';
 import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/services/attendance_csv.dart';
 import 'package:yincheng_ops/services/clock.dart';
@@ -56,26 +55,26 @@ void main() {
     expect(roster.hasActivePerson('other'), isFalse);
   });
 
-  test('HR-03、NEW-01 舊版整批帶入不能沖掉獎金，重讀照留手填的假日加給', () async {
+  test('HR-03、NEW-01 拿舊版本帶入不能沖掉獎金，重讀照留手填的假日加給', () async {
     final repo = DemoRepository(), month = DateTime(2030, 10);
     await repo.setPayrollOvertime('s', 'lsa', 200);
     await repo.preparePayroll('s', month);
     Future<PayrollRow> read() async => (await repo.payrollMonth('s', month)).firstWhere((r) => r.payType == 'hourly');
+    // 照班表帶入時數：帶打開清單時看到的版本，其他欄位照那時候的
+    Future<void> fill(PayrollRow r) => repo.savePayrollEntry('s', r.personId, month,
+        hours: 8, bonus: r.bonus, lsa: r.lsa, expectUpdatedAt: r.updatedAtRaw);
     final before = await read();
-    const fill = ScheduleFill(8, lsa: LsaHours());
     expect(before.updatedAtRaw, isNotNull);
     await repo.savePayrollEntry('s', before.personId, month,
         bonus: 3000, lsa: const LsaHours(hol: 2), expectUpdatedAt: before.updatedAtRaw);
-    await expectLater(savePayrollScheduleRow(repo, 's', month, before, fill), throwsA(isA<StaleWrite>()));
+    await expectLater(fill(before), throwsA(isA<StaleWrite>()));
     final changed = await read();
     expect(keepScheduleExtras(changed), isTrue);
-    await savePayrollScheduleRow(repo, 's', month, changed, fill);
+    await fill(changed);
     final saved = await read();
     expect(saved.bonus, 3000);
     expect(saved.lsa.hol, 2);
     expect(saved.hours, 8);
-    const unknown = PayrollRow(personId: 'a', name: '甲', payType: 'hourly');
-    await expectLater(savePayrollScheduleRow(repo, 's', month, unknown, fill), throwsA(isA<StaleWrite>()));
   });
 
   test('NEW-01 沒有手填才能自動帶入，既有非零加給即使沒有打卡基準也保留', () {

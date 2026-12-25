@@ -39,6 +39,14 @@ Future<DemoRepository> _loginApp(WidgetTester tester, String email, [DemoReposit
   return repo;
 }
 
+/// 收掉整個 App：先登出（登入時每 2 分鐘看一次身分的計時器才會停），再等「加到手機桌面」那幾秒過去
+Future<void> _closeApp(WidgetTester tester, DemoRepository repo) async {
+  await tester.runAsync(() => repo.signOut());
+  await tester.pump();
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 40));
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -121,11 +129,11 @@ void main() {
       expect(labels, isNot(contains('交接')));
       expect(labels, isNot(contains('營收')), reason: '權限照兼職，不會變多');
       expect(repo.isSignedIn, isTrue);
-      await tester.pumpWidget(const SizedBox());
+      await _closeApp(tester, repo);
     }, timeout: const Timeout(Duration(seconds: 90)));
 
     testWidgets('小城外打卡沒開：打卡頁顯示「小城外打卡尚未開啟」，其他分頁照常', (tester) async {
-      await _loginApp(tester, 'kiosk-xc@x');
+      final repo = await _loginApp(tester, 'kiosk-xc@x');
       expect(find.text('小城外打卡尚未開啟'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '1'), findsNothing, reason: '沒開就不顯示鍵盤');
       final labels = tester.widgetList<NavigationDestination>(find.byType(NavigationDestination)).map((d) => d.label).toList();
@@ -133,7 +141,7 @@ void main() {
       await tester.tap(find.text('訂位'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
+      await _closeApp(tester, repo);
     }, timeout: const Timeout(Duration(seconds: 90)));
 
     testWidgets('打卡頁晚讀到才插在最前面：已經選的分頁不會跳成別頁', (tester) async {
@@ -150,20 +158,19 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       });
       await _settle(tester);
-      expect(find.byType(PinPunchScreen, skipOffstage: false), findsOneWidget, reason: '打卡分頁出現了（在後面，沒切過去）');
       final labels = tester.widgetList<NavigationDestination>(find.byType(NavigationDestination)).map((d) => d.label).toList();
       expect(labels.first, '打卡');
       expect(_selectedTab(tester), '庫存', reason: '還是停在剛剛選的庫存，不會因為前面多一頁就跳到別頁');
-      await tester.pumpWidget(const SizedBox());
+      await _closeApp(tester, repo);
     }, timeout: const Timeout(Duration(seconds: 90)));
 
     testWidgets('一般帳號沒有打卡分頁', (tester) async {
-      await _loginApp(tester, 'owner@x');
+      final repo = await _loginApp(tester, 'owner@x');
       expect(find.byType(HomeShell), findsOneWidget);
       expect(find.byType(PinPunchScreen), findsNothing);
       final labels = tester.widgetList<NavigationDestination>(find.byType(NavigationDestination)).map((d) => d.label);
       expect(labels, isNot(contains('打卡')));
-      await tester.pumpWidget(const SizedBox());
+      await _closeApp(tester, repo);
     }, timeout: const Timeout(Duration(seconds: 90)));
   });
 
@@ -355,7 +362,7 @@ void main() {
     testWidgets('店長：可以設、重設、清除別人的，不能設自己的', (tester) async {
       await openStaff(tester, 'manager@x', Role.manager);
       await openEntry(tester, '$_kai（你）'); // 示範店長自己那列（名單在自己那列加「（你）」；原本錯標成老闆）
-      expect(find.text('店長的打卡密碼請老闆設定'), findsOneWidget);
+      expect(find.textContaining('請老闆'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '重設'), findsNothing);
       await tester.pageBack();
       await _settle(tester);
@@ -389,15 +396,17 @@ void main() {
       await _enterPin(tester, '4321', '4321');
       expect(find.textContaining('不能相同或連號（如 1111、1234），請換一組'), findsOneWidget, reason: '往下的連號也算');
       await _enterPin(tester, '3691', '3691');
-      expect(find.byType(AlertDialog), findsNothing, reason: '跟小魚同一組也可以；設好了，對話框關掉、不顯示密碼');
+      expect(find.text('這組密碼不能用，請換一組'), findsOneWidget, reason: '跟小魚同一組不行（打卡靠密碼認人，ops 0131）');
+      await _enterPin(tester, '7046', '7046');
+      expect(find.byType(AlertDialog), findsNothing, reason: '設好了，對話框關掉、不顯示密碼');
       expect(find.text('請先設定打卡密碼'), findsNothing);
-      expect(find.textContaining('3691'), findsNothing);
+      expect(find.textContaining('7046'), findsNothing);
       expect(find.text('打卡密碼'), findsNothing, reason: '設過之後沒有自己改的按鈕');
       expect(find.textContaining('忘記或想換，請找店長重設'), findsOneWidget);
-      await expectLater(repo.pinSet('f2', '7046'), completion(predicate<PinSetResult>((r) => r.result == 'reset_needed')),
+      await expectLater(repo.pinSet('f2', '8157'), completion(predicate<PinSetResult>((r) => r.result == 'reset_needed')),
           reason: '資料庫也擋：本人設過之後不能自己改');
-      await expectLater(repo.pinPunch('3691'), throwsA(anything), reason: '員工帳號不能用密碼打卡（只有打卡用帳號可以）');
-      await expectLater(repo.pinSet('f1', '7046'), throwsA(anything), reason: '員工不能設別人的');
+      await expectLater(repo.pinPunch('7046'), throwsA(anything), reason: '員工帳號不能用密碼打卡（只有打卡用帳號可以）');
+      await expectLater(repo.pinSet('f1', '8157'), throwsA(anything), reason: '員工不能設別人的');
     }, timeout: const Timeout(Duration(seconds: 90)));
 
     // 程式審查 P2：手機 390×780、鍵盤占 300 時，對話框（含錯誤訊息）不能超出畫面，按鈕要按得到

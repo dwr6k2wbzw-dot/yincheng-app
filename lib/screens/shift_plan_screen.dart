@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../data/store_features.dart';
 import 'package:intl/intl.dart';
 
@@ -22,6 +21,7 @@ import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'store_hours_screen.dart';
 import '../data/saas_words.dart';
 import '../data/start_todo.dart' show markStaffingConfirmed;
+import '../widgets/copy_text.dart';
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
 import '../data/shift_code_auto.dart';

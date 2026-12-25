@@ -37,7 +37,8 @@ void main() {
 
   test('範例酒吧的數字對得上：達成率＝營收÷目標、進貨金額＝損益扣的進貨', () async {
     final repo = await owner();
-    final s = await repo.monthlySummary('yc', DateTime(DateTime.now().year, DateTime.now().month));
+    // 看上個月：這個月 1 號還沒有營收、進貨，那天就會失敗
+    final s = await repo.monthlySummary('yc', DateTime(bizMonth().year, bizMonth().month - 1));
     expect(s.targetAmount, 600000);
     expect(s.targetRate, closeTo(s.revenue / s.targetAmount!, 0.0001));
     expect(s.drinkCost, greaterThan(0));

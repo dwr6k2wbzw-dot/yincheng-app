@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +14,8 @@ import '../data/store_hours.dart';
 import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
+import '../widgets/copy_text.dart';
+import '../widgets/follow_biz_day.dart';
 import '../widgets/stale_dialog.dart';
 import '../widgets/auto_refresh.dart';
 import '../widgets/booking_link_sheet.dart';
@@ -51,7 +52,7 @@ class ReservationsScreen extends StatefulWidget {
   State<ReservationsScreen> createState() => _ReservationsScreenState();
 }
 
-class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBindingObserver, AutoRefresh {
+class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBindingObserver, AutoRefresh, FollowBizDay {
   late DateTime _day = widget.initialDay ?? _today();
   bool _calOpen = false;
   static _ResView _view = _ResView.timeline; // 0061：列表／時間軸／座位圖（記住上次選的；座位圖 2026-11-01）
@@ -1131,6 +1132,15 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         reset ? '已儲存並解除未到紀錄' : '已儲存熟客資料');
   }
 
+  // App 開著過了換日：停在「今天」的換到新的今天（櫃檯平板早上打開不用再按「回今天」）；自己切到別天看的不動
+  @override
+  void onBizDayChanged(DateTime was, DateTime now) {
+    if (!_started || _day != was) return;
+    _calOpen = false;
+    _day = now;
+    _reload();
+  }
+
   /// 前一天／後一天；0＝回今天
   void _shiftDay(int d) {
     _calOpen = false;
@@ -1556,9 +1566,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           TextButton(onPressed: () => openExternal(url), child: const Text('打開看看')),
           FilledButton(
             onPressed: () {
-              Clipboard.setData(ClipboardData(text: url));
               Navigator.pop(c);
-              showMessage(context, '已複製訂位頁網址');
+              copyAndTell(context, url, '已複製訂位頁網址');
             },
             child: const Text('複製網址'),
           ),

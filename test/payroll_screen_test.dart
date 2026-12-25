@@ -689,7 +689,8 @@ void main() {
       expect(find.textContaining(ntd(roundYuan(d.baseAmount! * 1.25))), findsNothing); // 不顯示會和資料庫不一樣的試算
       await blocked('上班天數', '32', '天數', '不能超過 31');
       await type('上班天數', '1.2');
-      expect(preview(), roundYuan(d.baseAmount! * 1.2));
+      // 月初時，示範資料裡核准的加班（兩天前）落在上個月，日薪會多一筆固定加班費，一起算
+      expect(preview(), roundYuan(d.baseAmount! * 1.2 + d.otHours * d.otRate));
       expect(save().onPressed, isNotNull);
 
       // 時薪：獎金、勞健保最多 2 位小數；時數最多 1 位

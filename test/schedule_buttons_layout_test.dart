@@ -40,7 +40,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = Size(width, 4000); // 夠高，整頁一次排完
+    tester.view.physicalSize = Size(width, 9000); // 夠高，整頁一次排完
     addTearDown(tester.view.reset);
     final repo = _PhotoRepo();
     await tester.runAsync(() => repo.signIn('owner@x', 'x'));

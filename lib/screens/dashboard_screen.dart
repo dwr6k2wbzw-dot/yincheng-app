@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
-import '../services/clock.dart';
 import '../services/load_timing.dart';
 import '../data/breakeven_auto.dart';
 import '../data/sales_tax.dart';
@@ -22,6 +21,7 @@ import '../data/store_features.dart';
 import '../data/repository.dart';
 import '../data/weekday_compare.dart';
 import '../theme.dart';
+import '../widgets/follow_biz_day.dart';
 import '../widgets/stale_dialog.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
@@ -101,9 +101,11 @@ extension on _DashboardData {
   }
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   late Future<_DashboardData> _future;
-  DateTime _month = taipeiMonth(); // 台北的這個月（審查 P2：不用手機時區）
+  // 營業日的這個月（不用手機時區）：每月 1 號半夜還在上個月最後一天的班，換日以後才換月，
+  // 跟營收、班表、訂位一樣（程式碼檢查 2026-12-25 第 4 件：原本半夜 12 點就跳到新的月份、營業額 0 元）
+  DateTime _month = bizMonth();
 
   bool _started = false;
   bool _visible = true;
@@ -130,6 +132,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     overviewScrollTop.removeListener(_scrollToTop);
     _scroll.dispose();
     super.dispose();
+  }
+
+  // App 開著過了換日：停在這個月的換到新的月份，同一個月就安靜重讀；自己切到別的月份看的不動
+  @override
+  void onBizDayChanged(DateTime was, DateTime now) {
+    if (_expensesOnly || !_started || !isMonthOf(_month, was)) return;
+    final moved = !isMonthOf(_month, now);
+    _month = DateTime(now.year, now.month);
+    _reload(keep: !moved);
   }
 
   final _scroll = ScrollController();
@@ -334,7 +345,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return d;
   }
 
-  /// 打平自動算（ops 0207，老闆 2026-12-06）：台北時間這個月之前 3 個完整月份，照總覽本月損益同一套數字。
+  /// 打平自動算（ops 0207，老闆 2026-12-06）：營業日這個月之前 3 個完整月份，照總覽本月損益同一套數字。
   /// 只有老闆（支出、固定成本都只有老闆讀得到）。算不出來丟 [BreakevenAutoUnavailable]（設定視窗寫原因），總覽就不畫線
   /// 這個月已經填的租金、人事（讀總覽時記下來）：前幾個月沒記到的先用它算打平（掌櫃功能測試 #5）
   double? _fbRent, _fbPayroll;
@@ -344,7 +355,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<BreakevenAuto> _loadAutoBreakeven() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
-    final months = breakevenWindow(taipeiNow());
+    final months = breakevenWindow(bizToday());
     try {
       final r = await Future.wait<dynamic>([
         repo.monthlySummaries(id, months),
@@ -937,11 +948,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // 金額下面：距營業額目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
     // 公版：目標、達成、還差濃縮成一行（unslop 檢查，老闆 2026-12-10），底下不再放目標進度條；兩家店照舊（營收目標跟營業額目標是兩個）
     final gapText = AppConfig.selfSignup
-        ? targetSummaryText(revenue: s.revenue, target: lines?.target, monthEnded: isMonthEnded(d.month, taipeiNow()))
+        ? targetSummaryText(revenue: s.revenue, target: lines?.target, monthEnded: isMonthEnded(d.month, bizToday()))
         : targetGapText(
             revenue: s.revenue,
             target: lines?.target,
-            monthEnded: isMonthEnded(d.month, taipeiNow()),
+            monthEnded: isMonthEnded(d.month, bizToday()),
             sign: 'NT\$ ');
     final cmp = _compareSides(d, multi);
     // 公版金額一律用錢字號（客單價原本寫「元」，unslop 檢查 2026-12-10）；兩家店照舊

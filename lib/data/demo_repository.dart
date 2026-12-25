@@ -690,17 +690,6 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           ..filer = '阿凱',
       ];
   @override
-  Future<List<String>> failedSlipFiles(String storeId) async => [];
-  @override
-  Future<String> saveVendorSlip(String storeId, VendorSlip slip) async {
-    _roGuard();
-    return slip.id.isEmpty ? 'v-new' : slip.id;
-  }
-  @override
-  Future<void> deleteVendorSlip(String slipId) async {
-    _roGuard();}
-
-  @override
   Future<List<String>> excelVendorNames(String storeId) async => _fresh ? [] : [
     '示範酒商A',
     '示範酒商B',
@@ -2098,6 +2087,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             createdAt: r.id == 'seed-rem' ? DateTime.now().subtract(const Duration(days: 3)) : r.startDate),
       ...web,
       ..._sampleReservationEvents(storeId),
+      // 需求單回覆了（公版；正式版由資料庫寫，只有老闆、店長看得到）
+      if (AppConfig.selfSignup && !_staffAt(storeId))
+        for (final w in _wishesOf(storeId))
+          if (w.reply != null && w.status == PlatformWishStatus.planned)
+            AppNotification(
+                id: id++, kind: 'platform_wish', title: '需求單：排進待辦了', body: '${w.title}・${w.reply}', refId: w.id, actorName: '平台', createdAt: w.repliedAt!),
     ];
     return NotificationFeed(_stableIds(storeId, list..sort((a, b) => b.createdAt.compareTo(a.createdAt))), _notifSeen[storeId],
         readAt: {..._notifRead});
@@ -6333,7 +6328,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     return null;
   }
-  // 許願單（示範）：先放兩則平台已經回覆過的，新寫的狀態是「平台收到了」
+  // 需求單（示範）：先放兩張平台已經回覆過的，新送的狀態是「平台收到了」
   final Map<String, List<PlatformWish>> _demoWishes = {};
   List<PlatformWish> _wishesOf(String storeId) =>
       _demoWishes.putIfAbsent(storeId, () {
@@ -6348,6 +6343,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             reply: '收到，很多店也有一樣的需求，排進下個月的待辦。做好會再通知你。',
             createdAt: now.subtract(const Duration(days: 3)),
             repliedAt: now.subtract(const Duration(days: 1)),
+            screen: '訂位',
+            via: wishViaAssistant,
           ),
           PlatformWish(
             id: 'pw-1',
@@ -6359,6 +6356,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             reply: '已經做好了：庫存頁的缺貨提醒多一顆「產生叫貨單」，照最近一次進貨分廠商，複製就能貼到 LINE。',
             createdAt: now.subtract(const Duration(days: 20)),
             repliedAt: now.subtract(const Duration(days: 6)),
+            screen: '進貨與庫存',
+            via: wishViaAssistant,
           ),
         ];
       });
@@ -6623,37 +6622,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<List<PlatformWish>> platformWishes(String storeId) async => [
     ..._wishesOf(storeId),
   ];
-  @override
-  Future<String> createPlatformWish(
-    String storeId,
-    String title,
-    String body,
-  ) async {
-    final list = _wishesOf(storeId);
-    final err = validateWish(title, body, '');
-    if (err != null) throw Exception('message: $err,');
-    if (wishesThisMonth(list, toTaipei(DateTime.now())) >=
-        platformWishMonthlyLimit) {
-      throw Exception(
-        'message: 這個月的許願單已經寫滿 $platformWishMonthlyLimit 則，下個月再寫,',
-      );
-    }
-    final id = 'pw-${++_seq}';
-    list.insert(
-      0,
-      PlatformWish(
-        id: id,
-        title: title.trim(),
-        body: body.trim(),
-        authorName: _myName,
-        status: PlatformWishStatus.received,
-        createdAt: DateTime.now(),
-      ),
-    );
-    return id;
-  }
-
-  // 掌櫃客服的需求單（第 3 輪，示範）：跟許願單放同一份清單，標成客服寫的
+  // 小燈寫的需求單（第 3 輪，示範）
   @override
   Future<String> createSupportTicket(String storeId,
       {required String kind, required String title, required String body, String? screen}) async {
@@ -6684,56 +6653,13 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> notifyTicket(String storeId, String ticketId) async {}
 
-  // 平台回覆許願單（ops 0159，示範）：帳號含 platform＝平台管理者。資料是虛構的幾家店，
-  // 再加上這次示範在自己店寫的許願（回覆後自己店的許願單也看得到）
-  bool get _isPlatformAdmin => _email.contains('platform');
-  List<PlatformAdminWish>? _adminDemo;
-  List<PlatformAdminWish> get _adminOthers => _adminDemo ??= () {
-    final now = DateTime.now();
-    PlatformAdminWish w(String id, String store, String name, String title, String body, String author,
-        PlatformWishStatus st, int daysAgo, {String? reply, int? repliedDaysAgo}) {
-      final replied = repliedDaysAgo == null ? null : now.subtract(Duration(days: repliedDaysAgo));
-      return PlatformAdminWish(
-        storeId: store,
-        storeName: name,
-        repliedAtRaw: replied?.toUtc().toIso8601String(),
-        wish: PlatformWish(
-          id: id, title: title, body: body, authorName: author, status: st, reply: reply,
-          createdAt: now.subtract(Duration(days: daysAgo, hours: 2)), repliedAt: replied,
-        ),
-      );
-    }
-    return [
-      w('pa-1', 's-morning', '晨光咖啡', '會員集點換飲料', '客人消費一次蓋一點，滿十點送一杯。\n\n為什麼需要：常客一直問有沒有集點卡。', '林老闆', PlatformWishStatus.received, 0),
-      w('pa-2', 's-alley', '巷口小館', '訂位時可以先付訂金', '週末大桌常常放鴿子，希望訂 6 位以上要先付訂金。', '陳店長', PlatformWishStatus.received, 1),
-      w('pa-3', 's-noodle', '老街麵屋', '班表可以匯出成圖片傳 LINE', '每個月排好班要截圖好幾張，希望一鍵存成一張圖。', '王老闆', PlatformWishStatus.received, 2),
-      w('pa-4', 's-morning', '晨光咖啡', '進貨可以掃發票 QR code', '電子發票上的 QR code 掃一下就帶入品項和金額。', '林老闆', PlatformWishStatus.planned, 6,
-          reply: '很多店都想要，排進下個月的待辦。', repliedDaysAgo: 4),
-      w('pa-5', 's-bar', '月台酒吧', '營收頁加上天氣', '想看下雨天生意差多少。', '吳老闆', PlatformWishStatus.declined, 12,
-          reply: '天氣資料要另外付費，先不做；之後有免費的來源再評估。', repliedDaysAgo: 9),
-      w('pa-6', 's-alley', '巷口小館', '缺貨的時候可以直接叫貨', '庫存低於安全量時，希望能直接產生要傳給廠商的叫貨訊息。', '陳店長', PlatformWishStatus.done, 25,
-          reply: '已經做好了：庫存頁的缺貨提醒多一顆「產生叫貨單」，照最近一次進貨分廠商，複製就能貼到 LINE。', repliedDaysAgo: 8),
-    ];
-  }();
-  static const _demoStoreNames = {'yc': _ycName, 'xc': _xcName};
-  List<PlatformAdminWish> _adminAll() => [
-    ..._adminOthers,
-    for (final e in _demoWishes.entries)
-      for (final w in e.value)
-        PlatformAdminWish(wish: w, storeId: e.key, storeName: _demoStoreNames[e.key] ?? '示範店',
-            repliedAtRaw: w.repliedAt?.toUtc().toIso8601String()),
-  ]..sort((a, b) => b.wish.createdAt.compareTo(a.wish.createdAt));
-
-  @override
-  Future<bool> platformAdminMe() async => _isPlatformAdmin;
-
   // 試用與帳號狀態、條款（ops 0188，示範）：只有公版那一份才有。
   // 網址 ?trial=ended 試用已經結束（只能看）、?trial=3 試用剩 3 天、?terms=1 已經有店的人也要重新同意條款。
   // 只能看的時候，新增、修改、刪除跟正式版一樣擋下（掌櫃全 10 情境重測 P0 #1：原本示範版照樣寫得進去）
   List<TermsDoc>? _termsLeft;
 
   /// 只能看：試用結束（?trial=ended）或申請刪除店家之後。跟正式版資料庫的守衛（ops 0188／0190／0222）同一套訊息。
-  /// 照樣可以做的（正式版也放行）：許願單、小鈴鐺與交接已讀、打卡、幫員工重設密碼、付款、刪除或恢復店家、刪除帳號、同意條款、匯出
+  /// 照樣可以做的（正式版也放行）：需求單、小鈴鐺與交接已讀、打卡、幫員工重設密碼、付款、刪除或恢復店家、刪除帳號、同意條款、匯出
   bool get _readOnly =>
       debugReadOnly ?? (AppConfig.selfSignup && (_demoCloseUntil != null || Uri.base.queryParameters['trial'] == 'ended'));
   /// 測試用：不用網址參數、不用公版建置就能切成「只能看」
@@ -6899,51 +6825,6 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     _termsLeft = [for (final x in left) if (!docs.any((d) => d.doc == x.doc && d.version == x.version)) x];
     return List.of(_termsLeft!);
-  }
-
-  @override
-  Future<List<PlatformAdminWish>> platformAdminWishes() async {
-    if (!_isPlatformAdmin) throw Exception('message: 只有平台管理者能看所有店的許願單,');
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    return _adminAll();
-  }
-
-  @override
-  Future<Map<PlatformWishStatus, int>> platformAdminWishCounts() async {
-    if (!_isPlatformAdmin) throw Exception('message: 只有平台管理者能看所有店的許願單,');
-    final all = _adminAll();
-    return {for (final s in PlatformWishStatus.values) s: all.where((w) => w.wish.status == s).length};
-  }
-
-  @override
-  Future<void> platformAdminReply(PlatformAdminWish w, PlatformWishStatus status, String reply) async {
-    if (!_isPlatformAdmin) throw Exception('message: 只有平台管理者能回覆許願單,');
-    final err = validateAdminReply(reply);
-    if (err != null) throw Exception('message: $err,');
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    final cur = _adminAll().where((x) => x.wish.id == w.wish.id).firstOrNull;
-    if (cur == null) throw Exception('message: 找不到這則許願單,');
-    if (cur.wish.status != w.wish.status || cur.repliedAtRaw != w.repliedAtRaw) {
-      throw Exception('message: WISH_STALE：別人剛回覆過這則許願單，請重新整理,');
-    }
-    final r = reply.trim().isEmpty ? null : reply.trim();
-    final changed = r != cur.wish.reply;
-    final now = DateTime.now();
-    final next = PlatformWish(
-      id: cur.wish.id, title: cur.wish.title, body: cur.wish.body, authorName: cur.wish.authorName,
-      status: status, reply: r, createdAt: cur.wish.createdAt,
-      repliedAt: changed ? now : cur.wish.repliedAt,
-      kind: cur.wish.kind, screen: cur.wish.screen, via: cur.wish.via,
-    );
-    final i = _adminOthers.indexWhere((x) => x.wish.id == cur.wish.id);
-    if (i >= 0) {
-      _adminOthers[i] = PlatformAdminWish(wish: next, storeId: cur.storeId, storeName: cur.storeName,
-          repliedAtRaw: next.repliedAt?.toUtc().toIso8601String());
-      return;
-    }
-    final list = _demoWishes[cur.storeId];
-    final j = list?.indexWhere((x) => x.id == cur.wish.id) ?? -1;
-    if (j >= 0) list![j] = next;
   }
 
   @override

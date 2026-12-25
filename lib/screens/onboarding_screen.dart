@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
@@ -14,6 +13,7 @@ import '../data/store_features.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/copy_text.dart';
 import '../widgets/number_field.dart';
 import '../widgets/booking_link_sheet.dart';
 import '../widgets/slug_input.dart';
@@ -879,10 +879,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: url));
-                          showMessage(context, '已複製訂位頁網址', above: _barKey);
-                        },
+                        onPressed: () => copyAndTell(context, url, '已複製訂位頁網址', above: _barKey),
                         icon: const Icon(Icons.copy, size: 18),
                         label: const Text('複製網址'),
                       ),

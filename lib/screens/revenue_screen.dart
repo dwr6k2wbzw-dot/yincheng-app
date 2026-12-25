@@ -14,6 +14,7 @@ import '../data/repository.dart';
 import '../data/revenue_stats.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/follow_biz_day.dart';
 import '../widgets/unsaved_guard.dart';
 import '../widgets/item_sections.dart';
 import '../widgets/month_switcher.dart';
@@ -45,7 +46,7 @@ class RevenueScreen extends StatefulWidget {
   State<RevenueScreen> createState() => _RevenueScreenState();
 }
 
-class _RevenueScreenState extends State<RevenueScreen> {
+class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
   late Future<_RevenueData> _future;
   /// 已載入的品項（依營業日快取，捲動回來不重抓）
   final _items = <DateTime, Future<List<ItemSale>>>{};
@@ -418,6 +419,13 @@ class _RevenueScreenState extends State<RevenueScreen> {
         _version++;
         _future = _load();
       });
+
+  // App 開著過了換日：停在這個月的換到新的月份，同一個月就重讀（「今天」、星期平均跟著換）
+  @override
+  void onBizDayChanged(DateTime was, DateTime now) {
+    if (!_started || !isMonthOf(_month, was)) return;
+    isMonthOf(_month, now) ? _reload() : _switchMonth(DateTime(now.year, now.month));
+  }
 
   void _switchMonth(DateTime m) {
     widget.onMonthChanged?.call(m);

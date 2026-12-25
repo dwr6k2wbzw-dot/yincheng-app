@@ -13,6 +13,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/store_features.dart';
 import 'package:yincheng_ops/screens/revenue_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -108,6 +109,7 @@ Future<_Repo> _open(WidgetTester tester,
   final repo = _Repo(ichef)
     ..ichefFails = fails
     ..empty = empty;
+  StoreFeatures.remember('s', store, null); // 功能開關照店的 id 記（ops 0291）
   final m = Membership(storeId: 's', storeName: store, role: Role.staff, displayName: '測試');
   await tester.pumpWidget(AppScope(
     state: AppState(repo),
@@ -123,6 +125,7 @@ Future<(_Repo, List<bool?>)> _openFromList(WidgetTester tester, _Repo repo) asyn
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final results = <bool?>[];
+  StoreFeatures.remember('s', '小城外', null);
   final m = Membership(storeId: 's', storeName: '小城外', role: Role.staff, displayName: '測試');
   await tester.pumpWidget(AppScope(
     state: AppState(repo),
@@ -305,7 +308,7 @@ void main() {
     expect(results, [null]);
   });
 
-  testWidgets('新增成功但讀回失敗：再按儲存先讀回那筆改成更新，不重複新增', (tester) async {
+  testWidgets('新增成功但讀回失敗：再按儲存先讀回那筆請他核對，之後是更新，不重複新增', (tester) async {
     final repo = await _open(tester, store: '小城外', ichef: 3000, empty: true);
     expect(find.text('登記營收'), findsOneWidget);
     // 假資料：iCHEF 現金 3000＋咖啡 500＝收款 3500＝酒水 3000＋咖啡 500
@@ -325,15 +328,23 @@ void main() {
     expect(repo.saved, isNull);
     expect(find.textContaining('避免重複新增'), findsOneWidget);
 
-    // 恢復後：先讀回取得那筆的 id，改成更新
+    // 恢復後再按一次：只把存好的那筆讀回來給他看、請他核對，這一下不存（不拿舊草稿蓋過去）
     repo.readFails = false;
+    await tester.pump(const Duration(seconds: 5)); // 等上一個提示收掉（提示會排隊）
+    await tester.pumpAndSettle();
     await tester.enterText(_field('咖啡'), '600');
-    await tester.enterText(_field('酒水'), '3000');
     await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('剛才的日結已存好'), findsOneWidget);
+    expect(repo.saved, isNull);
+    expect(tester.widget<TextField>(_field('咖啡')).controller!.text.replaceAll(',', ''), '500', reason: '換成存進去的數字');
+    // 之後改的都是更新那一筆
+    await tester.enterText(_field('咖啡'), '600');
+    await tester.tap(_saveButton());
     await tester.pumpAndSettle();
     expect(repo.inserts, 1, reason: '沒有第二次新增');
     expect(repo.saved?.id, 'new1');
-    expect(repo.saved?.coffee, 600, reason: '用畫面上新填的數字，不被讀回的舊值蓋掉');
+    expect(repo.saved?.coffee, 600);
     expect(repo.stored?.cash, 3600);
   });
 
@@ -360,6 +371,11 @@ void main() {
     expect(find.byType(DatePickerDialog), findsNothing, reason: '儲存／讀回中換日，A 日的回應會套到 B 日畫面');
 
     repo.readGate!.complete();
+    repo.readGate = null;
+    await tester.pumpAndSettle();
+    expect(find.textContaining('剛才的日結已存好'), findsOneWidget, reason: '先讀回 A 日那筆請他核對');
+    await tester.enterText(_field('咖啡'), '600');
+    await tester.tap(_saveButton());
     await tester.pumpAndSettle();
     expect(repo.inserts, 1);
     expect(repo.saves.last.id, 'new1');
@@ -443,7 +459,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final results = <bool?>[];
-    final m = Membership(storeId: 's', storeName: '小城外', role: Role.staff, displayName: '測試');
+    StoreFeatures.remember('s', '小城外', null);
+  final m = Membership(storeId: 's', storeName: '小城外', role: Role.staff, displayName: '測試');
     await tester.pumpWidget(AppScope(
       state: AppState(repo),
       child: MaterialApp(

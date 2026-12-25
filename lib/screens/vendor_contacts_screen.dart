@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../config.dart';
@@ -10,6 +9,7 @@ import '../data/vendor_rules.dart';
 import 'vendor_rules_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/copy_text.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
 import '../widgets/settings_path.dart';
@@ -206,10 +206,7 @@ class _VendorCard extends StatelessWidget {
   final List<String> aliases;
   final VoidCallback onTap;
 
-  Future<void> _copy(BuildContext context, String text, String what) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (context.mounted) showMessage(context, '已複製$what');
-  }
+  Future<void> _copy(BuildContext context, String text, String what) => copyAndTell(context, text, '已複製$what');
 
   @override
   Widget build(BuildContext context) {

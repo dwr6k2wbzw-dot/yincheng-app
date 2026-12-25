@@ -594,11 +594,6 @@ abstract class Repository {
 
   // 廠商銷貨單明細（小城外）
   Future<List<VendorSlip>> vendorSlips(String storeId, DateTime month);
-  /// 自動讀取失敗、需要確認的單據檔名
-  Future<List<String>> failedSlipFiles(String storeId);
-  /// 新增（id 為 null）或修改一張銷貨單：表頭＋品項一次存（只有老闆／店長）
-  Future<String> saveVendorSlip(String storeId, VendorSlip slip);
-  Future<void> deleteVendorSlip(String slipId);
 
   // 班表（同店成員可看；老闆／店長可改）
   Future<ShiftMonth> shiftMonth(String storeId, DateTime month);
@@ -902,20 +897,8 @@ abstract class Repository {
   Future<List<StaffImportBatch>> staffImports(String storeId);
   /// 停用這一批匯入的人（不刪除）；已經有打卡或薪資的人留著
   Future<StaffImportUndo> undoStaffImport(String batchId);
-  // 許願單（ops 0149，公版；只有老闆、店長）：寫一則送到平台待辦，平台回覆狀態和說明
-  /// 這家店的許願單（新的在前）
+  /// 這家店送過的需求單和平台的回覆（ops 0149、0267，公版；只有老闆、店長；新的在前）
   Future<List<PlatformWish>> platformWishes(String storeId);
-  /// 寫一則（每家店每個月最多 20 則），回傳 id
-  Future<String> createPlatformWish(String storeId, String title, String body);
-  // 平台回覆許願單（ops 0159，公版；只有平台管理者，後台在 app.platform_admins 加的人）
-  /// 我是不是平台管理者（不是、或資料庫還沒更新都回 false）
-  Future<bool> platformAdminMe();
-  /// 所有店的許願（新的在前，最多 500 則）
-  Future<List<PlatformAdminWish>> platformAdminWishes();
-  /// 各狀態有幾則
-  Future<Map<PlatformWishStatus, int>> platformAdminWishCounts();
-  /// 改狀態、寫回覆（回覆空白＝拿掉回覆）。畫面上看到的跟現在不同 → 丟 WISH_STALE
-  Future<void> platformAdminReply(PlatformAdminWish w, PlatformWishStatus status, String reply);
   // 店家接自己的 AI（ops 0157，公版；只有老闆）：金鑰存進加密保管庫，App 只拿得到末 4 碼
   /// 這家店目前的設定；null＝用平台內建的 AI
   Future<StoreAiSetting?> storeAiSetting(String storeId);

@@ -30,6 +30,7 @@ import 'shift_people_screen.dart';
 import 'staff_leave_todo.dart';
 import 'staff_screen.dart';
 import '../data/saas_words.dart';
+import '../widgets/follow_biz_day.dart';
 import '../widgets/read_only.dart';
 import '../widgets/special_leave_sheet.dart';
 import '../data/schedule_publish.dart';
@@ -98,7 +99,7 @@ class _Col {
 const _weekViewPref = 'schedule_week_view';
 
 
-class _ScheduleScreenState extends State<ScheduleScreen> {
+class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
   // 營業日那個月（每月 1 號凌晨 6 點前還在上個月最後一天的班：先看到那個月、「今天」卡片才在）
   late DateTime _month = scheduleStartMonth(widget.membership.storeId);
   int _week = 0; // 第幾週（0 起算，以週日為一週開始）
@@ -628,6 +629,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _data = null; // 新月份的資料回來以前先轉圈，不拿舊月份的資料配新月份的日期
     _setup = null;
     _week = _weekOf(bizToday());
+    _reload();
+  }
+
+  // App 開著過了換日：停在這個月的跟著換到新的今天（跨月就換到新的月份），「今天」卡片、「你的下一班」重讀；
+  // 自己切到別的月份看的不動，只更新下一班
+  @override
+  void onBizDayChanged(DateTime was, DateTime now) {
+    if (!_started) return;
+    if (!isMonthOf(_month, was)) {
+      if (_data case final d?) _loadNext(d);
+      return;
+    }
+    if (_weekStart == sundayOf(was)) _weekStart = sundayOf(now);
+    if (!isMonthOf(_month, now)) {
+      _shiftMonth((now.year - _month.year) * 12 + now.month - _month.month);
+      return;
+    }
+    if (_week == _weekOf(was)) _week = _weekOf(now);
     _reload();
   }
 
