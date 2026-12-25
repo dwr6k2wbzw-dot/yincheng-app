@@ -127,7 +127,7 @@ void main() {
       await tester.tap(find.byKey(const Key('sp-save')));
       await _settle(tester);
       expect(find.text('有 1 組客人已經訂了'), findsOneWidget, reason: '22:00 的不受影響');
-      expect(find.textContaining('早 先生'), findsOneWidget);
+      expect(find.textContaining('早\u00a0先生'), findsOneWidget); // 名字和稱呼中間是不換行的空格
       expect(find.textContaining('19:00～20:00 不收網路訂位，這組要怎麼處理？'), findsOneWidget);
       await tester.tap(find.byKey(const Key('booked-keep')));
       await _settle(tester);
@@ -187,7 +187,10 @@ void main() {
     await tester.pump();
     await tester.enterText(find.widgetWithText(TextField, '姓名'), '包場的那組');
     await tester.tap(find.widgetWithText(FilledButton, '新增訂位'));
-    await _settle(tester);
+    // 問的時候後面的按鈕還在轉圈圈，不能等畫面靜止
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('這個時段不收網路訂位'), findsOneWidget);
     expect(find.textContaining('20:30 這個時段不收網路訂位（樓上包場）'), findsOneWidget);
     await tester.tap(find.text('還是新增'));

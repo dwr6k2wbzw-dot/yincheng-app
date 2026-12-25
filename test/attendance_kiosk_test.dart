@@ -220,6 +220,7 @@ void reviewTests() {
     testWidgets('原始紀錄審核成功後，出勤分頁的合計跟著更新', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(1200, 2000);
+      tester.view.devicePixelRatio = 1; // 整份清單都畫得到，不用捲
       addTearDown(tester.view.reset);
 final repo = DemoRepository();
       await tester.runAsync(() => repo.signIn('owner@x', 'x'));

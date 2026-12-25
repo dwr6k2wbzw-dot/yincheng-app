@@ -96,7 +96,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('手續費率填錯在畫面上說明；填對存起來', (tester) async {
+  testWidgets('手續費率填錯在畫面上說明；填對、選從哪個月開始才存', (tester) async {
     final repo = await _open(tester, 'demo-new');
     final rate = find.widgetWithText(TextField, '刷卡手續費率');
     await tester.enterText(rate, 'abc');
@@ -104,11 +104,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('手續費率請填 0～100'), findsOneWidget);
     await tester.enterText(rate, '1.91');
-    await tester.enterText(find.widgetWithText(TextField, '損益表抬頭'), '一店');
     await tester.tap(find.widgetWithText(FilledButton, '儲存'));
     await tester.pumpAndSettle();
+    expect(await repo.cardFeeRate('demo-new'), 0.02, reason: '還沒選從哪個月開始（ops 0288），先不存');
+    await tester.tap(find.byKey(const Key('from-this-month')));
+    await tester.pumpAndSettle();
     expect(await repo.cardFeeRate('demo-new'), closeTo(0.0191, 1e-9));
-    expect(await repo.plTitle('demo-new'), '一店');
   });
 
   testWidgets('新增每月固定支出：送出中連按不會重複新增', (tester) async {

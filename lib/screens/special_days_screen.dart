@@ -87,13 +87,19 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
       await cancelBooked(context, _repo, store, booked,
           saved: plan.skipped.isEmpty ? '已儲存' : '已儲存。${dayRunsText(plan.skipped)}本來就不開放，沒有動');
       if (!mounted) return;
-      setState(() => _future = _load());
+      setState(() {
+        _future = _load();
+      });
     } catch (e) {
       if (!mounted) return;
       if (saved == 0) return showMessage(context, friendlyError(e), error: true);
       final all = [for (final x in plan.save) x.day];
       await cancelBookedPartly(context, _repo, store, booked, done: all.take(saved).toList(), left: all.skip(saved).toList());
-      if (mounted) setState(() => _future = _load());
+      if (mounted) {
+        setState(() {
+          _future = _load();
+        });
+      }
     }
   }
 
@@ -114,7 +120,9 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
       if (!mounted) return;
       await cancelBooked(context, _repo, store, booked, saved: weeklyOff ? '已刪除，這天照每週公休' : '已刪除，這天照平常開放');
       if (!mounted) return;
-      setState(() => _future = _load());
+      setState(() {
+        _future = _load();
+      });
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }

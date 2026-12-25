@@ -35,6 +35,8 @@ for i, (args, f) in enumerate(jobs):
     fails = sorted({re.sub(r'^[0-9:]+ \+\d+( ~\d+)?( -\d+)?: ', '', l)[:200] for l in lines if l.endswith('[E]')})
     why, left = [], 0
     for l in lines:
+        if re.search(r'_test\.dart \d+:\d+', l) and not left:
+            why.append(l.strip()[:120])
         left = 9 if l.startswith('The following') or l.lstrip().startswith(('Expected:', 'TimeoutException', 'Error:')) else left
         if left:
             why.append(l.strip()[:240])
