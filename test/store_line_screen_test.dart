@@ -43,7 +43,7 @@ class _Repo extends DemoRepository {
 
 Future<_Repo> _open(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(390 * 3, 1800 * 3);
+  tester.view.physicalSize = const Size(390 * 3, 6000 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final repo = _Repo();

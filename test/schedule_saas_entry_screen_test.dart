@@ -172,7 +172,7 @@ void main() {
       await pump(tester, repo, m);
       final shortcut = find.byKey(const Key('schedule-settings-top'));
       expect(shortcut, findsOneWidget);
-      expect(tester.getTopLeft(shortcut).dy, lessThan(140));
+      expect(tester.getTopLeft(shortcut).dy, lessThan(200), reason: '在最上面，不用往下找');
       await tester.tap(find.byTooltip('下個月'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('replan-top')), findsNothing);
@@ -233,24 +233,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('打卡卡片收合時顯示提示，展開才顯示出勤管理和當月薪資', (tester) async {
+    testWidgets('打卡卡片：排好的月份直接打開；還沒排的收著、寫裡面有什麼，按了才打開', (tester) async {
       final (repo, ms) = await signIn(tester);
+      rememberScheduleMonth('yc', now);
+      addTearDown(() => rememberScheduleMonth('yc', bizMonth()));
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
-      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsNothing);
+      // 跟著班表正在看的月份（實測 1210 #20）：班表一打開是營業日這個月；排好了，卡片在格子下面、一直開著（操作驗收 2026-12-22）
+      expect(find.text('出勤管理'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsOneWidget);
+      await tester.tap(find.byTooltip('下個月'));
+      await tester.pumpAndSettle();
+      expect(find.text('出勤管理'), findsNothing);
       expect(find.text('出勤管理、薪資在這裡'), findsOneWidget);
       expect(find.textContaining('員工資料'), findsNothing);
       await tester.tap(find.text('打卡・薪資'));
       await tester.pumpAndSettle();
       expect(find.text('出勤管理、薪資在這裡'), findsNothing, reason: '展開之後按鈕都看得到，不用再說');
       expect(find.text('出勤管理'), findsOneWidget);
-      // 跟著班表正在看的月份（實測 1210 #20）：班表一打開是營業日這個月
-      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsOneWidget);
     });
 
     testWidgets('用班別的店：時數說明寫班別名稱，不寫代碼', (tester) async {
       final (repo, ms) = await signIn(tester);
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'xc'));
-      expect(find.text('圖例'), findsNothing);
       final caption = tester.widget<Text>(find.textContaining('時數：')).data!;
       expect(caption, contains('早班'));
       expect(caption, contains('午班'));

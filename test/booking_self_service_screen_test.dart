@@ -95,6 +95,8 @@ Future<ReservationSpecialDay> _special(WidgetTester tester, DemoRepository repo,
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
+  // 示範資料會把訂位寫進瀏覽器：先換成假的，不然第一項會一直等
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('特殊日期', () {
     testWidgets('改成只關幾個時段：先問關掉那幾個時段的客人，存了清單上寫得出來', (tester) async {

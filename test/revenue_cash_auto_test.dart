@@ -13,6 +13,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/store_features.dart';
 import 'package:yincheng_ops/screens/revenue_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -108,6 +109,7 @@ Future<_Repo> _open(WidgetTester tester,
   final repo = _Repo(ichef)
     ..ichefFails = fails
     ..empty = empty;
+  StoreFeatures.remember('s', store, null); // 功能開關照店的 id 記（ops 0291）
   final m = Membership(storeId: 's', storeName: store, role: Role.staff, displayName: '測試');
   await tester.pumpWidget(AppScope(
     state: AppState(repo),
@@ -123,6 +125,7 @@ Future<(_Repo, List<bool?>)> _openFromList(WidgetTester tester, _Repo repo) asyn
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final results = <bool?>[];
+  StoreFeatures.remember('s', '小城外', null);
   final m = Membership(storeId: 's', storeName: '小城外', role: Role.staff, displayName: '測試');
   await tester.pumpWidget(AppScope(
     state: AppState(repo),
@@ -443,7 +446,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final results = <bool?>[];
-    final m = Membership(storeId: 's', storeName: '小城外', role: Role.staff, displayName: '測試');
+    StoreFeatures.remember('s', '小城外', null);
+  final m = Membership(storeId: 's', storeName: '小城外', role: Role.staff, displayName: '測試');
     await tester.pumpWidget(AppScope(
       state: AppState(repo),
       child: MaterialApp(

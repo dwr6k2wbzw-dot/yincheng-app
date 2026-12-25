@@ -45,6 +45,13 @@ Future<DemoRepository> _open(WidgetTester tester, String storeId,
   tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+  // 新版 Flutter 的提醒：卡片有底色，裡面那一列按下去的水波紋會被蓋住；只有除錯時才會跳，不影響這裡要看的
+  final old = FlutterError.onError;
+  FlutterError.onError = (d) {
+    if (d.exceptionAsString().contains('ink splashes may be invisible')) return;
+    old?.call(d);
+  };
+  addTearDown(() => FlutterError.onError = old);
   final repo = given ?? DemoRepository();
   final m = Membership(
       storeId: storeId, storeName: '示範小館', role: Role.owner, displayName: '示範');
