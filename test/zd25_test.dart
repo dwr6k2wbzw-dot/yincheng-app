@@ -19,12 +19,12 @@ PosOrder _order(DateTime? pickup) =>
 void main() {
   test('ZD25-02 半夜的訂位寫真的到店那一天，跨月、跨年都對', () {
     final today = DateTime(2026, 12, 25);
-    String t(DateTime d, String h) => reservationWhenText(_res(d, h), today);
+    String t(DateTime d, String h) => [reservationWhenText(_res(d, h), today), ?reservationNightText(_res(d, h))].join('・');
     expect(t(DateTime(2026, 12, 28), '19:00'), '12/28（一） 19:00');
     expect(t(DateTime(2026, 12, 28), '23:59'), '12/28（一） 23:59');
-    expect(t(DateTime(2026, 12, 28), '00:00'), '12/29（二） 00:00 凌晨（12/28 那晚的訂位）');
-    expect(t(DateTime(2026, 12, 31), '00:30'), '2027/1/1（五） 00:30 凌晨（12/31 那晚的訂位）');
-    expect(t(DateTime(2027, 1, 1), '00:30'), '2027/1/2（六） 00:30 凌晨（1/1 那晚的訂位）');
+    expect(t(DateTime(2026, 12, 28), '00:00'), '12/29（二） 00:00 凌晨・12/28 那晚的訂位');
+    expect(t(DateTime(2026, 12, 31), '00:30'), '2027/1/1（五） 00:30 凌晨・12/31 那晚的訂位');
+    expect(t(DateTime(2027, 1, 1), '00:30'), '2027/1/2（六） 00:30 凌晨・1/1 那晚的訂位');
     expect(t(DateTime(2026, 12, 31), '05:59'), startsWith('2027/1/1'));
     expect(t(DateTime(2026, 12, 31), '06:00'), '12/31（四） 06:00');
   });

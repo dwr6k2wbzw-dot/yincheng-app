@@ -113,7 +113,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('res-search-input')), '夜 先');
       await _settle(tester);
       expect(find.textContaining('${next.month}/${next.day}（'), findsOneWidget);
-      expect(find.textContaining('00:30 凌晨（${day.month}/${day.day} 那晚的訂位）'), findsOneWidget);
+      expect(find.textContaining('${day.month}/${day.day} 那晚的訂位・夜 先生・2 位'), findsOneWidget);
       await tester.tap(find.textContaining('00:30 凌晨'));
       await _settle(tester);
       expect(find.text('修改訂位內容'), findsOneWidget);
