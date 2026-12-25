@@ -19,7 +19,7 @@ PosOrder _order(DateTime? pickup) =>
 void main() {
   test('ZD25-02 半夜的訂位寫真的到店那一天，跨月、跨年都對', () {
     final today = DateTime(2026, 12, 25);
-    String t(DateTime d, String h) => [reservationWhenText(_res(d, h), today), ?reservationNightText(_res(d, h))].join('・');
+    String t(DateTime d, String h) => [reservationWhenText(_res(d, h), today), if (reservationNightText(_res(d, h)) case final n?) n].join('・');
     expect(t(DateTime(2026, 12, 28), '19:00'), '12/28（一） 19:00');
     expect(t(DateTime(2026, 12, 28), '23:59'), '12/28（一） 23:59');
     expect(t(DateTime(2026, 12, 28), '00:00'), '12/29（二） 00:00 凌晨・12/28 那晚的訂位');

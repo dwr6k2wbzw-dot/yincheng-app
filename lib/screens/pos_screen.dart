@@ -2017,7 +2017,7 @@ class _PosScreenState extends State<PosScreen>
         context: context,
         builder: (c) => AlertDialog(
           title: Text('第 ${o.number} 號還沒到時間'),
-          content: Text('客人 ${posWhenText(at)} 才來拿。確定已經做好了嗎？'),
+          content: Text('客人${posWhenText(at)} 才來拿。確定已經做好了嗎？'),
           actions: [
             TextButton(key: const Key('pos-early-done'), onPressed: () => Navigator.pop(c, true), child: const Text('已經做好了')),
             FilledButton(key: const Key('pos-early-keep'), onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
