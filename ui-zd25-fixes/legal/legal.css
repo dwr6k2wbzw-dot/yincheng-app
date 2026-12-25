@@ -1,0 +1,27 @@
+/* 掌櫃 條款頁（服務條款、隱私權政策、資料處理約定）：米色紙面＋墨黑字＋一點朱紅，好讀優先 */
+:root { --ink: #141210; --paper: #EFE7D8; --sheet: #F7F2E8; --red: #B32A1E; --muted: #6B6458; --line: #D9CFBD; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 16px/1.85 "Noto Sans TC", "PingFang TC", "Heiti TC", system-ui, sans-serif; }
+.wrap { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+.mark { display: flex; align-items: center; gap: .6rem; font-weight: 700; letter-spacing: .08em; }
+.mark i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--red); display: inline-block; }
+h1 { font-size: 1.75rem; line-height: 1.35; margin: 1.6rem 0 .4rem; letter-spacing: .02em; }
+.meta { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+.draft { background: var(--sheet); border-left: 3px solid var(--red); padding: .9rem 1rem; margin: 0 0 2rem; font-size: .95rem; }
+nav.docs { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; font-size: .95rem; margin: 0 0 2rem; }
+nav.docs a { color: var(--ink); }
+nav.docs a[aria-current] { color: var(--red); font-weight: 700; text-decoration: none; }
+h2 { font-size: 1.15rem; margin: 2.4rem 0 .6rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+h2 small { color: var(--red); font-weight: 700; margin-right: .5rem; }
+p, li { margin: .5rem 0; }
+ol, ul { padding-left: 1.4rem; }
+table { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: .55rem .5rem; border-bottom: 1px solid var(--line); }
+th { font-weight: 700; white-space: nowrap; }
+a { color: var(--red); text-underline-offset: .2em; }
+.tbd { background: #F3DCD6; padding: 0 .25rem; border-radius: 3px; }
+footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
+@media (max-width: 480px) { body { font-size: 15.5px; } h1 { font-size: 1.5rem; } th { white-space: normal; } }
+@media print { body { background: #fff; } .draft { border-color: #000; } nav.docs { display: none; } }
