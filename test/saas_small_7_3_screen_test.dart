@@ -247,13 +247,14 @@ void main() {
     });
 
     testWidgets('員工名單點店長：有「加他當老闆、把店交給他」；正職沒有', (tester) async {
-      final repo = _Repo()..others = [_person('u2', '阿長', Role.manager), _person('u3', '阿正', Role.staff)];
+      // 代號不要用 u2、u3：示範版把它們連到班表上的人了
+      final repo = _Repo()..others = [_person('x2', '阿長', Role.manager), _person('x3', '阿正', Role.staff)];
       await _pump(tester, repo, (m) => StaffScreen(membership: m));
-      await _key(tester, 'staff-member-u3');
+      await _key(tester, 'staff-member-x3');
       expect(find.byKey(const Key('staff-sheet-owner')), findsNothing);
       await tester.tapAt(const Offset(10, 10));
       await _settle(tester);
-      await _key(tester, 'staff-member-u2');
+      await _key(tester, 'staff-member-x2');
       await _key(tester, 'staff-sheet-owner', 4);
       expect(find.byType(StoreOwnerScreen), findsOneWidget);
       await _end(tester);
