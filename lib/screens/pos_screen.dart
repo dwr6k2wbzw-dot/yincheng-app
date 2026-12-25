@@ -1971,6 +1971,7 @@ class _PosScreenState extends State<PosScreen>
           f();
         }
 
+        const pad = EdgeInsets.symmetric(horizontal: 8); // 三顆排一排：小手機上「分開付」才不會被擠小
         Widget b(String key, String text, VoidCallback f, {bool filled = false, int flex = 1}) => Expanded(
               flex: flex,
               child: ReadOnlyGate(
@@ -1978,8 +1979,16 @@ class _PosScreenState extends State<PosScreen>
                 child: SizedBox(
                   height: 52,
                   child: filled
-                      ? FilledButton(key: Key(key), onPressed: () => run(f), child: FittedBox(fit: BoxFit.scaleDown, child: Text(text)))
-                      : OutlinedButton(key: Key(key), onPressed: () => run(f), child: FittedBox(fit: BoxFit.scaleDown, child: Text(text))),
+                      ? FilledButton(
+                          key: Key(key),
+                          style: FilledButton.styleFrom(padding: pad),
+                          onPressed: () => run(f),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(text)))
+                      : OutlinedButton(
+                          key: Key(key),
+                          style: OutlinedButton.styleFrom(padding: pad),
+                          onPressed: () => run(f),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(text))),
                 ),
               ),
             );
