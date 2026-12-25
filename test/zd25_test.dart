@@ -11,7 +11,7 @@ import 'package:yincheng_ops/data/subscription.dart';
 import 'package:yincheng_ops/services/export_xlsx.dart';
 
 Reservation _res(DateTime day, String time) => Reservation(
-    id: 'r', date: day, time: time, party: 2, name: '測試', phone: '', status: 'confirmed', source: 'app');
+    id: 'r', date: day, time: time, party: 2, name: '測試', phone: '', status: 'confirmed', source: 'app', createdAt: DateTime.utc(2026, 12, 1));
 
 PosOrder _order(DateTime? pickup) =>
     PosOrder(id: 'o', bizDate: DateTime(2026, 12, 25), number: 6, total: 140, createdAt: DateTime.utc(2026, 12, 25, 6), pickupAt: pickup);
