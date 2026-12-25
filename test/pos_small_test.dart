@@ -302,7 +302,7 @@ void main() {
     test('不接：只動還在等接單的', () async {
       final (repo, store) = await shop();
       final open = (await repo.posOrders(store, DateTime(2026))).firstWhere((o) => o.status == 'open');
-      expect(await repo.posRejectOrders(store, [open.id], '亂點的'), isEmpty);
+      expect(await repo.posRejectOrders(store, [open], '亂點的'), isEmpty);
     });
   });
 }

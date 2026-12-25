@@ -3750,7 +3750,7 @@ class _PosScreenState extends State<PosScreen>
           PopupMenuItem(key: const Key('pos-reject-all-item'), value: 'rejectAll', enabled: !_busy, child: Text('等接單的都不接（${_pending.length} 張）')),
       ];
 
-  /// 不接：按一下選原因就好；別台剛接了、客人自己取消了的不動
+  /// 不接：按一下選原因就好；選原因的時候別台接了、改了，客人自己取消了的不動，照最新的再看一次
   Future<void> _reject(List<PosOrder> all) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     final list = [...all.take(200)];
@@ -3758,13 +3758,14 @@ class _PosScreenState extends State<PosScreen>
     final reason = await askPosReject(context, list);
     if (reason == null || !mounted) return;
     await _act(() async {
-      final gone = await _repo.posRejectOrders(_store, [for (final o in list) o.id], reason);
+      final gone = await _repo.posRejectOrders(_store, list, reason);
       if (!mounted) return;
       final kept = list.length - gone.length, one = list.length == 1;
       if (gone.isEmpty) {
-        return _say(one ? '第 ${list.first.number} 號剛剛有人處理了，這次沒有動' : '這幾張剛剛都有人處理了', color: AppColors.warn, icon: Icons.info_outline);
+        return _say(one ? '第 ${list.first.number} 號剛剛有人處理或改過，沒有動，請看最新的' : '這幾張剛剛都有人處理或改過，沒有動，請看最新的',
+            color: AppColors.warn, icon: Icons.info_outline);
       }
-      _say(one ? '第 ${list.first.number} 號不接了' : '${gone.length} 張都不接了${kept > 0 ? '，$kept 張剛剛有人處理了' : ''}');
+      _say(one ? '第 ${list.first.number} 號不接了' : '${gone.length} 張不接了${kept > 0 ? '，$kept 張剛剛有人處理或改過，沒有動' : ''}');
     });
   }
 
