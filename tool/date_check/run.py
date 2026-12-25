@@ -37,19 +37,24 @@ def dates(month=None):
 
 
 def patch():
-    n = 0
+    n, need = 0, set()
     (ROOT / 'lib/zg_now.dart').write_text(CLOCK, encoding='utf-8')
     for f in [*ROOT.glob('lib/**/*.dart'), *ROOT.glob('test/**/*.dart')]:
         s = f.read_text(encoding='utf-8')
         if 'DateTime.now()' not in s or f.name == 'zg_now.dart':
             continue
-        s = s.replace('DateTime.now()', 'zgNow()')
+        f.write_text(s.replace('DateTime.now()', 'zgNow()'), encoding='utf-8')
+        # part 檔自己不能寫 import，加在它的主檔（Codex P1）
+        part = re.search(r"^part of\s+'([^']+)';", s, re.M)
+        need.add((f.parent / part.group(1)).resolve() if part else f)
+        n += 1
+    for f in need:
+        s = f.read_text(encoding='utf-8')
         # 接在最後一個 import 後面；沒有 import 的放在 library 或檔案最前面
         at = [m.end() for m in re.finditer(r"^import\s[^;]*;[^\n]*\n", s, re.M)]
         lib = re.search(r'^library[^;]*;\n', s, re.M)
         pos = at[-1] if at else lib.end() if lib else 0
         f.write_text(s[:pos] + "import 'package:yincheng_ops/zg_now.dart';\n" + s[pos:], encoding='utf-8')
-        n += 1
     print(f'換了 {n} 個檔案的時鐘')
 
 
