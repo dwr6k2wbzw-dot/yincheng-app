@@ -14,6 +14,7 @@ import '../data/vendor_check_service.dart';
 import '../data/vendor_rules.dart';
 import '../data/vendor_ticks.dart';
 import '../theme.dart';
+import '../widgets/follow_biz_day.dart';
 import '../widgets/salary_confirm.dart';
 import '../widgets/common.dart';
 import '../widgets/dot_leader.dart';
@@ -97,7 +98,7 @@ class _LedgerData {
   List<_Vendor> owing = const [], lastOwing = const [];
 }
 
-class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
+class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay {
   late DateTime _month;
   Future<_LedgerData>? _future;
 
@@ -127,6 +128,14 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     }
     overviewDataChanged.addListener(_onDataChanged);
     ledgerMonthRequest.addListener(_onMonthRequest);
+  }
+
+  // App 開著過了換日、到了新的月份：停在「上個月的帳」的，換到新的上個月；自己切到別的月份看的不動
+  @override
+  void onBizDayChanged(DateTime was, DateTime now) {
+    if (_future == null || isMonthOf(was, now) || !isMonthOf(_month, DateTime(was.year, was.month - 1))) return;
+    _month = DateTime(now.year, now.month - 1);
+    _reload();
   }
 
   // 點了「月結廠商請重新核對」的通知：切到那個月（ops 0342）

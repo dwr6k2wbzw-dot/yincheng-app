@@ -91,14 +91,14 @@ void main() {
     await tester.tap(find.text('進階：換模型（不用動也可以）'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '模型'), findsOneWidget);
-    expect(find.text('gpt-5-mini'), findsWidgets);
+    expect(find.text('gpt-6.1-terra'), findsWidgets);
   });
 
   testWidgets('測試連線、改回平台時斷線：按鈕放開、顯示原因', (tester) async {
     await _open(tester,
         setting: StoreAiSetting(
             provider: StoreAiProvider.openai,
-            model: 'gpt-5-mini',
+            model: 'gpt-6.1-terra',
             keyLast4: 'ABCD',
             verifiedAt: DateTime(2026, 11, 27)));
     await tester.tap(find.text('測試連線'));

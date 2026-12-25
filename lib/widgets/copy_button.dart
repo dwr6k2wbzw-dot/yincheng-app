@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
+import 'copy_text.dart';
 
 /// 對話框裡的「複製」按鈕：按了之後按鈕自己改寫「已複製」2 秒。
 /// 對話框裡用提示條，提示條會跑到對話框半透明的遮罩底下、看不清楚（第四批驗收 2026-12-03）。
@@ -35,8 +36,9 @@ class _CopyButtonState extends State<CopyButton> {
   Timer? _reset;
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.text));
+    final ok = await copyText(widget.text);
     if (!mounted) return;
+    if (!ok) return showCopyByHand(context, widget.text);
     setState(() => _done = true);
     _reset?.cancel();
     _reset = Timer(const Duration(seconds: 2), () {

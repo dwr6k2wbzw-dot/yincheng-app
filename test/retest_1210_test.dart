@@ -97,6 +97,7 @@ void main() {
   test('示範 AI：賺多少寫算式、誰工時最多照時數排', () async {
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'demo');
+    repo.assistantToday = () => DateTime(bizMonth().year, bizMonth().month, 0); // 上個月最後一天：1 號還沒有營收，那天就會失敗
     final a = await repo.askAssistant('yc', '這個月賺多少？', const []);
     expect(a.answer, allOf(contains('算法：營收'), contains('本月損益')));
     final b = await repo.askAssistant('yc', '誰工時最高', const []);

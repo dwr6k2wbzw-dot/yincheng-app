@@ -152,7 +152,7 @@ void main() {
   });
 
   testWidgets('月合計：每天的加上另計的活動收入，跟總覽同一個數字；平均只算每天的（兩家店也有，老闆 2026-12-22）', (tester) async {
-    await _pump(tester, event: 500);
+    final repo = await _pump(tester, event: 500);
     Finder on(String t) => find.descendant(of: _total, matching: find.text(t));
     expect(on('本月營收'), findsOneWidget);
     expect(on(ntd(1611)), findsOneWidget);
@@ -164,7 +164,9 @@ void main() {
     await tester.tap(find.byTooltip('上個月'));
     await tester.pumpAndSettle();
     expect(on('${_prev.month} 月營收'), findsOneWidget);
-    expect(on(ntd(2722)), findsOneWidget);
+    // 照假資料加總：1 月的「上個月」就是去年 12 月，兩筆假資料在同一個月（原本寫死 2722，整個 1 月都會失敗）
+    final prev = repo.entries.where((e) => e.bizDate.year == _prev.year && e.bizDate.month == _prev.month).fold<double>(0, (a, e) => a + e.received);
+    expect(on(ntd(prev + 500)), findsOneWidget);
   });
 
   testWidgets('活動收入讀不到：說合計讀不到，不能少算了還當成對的；下拉重讀就好（Codex P2）', (tester) async {

@@ -1009,6 +1009,17 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     } finally { $('board').removeAttribute('aria-busy'); $('store').removeAttribute('aria-busy'); if (view === 'stores') $('refresh').disabled = false; }
   }
 
+  // 登入失敗照原因說：原本不管什麼原因都寫「Email 或密碼不對」，斷線、試太多次也叫人改密碼（程式碼檢查 2026-12-25）
+  function signinError(e) {
+    var code = e.code || '', msg = String(e.message || '');
+    if (/^invalid_(credentials|grant)$/.test(code) || /invalid login credentials/i.test(msg)) return 'Email 或密碼不對';
+    if (code === 'email_not_confirmed' || /not confirmed/i.test(msg)) return '這個 Email 還沒驗證';
+    if (e.status === 429 || /^over_/.test(code)) return '試太多次了，請等幾分鐘再試';
+    if (/captcha/i.test(code + msg)) return '登入前的機器人驗證擋下來了，這一頁還不支援';
+    if (e.name === 'AuthRetryableFetchError' || !e.status) return '連不上，請檢查網路再試一次';
+    return '登入沒成功，請再試一次';
+  }
+
   $('signinForm').addEventListener('submit', async function (ev) {
     ev.preventDefault();
     var email = $('email').value.trim(), pw = $('password').value, note = $('signinNote'), btn = $('signinBtn');
@@ -1018,7 +1029,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     btn.disabled = true; btn.textContent = '登入中…';
     var r = await sb.auth.signInWithPassword({ email: email, password: pw });
     btn.disabled = false; btn.textContent = '登入';
-    if (r.error) { note.textContent = /confirm/i.test(r.error.message) ? '這個 Email 還沒驗證' : 'Email 或密碼不對'; $('password').focus(); return; }
+    if (r.error) { note.textContent = signinError(r.error); $('password').focus(); return; }
     $('password').value = '';
     load();
   });
@@ -1067,7 +1078,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-23a';
+  var ADMIN_VERSION = '2026-12-25a';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });

@@ -199,7 +199,7 @@ void main() {
 
     test('範例酒吧的月合計＝每日營收加總；進貨成本率照進貨算', () async {
       final repo = await signIn('owner@demo');
-      final now = DateTime.now();
+      final now = bizMonth(); // 營業日的月份：1 號半夜還在上個月，那個月還沒過完
       for (final m in [
         DateTime(now.year, now.month - 1),
         DateTime(now.year, now.month - 2)
@@ -224,7 +224,7 @@ void main() {
     test('AI 助理在範例酒吧照範例資料回答', () async {
       final repo = await signIn('owner@demo');
       final a = await repo.askAssistant('yc', '這個月成本率多少', const []);
-      expect(a.answer, contains('${DateTime.now().month} 月'));
+      expect(a.answer, contains('${bizMonth().month} 月'));
     });
 
     test('出勤：確認過的打卡不再列在待確認', () async {

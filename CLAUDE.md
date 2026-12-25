@@ -164,7 +164,7 @@
   - **客人頁、同意頁、平台後台**（`tool/book`、`tool/order`、`tool/call`、`tool/connect`、`tool/seo/zg-admin.html`）跟 App 同一個網址：顯示任何店家、客人打的字一律先跳脫（`esc()`），網址只收 `https://`。發佈時最後一步 `tool/csp.py` 加上安全規則，瀏覽器只准執行頁面自己的程式：**不能寫 `onclick=` 這種標籤上的程式、不能從外面的網站載程式**（要用就放進 repo），`csp.py` 之後不能再改 HTML。兩家店的訂位頁沒有加（有 GA）。檢查 `node tool/book_check/xss_check.cjs`（PR 檢查的 `page-security`，每個欄位都會塞攻擊碼，新增欄位不用另外寫）。
   - App 裡打開網址走 `openExternal`／`goTo`（`lib/data/safe_link.dart` 只放行安全的網址）。
   - 這個 repo 公開：Actions 的附件、紀錄誰都看得到。工作之間傳店家的內容要先加密（`claude-change.yml` 的 `SEAL_KEY`），紀錄不印內容。
-  - 套件和 Flutter 固定版本：`pubspec.lock` 進 repo，5 個 workflow 寫 `flutter-version`；要升級時一起改、跑完檢查再上。外部動作（`subosito/flutter-action`）鎖定到 commit。
+  - 套件和 Flutter 固定版本：`pubspec.lock` 進 repo，6 個 workflow 寫 `flutter-version`（含 date-check.yml）；要升級時一起改、跑完檢查再上。外部動作（`subosito/flutter-action`）鎖定到 commit。
   - LINE 群組問得到什麼（ops 0350）：公版 `lineGroupScopeText`（`lib/data/line_bind.dart`）要跟資料庫 `line_ai_query` 一致。
 - 薪資：在職天數、國定假日上班、時薪日薪的加班、勞退自提（老闆 2026-12-23，ops 0360，兩家店和公版）：算法在 `lib/data/payroll.dart`（`payrollTotal`、`classifyPayDays`、`payrollPensionDue`），跟資料庫 `tests/360_payroll_rules.sql` 同一組數字，改一邊要改另一邊；示範版照同一套（`demo_repository.dart` 的 `_payDraft`）。
   - 國定假日上班加倍還是不加發由店家選（薪資頁、設定 → 薪資設定 `askPayrollHoliday`，月薪和時薪日薪分開），修改頁每一天可以單獨選或調到別天。**老闆：畫面、薪資單不放國定假日的提醒或說明，給店家自行決定，之後也不要加。** 存的時候帶打開視窗時看到的設定（`setPayrollHoliday(seen:)`），別台先改過就不存、換成最新的。
@@ -195,6 +195,13 @@
   - 日薪扣不扣勞健保一律問 `insuredPayType()`（公版扣、兩家店不扣），不要自己寫 `payType != 'daily'`。
   - 讀 Excel 一律用 `readXlsxCells`（`lib/services/reservation_xlsx.dart`，底下是 `xlsx_cells.dart`）：別的系統匯出的檔案路徑、樣式常常怪怪的，直接給套件會丟英文錯誤。
   - 上傳、匯入這類網頁功能的瀏覽器測試：把 `globalContext['ycPickFile']`／`['ycSaveFile']` 換成假的就能測（`test/saas_small_7_3_screen_test.dart`、`test/books_saas_screen_test.dart`）。
+- 第 8 批「程式碼檢查」（老闆 2026-12-25 選的；ops 0373，全部在 ops `docs/handover/功能紀錄.md`「程式碼檢查要修的 17 件」），之後會踩到的：
+  - **測試不要寫死日期**：`.github/workflows/date-check.yml`「日期預演」每月 20 號把時鐘撥到下個月（1 號半夜、1 號中午、月中、最後一天）跑一次 pr-check.yml 的測試，失敗會寄信；手動執行可以指定月份，改到它自己或 `tool/date_check/` 的 PR 也會跑。`tool/date_check/run.py` 只在 CI 用（會把 lib、test 的 `DateTime.now()` 換掉）。原本有兩項寫死 2027/1，整個 1 月 App 都上不了新版。
+  - 畫面一打開看哪個月，一律 `bizMonth()`（營業日的月份），不要用日曆月：每月 1 號半夜還在上個月最後一天的班。
+  - 停在「今天」「這個月」的畫面用 `FollowBizDay`（`lib/widgets/follow_biz_day.dart`）：App 開著過了換日，自己換到新的一天；`onBizDayChanged` 裡先看是不是停在原本的今天／這個月，自己切走的不要動。測試換 `followBizDayClock`。
+  - 複製一律走 `copyText`／`copyAndTell`（`lib/widgets/copy_text.dart`）或 `CopyButton`：手機不讓複製的時候會說，並把內容攤開來。不要直接用 `Clipboard.setData` 再寫「已複製」。
+  - 新增進貨（`PurchaseFormScreen(onAdded:)`）存好會說記在哪一天，進貨清單跳到那個月。
+  - 測試 `test/scan_1225_screen_test.dart`（瀏覽器）、`tool/book_check/window_check.cjs`、`admin_check.cjs`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

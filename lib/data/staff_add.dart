@@ -12,8 +12,6 @@ const noAutoShiftLabel = '只手動排班';
 
 String staffShiftMode(ShiftPerson p) => p.active && !p.supportOnly ? 'on' : 'off';
 
-String staffShiftModeNote(String mode) => mode == 'off' ? '能打卡、你可以手動排他；自動排班不排他' : '能打卡，自動排班會排他';
-
 /// 排班人員頁切排班／不排班要存的樣子：排班＝回到名單、自動排班排他；不排班＝只來支援（停用的人維持停用）
 ShiftPerson withShiftMode(ShiftPerson p, bool on) => on ? p.asActive().withSupportOnly(false) : p.withSupportOnly(true);
 

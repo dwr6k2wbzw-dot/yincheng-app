@@ -606,14 +606,6 @@ class PendingStockPurchase {
 
 enum CountStatus { draft, submitted, approved, rejected, voided }
 
-String countStatusLabel(CountStatus s) => switch (s) {
-      CountStatus.draft => '草稿',
-      CountStatus.submitted => '待核准',
-      CountStatus.approved => '已核准',
-      CountStatus.rejected => '已退回',
-      CountStatus.voided => '已作廢',
-    };
-
 class StockCount {
   final String id;
   final DateTime bizDate;
@@ -1441,7 +1433,6 @@ class VendorSlip {
   VendorSlip(this.id, this.vendor, this.slipNo, this.date, this.total, this.note, this.lines,
       {this.status = 'confirmed', this.source = 'manual', this.sourceFile, this.periodMonth, this.photoPath});
   bool get isDraft => status == 'draft';
-  double get linesTotal => lines.fold(0.0, (a, l) => a + l.amount);
   factory VendorSlip.fromRow(Map<String, dynamic> r) => VendorSlip(
         r['id'] as String,
         r['vendor'] as String,

@@ -566,10 +566,15 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                 style: TextStyle(fontSize: AppType.micro, color: base, fontWeight: FontWeight.w600),
               ),
               if (widget.compact)
-                Row(children: [Flexible(child: _nameText(b, cleared)), if (_hasNote(b)) ...[const SizedBox(width: 6), ..._noteBits(r, cleared)]])
+                // 色塊很窄時放不下備註的圖示，會凸出去蓋到人數：先放名字，備註點開看
+                LayoutBuilder(
+                    builder: (_, box) => Row(children: [
+                          Flexible(child: _nameText(b, cleared)),
+                          if (_hasNote(b) && box.maxWidth >= 36) ...[const SizedBox(width: 6), ..._noteBits(r, cleared)],
+                        ]))
               else ...[
                 _nameText(b, cleared),
-                if (_hasNote(b)) Row(children: _noteBits(r, cleared)),
+                if (_hasNote(b)) LayoutBuilder(builder: (_, box) => box.maxWidth < 20 ? const SizedBox.shrink() : Row(children: _noteBits(r, cleared))),
               ],
             ]),
           ),

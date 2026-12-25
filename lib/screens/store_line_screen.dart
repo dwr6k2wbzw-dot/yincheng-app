@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
+import '../widgets/copy_text.dart';
 import '../widgets/line_step_picture.dart';
 import '../widgets/common.dart';
 import '../widgets/line_bind_dialog.dart';
@@ -677,10 +678,7 @@ class _UrlBox extends StatelessWidget {
           IconButton(
             tooltip: '複製網址',
             icon: const Icon(Icons.copy_rounded, size: 20),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: url));
-              if (context.mounted) showMessage(context, '已複製 Webhook 網址');
-            },
+            onPressed: () => copyAndTell(context, url, '已複製 Webhook 網址'),
           ),
         ]),
       );

@@ -12,6 +12,7 @@ import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../widgets/cash_source_field.dart';
+import '../widgets/follow_biz_day.dart';
 import '../widgets/month_lock_bar.dart';
 import '../data/sales_tax.dart';
 import '../data/purchase_items_math.dart';
@@ -53,14 +54,16 @@ class PurchasesScreen extends StatefulWidget {
   State<PurchasesScreen> createState() => _PurchasesScreenState();
 }
 
-class _PurchasesScreenState extends State<PurchasesScreen> {
+class _PurchasesScreenState extends State<PurchasesScreen> with FollowBizDay {
   late Future<_PurchData> _future;
   // 進貨報價（老闆 2026-11-13，取代本月進貨總表）：自己讀資料，跟月份無關；讀不到不影響上面的進貨
   final _quotesKey = GlobalKey<PurchaseQuotesCardState>();
   // 待確認清單（0104，只有老闆、店長）：App 有記、跟日報表對不太上的進貨
   Future<List<PurchaseMatch>>? _queueFuture;
   bool _picking = false;
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  // 營業日的這個月：每月 1 號半夜記的進貨算前一天（上個月），清單也要還在上個月
+  // （程式碼檢查 2026-12-25 第 4 件：存好了、清單卻是新月份的 0 筆，會以為沒存到又記一次）
+  DateTime _month = bizMonth();
   final _open = <String>{}; // 已展開的大類
   bool _started = false;
 
@@ -103,12 +106,24 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         return;
       }
     }
+    DateTime? day;
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-          builder: (_) => PurchaseFormScreen(membership: member, initialPhoto: photo)),
+          builder: (_) => PurchaseFormScreen(membership: member, initialPhoto: photo, onAdded: (d) => day = d)),
     );
-    if (mounted && saved == true) _reload();
+    if (!mounted || saved != true) return;
+    // 記到別的月份（補記上個月的、先記下個月的）：清單跳到那一筆的月份，存好就看得到
+    if (day case final d? when member.storeId == widget.membership.storeId) _month = DateTime(d.year, d.month);
+    _reload();
+  }
+
+  // App 開著過了換日：停在這個月的換到新的月份，同一個月就重讀（「當日新增」跟著換）
+  @override
+  void onBizDayChanged(DateTime was, DateTime now) {
+    if (!_started || !isMonthOf(_month, was)) return;
+    _month = DateTime(now.year, now.month);
+    _reload(quotes: false);
   }
 
   @override
@@ -1006,6 +1021,7 @@ class PurchaseFormScreen extends StatefulWidget {
     this.stockReceive,
     this.selectPhoto,
     this.initialPhoto,
+    this.onAdded,
     this.initialVendor,
     this.initialSlipNo,
     this.initialDate,
@@ -1017,6 +1033,9 @@ class PurchaseFormScreen extends StatefulWidget {
     this.vendorBillTo,
   });
   final Membership membership;
+
+  /// 新增的那筆存好了：記在哪一天（進貨頁用來跳到那個月）
+  final ValueChanged<DateTime>? onAdded;
 
   /// 廠商核對頁按「新增進貨」：廠商先填好，日期先放在正在核對的那個月（照送貨單改）
   final (String, DateTime)? forVendor;
@@ -2524,7 +2543,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         // 已經入帳，等使用者決定是否入庫時保留防連按鎖，停止儲存動畫。
         setState(() => _saved = true);
         // 只有存好「新增」才清掉填到一半的內容；修改別筆不能把它吃掉（Codex 審查）
-        if (widget.editing == null) _drafts.remove(_draftKey);
+        if (widget.editing == null) {
+          _drafts.remove(_draftKey);
+          widget.onAdded?.call(_date!);
+        }
         if (!_sameSession) {
           Navigator.pop(context, true);
           return;

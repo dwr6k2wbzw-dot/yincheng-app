@@ -93,8 +93,6 @@ class StorePalette {
     heroMuted: Color(0xFF655E52),
   );
 
-    /// 老闆 2026-10-14 晚上：隱城也改成黑金（brand 配色保留備用）
-  static StorePalette forStore(String? storeName) => gold;
 }
 
 /// 外觀（修改清單 #54）：跟手機設定、固定深色、固定淺色。記在這支手機上

@@ -11,8 +11,6 @@ external void _listenStop();
 external JSBoolean _speak(JSString text);
 @JS('ycSpeakStop')
 external void _speakStop();
-@JS('ycIsSpeaking')
-external JSBoolean _isSpeaking();
 
 bool speechInputSupported() {
   try {
@@ -43,12 +41,4 @@ void stopSpeaking() {
   try {
     _speakStop();
   } catch (_) {}
-}
-
-bool isSpeaking() {
-  try {
-    return _isSpeaking().toDart;
-  } catch (_) {
-    return false;
-  }
 }

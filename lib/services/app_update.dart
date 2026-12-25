@@ -1,16 +1,11 @@
 import 'dart:js_interop';
 
 import '../data/auto_update.dart';
-import '../data/data_changes.dart';
 
 /// App 新版本檢查：比對網頁內的版本號與伺服器上的 version.txt（JS 在 tool/patch_index.py）。
 /// 自動更新（lib/widgets/auto_updater.dart）會問，一分鐘內問過就用上次的答案，不重複下載。
 @JS('ycCheckUpdate')
 external JSPromise<JSBoolean> _ycCheckUpdate();
-@JS('ycReload')
-external void _ycReload();
-@JS('ycMarkUpdated')
-external void _ycMarkUpdated(String tab);
 @JS('ycTakeUpdated')
 external String? _ycTakeUpdated();
 @JS('ycAutoReload')
@@ -47,14 +42,6 @@ Future<bool> checkAppUpdate({bool fresh = false}) async {
   } catch (_) {
     return false; // 本機開發或網路不通：當作沒有新版
   }
-}
-
-/// 重新載入成最新版（網址加時間參數，避開手機暫存的舊網頁）；載入後回到現在這一頁
-void reloadApp() {
-  try {
-    _ycMarkUpdated(shownTab.value ?? '');
-    _ycReload();
-  } catch (_) {}
 }
 
 /// 自動更新：重新載入前先請 service worker 把新版的啟動檔、主程式下載存好（載回來就是新版，只換一次；老闆 2026-12-16）。

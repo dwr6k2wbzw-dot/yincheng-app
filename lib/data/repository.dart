@@ -594,11 +594,6 @@ abstract class Repository {
 
   // 廠商銷貨單明細（小城外）
   Future<List<VendorSlip>> vendorSlips(String storeId, DateTime month);
-  /// 自動讀取失敗、需要確認的單據檔名
-  Future<List<String>> failedSlipFiles(String storeId);
-  /// 新增（id 為 null）或修改一張銷貨單：表頭＋品項一次存（只有老闆／店長）
-  Future<String> saveVendorSlip(String storeId, VendorSlip slip);
-  Future<void> deleteVendorSlip(String slipId);
 
   // 班表（同店成員可看；老闆／店長可改）
   Future<ShiftMonth> shiftMonth(String storeId, DateTime month);
