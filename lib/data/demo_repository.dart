@@ -2088,7 +2088,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       ...web,
       ..._sampleReservationEvents(storeId),
       // 需求單回覆了（公版；正式版由資料庫寫，只有老闆、店長看得到）
-      if (AppConfig.selfSignup && _isManager)
+      if (AppConfig.selfSignup && !_staffAt(storeId))
         for (final w in _wishesOf(storeId))
           if (w.reply != null && w.status == PlatformWishStatus.planned)
             AppNotification(

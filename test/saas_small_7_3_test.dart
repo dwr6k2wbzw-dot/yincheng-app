@@ -2,6 +2,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/breakeven_auto.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/month_books.dart';
 import 'package:yincheng_ops/data/payroll.dart';
@@ -162,5 +163,15 @@ void main() {
       expect(pushOpenStore(Uri.parse('https://x/?open=openapi&sid=$sid')), sid);
       expect(pushKindInfo['account']?.title, '店的帳號');
     });
+  });
+
+  test('示範版的小鈴鐺：老闆、店長有平台回覆的需求單，點了找得到那一張；員工沒有（2026-12-25）', () async {
+    for (final (mail, n) in [('owner@demo', 1), ('manager@demo', 1), ('staff@demo', 0)]) {
+      final repo = DemoRepository();
+      await repo.signIn(mail, 'x');
+      final bell = [for (final x in (await repo.notifications('yc')).items) if (x.kind == 'platform_wish') x.refId];
+      expect(bell, hasLength(n), reason: mail);
+      expect([for (final w in await repo.platformWishes('yc')) w.id], containsAll(bell));
+    }
   });
 }

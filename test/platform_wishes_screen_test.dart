@@ -73,7 +73,7 @@ void main() {
 
   testWidgets('小鈴鐺寫平台回覆了：點下去打開那一張，看得到整段回覆', (tester) async {
     await _open(tester, home: NotificationsScreen(membership: _m));
-    await tester.tap(find.text('需求單：排進待辦了'));
+    await tester.tap(find.text('需求單：排進待辦了・平台'));
     await tester.pumpAndSettle();
     expect(find.byType(PlatformWishesScreen), findsOneWidget);
     final sheet = find.byType(BottomSheet);
