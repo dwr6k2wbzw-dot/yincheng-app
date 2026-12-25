@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -274,7 +275,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
         _finish();
         return;
       }
-      final expired = s == 'waiting' && DateTime.now().isAfter(_code.expiresAt);
+      final expired = s == 'waiting' && zgNow().isAfter(_code.expiresAt);
       setState(() => _state = expired ? 'expired' : s);
     } catch (_) {
       // 連不上：下次再看
@@ -341,7 +342,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
   Widget build(BuildContext context) {
     final link = pairLinkFor(_code.code, Uri.base);
     final open = _state == 'waiting';
-    final left = _code.expiresAt.difference(DateTime.now());
+    final left = _code.expiresAt.difference(zgNow());
     final note = switch (_state) {
       'expired' => '這組配對碼過期了（10 分鐘內有效），請重新產生。',
       'revoked' => '這組配對碼已經作廢（產生了新的一組），請重新產生。',

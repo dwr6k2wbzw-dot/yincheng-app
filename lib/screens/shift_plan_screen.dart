@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../data/store_features.dart';
@@ -178,7 +179,7 @@ class ShiftPlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = zgNow();
     final next = DateTime(now.year, now.month + 1);
     final manager = membership.isManager;
     Widget tile(IconData icon, String title, String sub, VoidCallback onTap, {Widget? progress}) =>
@@ -477,7 +478,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       ShiftPlanSetup.deadlineFor(_month, _setup?.deadline ?? 20);
   bool get _open {
     if (_manager) return true;
-    final today = DateTime.now();
+    final today = zgNow();
     final d = DateTime(today.year, today.month, today.day);
     return !d.isAfter(_deadline) &&
         !DateTime(_month.year, _month.month)
@@ -766,7 +767,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text(
-                AppConfig.selfSignup && _manager && DateUtils.dateOnly(DateTime.now()).isAfter(_deadline)
+                AppConfig.selfSignup && _manager && DateUtils.dateOnly(zgNow()).isAfter(_deadline)
                     ? '${_md.format(_deadline)} 已截止，店長仍可代填'
                     : _open
                     ? '${_md.format(_deadline)} 前可以改${_manager ? '（老闆、店長隨時可改）' : ''}'
@@ -2364,7 +2365,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
 
   Future<void> _load() async {
     try {
-      final sm = await _repo.shiftMonth(_store, DateTime.now());
+      final sm = await _repo.shiftMonth(_store, zgNow());
       if (!mounted) return;
       setState(() {
         _o = sm.options;

@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -226,7 +227,7 @@ void main() {
 
     testWidgets('小鈴鐺：補登等你核准 → 出勤管理；薪資單可以看了 → 我的薪資單', (tester) async {
       AppNotification n(int id, String kind, String title, {String body = '小美', String who = '小美'}) =>
-          AppNotification(id: id, kind: kind, title: title, body: body, actorName: who, createdAt: DateTime.now());
+          AppNotification(id: id, kind: kind, title: title, body: body, actorName: who, createdAt: zgNow());
       final repo = _Repo()
         ..wait = const AttendancePending(1, 0)
         ..bell = [n(1, 'attendance', '補登打卡等你核准'), n(2, 'payslip', '薪資單可以看了', body: '12 月的薪資單發布了。', who: '阿光')];

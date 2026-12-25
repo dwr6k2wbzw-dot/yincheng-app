@@ -3,6 +3,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -26,7 +27,7 @@ void main() {
     expect(c.status, 'ok');
 
     await repo.signIn('owner@x', 'x');
-    final now = DateTime.now();
+    final now = zgNow();
     final rows = await repo.attendanceExport('yc', now.subtract(const Duration(days: 2)), now);
     final pins = rows.where((r) => r.source == 'pin').toList();
     expect(pins.map((r) => r.counted), [true, false, true]);

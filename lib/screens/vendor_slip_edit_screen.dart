@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -61,8 +62,8 @@ class _VendorSlipEditScreenState extends State<VendorSlipEditScreen> {
   void initState() {
     super.initState();
     final s = widget.slip;
-    final m = widget.month ?? DateTime.now();
-    _date = s?.date ?? (DateTime.now().month == m.month ? DateTime.now() : DateTime(m.year, m.month, 1));
+    final m = widget.month ?? zgNow();
+    _date = s?.date ?? (zgNow().month == m.month ? zgNow() : DateTime(m.year, m.month, 1));
     if (s != null) {
       _vendor.text = s.vendor;
       _slipNo.text = s.slipNo;

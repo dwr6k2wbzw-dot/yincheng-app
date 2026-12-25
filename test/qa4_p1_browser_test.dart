@@ -2,6 +2,7 @@
 library;
 
 // 第四份報告 Q10（2026-12-07）：盤點後有入庫，開始盤點預填現在的量、按鈕寫「照入庫後數量」（不會把剛入庫的蓋掉）
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -44,7 +45,7 @@ void main() {
       if (resume) {
         SharedPreferences.setMockInitialValues({
           'stock_draft_yc_${repo.currentUserId ?? ''}': jsonEncode({
-            't': DateTime.now().millisecondsSinceEpoch,
+            't': zgNow().millisecondsSinceEpoch,
             'lines': {'l': 0.25},
           }),
         });

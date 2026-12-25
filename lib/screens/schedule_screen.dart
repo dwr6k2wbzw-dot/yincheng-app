@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1094,7 +1095,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               trailing: Text(hire == null ? '未填' : DateFormat('yyyy/M/d').format(hire!)),
               onTap: () async {
                 final x = await showDatePicker(
-                    context: c, initialDate: hire ?? DateTime.now(), firstDate: DateTime(2015), lastDate: DateTime(2035));
+                    context: c, initialDate: hire ?? zgNow(), firstDate: DateTime(2015), lastDate: DateTime(2035));
                 if (x != null) set(() => hire = x);
               },
             ),

@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -19,7 +20,7 @@ class VendorSlipsScreen extends StatefulWidget {
 }
 
 class _VendorSlipsScreenState extends State<VendorSlipsScreen> {
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime _month = DateTime(zgNow().year, zgNow().month);
   late Future<(List<VendorSlip>, List<String>, Map<String, CostCategory>)> _future;
   bool _started = false;
 

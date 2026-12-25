@@ -1,4 +1,5 @@
 // 點單用的小視窗（老闆 2026-12-22，早餐店、飲料店最佳化）：打份數、一樣的備註、折扣、老樣子的名字。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 
 import '../data/pos.dart';
@@ -273,7 +274,7 @@ class PosPickupDays extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final n = now ?? DateTime.now(), t = toTaipei(value);
+    final n = now ?? zgNow(), t = toTaipei(value);
     final at = calendarDaysBetween(toTaipei(n), t);
     return Wrap(spacing: 6, runSpacing: 6, children: [
       for (var i = 0; i < posPickupDays; i++)

@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -121,7 +122,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       setState(() => _busy = true); // 讀名單時按鈕先鎖住，連按不會建兩次（Codex P2）
       // 從別的地方直接打開的：自己讀一次這家店班表上的人（讀不到就不比）
       try {
-        final m = await AppScope.of(context).repo.shiftMonth(widget.current.storeId, DateTime.now());
+        final m = await AppScope.of(context).repo.shiftMonth(widget.current.storeId, zgNow());
         taken = [for (final p in m.people) ...[p.name, if (p.fullName != null) p.fullName!]];
       } catch (_) {}
       if (!mounted) return;

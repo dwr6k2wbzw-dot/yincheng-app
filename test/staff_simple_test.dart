@@ -1,4 +1,5 @@
 // 員工設定簡化（ops 0252，老闆 2026-12-12）：新增員工一頁填完、只來支援、員工卡三個勾
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
@@ -52,8 +53,8 @@ void main() {
     expect(r.people.keys.toSet(), {'yc', 'xc'});
     expect(r.pin, matches(RegExp(r'^\d{4}$')));
     expect(r.code, isNotNull);
-    final ycP = (await repo.shiftMonth('yc', DateTime.now())).people.singleWhere((p) => p.id == r.people['yc']);
-    final xcP = (await repo.shiftMonth('xc', DateTime.now())).people.singleWhere((p) => p.id == r.people['xc']);
+    final ycP = (await repo.shiftMonth('yc', zgNow())).people.singleWhere((p) => p.id == r.people['yc']);
+    final xcP = (await repo.shiftMonth('xc', zgNow())).people.singleWhere((p) => p.id == r.people['xc']);
     expect((ycP.supportOnly, xcP.supportOnly), (false, true));
     expect(ycP.linkId, isNotNull);
     expect(ycP.linkId, xcP.linkId);

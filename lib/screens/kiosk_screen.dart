@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -30,7 +31,7 @@ class _KioskScreenState extends State<KioskScreen> {
   Timer? _tick;
 
   Repository get _repo => AppScope.of(context).repo;
-  DateTime get _serverNow => DateTime.now().toUtc().add(_offset);
+  DateTime get _serverNow => zgNow().toUtc().add(_offset);
 
   @override
   void initState() {
@@ -65,7 +66,7 @@ class _KioskScreenState extends State<KioskScreen> {
       if (!mounted) return;
       final c = _code;
       // 碼到期就換；拿不到（斷線）時每 5 秒重試
-      if (!_loading && !_halted && (c == null ? DateTime.now().second % 5 == 0 : !_serverNow.isBefore(c.validUntil))) {
+      if (!_loading && !_halted && (c == null ? zgNow().second % 5 == 0 : !_serverNow.isBefore(c.validUntil))) {
         _fetch();
       } else {
         setState(() {});
@@ -75,10 +76,10 @@ class _KioskScreenState extends State<KioskScreen> {
 
   Future<void> _fetch() async {
     _loading = true;
-    final sent = DateTime.now().toUtc();
+    final sent = zgNow().toUtc();
     try {
       final c = await _repo.kioskCode(_id!, _secret!);
-      final back = DateTime.now().toUtc();
+      final back = zgNow().toUtc();
       // 用來回時間的中點估伺服器時差
       _offset = c.serverTime.difference(sent.add(back.difference(sent) ~/ 2));
       if (mounted) {

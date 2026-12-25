@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../data/community.dart';
@@ -391,7 +392,7 @@ class _JoinView extends StatelessWidget {
       title: '週六晚上缺一位內場支援',
       body: '會切菜和備料就可以，供餐。',
       status: 'open',
-      createdAt: DateTime.now().subtract(const Duration(minutes: 20)),
+      createdAt: zgNow().subtract(const Duration(minutes: 20)),
       mine: false,
       store: const CommunityStoreRef(name: '範例小館', area: '台北市大同區', kind: 'restaurant'),
       need: const CommunityNeed(time: '18:00–23:00', people: 1, pay: '時薪 220'));

@@ -4,6 +4,7 @@
 // - 訂位改日期、時間、人數會存；手動打的廠商名稱會留；薪資頁營業額照這家店的營收
 // - 庫存類別、單位照店型（咖啡廳不出現「酒水」）
 // 公版那一份（範例咖啡館有自己的進貨、品項）：加 --dart-define=SELF_SIGNUP=true 再跑一次。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/config.dart';
@@ -37,7 +38,7 @@ void main() {
 
   test('範例酒吧的數字對得上：達成率＝營收÷目標、進貨金額＝損益扣的進貨', () async {
     final repo = await owner();
-    final s = await repo.monthlySummary('yc', DateTime(DateTime.now().year, DateTime.now().month));
+    final s = await repo.monthlySummary('yc', DateTime(zgNow().year, zgNow().month));
     expect(s.targetAmount, 600000);
     expect(s.targetRate, closeTo(s.revenue / s.targetAmount!, 0.0001));
     expect(s.drinkCost, greaterThan(0));
@@ -50,7 +51,7 @@ void main() {
 
   test('薪資頁的營業額照這家店那個月的營收（不是寫死 60 萬）', () async {
     final repo = await owner();
-    final m = DateTime(DateTime.now().year, DateTime.now().month);
+    final m = DateTime(zgNow().year, zgNow().month);
     await repo.preparePayroll('yc', m);
     final report = await repo.payrollReport('yc', m);
     expect(report.revenue, (await repo.monthlySummary('yc', m)).revenue);
@@ -58,7 +59,7 @@ void main() {
 
   test('訂位改日期、時間、人數、姓名、電話會存', () async {
     final repo = await owner();
-    final d = DateTime.now().add(const Duration(days: 2));
+    final d = zgNow().add(const Duration(days: 2));
     final day = DateTime(d.year, d.month, d.day);
     await repo.addReservation('yc', date: day, time: '19:00', party: 2, name: '王 先生', phone: '0912345678');
     final before = (await repo.reservations('yc', day, day)).singleWhere((r) => r.name == '王 先生');
@@ -82,7 +83,7 @@ void main() {
 
   test('手動打的廠商名稱存完還在', () async {
     final repo = await owner();
-    final today = DateTime.now();
+    final today = zgNow();
     final id = await repo.savePurchaseWithItems(
       purchase: NewPurchase(
         storeId: 'yc',
@@ -113,7 +114,7 @@ void main() {
 
   test('公版的範例咖啡館：進貨、廠商、品項、報價都是咖啡館的，不會看到範例酒吧的', () async {
     final repo = await owner();
-    final now = DateTime.now();
+    final now = zgNow();
     final month = DateTime(now.year, now.month);
     final cafeProducts = await repo.products('xc');
     expect(cafeProducts.map((p) => p.name), contains('鮮奶'));

@@ -2,6 +2,7 @@
 /// 兩家店沒有訂閱紀錄（managed=false），畫面上什麼都不顯示。
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 /// 登入頁、開店註冊頁寫的試用和月費（正式版第二輪實測 12/10 #6）。
 /// 改試用天數或價錢，資料庫 trial_days／price_first_store／price_extra_store 和條款要一起改
 const signupOfferText = '免費試用 60 天，不用綁信用卡；之後每月 \$990，分店每家 \$690';
@@ -66,7 +67,7 @@ class SubscriptionStatus {
 
   /// 方案頁要不要給「恢復，繼續使用」：資料庫沒有拒絕，而且現在仍在保留期限內
   bool canRestore([DateTime? now]) =>
-      closing && canRestoreDb != false && (deleteAfter == null || (now ?? DateTime.now()).isBefore(deleteAfter!));
+      closing && canRestoreDb != false && (deleteAfter == null || (now ?? zgNow()).isBefore(deleteAfter!));
 
   /// 能不能新增分店（ops 0372）：月費算在開這個帳號的老闆的方案裡，只有他能加；資料庫還沒更新＝老闆都能
   final bool canAddBranch;
@@ -246,7 +247,7 @@ List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now, bool 
 String? bookingPauseText(SubscriptionStatus s, {DateTime? now}) {
   final at = s.bookingPauseAt;
   if (!s.managed || s.closing || at == null) return null;
-  final t = now ?? DateTime.now();
+  final t = now ?? zgNow();
   if (!t.isBefore(at)) return '客人的線上訂位頁已經暫停（客人會看到「請直接聯絡店家」）。';
   if (!s.readOnly && s.trial) return '試用結束 14 天後（${closeDayText(at, now: t)}）客人的線上訂位頁會暫停，${selfPayOpen ? '付款' : '開通'}後恢復。';
   return '客人的線上訂位頁 ${closeDayText(at, now: t)}起暫停。';
@@ -256,7 +257,7 @@ String? bookingPauseText(SubscriptionStatus s, {DateTime? now}) {
 String _bookingPauseShort(SubscriptionStatus s, DateTime? now) {
   final at = s.bookingPauseAt;
   if (!s.managed || s.closing || at == null) return '';
-  final t = now ?? DateTime.now();
+  final t = now ?? zgNow();
   return t.isBefore(at) ? '線上訂位頁 ${closeDayText(at, now: t)}起暫停。' : '線上訂位頁已經暫停。';
 }
 
@@ -268,7 +269,7 @@ String ymdSlash(DateTime d) =>
 int? paidDaysLeft(SubscriptionStatus s, {DateTime? now}) {
   final d = s.paidThrough;
   if (d == null) return null;
-  final t = now ?? DateTime.now();
+  final t = now ?? zgNow();
   return DateTime.utc(d.year, d.month, d.day).difference(DateTime.utc(t.year, t.month, t.day)).inDays;
 }
 
@@ -293,7 +294,7 @@ String paidThroughText(DateTime d) => '已付到 ${ymdSlash(d)}';
 
 /// 刪除日期的寫法（跟 dateText 一樣：今年不寫年份；資料層不 import 畫面那邊的工具）
 String closeDayText(DateTime d, {DateTime? now}) {
-  final y = (now ?? DateTime.now()).year;
+  final y = (now ?? zgNow()).year;
   return d.year == y ? '${d.month} 月 ${d.day} 日' : '${d.year} 年 ${d.month} 月 ${d.day} 日';
 }
 

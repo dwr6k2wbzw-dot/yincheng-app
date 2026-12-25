@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -77,7 +78,7 @@ class ErrorReporter {
     String Function()? path,
     this.maxPerSession = 10,
   })  : _send = send ?? _httpSend,
-        _clock = clock ?? DateTime.now,
+        _clock = clock ?? zgNow,
         _path = path ?? (() => Uri.base.path);
 
   final Uri endpoint;

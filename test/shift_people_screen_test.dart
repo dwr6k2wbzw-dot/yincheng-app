@@ -2,6 +2,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -41,7 +42,7 @@ void main() {
         child: MaterialApp(theme: buildTheme(StorePalette.gold), home: ShiftPeopleScreen(membership: m))));
     await _settle(tester);
     Future<ShiftPerson> me() async =>
-        (await tester.runAsync(() => repo.shiftMonth(store, DateTime.now())))!.people.singleWhere((p) => p.name == '小王');
+        (await tester.runAsync(() => repo.shiftMonth(store, zgNow())))!.people.singleWhere((p) => p.name == '小王');
     final p = await me();
     expect(tester.widget<Text>(find.byKey(Key('shift-kind-${p.id}'))).data, '兼職');
     final seg = find.byKey(Key('shift-mode-${p.id}'));

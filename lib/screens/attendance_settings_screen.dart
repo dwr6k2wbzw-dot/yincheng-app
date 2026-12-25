@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
@@ -142,7 +143,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
 
   Future<void> _pickCheckFrom() async {
     final d = _draft!;
-    final now = DateTime.now();
+    final now = zgNow();
     final picked = await showDatePicker(
       context: context,
       initialDate: d.checkFrom ?? DateTime(now.year, now.month, now.day),

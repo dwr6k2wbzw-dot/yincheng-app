@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 import '../data/store_features.dart';
 
@@ -467,7 +468,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   }
 
   static String _when(DateTime t) {
-    final now = DateTime.now();
+    final now = zgNow();
     final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
     return sameDay ? '今天 ${DateFormat('HH:mm').format(t)}' : DateFormat('M/d（E）HH:mm', 'zh_TW').format(t);
   }
@@ -935,7 +936,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                 OutlinedButton.icon(
                   onPressed: () async {
                     // 指定日期不能選過去（原本就是過去的舊提醒照樣能打開）
-                    final now = DateUtils.dateOnly(DateTime.now());
+                    final now = DateUtils.dateOnly(zgNow());
                     final x = await showDatePicker(
                         context: c, initialDate: due, firstDate: due.isBefore(now) ? due : now, lastDate: DateTime(2035));
                     if (x != null) set(() => due = x);

@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
@@ -44,7 +45,7 @@ double? _money(String s) {
 }
 
 SlipGuess guessSlip(String text, List<String> supplierNames, {DateTime? today}) {
-  final now = today ?? DateTime.now();
+  final now = today ?? zgNow();
   final compact = text.replaceAll(RegExp(r'[ \t]+'), ' ');
   // 廠商：先找已知廠商名稱，再找固定的幾家，最後找「XX有限公司」
   String? vendor;

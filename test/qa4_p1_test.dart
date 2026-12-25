@@ -4,6 +4,7 @@
 // - Q18 漏打下班：CSV 跟原始紀錄同一句（不計入工時）；示範版出勤不再自己補下班時間
 // - Q19 示範版：勾「沒有單據可以拍」的進貨存得進去（沒單據篩選找得到）
 // - Q20 示範版許願單：「已完成」的範例是真的有做的功能
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/attendance_models.dart';
@@ -73,7 +74,7 @@ void main() {
 
     test('示範版：出勤跟原始紀錄同一份，只有上班卡就沒有下班時間、不算工時', () async {
       final repo = await signIn('owner@demo');
-      final now = DateTime.now();
+      final now = zgNow();
       final s = await repo.attendanceSessions(
           'yc', now.subtract(const Duration(days: 7)), now);
       final raw = await repo.attendanceExport(
@@ -94,7 +95,7 @@ void main() {
     final id = await repo.savePurchaseWithItems(
         purchase: NewPurchase(
             storeId: 'yc',
-            purchaseDate: DateTime.now(),
+            purchaseDate: zgNow(),
             categoryCode: 'yc_misc',
             vendorName: '測試五金',
             amount: 350,
@@ -109,7 +110,7 @@ void main() {
         purchaseId: id,
         purchase: NewPurchase(
             storeId: 'yc',
-            purchaseDate: DateTime.now(),
+            purchaseDate: zgNow(),
             categoryCode: 'yc_misc',
             vendorName: '測試五金',
             amount: 380,

@@ -1,6 +1,7 @@
 // 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出；
 // 一筆一筆標「已匯款」、到期當天 10:00 提醒（0264）；只有老闆。公版和兩家店都有。
 // 「某個月」＝損益的那個月的帳，下個月付（例：3 月的薪資、3 月的月結進貨，4 月匯）。
+import 'package:yincheng_ops/zg_now.dart';
 import 'models.dart';
 import 'saas_words.dart';
 import 'vendor_rules.dart';
@@ -124,7 +125,7 @@ class PayableItem {
         account: account ?? this.account,
         paid: paid ?? this.paid,
         autoPaid: autoPaid,
-        paidAt: paid == true ? DateTime.now() : (paid == false ? null : paidAt),
+        paidAt: paid == true ? zgNow() : (paid == false ? null : paidAt),
         paidAmount: paid == false ? null : (paidAmount ?? this.paidAmount),
       );
 

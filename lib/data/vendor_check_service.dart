@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -232,7 +233,7 @@ class VendorCheckService {
       if (bill != null) state['quick_draft_cents'] = bill;
       _cache.checks[key] = VendorCheck.fromJson({...v.toJson(), 'revision': v.revision + 1, 'state': state}, month: month);
       _cache.changed.remove(key);
-      on ? _cache.ticks[key] = (v.bookCents, membership.displayName, DateTime.now()) : _cache.ticks.remove(key);
+      on ? _cache.ticks[key] = (v.bookCents, membership.displayName, zgNow()) : _cache.ticks.remove(key);
     }
     return _demoVendors();
   }
@@ -262,7 +263,7 @@ class VendorCheckService {
     final id = (_scope, check.vendor);
     _cache.checks[id] = next;
     if (next.done) {
-      _cache.ticks[id] = (next.bookCents, membership.displayName, DateTime.now());
+      _cache.ticks[id] = (next.bookCents, membership.displayName, zgNow());
       _cache.changed.remove(id);
     } else {
       // 進貨變了、還沒重新打勾就先存進度：留著原本多少

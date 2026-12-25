@@ -1,4 +1,5 @@
 // 由 payable_manual_note_test.dart 在 Chrome 執行，使用示範資料。進貨頁只記進貨、看明細，核對在帳務（老闆 2026-12-22）。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,7 +62,7 @@ void registerVendorPurchaseEntryBrowserTests() {
         child: MaterialApp(theme: buildTheme(StorePalette.gold), home: PurchasesScreen(membership: member)),
       ));
       await tester.pumpAndSettle();
-      final now = DateTime.now();
+      final now = zgNow();
       if (DateTime(now.year, now.month) != bizMonth(now)) {
         await tester.tap(find.byTooltip('上個月').first);
         await tester.pumpAndSettle();

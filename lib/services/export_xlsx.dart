@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
@@ -28,10 +29,10 @@ void _header(Sheet sh, List<String> cols, List<double> widths) {
 }
 
 String purchasesXlsxName(String storeName) =>
-    '進貨明細_${storeName}_${DateFormat('yyyyMMdd').format(DateTime.now())}.xlsx';
+    '進貨明細_${storeName}_${DateFormat('yyyyMMdd').format(zgNow())}.xlsx';
 
 String shiftsXlsxName(String storeName) =>
-    '班表_${storeName}_${DateFormat('yyyyMMdd').format(DateTime.now())}.xlsx';
+    '班表_${storeName}_${DateFormat('yyyyMMdd').format(zgNow())}.xlsx';
 
 CellValue _num(double v) => v == v.roundToDouble() ? IntCellValue(v.round()) : DoubleCellValue(v);
 String _ymd(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
@@ -184,7 +185,7 @@ Uint8List buildPosXlsx(List<PosOrder> orders, DateTime from, DateTime to, {Strin
   return Uint8List.fromList(excel.encode()!);
 }
 
-String ledgerXlsxName(String storeName) => '帳務_${storeName}_${DateFormat('yyyyMMdd').format(DateTime.now())}.xlsx';
+String ledgerXlsxName(String storeName) => '帳務_${storeName}_${DateFormat('yyyyMMdd').format(zgNow())}.xlsx';
 
 /// 某個月的支出（匯出用）：手填的房租、人事，其他支出，每月固定
 class LedgerMonth {

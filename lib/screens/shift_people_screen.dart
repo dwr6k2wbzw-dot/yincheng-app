@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -58,7 +59,7 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
   Future<void> _load() async {
     try {
       final repo = AppScope.of(context).repo;
-      final d = await repo.shiftMonth(widget.membership.storeId, DateTime.now());
+      final d = await repo.shiftMonth(widget.membership.storeId, zgNow());
       // 已經離職（最後工作日過了）的人不列（老闆 2026-12-12）；讀不到員工資料就照舊全列
       final dir = await repo.staffDirectory(widget.membership.storeId).then<List<StaffEntry>?>((v) => v, onError: (_) => null);
       final today = bizToday();

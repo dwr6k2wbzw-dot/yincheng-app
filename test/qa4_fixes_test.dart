@@ -6,6 +6,7 @@
 // - #08 範例店原本的人改排班身份、加入排班存得進去
 // - #13 新增每月固定支出從那個月起算，之前的月份不變
 // 公版那一份：加 --dart-define=SELF_SIGNUP=true 再跑一次（收款方式、營收分類只有公版有）。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/config.dart';
@@ -40,7 +41,7 @@ void main() {
     final set = await repo.revenueLines('yc');
     String id(String name) => set.all.firstWhere((l) => l.name == name).id;
     // 四個月前（範例資料只有前三個月）：自己記兩天
-    final now = DateTime.now();
+    final now = zgNow();
     final m = DateTime(now.year, now.month - 4);
     for (final (d, amt, g) in [(1, 1000.0, 0), (2, 1200.0, 3)]) {
       await repo.saveRevenueEntry(
@@ -72,7 +73,7 @@ void main() {
 
   test('#02 #06 範例店：薪資、員工資料、名冊用同一份起薪；改了起薪薪資跟著改', () async {
     final repo = await signIn('owner@demo');
-    final now = DateTime.now();
+    final now = zgNow();
     final month = DateTime(now.year, now.month - 1);
     final dir = {for (final e in await repo.staffDirectory('yc')) e.personId: e};
     // 原本的人有電話與起薪（名冊匯出讀這一份）
@@ -110,7 +111,7 @@ void main() {
 
   test('#08 範例店原本的人：改排班身份、關掉加入排班，重進還在', () async {
     final repo = await signIn('owner@demo');
-    final now = DateTime.now();
+    final now = zgNow();
     final p = (await repo.shiftMonth('yc', now)).people.firstWhere((x) => x.id == 'f2');
     await repo.saveShiftPerson(
         'yc',

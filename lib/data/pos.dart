@@ -3,6 +3,7 @@
 // 設過線上訂位的舊店照舊顯示訂位。價錢一律伺服器算，App 只拿來顯示。
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:math' as math;
 
 import '../config.dart';
@@ -1111,7 +1112,7 @@ class PosOrder {
       phoneTail: r['phone_tail'] as String?,
       cashReceived: (r['cash_received'] as num?)?.toInt(),
       parentId: r['parent_id'] as String?,
-      createdAt: ts('created_at') ?? DateTime.now(),
+      createdAt: ts('created_at') ?? zgNow(),
       editedAt: ts('edited_at'),
       cancelReason: r['cancel_reason'] as String?,
       lines: [for (final x in sorted) PosOrderLine.fromRow(x)],
@@ -1516,7 +1517,7 @@ const posPickupMinutes = [10, 15, 20, 30];
 /// 「09:15 取」
 /// [at] 是真實時間點，一律用台北時間寫（GPT CR-POS-26：手機時區不是台北時，原本寫的、送出的都差好幾小時）
 String posPickupText(DateTime at, {DateTime? now}) {
-  final t = toTaipei(at), n = toTaipei(now ?? DateTime.now());
+  final t = toTaipei(at), n = toTaipei(now ?? zgNow());
   return '${_dayWord(n, t)}${_clock(t)} 取';
 }
 
@@ -1530,7 +1531,7 @@ String _dayWord(DateTime n, DateTime t) => switch (calendarDaysBetween(n, t)) {
 String _clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 /// 「14:35」「昨天 14:35」
-String posWhenText(DateTime at, {DateTime? now}) => '${_dayWord(toTaipei(now ?? DateTime.now()), toTaipei(at))}${_clock(toTaipei(at))}';
+String posWhenText(DateTime at, {DateTime? now}) => '${_dayWord(toTaipei(now ?? zgNow()), toTaipei(at))}${_clock(toTaipei(at))}';
 
 /// 什麼時候點的：今天的寫「3 分鐘前」，昨天留下來的寫「昨天 14:35 點的」（原本寫「1920 分鐘前」）
 String posAgoText(PosOrder o, DateTime now) {

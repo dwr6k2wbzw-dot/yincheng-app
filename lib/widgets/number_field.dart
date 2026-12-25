@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -75,7 +76,7 @@ class NumberInputGuard extends TextInputFormatter {
       this.grouping = true,
       this.tooLong,
       DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+      : _now = now ?? zgNow;
   final void Function(String problem) onProblem;
   final bool decimals;
   final String negative;

@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -47,7 +48,7 @@ class _Repo extends DemoRepository {
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
-  final now = DateTime.now();
+  final now = zgNow();
   final next = DateTime(now.year, now.month + 1);
 
   Future<String> pump(WidgetTester tester, _Repo repo) async {

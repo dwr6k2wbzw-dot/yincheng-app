@@ -3,6 +3,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -59,7 +60,7 @@ void main() {
   }
 
   group('兩家店', () {
-    final now = DateTime.now();
+    final now = zgNow();
     final next = DateTime(now.year, now.month + 1);
 
     testWidgets('看這個月：直接有「填下個月指休」的入口，點了到下個月的填指休', (tester) async {

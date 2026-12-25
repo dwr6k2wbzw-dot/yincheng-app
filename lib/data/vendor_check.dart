@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 // 月結對帳的單據比對與結案檢查。只處理同一店、廠商、帳期的快照，
 // 不修改進貨、核銷、庫存或待匯款。所有金額皆為有正負號的整數分。
 const _safeInt = 9007199254740991; // Flutter web 可精確表示的最大整數。
@@ -793,6 +794,6 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
     extras: extras, total: total, count: count, done: done,
     quickCents: quick, quickDraftCents: done ? null : quickDraft, paid: check.paid,
     changed: !done && action != 'reopen' && check.changed, fromCents: done || action == 'reopen' ? null : check.fromCents,
-    completedAt: done ? DateTime.now() : null, completedName: done ? completedName : null,
+    completedAt: done ? zgNow() : null, completedName: done ? completedName : null,
   );
 }

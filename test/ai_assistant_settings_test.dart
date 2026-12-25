@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -100,7 +101,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '改回去'));
     await tester.pumpAndSettle();
     expect(_inSheet(find.text('已改回去')), findsOneWidget);
-    expect((await tester.runAsync(() => repo.shiftPlanSetup('yc', DateTime.now())))!.staffing[5]!.need, 4);
+    expect((await tester.runAsync(() => repo.shiftPlanSetup('yc', zgNow())))!.staffing[5]!.need, 4);
     expect((await tester.runAsync(() => repo.bookingProfile('yc')))!.minSpend, 700, reason: '訂位那筆沒動');
   });
 

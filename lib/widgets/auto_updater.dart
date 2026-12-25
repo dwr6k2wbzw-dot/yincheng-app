@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,7 +24,7 @@ class AutoUpdater extends StatefulWidget {
     required this.child,
     this.enabled = true,
     this.announceUpdated,
-    this.now = DateTime.now,
+    this.now = zgNow,
     this.prepare = _ready,
     this.checkOnLaunch = true,
   });

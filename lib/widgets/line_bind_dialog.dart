@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -59,7 +60,7 @@ class _LineBindDialogState extends State<LineBindDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = zgNow();
     final expired = _code.expired(now);
     final command = _code.command(widget.storeName);
     final small =

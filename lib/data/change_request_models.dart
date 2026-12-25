@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 /// App 內「功能許願」（0069，老闆 2026-10-27）：老闆／店長寫需求 → Claude 改程式 → 看預覽 → 老闆核准上線
 /// 畫面上一律稱「後臺」（老闆 2026-10-27）：資料庫或 GitHub 回報的文字裡若寫 Claude，顯示時換掉
 String backstageText(String s) => s.replaceAll('Claude', '後臺');
@@ -82,7 +83,7 @@ class ChangeRequest {
         lastError: lastError ?? this.lastError,
         runCount: runCount ?? this.runCount,
         createdAt: createdAt,
-        updatedAt: DateTime.now(),
+        updatedAt: zgNow(),
         runStartedAt: runStartedAt,
       );
 }

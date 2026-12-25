@@ -2,6 +2,7 @@
 // - Q03 人事成本率用人事成本（實際入帳＋代扣，同資料庫 0208）
 // - Q11 客單只算有填來客的日子（同資料庫 0208）
 // 公版那一份：加 --dart-define=SELF_SIGNUP=true 再跑一次。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -53,7 +54,7 @@ void main() {
     test('示範版：薪資頁的成本率、總覽的人事都用人事成本', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final now = DateTime.now();
+      final now = zgNow();
       final m = DateTime(now.year, now.month - 1);
       await repo.preparePayroll('yc', m);
       final rows = await repo.payrollMonth('yc', m);

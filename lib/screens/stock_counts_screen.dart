@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -49,7 +50,7 @@ Future<Map<String, dynamic>?> _readDraft(String key) async {
     if (raw == null) return null;
     final d = jsonDecode(raw) as Map<String, dynamic>;
     final at = DateTime.fromMillisecondsSinceEpoch((d['t'] as num).toInt());
-    if (DateTime.now().difference(at) > const Duration(hours: 18)) {
+    if (zgNow().difference(at) > const Duration(hours: 18)) {
       await prefs.remove(key);
       return null;
     }
@@ -742,7 +743,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
       await prefs.setString(
           _draftKey,
           jsonEncode({
-            't': DateTime.now().millisecondsSinceEpoch,
+            't': zgNow().millisecondsSinceEpoch,
             'lines': lines,
             if (_triedRid != null && _triedLines != null) ...{'rid': _triedRid, 'tried': _triedLines},
           }));

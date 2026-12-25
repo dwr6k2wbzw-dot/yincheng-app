@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -319,7 +320,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     final r = readPosReport(cells,
         lines: _lines,
         saleKey: sale,
-        now: DateTime.now(),
+        now: zgNow(),
         includeToday: _includeToday,
         source: label,
         payMap: _payMap);

@@ -1,7 +1,7 @@
 part of 'shift_plan_screen.dart';
 
 bool _canRemindShiftGroup(BuildContext context, Membership membership, DateTime month) {
-  final now = DateTime.now();
+  final now = zgNow();
   return AppConfig.selfSignup &&
       membership.isManager &&
       AppScope.of(context).kiosk?.storeId != membership.storeId &&
@@ -907,7 +907,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             for (final e in _locked.entries) e.key: {...e.value},
           },
           '你',
-          DateTime.now(),
+          zgNow(),
           updatedAtRaw: at,
         );
       });

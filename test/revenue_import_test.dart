@@ -1,4 +1,5 @@
 // 營收搬家（ops 0168）：看懂檔案、範本、匯出、示範版的檢查。數字都是測試用的假資料。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/booking_import.dart' show ImportIssue;
@@ -290,7 +291,7 @@ void main() {
 
   group('示範版（照資料庫的規則）', () {
     final repo = DemoRepository();
-    final today = DateTime.now().subtract(const Duration(hours: 6));
+    final today = zgNow().subtract(const Duration(hours: 6));
     String d(int daysAgo) {
       final x = DateTime(today.year, today.month, today.day)
           .subtract(Duration(days: daysAgo));

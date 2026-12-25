@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -16,11 +17,11 @@ mixin AutoRefresh<T extends StatefulWidget> on State<T>, WidgetsBindingObserver 
   Future<void> autoRefresh();
 
   Timer? _arTimer;
-  DateTime _arLast = DateTime.now();
+  DateTime _arLast = zgNow();
   bool _arBusy = false;
 
   /// 使用者自己重新整理（往下拉、換日期、存檔）後呼叫：計時從這裡重新算。
-  void markRefreshed() => _arLast = DateTime.now();
+  void markRefreshed() => _arLast = zgNow();
 
   /// 馬上安靜重讀一次（距離上次更新至少 [minAge]；上面蓋著別的頁面、對話框時不讀）
   Future<void> refreshNow([Duration minAge = Duration.zero]) => _arTick(minAge);
@@ -56,14 +57,14 @@ mixin AutoRefresh<T extends StatefulWidget> on State<T>, WidgetsBindingObserver 
   Future<void> _arTick(Duration minAge) async {
     if (!mounted || _arBusy) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
-    if (DateTime.now().difference(_arLast) < minAge) return;
+    if (zgNow().difference(_arLast) < minAge) return;
     _arBusy = true;
     try {
       await autoRefresh();
     } catch (_) {
       // 網路不穩：保留原本的畫面，下次再試
     } finally {
-      _arLast = DateTime.now();
+      _arLast = zgNow();
       _arBusy = false;
     }
   }

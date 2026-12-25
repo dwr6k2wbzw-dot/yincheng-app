@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -60,7 +61,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   // 待確認清單（0104，只有老闆、店長）：App 有記、跟日報表對不太上的進貨
   Future<List<PurchaseMatch>>? _queueFuture;
   bool _picking = false;
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime _month = DateTime(zgNow().year, zgNow().month);
   final _open = <String>{}; // 已展開的大類
   bool _started = false;
 
@@ -1228,7 +1229,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   final _taxLoading = <DateTime>{};
   // 成本算到下個月的，進項也算在下個月（資料庫 pl_month_settings 同一套），照那個月的課稅方式（GPT CR-AC-13）
   DateTime get _costMonth {
-    final d = _date ?? DateTime.now();
+    final d = _date ?? zgNow();
     return DateTime(d.year, d.month + (widget.editing?.nextMonth == true && !_shiftDropped ? 1 : 0));
   }
 
@@ -1912,7 +1913,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final vendor = (r.vendor ?? '').trim().isEmpty ? null : _matchVendor(r.vendor!);
     final cat = r.category == null ? null : _categoryFor(r.category!);
     final total = double.tryParse(_amount.text.replaceAll(',', ''));
-    final now = DateTime.now();
+    final now = zgNow();
     final date = r.date;
     final validDate = date != null && !date.isBefore(DateTime(now.year, now.month - 2)) &&
         !date.isAfter(DateTime(now.year, now.month + 2, 0));
@@ -2221,7 +2222,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (date == null || line == null || original == null) {
       throw const VendorCheckException('請回核對頁重新選擇單據。');
     }
-    final today = DateTime.now();
+    final today = zgNow();
     if (date.isBefore(DateTime(2025)) || !date.isBefore(DateTime(today.year, today.month + 2))) {
       throw const VendorCheckException('這張單的日期不在可登記的範圍內，請先確認帳期。');
     }
@@ -2702,7 +2703,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       // 老闆 2026-10-29：可以登記到下個月底（先記下個月的進貨）
                       lastDate: _fromCheck
                           ? DateTime(_date!.year, _date!.month + 1, 0)
-                          : DateTime(DateTime.now().year, DateTime.now().month + 2, 0),
+                          : DateTime(zgNow().year, zgNow().month + 2, 0),
                     );
                     if (d != null) {
                       setState(() {

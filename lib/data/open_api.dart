@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -132,8 +133,8 @@ class _Demo extends OpenApiClient {
   String? _host;
   static const _uuid = Uuid();
   static String _stamp([Duration ago = Duration.zero]) =>
-      DateTime.now().toUtc().subtract(ago).toIso8601String();
-  static String _day(int n) => DateTime.now()
+      zgNow().toUtc().subtract(ago).toIso8601String();
+  static String _day(int n) => zgNow()
       .toUtc()
       .add(const Duration(hours: 8))
       .subtract(Duration(days: n))

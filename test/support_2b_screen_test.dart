@@ -4,6 +4,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/booking_assist.dart';
@@ -29,7 +30,7 @@ void main() {
   });
 
   testWidgets('最近的修改：超過 24 小時不顯示「改回去」，寫要到 App 手動改', (t) async {
-    final now = DateTime.now();
+    final now = zgNow();
     final old = AssistRecord(
         id: 'old',
         appliedAt: now.subtract(const Duration(hours: 30)),
@@ -56,7 +57,7 @@ void main() {
     addTearDown(t.view.reset);
     final old = AssistRecord(
         id: 'old',
-        appliedAt: DateTime.now().subtract(const Duration(hours: 30)),
+        appliedAt: zgNow().subtract(const Duration(hours: 30)),
         changes: const [AssistChange({'op': 'revenue_date', 'id': 'd1', 'amount': 32000, 'guests': 45, 'before': '2026-12-12', 'after': '2026-12-13'})]);
     await t.pumpWidget(MaterialApp(
         theme: buildTheme(StorePalette.gold),

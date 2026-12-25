@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -25,7 +26,7 @@ bool inAttendanceRange(AttendanceExportRow row, DateTime? from, DateTime? to) =>
 String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now, DateTime? from, DateTime? to}) {
   final day = DateFormat('yyyy-MM-dd'), time = DateFormat('yyyy-MM-dd HH:mm:ss');
   // 第四份報告 Q18：漏打下班的上班卡，原始紀錄寫「這段不計入工時」，CSV 原本卻寫「計入工時」
-  final missing = missingOutPunchIds(rows, now ?? DateTime.now());
+  final missing = missingOutPunchIds(rows, now ?? zgNow());
   final missingIn = missingInPunchIds(rows); // CR-HR-33：只有下班卡也不計入工時
   final out = StringBuffer()
     ..write([

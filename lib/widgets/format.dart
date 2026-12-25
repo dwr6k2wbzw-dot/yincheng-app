@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:intl/intl.dart';
 
 import '../config.dart';
@@ -33,7 +34,7 @@ String ntdExact(num v) {
 /// 單獨出現的日期（到期日、最近進貨）：「1 月 2 日」，不寫「1/2」（旁邊有「2 件」時會看成二分之一）；
 /// 不是今年的加上年份
 String dateText(DateTime d, {DateTime? now}) {
-  final y = (now ?? DateTime.now()).year;
+  final y = (now ?? zgNow()).year;
   return d.year == y ? '${d.month} 月 ${d.day} 日' : '${d.year} 年 ${d.month} 月 ${d.day} 日';
 }
 

@@ -1,5 +1,6 @@
 // 點單第 6 批（ops 0368；老闆 2026-12-24 選「點單（公版）」）：分開付款、只退其中幾樣、交班點錢、先放著、菜單沒有的、看以前的銷售、匯出。
 // 算法跟資料庫同一套（tests/368_pos_pay_refund_shift.sql），這裡用示範資料走一遍。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -77,11 +78,11 @@ void main() {
       final r = await _open();
       final c = await r.posCheckout(_st, clientKey: 'k2', dine: 'out', lines: [_d('pi-ham', '火腿蛋餅', 40, 3)], pay: 'cash');
       final s = (await r.posMenu(_st)).settings;
-      expect(posPayFixChoices(await _find(r, c.id), s, manager: true, now: DateTime.now()), ['mobile', 'split']);
+      expect(posPayFixChoices(await _find(r, c.id), s, manager: true, now: zgNow()), ['mobile', 'split']);
       const parts = [(method: 'cash', amount: 60), (method: 'mobile', amount: 60)];
       await r.posChangePay(c.id, 'split', expect: 'cash', pays: parts);
       expect((await _find(r, c.id)).pays, parts);
-      expect(posPayFixChoices(await _find(r, c.id), s, manager: true, now: DateTime.now()), ['cash', 'mobile', 'split']);
+      expect(posPayFixChoices(await _find(r, c.id), s, manager: true, now: zgNow()), ['cash', 'mobile', 'split']);
       await expectLater(r.posChangePay(c.id, 'cash', expect: 'split', expectPays: const [(method: 'cash', amount: 1), (method: 'mobile', amount: 119)]), throwsA(anything),
           reason: '別台剛重分過：不蓋掉');
       await r.posChangePay(c.id, 'mobile', expect: 'split', expectPays: parts);
@@ -136,7 +137,7 @@ void main() {
       await expectLater(r.posRefundOrder(o.id, items: [(id: ham.id, qty: 1)], reason: '做錯了', seenRefunded: 0, requestId: 'r2'), throwsA(_says('剛剛有人退過')),
           reason: '別台剛退過：畫面是舊的，不再退');
       expect(todayPaidTotal(await r.posOrders(_st, today), today), paid - 40);
-      expect(posPayFixChoices(n, (await r.posMenu(_st)).settings, manager: true, now: DateTime.now()), isEmpty, reason: '退過的不能再改付款方式');
+      expect(posPayFixChoices(n, (await r.posMenu(_st)).settings, manager: true, now: zgNow()), isEmpty, reason: '退過的不能再改付款方式');
       final sale = posSalesReportFrom([n], n.bizDate, n.bizDate);
       expect((sale.amount, sale.qty, sale.items.firstWhere((i) => i.name == '火腿蛋餅').qty), (75, 2, 1));
       // 剩下的全部退完＝整張退款
@@ -184,7 +185,7 @@ void main() {
   test('改時間、稱呼、桌號（E-13）：收過錢的也能改；別台改過就不蓋掉', () async {
     final r = await _open();
     final c = await r.posCheckout(_st, clientKey: 'k7', dine: 'out', lines: [_d('pi-ham', '火腿蛋餅', 40)], pay: 'cash');
-    final o = await _find(r, c.id), at = posPickupAfter(DateTime.now(), 30);
+    final o = await _find(r, c.id), at = posPickupAfter(zgNow(), 30);
     await r.posOrderInfo(o, dine: 'out', pickupAt: at, guestName: '王先生', phoneTail: '1234');
     final n = await _find(r, c.id);
     expect((n.number, n.guestName, n.phoneTail, n.pickupAt), (o.number, '王先生', '1234', at));

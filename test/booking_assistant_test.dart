@@ -4,6 +4,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -187,7 +188,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '改回去'));
     await tester.pumpAndSettle();
     expect(find.text('已改回去'), findsOneWidget);
-    final now = DateTime.now();
+    final now = zgNow();
     final days = await tester.runAsync(
         () => repo.specialDays('yc', now, now.add(const Duration(days: 8))));
     expect(days, isEmpty);
@@ -196,7 +197,7 @@ void main() {
   testWidgets('那天已經有客人訂了：套用前先問，按「回去」就不套用（ops 0362、B-14）', (tester) async {
     final repo = await _open(tester);
     // 跟示範版猜「這週六」同一套：明天起第一個週六
-    final now = DateTime.now();
+    final now = zgNow();
     var sat = DateTime(now.year, now.month, now.day + 1);
     while (sat.weekday != 6) {
       sat = DateTime(sat.year, sat.month, sat.day + 1);

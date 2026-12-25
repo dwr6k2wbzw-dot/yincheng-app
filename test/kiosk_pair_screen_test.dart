@@ -4,6 +4,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -131,7 +132,7 @@ void main() {
 
   testWidgets('按關閉的時候平板剛好配好：只關配對視窗，底下那頁還在；連按關閉也只關一次', (tester) async {
     final repo = _SlowCancelRepo();
-    final code = KioskPairCode(pairingId: 'p1', code: 'K7PM-3QXD', expiresAt: DateTime.now().add(const Duration(minutes: 10)));
+    final code = KioskPairCode(pairingId: 'p1', code: 'K7PM-3QXD', expiresAt: zgNow().add(const Duration(minutes: 10)));
     await tester.pumpWidget(_app(
         repo,
         _Opener((_) => KioskPairDialog(first: code, storeId: 'yc', poll: const Duration(milliseconds: 100)))));
@@ -157,7 +158,7 @@ void main() {
 
   testWidgets('按手機的返回鍵關掉配對視窗：配對碼一樣作廢', (tester) async {
     final repo = _CancelSpyRepo();
-    final code = KioskPairCode(pairingId: 'p2', code: 'K7PM-3QXD', expiresAt: DateTime.now().add(const Duration(minutes: 10)));
+    final code = KioskPairCode(pairingId: 'p2', code: 'K7PM-3QXD', expiresAt: zgNow().add(const Duration(minutes: 10)));
     await tester.pumpWidget(_app(repo, _Opener((_) => KioskPairDialog(first: code, storeId: 'yc'))));
     await tester.tap(find.byKey(const Key('open')));
     await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -37,12 +38,12 @@ String _date(dynamic value, {bool time = true}) {
 String _error(Object e) => e is OpenApiError ? e.toString() : '暫時無法連線，請再試一次。';
 
 bool _active(_Json row) =>
-    row['revoked_at'] == null && (DateTime.tryParse('${row['expires_at']}')?.isAfter(DateTime.now()) ?? false);
+    row['revoked_at'] == null && (DateTime.tryParse('${row['expires_at']}')?.isAfter(zgNow()) ?? false);
 
 /// 還有幾天到期（不到一天算 1 天）；讀不到算很久
 int openApiDaysLeft(Object? expiresAt, {DateTime? now}) {
   final t = DateTime.tryParse('$expiresAt');
-  return t == null ? 999 : (t.difference(now ?? DateTime.now()).inMinutes / 1440).ceil();
+  return t == null ? 999 : (t.difference(now ?? zgNow()).inMinutes / 1440).ceil();
 }
 
 /// 老闆管理單店對外串接。換店或失去權限時，連同一次性憑證與編輯中的網址一起卸載。
@@ -388,7 +389,7 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
                 ? null
                 : () => _confirm(
                     '「$name」再用 90 天？',
-                    '從今天算起，到 ${_date(DateTime.now().add(const Duration(days: 90)).toIso8601String()).split(' ').first} 才到期。金鑰不變，對方不用改設定。',
+                    '從今天算起，到 ${_date(zgNow().add(const Duration(days: 90)).toIso8601String()).split(' ').first} 才到期。金鑰不變，對方不用改設定。',
                     '延長 90 天',
                     () => _api.extend(id)),
             icon: const Icon(Icons.update_rounded, size: 18),

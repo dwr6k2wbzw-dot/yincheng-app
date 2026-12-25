@@ -3,6 +3,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -83,7 +84,7 @@ void main() {
     final (repo, m) = await _owner(tester);
     await _pump(tester, repo, VendorContactsScreen(membership: m));
     // 範例店最近 3 個月的月結進貨裡、還沒有廠商資料的那幾家
-    final now = DateTime.now();
+    final now = zgNow();
     final ps = <Purchase>[];
     for (var i = 0; i < 3; i++) {
       ps.addAll((await tester.runAsync(() => repo.monthPurchases('yc', DateTime(now.year, now.month - i))))!);

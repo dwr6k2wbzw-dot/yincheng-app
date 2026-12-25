@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -160,7 +161,7 @@ void main() {
   }
 
   group('點單', () {
-    final now = DateTime.now();
+    final now = zgNow();
     final yesterday = posDayStart(now).subtract(const Duration(hours: 4)).toLocal();
     Future<void> board(WidgetTester tester) =>
         _tap(tester, find.descendant(of: find.byKey(const Key('pos-view')), matching: find.textContaining('看單')));
@@ -253,8 +254,8 @@ void main() {
       final repo = _Repo(role: Role.staff);
       await _pump(tester, repo, (m) => Scaffold(body: PosScreen(membership: m)), drink: true);
       repo.fixed = [
-        _order('t1', 1, now.subtract(const Duration(minutes: 3)), paidAt: DateTime.now(), paidBy: repo.currentUserId),
-        _order('t2', 2, now.subtract(const Duration(minutes: 2)), paidAt: DateTime.now(), paidBy: '別人'),
+        _order('t1', 1, now.subtract(const Duration(minutes: 3)), paidAt: zgNow(), paidBy: repo.currentUserId),
+        _order('t2', 2, now.subtract(const Duration(minutes: 2)), paidAt: zgNow(), paidBy: '別人'),
       ];
       await tester.runAsync(() => (tester.state(find.byType(PosScreen)) as dynamic).autoRefresh() as Future<void>);
       await _settle(tester);
@@ -381,7 +382,7 @@ void main() {
   });
 
   group('薪資頁的營業額（A-04）', () {
-    final month = DateTime(DateTime.now().year, DateTime.now().month);
+    final month = DateTime(zgNow().year, zgNow().month);
     Future<void> payroll(WidgetTester tester, _Repo repo) => _pump(
         tester, repo, (m) => PayrollScreen(membership: m, attendanceEnabled: true, initialMonth: month),
         size: const Size(1200, 3000), email: 'manager@x', before: () => repo.preparePayroll('yc', month));

@@ -1,4 +1,5 @@
 // 改時間、稱呼、桌號（ops 0368，測試報告 E-13）：客人換時間來拿、改成內用、換位子，不用取消重打，取餐號不變；收過錢的也可以改。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 
 import '../data/pos.dart';
@@ -55,9 +56,9 @@ class _PosOrderInfoSheetState extends State<PosOrderInfoSheet> {
   }
 
   Future<void> _pickTime() async {
-    final now = DateTime.now();
+    final now = zgNow();
     final t = await pickTime24(context, TimeOfDay.fromDateTime(toTaipei(_pickup ?? posPickupAfter(now, 15))), help: '客人幾點來拿');
-    if (t != null && mounted) setState(() => _pickup = posPickupClock(DateTime.now(), t.hour, t.minute, was: _pickup));
+    if (t != null && mounted) setState(() => _pickup = posPickupClock(zgNow(), t.hour, t.minute, was: _pickup));
   }
 
   @override
@@ -104,7 +105,7 @@ class _PosOrderInfoSheetState extends State<PosOrderInfoSheet> {
                 key: Key('pos-info-pickup-$m'),
                 label: Text('$m 分鐘後'),
                 selected: false,
-                onSelected: (_) => setState(() => _pickup = posPickupAfter(DateTime.now(), m))),
+                onSelected: (_) => setState(() => _pickup = posPickupAfter(zgNow(), m))),
           SelectChip(
               key: const Key('pos-info-pickup-custom'),
               label: Text(_pickup == null ? '自訂時間' : posPickupText(_pickup!)),

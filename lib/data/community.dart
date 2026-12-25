@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -275,12 +276,12 @@ class CommunityPair {
   return (
     label: interested ? '我有興趣' : '私訊這家店',
     open: false,
-    wait: again != null && again.isAfter(now ?? DateTime.now()) ? again : null,
+    wait: again != null && again.isAfter(now ?? zgNow()) ? again : null,
   );
 }
 
 int _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
-DateTime _time(Object? v) => DateTime.tryParse('${v ?? ''}')?.toLocal() ?? DateTime.now();
+DateTime _time(Object? v) => DateTime.tryParse('${v ?? ''}')?.toLocal() ?? zgNow();
 
 /// 貼文分類（跟資料庫 community_posts.category 同一組；畫面上的順序就是這個順序）
 const communityCategories = <String, String>{
@@ -397,7 +398,7 @@ class CommunityNeed {
 
   /// 三天內要用人：發出去會馬上通知同區的店（ops 0359）
   bool urgent({DateTime? today}) {
-    final d = on, t = today ?? DateTime.now();
+    final d = on, t = today ?? zgNow();
     if (d == null) return false;
     final day0 = DateTime(t.year, t.month, t.day);
     return !d.isBefore(day0) && !d.isAfter(DateTime(t.year, t.month, t.day + 3));
@@ -449,7 +450,7 @@ bool communityTimeHasContact(String s) => communityHasContact(s
 /// 徵求欄位的檢查，回每一欄的問題。[keep]：改貼文時原本就是這一天的不擋（只改錯字，日期剛好過了也存得了）
 Map<String, String> communityNeedProblems(CommunityNeed n, {DateTime? today, DateTime? keep}) {
   final out = <String, String>{};
-  final t = today ?? DateTime.now();
+  final t = today ?? zgNow();
   final day0 = DateTime(t.year, t.month, t.day);
   if (n.on != null && n.on != keep && (n.on!.isBefore(day0) || n.on!.isAfter(day0.add(const Duration(days: 120))))) {
     out['on'] = '日期要在今天到 120 天內';
@@ -803,7 +804,7 @@ String? communityAfterSent(String now, String sent) {
 
 /// 「20 分鐘前」「昨天」「12/09」
 String communityAgo(DateTime t, {DateTime? now}) {
-  final n = now ?? DateTime.now();
+  final n = now ?? zgNow();
   final m = n.difference(t).inMinutes;
   if (m < 1) return '剛剛';
   if (m < 60) return '$m 分鐘前';
@@ -817,7 +818,7 @@ String communityAgo(DateTime t, {DateTime? now}) {
 
 /// 對話裡的時間：今天只寫幾點，其他寫日期
 String communityClock(DateTime t, {DateTime? now}) {
-  final n = now ?? DateTime.now();
+  final n = now ?? zgNow();
   final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   if (t.year == n.year && t.month == n.month && t.day == n.day) return hm;
   return '${t.month}/${t.day.toString().padLeft(2, '0')} $hm';
@@ -825,7 +826,7 @@ String communityClock(DateTime t, {DateTime? now}) {
 
 /// 對話裡的日期分隔：今天、昨天，其他寫月日和星期
 String communityDayLabel(DateTime t, {DateTime? now}) {
-  final n = now ?? DateTime.now();
+  final n = now ?? zgNow();
   final today = DateTime(n.year, n.month, n.day), day = DateTime(t.year, t.month, t.day);
   final diff = today.difference(day).inDays;
   if (diff == 0) return '今天';
@@ -1148,7 +1149,7 @@ class DemoCommunityApi extends CommunityApi {
   // 僅示範版讀取網址情境。測試可傳入固定時間，驗證重建 API 和到期後的行為。
   DemoCommunityApi.preview(this.m, Uri uri, {DateTime Function()? now, this.samplePhoto})
       : _scenario = uri.queryParameters['cm'],
-        _now = now ?? DateTime.now;
+        _now = now ?? zgNow;
 
   final Membership m;
   // 由獨立示範入口提供，正式版與一般測試均不需要這份圖檔。

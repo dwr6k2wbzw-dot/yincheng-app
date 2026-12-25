@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,7 +44,7 @@ class _SupportStartCardState extends State<SupportStartCard> {
     try {
       final repo = AppScope.of(context).repo;
       final prefs = await SharedPreferences.getInstance();
-      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final today = zgNow().toIso8601String().substring(0, 10);
       if (!supportCardDue(
           hidden: prefs.getBool(supportCardHiddenKey(_store)) == true, firstDay: prefs.getString(supportCardDayKey(_store)), today: today)) {
         return;

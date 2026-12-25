@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -28,7 +29,7 @@ Future<StaffLeaveTodo> showStaffLeaveTodo(BuildContext context, StaffLeaveTodo t
         final before = t.tick(item), done = before == null;
         set(() {
           busy.add(item);
-          t = t.withTick(item, done ? StaffLeaveTick(DateTime.now(), '') : null);
+          t = t.withTick(item, done ? StaffLeaveTick(zgNow(), '') : null);
         });
         try {
           await repo.setStaffLeaveCheck(t.personId, item, done);

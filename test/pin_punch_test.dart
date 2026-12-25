@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -77,7 +78,7 @@ class _SlowKioskRepo extends DemoRepository {
 
 /// 一小時內錯太多次：伺服器鎖到整點（測畫面不會一分鐘就放開）
 class _HourLockRepo extends DemoRepository {
-  final until = DateTime.now().add(const Duration(minutes: 40));
+  final until = zgNow().add(const Duration(minutes: 40));
   PinPunchResult get _locked =>
       PinPunchResult(result: 'locked', lockedUntil: until, message: '這台打錯太多次，暫停到 12:00；急著打卡請找店長補登');
   @override

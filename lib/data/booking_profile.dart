@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 /// 低消說明在編輯畫面上的寫法：存的是 {amount}，老闆看到、打的是〔金額〕（第四批驗收 2026-12-03：看不懂 {amount}）
 const minAmountMark = '〔金額〕';
 String minTextForEdit(String stored) => stored.replaceAll('{amount}', minAmountMark);
@@ -142,8 +143,8 @@ String? bookingAssetUrl(String? path, {required String supabaseUrl, required Str
 
 /// 新上傳的檔名：{店的 id}/{logo|hero}-{時間＋亂數}.{副檔名}（每次換圖都是新檔名，不覆蓋舊的）
 String newBookingAssetPath(String storeId, String kind, String ext, {DateTime? now, int? salt}) {
-  final t = (now ?? DateTime.now()).millisecondsSinceEpoch.toRadixString(36);
-  final r = (salt ?? DateTime.now().microsecond * 7919).toRadixString(36);
+  final t = (now ?? zgNow()).millisecondsSinceEpoch.toRadixString(36);
+  final r = (salt ?? zgNow().microsecond * 7919).toRadixString(36);
   return '$storeId/$kind-$t$r.$ext';
 }
 

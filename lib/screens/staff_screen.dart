@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -37,7 +38,7 @@ Future<void> openInviteScreen(BuildContext context, Membership m) async {
   final ownerStores = state.memberships.where((x) => x.role == Role.owner || x.role == Role.manager).toList();
   var people = const <ShiftPerson>[];
   try {
-    final month = await state.repo.shiftMonth(m.storeId, DateTime.now());
+    final month = await state.repo.shiftMonth(m.storeId, zgNow());
     // 兩家店：已離職的人不能再邀請（跟員工頁裡的邀請一樣；Codex P2 2026-12-12）。讀不到員工資料就不過濾
     final dir = leaveRemovesFromList
         ? await state.repo.staffDirectory(m.storeId).then<List<StaffEntry>?>((v) => v, onError: (_) => null)
@@ -254,7 +255,7 @@ class _StaffScreenState extends State<StaffScreen> {
           ? repo.attendanceSettings(store).then<AttendanceSettings?>((v) => v, onError: (_) => null)
           : Future<AttendanceSettings?>.value(null);
       final r = await Future.wait<dynamic>([
-        repo.shiftMonth(store, DateTime.now()),
+        repo.shiftMonth(store, zgNow()),
         repo.storeMembers(store),
         repo.openInvites(store),
       ]);
@@ -332,7 +333,7 @@ class _StaffScreenState extends State<StaffScreen> {
       } catch (_) {} // 沒權限、沒網路：下次再說
     }
     if (done.isNotEmpty && mounted) {
-      final d = await repo.shiftMonth(_store, DateTime.now()).then<ShiftMonth?>((v) => v, onError: (_) => null);
+      final d = await repo.shiftMonth(_store, zgNow()).then<ShiftMonth?>((v) => v, onError: (_) => null);
       if (d != null && mounted) setState(() => _people = d.people);
     }
   }
@@ -579,14 +580,14 @@ class _StaffScreenState extends State<StaffScreen> {
                 linkId: p.linkId,
                 supportOnly: p.supportOnly));
       }
-      final d = await repo.shiftMonth(_store, DateTime.now());
+      final d = await repo.shiftMonth(_store, zgNow());
       if (mounted) setState(() => _people = d.people);
     } catch (e) {
       if (!mounted) return;
       showMessage(context, friendlyError(e), error: true);
       // 可能存了一半：照資料庫重讀；讀不到才放回拖之前的樣子
       try {
-        final d = await repo.shiftMonth(_store, DateTime.now());
+        final d = await repo.shiftMonth(_store, zgNow());
         if (mounted) setState(() => _people = d.people);
       } catch (_) {
         // 連重讀都失敗：畫面上的順序可能跟資料庫對不上，先不接受下一次拖曳（Codex P2）
@@ -1666,7 +1667,7 @@ class _StaffScreenState extends State<StaffScreen> {
               kind: m.role == Role.parttime ? 'part' : 'full',
               sortOrder: (_people.length + 1) * 10),
           isNew: true);
-      final d = await repo.shiftMonth(_store, DateTime.now());
+      final d = await repo.shiftMonth(_store, zgNow());
       final created = d.people.where((p) => p.name == nick).firstOrNull;
       if (created == null) throw Exception('message: 新增好了，但找不到這個人，請重新整理,');
       await repo.assignShiftAccount(created.id, m.userId);

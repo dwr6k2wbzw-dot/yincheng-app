@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -8,7 +9,7 @@ import 'package:intl/intl.dart';
 const exportZipMime = 'application/zip';
 
 String exportZipName(String storeName, {DateTime? now}) =>
-    '${storeName}_全部資料_${DateFormat('yyyyMMdd').format(now ?? DateTime.now())}.zip';
+    '${storeName}_全部資料_${DateFormat('yyyyMMdd').format(now ?? zgNow())}.zip';
 
 /// 打包說明：放了哪些、哪些沒放（沒資料或讀取失敗）、另外在哪一頁匯出
 String exportZipReadme({
@@ -21,7 +22,7 @@ String exportZipReadme({
   final b = StringBuffer()
     ..writeln('$storeName 全部資料')
     ..writeln(
-        '匯出時間：${DateFormat('yyyy/M/d HH:mm').format(now ?? DateTime.now())}')
+        '匯出時間：${DateFormat('yyyy/M/d HH:mm').format(now ?? zgNow())}')
     ..writeln()
     ..writeln('這個壓縮檔裡有：');
   for (final f in included) {

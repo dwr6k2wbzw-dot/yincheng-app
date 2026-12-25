@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
@@ -153,4 +154,4 @@ Uint8List buildProductsXlsx({
 }
 
 String productsXlsxName(String store, {DateTime? now}) =>
-    '$store 品項_${DateFormat('yyyyMMdd').format(now ?? DateTime.now())}.xlsx';
+    '$store 品項_${DateFormat('yyyyMMdd').format(now ?? zgNow())}.xlsx';

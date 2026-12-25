@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -693,7 +694,7 @@ class _SessionTabState extends State<_SessionTab> with AutomaticKeepAliveClientM
                   TextSpan(text: '${s.inAt == null ? '沒有上班' : _mdHm(s.inAt!)} → ${s.outAt == null ? '沒有下班' : _mdHm(s.outAt!)}'),
                   if (s.pending) TextSpan(text: '\n待確認・不計入工時', style: TextStyle(color: AppColors.warn)),
                   // 漏打下班：跟原始紀錄同一句（第四份報告 Q18）；上班還不到 14 小時＝還在上班，不算
-                  if (!s.pending && s.inAt != null && s.outAt == null && DateTime.now().difference(s.inAt!) > const Duration(hours: 14))
+                  if (!s.pending && s.inAt != null && s.outAt == null && zgNow().difference(s.inAt!) > const Duration(hours: 14))
                     TextSpan(text: '\n漏打下班（這段不計入工時，要補登下班）', style: TextStyle(color: AppColors.warn)),
                 ])),
                 trailing: Text(_dur(s.minutes),
@@ -751,7 +752,7 @@ class _RawTabState extends State<_RawTab> with AutomaticKeepAliveClientMixin, _R
           future: _future,
           builder: (context, snap) {
             // 漏打下班（老闆 2026-11-18：不能顯示「正常」）
-            final missing = snap.hasData ? missingOutPunchIds(snap.data!, DateTime.now()) : const <String>{};
+            final missing = snap.hasData ? missingOutPunchIds(snap.data!, zgNow()) : const <String>{};
             final missingIn = snap.hasData ? missingInPunchIds(snap.data!) : const <String>{};
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
             _rangeChips(_range, (r) => setState(() {
@@ -802,7 +803,7 @@ class _RawTabState extends State<_RawTab> with AutomaticKeepAliveClientMixin, _R
                             recheck: () async {
                               final rows = await _load();
                               return (
-                                missingOut: missingOutPunchIds(rows, DateTime.now()).contains(r.punchId),
+                                missingOut: missingOutPunchIds(rows, zgNow()).contains(r.punchId),
                                 missingIn: missingInPunchIds(rows).contains(r.punchId),
                               );
                             })));

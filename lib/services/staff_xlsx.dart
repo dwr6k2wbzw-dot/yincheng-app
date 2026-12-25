@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
@@ -49,7 +50,7 @@ void _writeHead(Sheet sh, List<String> cols) {
 
 /// 匯入範本：第一頁「員工」第一列是表頭、下面兩列範例（刪掉換成自己的）；第二頁「說明」
 Uint8List buildStaffImportTemplate({DateTime? today}) {
-  final t = today ?? DateTime.now();
+  final t = today ?? zgNow();
   final d = DateFormat('yyyy-MM-dd');
   final excel = Excel.createExcel();
   excel.rename('Sheet1', '員工');
@@ -186,11 +187,11 @@ Uint8List buildStaffRosterXlsx(
 /// （掌櫃全 10 情境重測 P3 #2：原本只看班表上的在職，填了離職日的人也寫「在職」）
 String rosterStatus(ShiftPerson p, StaffEntry? e, {DateTime? today}) {
   if (!p.active || e?.active == false) return '停用';
-  final t = today ?? DateTime.now();
+  final t = today ?? zgNow();
   final leave = e?.leaveDate;
   if (leave != null && !leave.isAfter(DateTime(t.year, t.month, t.day))) return '離職';
   return '在職';
 }
 
 String staffRosterXlsxName(String store, {DateTime? now}) =>
-    '${store}_員工名冊_${DateFormat('yyyyMMdd').format(now ?? DateTime.now())}.xlsx';
+    '${store}_員工名冊_${DateFormat('yyyyMMdd').format(now ?? zgNow())}.xlsx';

@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import '../config.dart';
 
 /// 打卡平板配對碼（ops 0290，掌櫃「收費前該做」第 3 批；只在公版）。
@@ -34,7 +35,7 @@ class KioskPairCode {
   factory KioskPairCode.fromRow(Map<String, dynamic> r) => KioskPairCode(
         pairingId: '${r['pairing_id']}',
         code: '${r['code']}',
-        expiresAt: DateTime.tryParse('${r['expires_at']}') ?? DateTime.now().add(const Duration(minutes: 10)),
+        expiresAt: DateTime.tryParse('${r['expires_at']}') ?? zgNow().add(const Duration(minutes: 10)),
       );
 }
 

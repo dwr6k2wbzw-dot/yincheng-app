@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -254,7 +255,7 @@ class _InviteCard extends StatelessWidget {
   final ValueChanged<bool> onAnswer;
   @override
   Widget build(BuildContext context) {
-    final left = 7 - DateTime.now().difference(t.lastMessageAt).inDays;
+    final left = 7 - zgNow().difference(t.lastMessageAt).inDays;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SectionCard(

@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
@@ -59,19 +60,19 @@ void main() {
       await repo.signIn('owner@demo', 'x');
       final stores = await repo.shiftLinkStores('yc');
       expect(stores.single.storeName, '小城外');
-      var people = (await repo.shiftMonth('yc', DateTime.now())).people;
+      var people = (await repo.shiftMonth('yc', zgNow())).people;
       final an = people.firstWhere((p) => p.id == 'f1');
       expect(linkSummary(an, stores), '也在小城外');
 
       await repo.linkShiftPeople('f2', 'xf0');
-      people = (await repo.shiftMonth('yc', DateTime.now())).people;
+      people = (await repo.shiftMonth('yc', zgNow())).people;
       final zhe = people.firstWhere((p) => p.id == 'f2');
       expect(
           linkedPeers(zhe, await repo.shiftLinkStores('yc')).single.person.id,
           'xf0');
 
       await repo.unlinkShiftPerson('xf0');
-      people = (await repo.shiftMonth('yc', DateTime.now())).people;
+      people = (await repo.shiftMonth('yc', zgNow())).people;
       expect(people.firstWhere((p) => p.id == 'f2').linkId, isNull,
           reason: '只剩一個人的連結一起清掉');
     });

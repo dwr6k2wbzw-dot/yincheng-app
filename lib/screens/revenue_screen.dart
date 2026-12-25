@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import '../data/biz_cutoff.dart';
 import '../data/store_features.dart';
@@ -1978,7 +1979,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
                   initialDate: _date!,
                   firstDate: limited ? DateTime(today.year, today.month, today.day - 1) : DateTime(2025),
                   // 正職最晚登記到今天（資料庫 ops 0336 也擋；GPT CR-AC-26：原本能選明天，送出才失敗）
-                  lastDate: widget.membership.isManager ? DateTime.now().add(const Duration(days: 1)) : today,
+                  lastDate: widget.membership.isManager ? zgNow().add(const Duration(days: 1)) : today,
                 );
                 if (p != null) {
                   setState(() => _loading = true);

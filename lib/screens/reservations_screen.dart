@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
@@ -187,7 +188,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   Future<void> _setHidden(Reservation r, bool hide) async {
     setState(() => _hiddenNow[r.id] = hide);
     try {
-      await _repo.updateReservation(r.id, {'hidden_at': hide ? DateTime.now().toUtc().toIso8601String() : null});
+      await _repo.updateReservation(r.id, {'hidden_at': hide ? zgNow().toUtc().toIso8601String() : null});
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -1236,7 +1237,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       return;
     }
     if (v == 'clear' || v == 'unclear') {
-      await _run(() => _repo.updateReservation(r.id, {'cleared_at': v == 'clear' ? DateTime.now().toUtc().toIso8601String() : null}),
+      await _run(() => _repo.updateReservation(r.id, {'cleared_at': v == 'clear' ? zgNow().toUtc().toIso8601String() : null}),
           v == 'clear' ? '已清桌' : '已改回入座中');
       return;
     }
@@ -3107,10 +3108,10 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
       if (!mounted) return;
       setState(() {
         // 第一次用：以前的不算新的
-        _seen = ms == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(ms);
+        _seen = ms == null ? zgNow() : DateTime.fromMillisecondsSinceEpoch(ms);
         _events = ev;
       });
-      if (ms == null) await prefs.setInt(_seenKey, DateTime.now().millisecondsSinceEpoch);
+      if (ms == null) await prefs.setInt(_seenKey, zgNow().millisecondsSinceEpoch);
     } catch (_) {
       // 讀不到動態不影響卡片
     }
@@ -3119,7 +3120,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
   List<AppNotification> get _unread => [for (final e in _events) if (_seen == null || e.createdAt.isAfter(_seen!)) e];
 
   Future<void> _markSeen() async {
-    final now = DateTime.now();
+    final now = zgNow();
     setState(() => _seen = now);
     try {
       (await SharedPreferences.getInstance()).setInt(_seenKey, now.millisecondsSinceEpoch);
@@ -3127,7 +3128,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
   }
 
   static String _ago(DateTime t) {
-    final m = DateTime.now().difference(t).inMinutes;
+    final m = zgNow().difference(t).inMinutes;
     if (m < 1) return '剛剛';
     if (m < 60) return '$m 分鐘前';
     if (m < 24 * 60) return '${m ~/ 60} 小時前';

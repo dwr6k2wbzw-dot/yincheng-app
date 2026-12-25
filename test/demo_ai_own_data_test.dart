@@ -1,5 +1,6 @@
 // 示範版的 AI 助理：自己開的新店照這家店登記的資料回答（公版試用報告 2026-12-02）。
 // Codex 審查兩點：問明天的訂位前，先讀示範訂位頁剛送出的；這週跨月時，兩個月的班表都要算。
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -47,7 +48,7 @@ void main() {
           'phone': '0912345678',
           'email': 'guest@example.com',
           'lang': 'zh',
-          'at': DateTime.now().toUtc().toIso8601String(),
+          'at': zgNow().toUtc().toIso8601String(),
           'status': 'confirmed',
           'party_request_status': null,
           'requested_party': null,

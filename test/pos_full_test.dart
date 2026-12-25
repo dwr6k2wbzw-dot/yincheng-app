@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -223,7 +224,7 @@ void main() {
         'note': null,
         'guest': {'name': '陳小姐', 'tail': '5678'},
         'pickup_at': null,
-        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'created_at': zgNow().toUtc().toIso8601String(),
       }
     ]);
     await _pump(tester, prefs: {'zg_demo_qr': sent});

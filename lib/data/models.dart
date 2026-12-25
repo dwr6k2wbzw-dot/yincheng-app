@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import '../services/clock.dart';
 import 'person_names.dart';
 import 'biz_cutoff.dart';
@@ -1391,7 +1392,7 @@ class MemberInvite {
       this.shiftPersonId,
       this.label,
       this.perms = const {}});
-  bool get expired => expiresAt.isBefore(DateTime.now());
+  bool get expired => expiresAt.isBefore(zgNow());
   factory MemberInvite.fromRow(Map<String, dynamic> r) => MemberInvite(
         id: r['id'] as String,
         displayName: r['display_name'] as String? ?? '',

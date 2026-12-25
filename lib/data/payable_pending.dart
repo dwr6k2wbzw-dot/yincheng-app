@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 新增前先留下隨機代號。不同分頁各有自己的記號，不存名稱、金額、帳號或備註。
@@ -16,7 +17,7 @@ class PendingPayable {
   }
 
   Future<void> begin(String request) async {
-    if (!await _prefs.setInt('$_prefix$request', DateTime.now().microsecondsSinceEpoch)) {
+    if (!await _prefs.setInt('$_prefix$request', zgNow().microsecondsSinceEpoch)) {
       throw StateError('無法保存新增代號，這次沒有送出');
     }
   }

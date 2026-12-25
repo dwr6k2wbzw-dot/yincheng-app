@@ -1,4 +1,5 @@
 // 收費前第 3 批「打卡配對碼」（ops 0290）：配對碼、退出密碼的規則，示範版整個流程走一遍
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -61,7 +62,7 @@ void main() {
       expect(await repo.kioskExitPinStatus('yc'), isTrue);
       final code = await repo.kioskPairCreate('yc');
       expect(normalizePairCode(code.code), code.code);
-      expect(code.expiresAt.isAfter(DateTime.now().add(const Duration(minutes: 9))), isTrue);
+      expect(code.expiresAt.isAfter(zgNow().add(const Duration(minutes: 9))), isTrue);
       await repo.signOut();
 
       // 平板：打錯

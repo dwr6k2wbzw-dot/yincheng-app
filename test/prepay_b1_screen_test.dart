@@ -7,6 +7,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -80,7 +81,7 @@ Future<void> _say(WidgetTester tester, String text) async {
 void main() {
   for (final r in [Role.staff, Role.parttime]) {
     testWidgets('公版 $r：只問 App 怎麼用，沒有附圖、最近的修改；送出不帶改設定、不寫需求單', (tester) async {
-      final repo = await _open(tester, _m(r), createdAt: DateTime.now());
+      final repo = await _open(tester, _m(r), createdAt: zgNow());
       expect(find.text('App 怎麼用，都可以問'), findsOneWidget);
       expect(find.byTooltip('附照片、截圖'), findsNothing);
       expect(find.byKey(const Key('ai-history')), findsNothing);
@@ -99,7 +100,7 @@ void main() {
   }
 
   testWidgets('公版老闆、新店前 7 天：開場問題換成怎麼開始；照舊能附圖、改設定、寫需求單', (tester) async {
-    final repo = await _open(tester, _m(Role.owner), createdAt: DateTime.now().subtract(const Duration(days: 2)));
+    final repo = await _open(tester, _m(Role.owner), createdAt: zgNow().subtract(const Duration(days: 2)));
     expect(find.text('第一天要先設定什麼？'), findsOneWidget);
     expect(find.text('怎麼排班？'), findsOneWidget);
     expect(find.text('怎麼記第一天的營收？'), findsOneWidget);
@@ -112,7 +113,7 @@ void main() {
   });
 
   testWidgets('公版老闆、開店超過 7 天：開場問題照舊', (tester) async {
-    await _open(tester, _m(Role.owner), createdAt: DateTime.now().subtract(const Duration(days: 30)));
+    await _open(tester, _m(Role.owner), createdAt: zgNow().subtract(const Duration(days: 30)));
     expect(find.text('第一天要先設定什麼？'), findsNothing);
     expect(find.text('這個月人事怎麼算的？'), findsOneWidget);
   });
@@ -120,7 +121,7 @@ void main() {
   testWidgets('兩家店：正職、兼職照舊不能用 AI 助理；老闆的開場問題、送出照舊', (tester) async {
     expect(canUseAssistant(_m(Role.staff), saas: false), isFalse);
     expect(canUseAssistant(_m(Role.parttime), saas: false), isFalse);
-    final repo = await _open(tester, _m(Role.owner), saas: false, createdAt: DateTime.now());
+    final repo = await _open(tester, _m(Role.owner), saas: false, createdAt: zgNow());
     expect(find.text('第一天要先設定什麼？'), findsNothing);
     expect(repo.createdAsks, 0, reason: '兩家店不用讀開店時間');
     await _say(tester, '這週誰上班？');
@@ -146,7 +147,7 @@ void main() {
     }
 
     testWidgets('新店：看得到；按「不用了」收起來，記在這支手機', (tester) async {
-      await card(tester, createdAt: DateTime.now().subtract(const Duration(hours: 3)));
+      await card(tester, createdAt: zgNow().subtract(const Duration(hours: 3)));
       expect(find.text('有問題問小燈'), findsOneWidget);
       expect(find.byKey(const Key('support-start-open')), findsOneWidget);
       await tester.tap(find.byKey(const Key('support-start-hide')));
@@ -157,7 +158,7 @@ void main() {
     });
 
     testWidgets('按「問小掌櫃」打開小掌櫃（帶總覽）', (tester) async {
-      await card(tester, createdAt: DateTime.now());
+      await card(tester, createdAt: zgNow());
       await tester.tap(find.byKey(const Key('support-start-open')));
       await tester.pumpAndSettle();
       expect(find.byType(StoreDocAskScreen), findsOneWidget);
@@ -169,19 +170,19 @@ void main() {
     });
 
     testWidgets('只出現一天：同一天再打開還在，隔天就不放了', (tester) async {
-      await card(tester, createdAt: DateTime.now());
+      await card(tester, createdAt: zgNow());
       final day = (await SharedPreferences.getInstance()).getString(supportCardDayKey('yc'));
       expect(day, isNotNull);
-      await card(tester, createdAt: DateTime.now(), prefs: {supportCardDayKey('yc'): day!});
+      await card(tester, createdAt: zgNow(), prefs: {supportCardDayKey('yc'): day!});
       expect(find.text('有問題問小燈'), findsOneWidget);
-      await card(tester, createdAt: DateTime.now(), prefs: {supportCardDayKey('yc'): '2020-01-01'});
+      await card(tester, createdAt: zgNow(), prefs: {supportCardDayKey('yc'): '2020-01-01'});
       expect(find.text('有問題問小燈'), findsNothing);
     });
 
     testWidgets('收過、開店超過 7 天、讀不到開店時間：都不出現', (tester) async {
-      await card(tester, createdAt: DateTime.now(), prefs: {supportCardHiddenKey('yc'): true});
+      await card(tester, createdAt: zgNow(), prefs: {supportCardHiddenKey('yc'): true});
       expect(find.text('有問題問小燈'), findsNothing);
-      await card(tester, createdAt: DateTime.now().subtract(const Duration(days: 8)));
+      await card(tester, createdAt: zgNow().subtract(const Duration(days: 8)));
       expect(find.text('有問題問小燈'), findsNothing);
       await card(tester);
       expect(find.text('有問題問小燈'), findsNothing);

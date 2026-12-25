@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -486,7 +487,7 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
             if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load()));
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final rows = snap.data!;
-            final missing = myMissingOutIds(rows, DateTime.now()); // 漏打下班不能顯示「正常」（老闆 2026-11-18）
+            final missing = myMissingOutIds(rows, zgNow()); // 漏打下班不能顯示「正常」（老闆 2026-11-18）
             final missingIn = myMissingInIds(rows); // CR-HR-33：只有下班卡，這段也沒算進工時
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
               // ops 0127：加班要先申請；沒有事先申請的，事後申請寫原因

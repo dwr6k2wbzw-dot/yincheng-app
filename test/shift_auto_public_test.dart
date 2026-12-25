@@ -1,6 +1,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,7 +68,7 @@ class _PlanRepo extends DemoRepository {
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
-  final now = DateTime.now();
+  final now = zgNow();
   final next = DateTime(now.year, now.month + 1);
   Future<_PlanRepo> pump(WidgetTester t, DateTime month,
       {double width = 390, bool draft = true, bool missingTimes = false, Role role = Role.owner}) async {

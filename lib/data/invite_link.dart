@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import '../config.dart';
 import 'models.dart';
 
@@ -54,7 +55,7 @@ const inviteInstallSteps = '\n把 App 放到手機桌面，之後點圖示就能
 
 /// 班表上這個人有沒有一組還沒用、還沒過期的邀請碼（打卡平板的不算；第四份報告 Q25：選人時標出來、不能再選）
 MemberInvite? pendingInviteFor(List<MemberInvite> invites, String personId, {DateTime? now}) {
-  final t = now ?? DateTime.now();
+  final t = now ?? zgNow();
   return invites
       .where((i) => !i.kiosk && i.shiftMode == 'person' && i.shiftPersonId == personId && i.expiresAt.isAfter(t))
       .firstOrNull;

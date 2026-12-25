@@ -1,6 +1,7 @@
 // 示範版：示範訂位頁（tool/book_demo/demo.js）送出的訂位讀進 App（公版試用報告 2026-12-02）。
 // Codex 審查兩點：店家在 App 處理過的，再讀一次不會被訂位頁那筆舊資料蓋回去；
 // 重新整理（新的一次示範）不會讀到之前訂的、也不會再跳「新訂位」。
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +27,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final conf = jsonDecode(prefs.getString('zg_demo_booking')!) as Map;
     final list = jsonDecode(prefs.getString('zg_demo_booked') ?? '[]') as List;
-    final d = DateTime.now();
+    final d = zgNow();
     final token = 'tok-${list.length + 1}';
     list.add({
       'token': token,
@@ -175,7 +176,7 @@ void main() {
 
   test('特殊日期（整天不開放、改名額）存了馬上寫給示範訂位頁，刪掉也是', () async {
     final repo = await open();
-    final day = DateTime.now().add(const Duration(days: 2));
+    final day = zgNow().add(const Duration(days: 2));
     final key = DateTime(day.year, day.month, day.day).toIso8601String().substring(0, 10);
     await repo.saveSpecialDay('yc', ReservationSpecialDay(day: DateTime(day.year, day.month, day.day), closed: true, note: '包場'));
     final prefs = await SharedPreferences.getInstance();
@@ -194,7 +195,7 @@ void main() {
 
   test('App 這邊的電話訂位也寫給示範訂位頁算名額，現場客不算', () async {
     final repo = await open();
-    final d = DateTime.now().add(const Duration(days: 3));
+    final d = zgNow().add(const Duration(days: 3));
     final day = DateTime(d.year, d.month, d.day);
     final key = day.toIso8601String().substring(0, 10);
     await repo.addReservation('yc', date: day, time: '20:00', party: 3, name: '電話 先生', phone: '0911111111');

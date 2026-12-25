@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:js_interop';
 
 import '../data/auto_update.dart';
@@ -36,7 +37,7 @@ DateTime? _checkedAt;
 bool _hasUpdate = false;
 
 Future<bool> checkAppUpdate({bool fresh = false}) async {
-  final now = DateTime.now();
+  final now = zgNow();
   if (_hasUpdate) return true; // 已經知道有新版：不用再問
   final recent = _checkedAt != null &&
       now.difference(_checkedAt!) < const Duration(minutes: 1);

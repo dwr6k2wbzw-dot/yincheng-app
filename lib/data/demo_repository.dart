@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:math' as math;
 import 'ai_connect.dart';
 import 'store_docs.dart';
@@ -161,9 +162,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _purchases.addAll(seeds);
     _cafePurchaseIds.addAll(seeds.map((s) => s.id));
     _demoLast.addAll({
-      'cp1': LastCount(3, _daysAgo(0), at: DateTime.now().subtract(const Duration(hours: 3)), by: '示範正職'),
-      'cp3': LastCount(4, _daysAgo(0), at: DateTime.now().subtract(const Duration(hours: 3)), by: '示範正職'),
-      'cp5': LastCount(12, _daysAgo(1), at: DateTime.now().subtract(const Duration(days: 1)), by: '示範店長'),
+      'cp1': LastCount(3, _daysAgo(0), at: zgNow().subtract(const Duration(hours: 3)), by: '示範正職'),
+      'cp3': LastCount(4, _daysAgo(0), at: zgNow().subtract(const Duration(hours: 3)), by: '示範正職'),
+      'cp5': LastCount(12, _daysAgo(1), at: zgNow().subtract(const Duration(days: 1)), by: '示範店長'),
     });
   }
   final _auth = StreamController<bool>.broadcast();
@@ -307,25 +308,25 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     'p1': LastCount(
       1.4,
       _daysAgo(1),
-      at: DateTime.now().subtract(const Duration(days: 1)),
+      at: zgNow().subtract(const Duration(days: 1)),
       by: '示範正職',
     ),
     'p2': LastCount(
       3,
       _daysAgo(9),
-      at: DateTime.now().subtract(const Duration(days: 9)),
+      at: zgNow().subtract(const Duration(days: 9)),
       by: '示範店長',
     ),
     'p3': LastCount(
       0.6,
       _daysAgo(3),
-      at: DateTime.now().subtract(const Duration(days: 3)),
+      at: zgNow().subtract(const Duration(days: 3)),
       by: '示範正職',
     ),
     'p5': LastCount(
       34,
       _daysAgo(0),
-      at: DateTime.now().subtract(const Duration(hours: 2)),
+      at: zgNow().subtract(const Duration(hours: 2)),
       by: '示範兼職',
     ),
   };
@@ -727,7 +728,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (_fresh) return _freshShiftMonth(month);
     // 示範班表：這個月以前排好了；下個月以後是空的，可以試「自動排班」
     final m = DateTime(month.year, month.month, 1);
-    final now = DateTime.now();
+    final now = zgNow();
     final future = m.isAfter(DateTime(now.year, now.month, 1));
     final days = DateTime(m.year, m.month + 1, 0).day;
     final key = '${m.year}-${m.month}';
@@ -928,7 +929,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     opts.removeWhere((x) => x.id == o.id && o.id.isNotEmpty);
     opts.add(
       ShiftMarkOption(
-        id: o.id.isEmpty ? '${DateTime.now().microsecondsSinceEpoch}' : o.id,
+        id: o.id.isEmpty ? '${zgNow().microsecondsSinceEpoch}' : o.id,
         kind: o.kind,
         mark: o.mark,
         timeRange: o.timeRange,
@@ -1064,7 +1065,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final a = _demoLinks[personId], b = _demoLinks[otherPersonId];
     if (a != null && b != null && a != b)
       throw Exception('message: 同一家店已經有另一個人連到這個人了，請先解除,');
-    final v = a ?? b ?? 'L${DateTime.now().microsecondsSinceEpoch}';
+    final v = a ?? b ?? 'L${zgNow().microsecondsSinceEpoch}';
     _demoLinks[personId] = v;
     _demoLinks[otherPersonId] = v;
   }
@@ -1166,7 +1167,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       _sampleShiftEdits.putIfAbsent('$storeId|$key', () => {}).putIfAbsent(personId, () => {})[date.day] = after;
       _sampleShiftLog.putIfAbsent('$storeId|$key', () => []).add(ShiftChange(
             changeId: 's${_seq++}',
-            at: DateTime.now(),
+            at: zgNow(),
             actorName: _myName,
             source: 'manual',
             personId: personId,
@@ -1309,8 +1310,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     final key = '${month.year}-${month.month}';
     final list = _demoPhotos.putIfAbsent(key, () => []);
-    list.add(ShiftPhoto('ph${list.length + 1}', 'demo/schedules/$key-${list.length + 1}.jpg', DateTime.now()));
-    _demoDrafts[key] = ShiftDraft(id: 'dr-$key-${list.length}', status: 'pending', createdAt: DateTime.now(),
+    list.add(ShiftPhoto('ph${list.length + 1}', 'demo/schedules/$key-${list.length + 1}.jpg', zgNow()));
+    _demoDrafts[key] = ShiftDraft(id: 'dr-$key-${list.length}', status: 'pending', createdAt: zgNow(),
         message: AppConfig.selfSignup ? '' : null);
   }
   @override
@@ -1336,7 +1337,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       id: old.id,
       status: 'ready',
       createdAt: old.createdAt,
-      processedAtRaw: DateTime.now().toUtc().toIso8601String(),
+      processedAtRaw: zgNow().toUtc().toIso8601String(),
       photoCount: _demoPhotos[key]?.length ?? 1,
       people: const [ShiftDraftPerson('阿明', 'full'), ShiftDraftPerson('小安', 'full'), ShiftDraftPerson('小魚', 'part')],
       entries: entries,
@@ -1458,7 +1459,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     return _pairRules.add(
     PairRule(
-      id: '${DateTime.now().microsecondsSinceEpoch}',
+      id: '${zgNow().microsecondsSinceEpoch}',
       a: a,
       b: b,
       kind: kind,
@@ -1498,7 +1499,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DateTime month,
   ) async {
     final d = await shiftMonth(storeId, month);
-    final now = DateTime.now();
+    final now = zgNow();
     final m = DateTime(month.year, month.month);
     for (final p in d.people.where((p) => p.isFull)) {
       _leaveUsed.putIfAbsent(p.id, () => {})[m] = d.leaveDays(p.id);
@@ -1533,7 +1534,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<List<SpecialLeaveHint>?> specialLeaveHints(String storeId) async {
     if (_staffAt(storeId)) return const [];
-    final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+    final now = zgNow(), today = DateTime(now.year, now.month, now.day);
     final d = await shiftMonth(storeId, now);
     return [
       for (final p in d.people)
@@ -1556,7 +1557,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<double> beginSpecialLeave(String personId, double used, {required double days}) async {
     _roGuard();
     if (used > days) throw Exception('message: 已經用了幾天請填 0～${dayText(days)}，可以有半天（0.5）,');
-    final now = DateTime.now();
+    final now = zgNow();
     await setSpecialLeave(personId, days - used, month: DateTime(now.year, now.month));
     return days - used;
   }
@@ -1634,7 +1635,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final dk = '$storeId|${month.year}-${month.month}';
     if (!draftCheck || _planDrafts[dk]?.updatedAtRaw == draftAt) _planDrafts.remove(dk);
     _changedCells.remove('$storeId|${month.year}-${month.month}');
-    _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: DateTime.now(), by: _myName);
+    _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: zgNow(), by: _myName);
     _demoShifts['${month.year}-${month.month}'] = {
       for (final e in plan.entries) e.key: {...e.value},
     };
@@ -1668,7 +1669,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<void> publishShiftMonth(String storeId, DateTime month) async {
     _roGuard();
     _changedCells.remove('$storeId|${month.year}-${month.month}');
-    _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: DateTime.now(), by: _myName);
+    _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: zgNow(), by: _myName);
   }
   int? _preferRun = 5;
   @override
@@ -1692,7 +1693,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (check && _planDrafts[dk]?.updatedAtRaw != expectedAt) {
       throw const StaleWrite('你打開之後，有人另外存了這個月的排班草稿。為了不蓋掉，這次沒有存');
     }
-    final at = DateTime.now().toUtc().toIso8601String();
+    final at = zgNow().toUtc().toIso8601String();
     _planDrafts[dk] = ShiftPlanDraft(
         {
           for (final e in plan.entries) e.key: {...e.value},
@@ -1701,7 +1702,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           for (final e in locked.entries) e.key: {...e.value},
         },
         _myName,
-        DateTime.now(),
+        zgNow(),
         updatedAtRaw: at,
       );
     return at;
@@ -1754,7 +1755,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       body: '昨晚冰箱溫度偏高，已經請廠商明天下午來看；今天先把奶油、鮮奶油移到二號冰箱。',
       authorId: 'u2',
       authorName: '示範店長',
-      createdAt: DateTime.now().subtract(const Duration(hours: 14)),
+      createdAt: zgNow().subtract(const Duration(hours: 14)),
     ),
   ];
   late final _reminders = <WorkReminder>[
@@ -1816,7 +1817,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         ? (resolvedAt == null ? null : _myName)
         : n.resolvedName,
     readers: readers ?? n.readers,
-    editedAt: edited ? DateTime.now() : n.editedAt,
+    editedAt: edited ? zgNow() : n.editedAt,
     editedName: edited ? _myName : n.editedName,
     items: items ?? n.items,
     important: important ?? n.important,
@@ -1842,7 +1843,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       body: body,
       authorId: 'demo-user',
       authorName: _myName,
-      createdAt: DateTime.now(),
+      createdAt: zgNow(),
       important: important,
       target: target,
       items: [
@@ -1910,7 +1911,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<AiMonthUsage?> aiMonthUsage(String storeId) async {
     if (!AppConfig.selfSignup) return null;
-    final n = DateTime.now();
+    final n = zgNow();
     return AiMonthUsage(limit: aiMonthLimitDefault, used: 37, resetsOn: DateTime(n.year, n.month + 1, 1));
   }
   @override
@@ -1921,8 +1922,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<LineBindCode> createLineGroupBindCode(String storeId) async {
     _roGuard();
-    return LineBindCode((DateTime.now().millisecondsSinceEpoch % 100000000).toString().padLeft(8, '0'),
-        DateTime.now().add(const Duration(minutes: 10)));
+    return LineBindCode((zgNow().millisecondsSinceEpoch % 100000000).toString().padLeft(8, '0'),
+        zgNow().add(const Duration(minutes: 10)));
   }
   @override
   Future<bool> lineNotifyEnabled(String storeId) async =>
@@ -1982,7 +1983,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       important: important,
       target: target,
       // 同 ops 0265：內容改了留一筆紀錄、已讀清掉（改的人以外）
-      revisions: rewritten ? [...n.revisions, HandoverRevision(n.body, _myName, DateTime.now(), oldItems: oldItems)] : null,
+      revisions: rewritten ? [...n.revisions, HandoverRevision(n.body, _myName, zgNow(), oldItems: oldItems)] : null,
       readers: rewritten ? {for (final e in n.readers.entries) if (e.key == currentUserId) e.key: e.value} : null,
     );
   }
@@ -2002,7 +2003,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
                   id: x.id,
                   position: x.position,
                   body: x.body,
-                  doneAt: done ? DateTime.now() : null,
+                  doneAt: done ? zgNow() : null,
                   doneName: done ? _myName : null,
                 )
               : x,
@@ -2019,7 +2020,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       throw Exception('message: 清單還有 ${n.itemsLeft} 項沒打勾，全部完成才能按已處理,');
     _notes[i] = _copyNote(
       n,
-      resolvedAt: resolved ? DateTime.now() : null,
+      resolvedAt: resolved ? zgNow() : null,
       setResolved: true,
     );
   }
@@ -2069,7 +2070,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       return NotificationFeed(_stableIds(storeId, web..sort((a, b) => b.createdAt.compareTo(a.createdAt))), _notifSeen[storeId],
           readAt: {..._notifRead});
     }
-    final now = DateTime.now();
+    final now = zgNow();
     // 交接、提醒照這家店交接頁上真的有的列（第四份報告 Q29：原本固定三則假資料，數字跟交接頁對不起來、
     // 切到別家店也還是同樣幾則）；班表那則照舊
     final board = await handoverBoard(storeId);
@@ -2095,7 +2096,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             id: id++, kind: 'reminder', title: '新提醒', body: r.title, refId: r.id,
             // 範例提醒是店長建的；原本寫成自己、時間是 1/1 00:00（操作驗收 2026-12-22）
             actorName: r.id == 'seed-rem' ? '示範店長' : _myName,
-            createdAt: r.id == 'seed-rem' ? DateTime.now().subtract(const Duration(days: 3)) : r.startDate),
+            createdAt: r.id == 'seed-rem' ? zgNow().subtract(const Duration(days: 3)) : r.startDate),
       ...web,
       ..._sampleReservationEvents(storeId),
     ];
@@ -2104,11 +2105,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<void> markNotificationRead(int id) async => _notifRead[id] = DateTime.now();
+  Future<void> markNotificationRead(int id) async => _notifRead[id] = zgNow();
 
   @override
   Future<void> markNotificationsSeen(String storeId) async =>
-      _notifSeen[storeId] = DateTime.now();
+      _notifSeen[storeId] = zgNow();
   @override
   Future<void> saveReminder(
     String storeId,
@@ -2158,7 +2159,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         occurrence,
         'demo-user',
         _myName,
-        DateTime.now(),
+        zgNow(),
         doneTitle: r?.title,
         doneDetail: r?.detail,
       );
@@ -2179,7 +2180,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       occurrence,
       keep ? d.doneBy : 'demo-user',
       keep ? d.doneName : _myName,
-      keep ? d.doneAt : DateTime.now(),
+      keep ? d.doneAt : zgNow(),
       doneTitle: r.title,
       doneDetail: r.detail,
       keptName: keep ? _myName : null,
@@ -2346,7 +2347,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       }
     } catch (_) {}
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
-    _newStoreAt = DateTime.now();
+    _newStoreAt = zgNow();
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
     // 點單（ops 0278 簡化）：示範開的早餐店從空菜單開始，點單分頁帶著走 3 步
@@ -2432,7 +2433,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final m = _demoMembers.where((m) => m.userId == userId && m.active && m.role == Role.manager).firstOrNull;
     if (m == null) throw Exception('message: OWNER_MANAGER：要先是這家店的店長，才能加成老闆或接手');
     _ownerOffer = OwnerOffer(
-        id: 'offer', transfer: transfer, toUserId: userId, toName: m.displayName, fromName: '示範老闆', expiresAt: DateTime.now().add(const Duration(days: 7)));
+        id: 'offer', transfer: transfer, toUserId: userId, toName: m.displayName, fromName: '示範老闆', expiresAt: zgNow().add(const Duration(days: 7)));
     return _ownerNow();
   }
 
@@ -2556,7 +2557,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           nick = '${base.length > 18 ? base.substring(0, 18) : base}$n';
         }
       }
-      final made = (await shiftMonth(s, DateTime.now())).people.where((p) => p.name == nick).lastOrNull;
+      final made = (await shiftMonth(s, zgNow())).people.where((p) => p.name == nick).lastOrNull;
       if (made != null) people[s] = made.id;
     }
     String? thePin;
@@ -2582,7 +2583,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 每次一組新的（重發邀請碼時看得出換了；id 不重複，取消舊的才不會連新的一起拿掉）
     final n = ++_seq;
     _demoInvites.insert(0, MemberInvite(id: 'i$n', displayName: name, role: role,
-        createdAt: DateTime.now(), expiresAt: DateTime.now().add(const Duration(days: 14))));
+        createdAt: zgNow(), expiresAt: zgNow().add(const Duration(days: 14))));
     return 'DEMO${n % 10}-CODE${(n * 7 + 2) % 10}';
   }
 
@@ -2959,7 +2960,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         throw const RevenueConflict(RevenueConflictKind.changed);
       }
     }
-    final stamp = DateTime.now().toUtc().toIso8601String();
+    final stamp = zgNow().toUtc().toIso8601String();
     final lineSet = RevenueLineSet(_linesOf(storeId));
     if (lineSet.inUse || e.lines != null) {
       final saved = _withLines(storeId, e, lineSet, updatedAt: stamp);
@@ -3127,7 +3128,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<DateTime?> lastExcelSync(String storeId) async => storeId == 'yc'
-      ? DateTime.now().subtract(const Duration(minutes: 25))
+      ? zgNow().subtract(const Duration(minutes: 25))
       : null;
 
   // 公版的範例店：4 個月前填過一次房租，之後的月份沿用（虛構）。沒有房租，打平算不出來、損益也少一大筆（第 5 批 C-18）
@@ -3637,7 +3638,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   // ops 0173 示範：小城外的世代營業提成＝酒吧營收 5%，從這個月起
   @override
   Future<(double, DateTime)?> rentBarRate(String storeId) async {
-    final now = DateTime.now();
+    final now = zgNow();
     // 公版的店沒有這種租金（小城外專用），示範咖啡館照一般的每月房租
     return storeId == 'xc' && !AppConfig.selfSignup ? (0.05, DateTime(now.year, now.month)) : null;
   }
@@ -4280,7 +4281,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final x = list[i];
       if (x.lines == null || !want.contains(DateTime(x.bizDate.year, x.bizDate.month, x.bizDate.day))) continue;
       before += x.deliveryFee ?? 0;
-      final y = _withLines(storeId, x, set, updatedAt: DateTime.now().toUtc().toIso8601String());
+      final y = _withLines(storeId, x, set, updatedAt: zgNow().toUtc().toIso8601String());
       after += y.deliveryFee ?? 0;
       list[i] = y;
       n++;
@@ -4763,7 +4764,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       } else {
         if (p.amount == 0) throw Exception('message: 金額不能為 0,');
         id = 'n${_seq++}';
-        _purchaseMeta[id] = (p.purchaseDate, DateTime.now());
+        _purchaseMeta[id] = (p.purchaseDate, zgNow());
         _purchases.add(
           Purchase(
             id: id,
@@ -5280,7 +5281,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final c = _counts.firstWhere((c) => c.id == countId);
     if (status == CountStatus.approved && _isStaff)
       throw Exception('message: 員工不能核准盤點,');
-    if (status == CountStatus.submitted) _countedAt[c.id] = DateTime.now();
+    if (status == CountStatus.submitted) _countedAt[c.id] = zgNow();
     _replace(c, status);
   }
 
@@ -5378,7 +5379,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   // 這次打開示範版的代號：寫進訂位設定，訂位頁送出的訂位帶著它，App 只讀同一次的訂位
   // （重新整理＝新的一次，之前訂的不會再跑出來；Codex 審查）
   final String _session =
-      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${identityHashCode(Object()).toRadixString(36)}';
+      '${zgNow().microsecondsSinceEpoch.toRadixString(36)}-${identityHashCode(Object()).toRadixString(36)}';
   Future<void> _publishBooking(String storeId, Map<String, dynamic> row) async {
     try {
       final slug = row['slug'] as String?;
@@ -5472,7 +5473,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           source: 'web',
           ref: b['ref'] as String?,
           lang: b['lang'] as String? ?? 'zh',
-          createdAt: DateTime.tryParse(b['at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+          createdAt: DateTime.tryParse(b['at'] as String? ?? '')?.toLocal() ?? zgNow(),
           requestedParty: (b['requested_party'] as num?)?.toInt(),
           partyRequestStatus: b['party_request_status'] as String?,
         );
@@ -5493,7 +5494,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
               body: '${cur.name}・${when(cur)} → ${when(r)}・${cur.party} 位${cur.tableIds.isEmpty ? '' : '，原本排的桌要重新排'}',
               actorName: '客人',
               refMonth: r.date,
-              createdAt: DateTime.now(),
+              createdAt: zgNow(),
             ));
             cur = cur.copyWith(date: r.date, time: r.time, tableIds: const []);
           }
@@ -5688,8 +5689,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   DateTime? _newStoreAt;
   @override
   Future<DateTime?> storeCreatedAt(String storeId) async {
-    if (storeId == _demoNewStoreId) return _newStoreAt ??= DateTime.now();
-    return DateTime.now().subtract(const Duration(days: 365));
+    if (storeId == _demoNewStoreId) return _newStoreAt ??= zgNow();
+    return zgNow().subtract(const Duration(days: 365));
   }
 
   // 開店精靈（示範）：照資料庫的規則走（只能建一次、代號格式、保留字、有人用了）
@@ -5801,7 +5802,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // GPT63B-06：剛開的店還沒有訂位頁，原本這裡 null 直接出錯（連問營業額都回程式錯誤）
     final p = await bookingProfile(storeId);
     if (p == null) return const AssistReply(reply: '這家店還沒設定線上訂位，先到「訂位」→「訂位設定」打開線上訂位。');
-    final now = DateTime.now();
+    final now = zgNow();
     final today = DateTime(now.year, now.month, now.day);
     String iso(DateTime d) => d.toIso8601String().substring(0, 10);
     final changes = <Map<String, dynamic>>[];
@@ -5950,8 +5951,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     (_demoAssist[storeId] ??= []).insert(
       0,
       AssistRecord(
-        id: 'demo-${DateTime.now().microsecondsSinceEpoch}',
-        appliedAt: DateTime.now(),
+        id: 'demo-${zgNow().microsecondsSinceEpoch}',
+        appliedAt: zgNow(),
         request: request,
         changes: changes,
       ),
@@ -5981,7 +5982,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         appliedAt: r.appliedAt,
         request: r.request,
         changes: r.changes,
-        undoneAt: DateTime.now(),
+        undoneAt: zgNow(),
       );
       return null;
     }
@@ -6109,7 +6110,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     (_demoSupportFixes[storeId] ??= []).insert(
         0,
         AssistRecord(
-            id: 'demo-f-${DateTime.now().microsecondsSinceEpoch}', appliedAt: DateTime.now(), request: request, changes: changes));
+            id: 'demo-f-${zgNow().microsecondsSinceEpoch}', appliedAt: zgNow(), request: request, changes: changes));
   }
 
   @override
@@ -6123,7 +6124,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       if (i < 0) continue;
       final r = e.value[i];
       if (r.undoneAt != null) throw Exception('message: 這筆修正已經改回去了,');
-      if (DateTime.now().difference(r.appliedAt) > const Duration(hours: 24)) {
+      if (zgNow().difference(r.appliedAt) > const Duration(hours: 24)) {
         throw Exception('message: 修正超過 24 小時，不能在這裡改回去了；請到 App 手動改（帳務「其他支出明細」、「損益設定」或「營收」）,');
       }
       try {
@@ -6133,7 +6134,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       } catch (_) {
         throw Exception('message: SUPPORT_FIX_STALE：這筆修正之後又被改過，不能直接改回去，請到 App 手動調整,');
       }
-      e.value[i] = AssistRecord(id: r.id, appliedAt: r.appliedAt, request: r.request, changes: r.changes, undoneAt: DateTime.now());
+      e.value[i] = AssistRecord(id: r.id, appliedAt: r.appliedAt, request: r.request, changes: r.changes, undoneAt: zgNow());
       return;
     }
     throw Exception('message: 找不到這筆修正,');
@@ -6163,7 +6164,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       }
       parts.add('${days.map((w) => '週${_wdNames[w - 1]}').join('、')}改成每天 $n 人');
     } else if (need != null && RegExp(r'聖誕|跨年|([0-9]{1,2})/([0-9]{1,2})').hasMatch(message)) {
-      final now = DateTime.now();
+      final now = zgNow();
       final md = RegExp(r'([0-9]{1,2})/([0-9]{1,2})').firstMatch(message);
       var d = message.contains('跨年')
           ? DateTime(now.year, 12, 31)
@@ -6288,7 +6289,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     (_demoShiftAssist[storeId] ??= []).insert(
         0,
         AssistRecord(
-            id: 'demo-s-${DateTime.now().microsecondsSinceEpoch}', appliedAt: DateTime.now(), request: request, changes: changes));
+            id: 'demo-s-${zgNow().microsecondsSinceEpoch}', appliedAt: zgNow(), request: request, changes: changes));
   }
 
   @override
@@ -6309,7 +6310,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       } catch (_) {
         throw Exception('message: SHIFT_ASSIST_STALE：這筆修改之後又被改過，不能直接改回去，請到排班條件手動調整,');
       }
-      e.value[i] = AssistRecord(id: r.id, appliedAt: r.appliedAt, request: r.request, changes: r.changes, undoneAt: DateTime.now());
+      e.value[i] = AssistRecord(id: r.id, appliedAt: r.appliedAt, request: r.request, changes: r.changes, undoneAt: zgNow());
       return null;
     }
     return null;
@@ -6318,7 +6319,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   final Map<String, List<PlatformWish>> _demoWishes = {};
   List<PlatformWish> _wishesOf(String storeId) =>
       _demoWishes.putIfAbsent(storeId, () {
-        final now = DateTime.now();
+        final now = zgNow();
         return [
           PlatformWish(
             id: 'pw-2',
@@ -6360,7 +6361,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       provider: provider,
       model: model.trim().replaceFirst(RegExp(r'^models/'), ''),
       keyLast4: k.substring(k.length - 4),
-      verifiedAt: DateTime.now(),
+      verifiedAt: zgNow(),
     );
     return StoreAiResult.ok(last4: k.substring(k.length - 4));
   }
@@ -6370,7 +6371,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     await Future<void>.delayed(const Duration(milliseconds: 700));
     final s = _storeAi[storeId];
     if (s == null) return const StoreAiResult.fail('這家店還沒有設定自己的 AI');
-    _storeAi[storeId] = StoreAiSetting(provider: s.provider, model: s.model, keyLast4: s.keyLast4, verifiedAt: DateTime.now());
+    _storeAi[storeId] = StoreAiSetting(provider: s.provider, model: s.model, keyLast4: s.keyLast4, verifiedAt: zgNow());
     return const StoreAiResult.ok();
   }
 
@@ -6404,7 +6405,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       basicId: '@demo1234',
       secretLast4: s.substring(s.length - 4),
       tokenLast4: t.substring(t.length - 4),
-      verifiedAt: secretWrong ? null : DateTime.now(),
+      verifiedAt: secretWrong ? null : zgNow(),
       lastError: secretWrong ? 'Channel secret 不對，請到 LINE Developers 的 Basic settings 重新複製' : null,
       webhookPath: path,
     );
@@ -6424,7 +6425,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (s.lastError != null) return StoreLineResult.fail(s.lastError);
     _storeLine[storeId] = StoreLineStatus(
       connected: true, botName: s.botName, basicId: s.basicId, secretLast4: s.secretLast4, tokenLast4: s.tokenLast4,
-      verifiedAt: DateTime.now(), webhookPath: s.webhookPath, groupBound: s.groupBound, groupVia: s.groupVia,
+      verifiedAt: zgNow(), webhookPath: s.webhookPath, groupBound: s.groupBound, groupVia: s.groupVia,
     );
     return const StoreLineResult.ok();
   }
@@ -6453,7 +6454,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (!_moneyLimited(storeId)) return true;
     final created = _purchaseMeta[p.id]?.$2;
     return !p.purchaseDate.isBefore(_recentDay) ||
-        (created != null && created.isAfter(DateTime.now().subtract(const Duration(hours: 48))));
+        (created != null && created.isAfter(zgNow().subtract(const Duration(hours: 48))));
   }
   // 營業時間與公休（ops 0215，公版）：公休跟訂位設定的每週公休同一個（有訂位設定就看那邊）
   final Map<String, List<int>> _demoClosed = {};
@@ -6613,7 +6614,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final list = _wishesOf(storeId);
     final err = validateWish(title, body, '');
     if (err != null) throw Exception('message: $err,');
-    if (wishesThisMonth(list, toTaipei(DateTime.now())) >=
+    if (wishesThisMonth(list, toTaipei(zgNow())) >=
         platformWishMonthlyLimit) {
       throw Exception(
         'message: 這個月的許願單已經寫滿 $platformWishMonthlyLimit 則，下個月再寫,',
@@ -6628,7 +6629,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         body: body.trim(),
         authorName: _myName,
         status: PlatformWishStatus.received,
-        createdAt: DateTime.now(),
+        createdAt: zgNow(),
       ),
     );
     return id;
@@ -6641,7 +6642,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final list = _wishesOf(storeId);
     final (te, be) = validateSupportTicket(title, body);
     if (te != null || be != null) throw Exception('message: ${te ?? be},');
-    if (wishesThisMonth(list, toTaipei(DateTime.now())) >= platformWishMonthlyLimit) {
+    if (wishesThisMonth(list, toTaipei(zgNow())) >= platformWishMonthlyLimit) {
       throw Exception('message: 這個月的需求單已經送滿 $platformWishMonthlyLimit 張，下個月再送,');
     }
     final id = 'pw-${++_seq}';
@@ -6653,7 +6654,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         body: body.trim(),
         authorName: _myName,
         status: PlatformWishStatus.received,
-        createdAt: DateTime.now(),
+        createdAt: zgNow(),
         kind: kind,
         screen: screen,
         via: wishViaAssistant,
@@ -6670,7 +6671,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   bool get _isPlatformAdmin => _email.contains('platform');
   List<PlatformAdminWish>? _adminDemo;
   List<PlatformAdminWish> get _adminOthers => _adminDemo ??= () {
-    final now = DateTime.now();
+    final now = zgNow();
     PlatformAdminWish w(String id, String store, String name, String title, String body, String author,
         PlatformWishStatus st, int daysAgo, {String? reply, int? repliedDaysAgo}) {
       final replied = repliedDaysAgo == null ? null : now.subtract(Duration(days: repliedDaysAgo));
@@ -6739,10 +6740,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final owners = mine.where((x) => x.role == Role.owner && !_demoClosedBranches.contains(x.storeId)).length;
     final owner = m.role == Role.owner;
     final closing = _demoCloseUntil != null;
-    final trialEnds = DateTime.now().add(Duration(days: ended ? -1 : days));
+    final trialEnds = zgNow().add(Duration(days: ended ? -1 : days));
     // 畫面預覽（ops 0284）：?paid=2027-01-17＝平台後台開通到那天（使用中、已付到）；?paid=lapsed＝付到 10 天前，已經過期（只能看）
     final paidQ = Uri.base.queryParameters['paid'];
-    final now = DateTime.now();
+    final now = zgNow();
     final paidDay = paidQ == 'lapsed'
         ? DateTime(now.year, now.month, now.day - 10)
         : (paidQ == null ? null : DateTime.tryParse(paidQ));
@@ -6794,7 +6795,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (confirmName.trim() != m.storeName) {
       throw Exception('message: CLOSE_CONFIRM：請輸入完整的店名「${m.storeName}」，確認要刪除');
     }
-    return _demoCloseUntil = DateTime.now().add(const Duration(days: 90));
+    return _demoCloseUntil = zgNow().add(const Duration(days: 90));
   }
 
   // 關閉分店（ops 0240，示範）：只改狀態（標題列那條、月費），示範版不擋寫入
@@ -6909,7 +6910,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     final r = reply.trim().isEmpty ? null : reply.trim();
     final changed = r != cur.wish.reply;
-    final now = DateTime.now();
+    final now = zgNow();
     final next = PlatformWish(
       id: cur.wish.id, title: cur.wish.title, body: cur.wish.body, authorName: cur.wish.authorName,
       status: status, reply: r, createdAt: cur.wish.createdAt,
@@ -6962,7 +6963,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     List<ImportRow> rows, {
     String? batchId,
   }) {
-    final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(storeId)));
+    final n = zgNow().subtract(Duration(minutes: bizCutoffOf(storeId)));
     final today = DateTime(n.year, n.month, n.day);
     final errors = <Map<String, dynamic>>[],
         skipped = <Map<String, dynamic>>[],
@@ -7051,7 +7052,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           note: r.note.isEmpty ? null : r.note,
           status: 'confirmed',
           source: 'app',
-          createdAt: DateTime.now(),
+          createdAt: zgNow(),
           lang: r.lang.isEmpty ? 'zh' : r.lang,
           importBatchId: batchId,
         ),
@@ -7089,7 +7090,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final b = _demoImports[storeId]!.firstWhere((x) => x.id == prev);
       return ImportResult(batchId: b.id, inserted: b.inserted, repeat: true);
     }
-    final id = 'demo-batch-${DateTime.now().microsecondsSinceEpoch}';
+    final id = 'demo-batch-${zgNow().microsecondsSinceEpoch}';
     final res = _demoImportCheck(storeId, rows, batchId: id);
     if (res.batchId == null) return res;
     _demoImportReq[requestId] = id;
@@ -7097,7 +7098,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       0,
       ImportBatch(
         id: id,
-        createdAt: DateTime.now(),
+        createdAt: zgNow(),
         fileName: fileName,
         total: rows.length,
         inserted: res.inserted,
@@ -7112,14 +7113,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     'yc': [
       RevenueImportBatch(
         id: 'demo-rev-batch-old',
-        createdAt: DateTime.now().subtract(const Duration(days: 3, hours: 2)),
+        createdAt: zgNow().subtract(const Duration(days: 3, hours: 2)),
         fileName: '舊系統匯出_試匯.csv',
         total: 31,
         inserted: 30,
         skipped: 1,
-        dateFrom: DateTime(DateTime.now().year - 1, 1, 1),
-        dateTo: DateTime(DateTime.now().year - 1, 1, 31),
-        undoneAt: DateTime.now().subtract(const Duration(days: 3)),
+        dateFrom: DateTime(zgNow().year - 1, 1, 1),
+        dateTo: DateTime(zgNow().year - 1, 1, 31),
+        undoneAt: zgNow().subtract(const Duration(days: 3)),
         undoneCount: 30,
         undoneKept: 0,
       ),
@@ -7131,7 +7132,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       {String? batchId, bool replace = false, bool replaceImported = false}) {
     final multi = StoreFeatures.ofStore(storeId).multiLineRevenue;
     final lineSet = RevenueLineSet(_linesOf(storeId));
-    final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(storeId)));
+    final n = zgNow().subtract(Duration(minutes: bizCutoffOf(storeId)));
     final today = DateTime(n.year, n.month, n.day);
     final have = {for (final e in _revList(storeId)) DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day): e};
     final replaceDays = <DateTime>{}; // ops 0193：要取代的那幾天（App 手記的）
@@ -7352,7 +7353,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final b = _demoRevImports[storeId]!.firstWhere((x) => x.id == prev);
       return RevenueImportResult(batchId: b.id, inserted: b.inserted, repeat: true);
     }
-    final id = 'demo-rev-batch-${DateTime.now().microsecondsSinceEpoch}';
+    final id = 'demo-rev-batch-${zgNow().microsecondsSinceEpoch}';
     final res = _demoRevCheck(storeId, rows, batchId: id, replace: replace, replaceImported: replaceImported);
     if (res.batchId == null) return res;
     _demoRevImportReq[requestId] = id;
@@ -7360,7 +7361,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       0,
       RevenueImportBatch(
         id: id,
-        createdAt: DateTime.now(),
+        createdAt: zgNow(),
         fileName: fileName,
         total: rows.length,
         inserted: res.inserted,
@@ -7453,7 +7454,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         skipped: b.skipped,
         dateFrom: b.dateFrom,
         dateTo: b.dateTo,
-        undoneAt: DateTime.now(),
+        undoneAt: zgNow(),
         undoneCount: deleted,
         undoneKept: kept,
       );
@@ -7474,7 +7475,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<int> undoReservationImport(String batchId) async {
     _roGuard();
-    final n = DateTime.now().subtract(Duration(minutes: bizCutoffMinutes));
+    final n = zgNow().subtract(Duration(minutes: bizCutoffMinutes));
     final today = DateTime(n.year, n.month, n.day);
     for (final e in _demoImports.entries) {
       final i = e.value.indexWhere((b) => b.id == batchId);
@@ -7488,7 +7489,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         if (r.importBatchId == batchId &&
             r.status == 'confirmed' &&
             !r.date.isBefore(today)) {
-          list[k] = r.copyWith(status: 'cancelled', hiddenAt: DateTime.now());
+          list[k] = r.copyWith(status: 'cancelled', hiddenAt: zgNow());
           count++;
         }
       }
@@ -7499,7 +7500,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         total: b.total,
         inserted: b.inserted,
         skipped: b.skipped,
-        undoneAt: DateTime.now(),
+        undoneAt: zgNow(),
         undoneCount: count,
       );
       return count;
@@ -7603,7 +7604,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final b = _demoProductImports[storeId]!.firstWhere((x) => x.id == prev);
       return ImportResult(batchId: b.id, inserted: b.inserted, repeat: true);
     }
-    final id = 'demo-pbatch-${DateTime.now().microsecondsSinceEpoch}';
+    final id = 'demo-pbatch-${zgNow().microsecondsSinceEpoch}';
     final res = _demoProductCheck(storeId, rows, batchId: id);
     if (res.batchId == null) return res;
     _demoProductImportReq[requestId] = id;
@@ -7611,7 +7612,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         0,
         ImportBatch(
             id: id,
-            createdAt: DateTime.now(),
+            createdAt: zgNow(),
             fileName: fileName,
             total: rows.length,
             inserted: res.inserted,
@@ -7641,7 +7642,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           total: b.total,
           inserted: b.inserted,
           skipped: b.skipped,
-          undoneAt: DateTime.now(),
+          undoneAt: zgNow(),
           undoneCount: n);
       return n;
     }
@@ -7665,7 +7666,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   void _seedStaffImports(String storeId) {
     if (!AppConfig.selfSignup || !_demoStaffSeeded.add(storeId)) return;
     const id = 'demo-staff-batch-0';
-    final at = DateTime.now().subtract(const Duration(days: 3));
+    final at = zgNow().subtract(const Duration(days: 3));
     _demoStaffBatches[storeId] = [
       StaffImportBatch(id: id, createdAt: at, fileName: '舊系統員工名單.xlsx', total: 3, inserted: 2, withPay: 1, skipped: 1),
     ];
@@ -7677,7 +7678,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   StaffImportResult _demoStaffCheck(String storeId, List<StaffImportRow> rows, {bool canPay = true}) {
-    final n = DateTime.now();
+    final n = zgNow();
     final today = DateTime(n.year, n.month, n.day);
     final errors = <StaffImportIssue>[], skipped = <StaffImportIssue>[];
     var ready = 0, readyPay = 0;
@@ -7772,12 +7773,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     final check = _demoStaffCheck(storeId, rows);
     if (check.errors.isNotEmpty || check.ready == 0) return check;
-    final id = 'demo-staff-batch-${DateTime.now().microsecondsSinceEpoch}';
+    final id = 'demo-staff-batch-${zgNow().microsecondsSinceEpoch}';
     final skippedLines = {for (final s in check.skipped) s.line};
     var order = 30 + _demoStaffPeople.length, withPay = 0;
     for (final r in rows) {
       if (skippedLines.contains(r.line)) continue;
-      final pid = 'imp-${DateTime.now().microsecondsSinceEpoch}-${r.line}';
+      final pid = 'imp-${zgNow().microsecondsSinceEpoch}-${r.line}';
       final hire = r.hireDate.isEmpty ? null : DateTime.parse(r.hireDate);
       final k = r.kind.trim().toLowerCase();
       _demoStaffPeople.add((
@@ -7813,7 +7814,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _demoStaffReq[requestId] = id;
     (_demoStaffBatches[storeId] ??= []).insert(
       0,
-      StaffImportBatch(id: id, createdAt: DateTime.now(), fileName: fileName, total: rows.length,
+      StaffImportBatch(id: id, createdAt: zgNow(), fileName: fileName, total: rows.length,
           inserted: check.ready, withPay: withPay, skipped: check.skipped.length),
     );
     return StaffImportResult(batchId: id, inserted: check.ready, withPay: withPay, skipped: check.skipped);
@@ -7853,7 +7854,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       }
       e.value[i] = StaffImportBatch(
         id: b.id, createdAt: b.createdAt, fileName: b.fileName, total: b.total, inserted: b.inserted,
-        withPay: b.withPay, skipped: b.skipped, undoneAt: DateTime.now(), undoneCount: n, undoneKept: kept.length,
+        withPay: b.withPay, skipped: b.skipped, undoneAt: zgNow(), undoneCount: n, undoneKept: kept.length,
       );
       return StaffImportUndo(n, kept);
     }
@@ -7902,15 +7903,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   /// 範例訂位的那一天（營業日：早上 6 點前算前一天）
   DateTime get _seedDay {
-    final n = DateTime.now().subtract(const Duration(hours: 6));
+    final n = zgNow().subtract(const Duration(hours: 6));
     return DateTime(n.year, n.month, n.day);
   }
 
   /// 示範用的今天訂位（時間軸、座位圖看得到東西；2026-11-01）
   List<Reservation> _seedReservations(String storeId) {
-    final n = DateTime.now().subtract(const Duration(hours: 6));
+    final n = zgNow().subtract(const Duration(hours: 6));
     final day = DateTime(n.year, n.month, n.day);
-    final now = DateTime.now();
+    final now = zgNow();
     Reservation mk(
       int i,
       String time,
@@ -8024,8 +8025,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         note: note,
         status: walkIn ? 'arrived' : 'confirmed',
         source: 'app',
-        createdAt: DateTime.now(),
-        seatedAt: walkIn ? DateTime.now() : null,
+        createdAt: zgNow(),
+        seatedAt: walkIn ? zgNow() : null,
         tableIds: tableIds,
         walkIn: walkIn,
       ),
@@ -8104,7 +8105,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       tags: g.tags,
       note: g.note,
       noshowResetAt: resetNoshow
-          ? DateTime.now()
+          ? zgNow()
           : m[g.phoneDigits]?.noshowResetAt,
     );
   }
@@ -8159,7 +8160,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final r = list[i];
       final status = values['status'] as String? ?? r.status;
       if (status != 'no_show') _demoNoShowAt.remove(id);
-      if (status == 'no_show' && r.status != 'no_show') _demoNoShowAt[id] = DateTime.now();
+      if (status == 'no_show' && r.status != 'no_show') _demoNoShowAt[id] = zgNow();
       final seated = status == 'arrived';
       // 改日期、時間、人數、姓名、電話、Email 也要存（試用報告 2026-12-04：示範版改了時間、人數，畫面說已儲存卻沒變）
       final slotDate = values['slot_date'] as String?;
@@ -8177,10 +8178,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         tableIds: values.containsKey('table_ids')
             ? [for (final x in values['table_ids'] as List) x as String]
             : null,
-        seatedAt: seated && r.seatedAt == null ? DateTime.now() : null,
+        seatedAt: seated && r.seatedAt == null ? zgNow() : null,
         clearSeated: !seated,
         clearedAt: values['cleared_at'] != null && r.clearedAt == null
-            ? DateTime.now()
+            ? zgNow()
             : null,
         clearCleared:
             !seated ||
@@ -8189,7 +8190,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             status == 'cancelled' &&
                 values['hidden_at'] != null &&
                 r.hiddenAt == null
-            ? DateTime.now()
+            ? zgNow()
             : null,
         clearHidden:
             status != 'cancelled' ||
@@ -8619,9 +8620,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         phone: '',
         status: 'arrived',
         source: 'app',
-        createdAt: DateTime.now(),
+        createdAt: zgNow(),
         tableIds: tableIds,
-        seatedAt: DateTime.now(),
+        seatedAt: zgNow(),
         walkIn: true,
       ),
     );
@@ -8641,7 +8642,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       title: '新訂位',
       body: '王先生・${_seedDay.month}/${_seedDay.day} ${_cafeDemo(storeId) ? '12:00' : '20:00'}・2 位',
       actorName: '客人',
-      createdAt: DateTime.now().subtract(const Duration(minutes: 12)),
+      createdAt: zgNow().subtract(const Duration(minutes: 12)),
     ),
   ];
 
@@ -8656,7 +8657,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           kind: kind,
           authorName: who,
           body: body,
-          createdAt: DateTime.now(),
+          createdAt: zgNow(),
         ),
       );
   void _changeSet(String id, ChangeRequest Function(ChangeRequest) f) {
@@ -8708,8 +8709,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         requestedBy: 'demo',
         requesterName: '示範老闆',
         status: ChangeStatus.queued,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
+        createdAt: zgNow(),
+        updatedAt: zgNow(),
       ),
     );
     _changeMsg(id, 'request', '示範老闆', body.trim());
@@ -8806,7 +8807,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       lastPunchType: last?.punchType,
       lastPunchedAt: last?.at,
       onShift: last?.punchType == 'in',
-      serverTime: DateTime.now(),
+      serverTime: zgNow(),
       bindingPending: _bindingPending,
     );
   }
@@ -8814,7 +8815,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<PunchResult> punch(PunchLink link) async {
     if (_bindingPending) throw Exception('message: 你在班表上的名字還沒經老闆確認，這次沒有打到卡,');
-    final now = DateTime.now();
+    final now = zgNow();
     final last = _att.where((r) => r.isPunch).lastOrNull;
     final dup = last != null && now.difference(last.at).inMinutes < 2;
     final type = dup
@@ -8862,7 +8863,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     bool fromSchedule = false,
   }) async {
     _roGuard();
-    if (at.isAfter(DateTime.now())) throw Exception('message: 補登時間不能在未來,');
+    if (at.isAfter(zgNow())) throw Exception('message: 補登時間不能在未來,');
     final id = 'am${_seq++}';
     _amendWho[id] = (personId, punchType, at);
     _att.add(
@@ -8940,7 +8941,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     return (_reviews[punchId] ??= []).add(
         PunchHistoryEntry(
-          at: DateTime.now(),
+          at: zgNow(),
           action: 'review',
           decision: confirm ? 'confirmed' : 'rejected',
           reason: reason,
@@ -8954,7 +8955,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     (_reviews[punchId] ??= []).add(
       PunchHistoryEntry(
-        at: DateTime.now(),
+        at: zgNow(),
         action: 'review',
         // 改成跟原始一樣＝改回原本的（跟正式版 ops 0254 一樣記成確認）；示範的兩筆原本都是上班
         decision: type == (_pinPunches.where((r) => r.punchId == punchId).firstOrNull?.punchType ??
@@ -8995,7 +8996,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DateTime from,
     DateTime to,
   ) async {
-    final m = await shiftMonth(storeId, DateTime.now());
+    final m = await shiftMonth(storeId, zgNow());
     return [
       for (final p in m.people)
         if (p.active) AttendancePerson(personId: p.id, name: p.label),
@@ -9152,7 +9153,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       reason: '客人留到快兩點，收店晚了',
       afterTheFact: true,
       requestedByName: '小安',
-      requestedAt: DateTime.now().subtract(const Duration(hours: 9)),
+      requestedAt: zgNow().subtract(const Duration(hours: 9)),
     ),
     OvertimeRequest(
       id: 'ot2',
@@ -9164,9 +9165,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       status: 'approved',
       approvedHours: 2.5,
       requestedByName: '示範',
-      requestedAt: DateTime.now().subtract(const Duration(days: 5)),
+      requestedAt: zgNow().subtract(const Duration(days: 5)),
       decidedByName: '示範店長',
-      decidedAt: DateTime.now().subtract(const Duration(days: 4)),
+      decidedAt: zgNow().subtract(const Duration(days: 4)),
       mine: true,
     ),
     OvertimeRequest(
@@ -9179,9 +9180,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       afterTheFact: true,
       status: 'rejected',
       requestedByName: '小魚',
-      requestedAt: DateTime.now().subtract(const Duration(days: 6)),
+      requestedAt: zgNow().subtract(const Duration(days: 6)),
       decidedByName: '示範店長',
-      decidedAt: DateTime.now().subtract(const Duration(days: 5)),
+      decidedAt: zgNow().subtract(const Duration(days: 5)),
       decisionNote: '盤點排在上班時間內',
     ),
   ];
@@ -9368,7 +9369,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       requestedByName: o.requestedByName,
       requestedAt: o.requestedAt,
       decidedByName: '示範',
-      decidedAt: DateTime.now(),
+      decidedAt: zgNow(),
       decisionNote: note,
       mine: o.mine,
     );
@@ -9405,7 +9406,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         reason: reason.trim(),
         afterTheFact: day.isBefore(_daysAgo(0)),
         requestedByName: '示範',
-        requestedAt: DateTime.now(),
+        requestedAt: zgNow(),
         mine: true,
       ),
     );
@@ -9627,7 +9628,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final id =
         '00000000-0000-4000-8000-${(_seq++).toString().padLeft(12, '0')}';
     _kiosks.add(
-      KioskInfo(id: id, name: name, active: true, createdAt: DateTime.now()),
+      KioskInfo(id: id, name: name, active: true, createdAt: zgNow()),
     );
     return (id: id, secret: 'demo-secret');
   }
@@ -9680,7 +9681,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         id: id,
         name: '示範公用帳號',
         active: true,
-        createdAt: DateTime.now(),
+        createdAt: zgNow(),
         accountUserId: userId,
         accountName: '示範公用帳號',
       ),
@@ -9694,7 +9695,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<AttendanceSetupStatus> attendanceSetupStatus(String storeId) async {
     if (_isStaff || _isKiosk) throw Exception('message: 只有老闆或店長能看打卡設定,');
-    final m = await shiftMonth(storeId, DateTime.now());
+    final m = await shiftMonth(storeId, zgNow());
     final people = [for (final p in m.people) if (p.active) p];
     final timed = {for (final t in await shiftMarkTimes(storeId)) t.mark};
     final used = {for (final d in m.marks.values) ...d.values};
@@ -9712,7 +9713,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       canOwner: !_isManager,
       enabled: _attEnabled.contains(storeId),
       kioskName: kiosk?.accountName,
-      kioskInviteUntil: kiosk == null && invite != null && invite.isAfter(DateTime.now()) ? invite : null,
+      kioskInviteUntil: kiosk == null && invite != null && invite.isAfter(zgNow()) ? invite : null,
       people: people.length,
       unbound: [for (final p in people) if (p.userId == null || !p.userVerified) SetupPerson(p.id, p.label)],
       noPin: [for (final p in people) if (!_pins.containsKey(p.id)) SetupPerson(p.id, p.label)],
@@ -9737,7 +9738,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<String> attendanceKioskInvite(String storeId) async {
     _roGuard();
     if (_isManager || _isStaff) throw Exception('message: 只有老闆能產生打卡用帳號的邀請碼,');
-    _kioskInviteUntil = DateTime.now().add(const Duration(days: 14));
+    _kioskInviteUntil = zgNow().add(const Duration(days: 14));
     return 'KIOSK-28DEM';
   }
 
@@ -9795,7 +9796,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final c = List.generate(8, (_) => a[r.nextInt(a.length)]).join();
     _demoPairLast = '${c.substring(0, 4)}-${c.substring(4)}';
     return KioskPairCode(
-        pairingId: 'demo-pair', code: _demoPairLast!, expiresAt: DateTime.now().add(const Duration(minutes: 10)));
+        pairingId: 'demo-pair', code: _demoPairLast!, expiresAt: zgNow().add(const Duration(minutes: 10)));
   }
 
   @override
@@ -9847,7 +9848,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<KioskExitResult> kioskPairExit(String pin) async {
     await Future.delayed(const Duration(milliseconds: 300));
     if (!_demoPaired || !_isKiosk || _demoPairOut) throw Exception('message: 只有配對的打卡平板能用,');
-    final now = DateTime.now();
+    final now = zgNow();
     final lock = _demoExitLock;
     if (lock != null && lock.isAfter(now)) {
       return KioskExitResult(result: 'locked', remaining: 0, lockedUntil: lock, message: '退出密碼錯太多次，請 5 分鐘後再試');
@@ -9895,7 +9896,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<PinPunchResult?> _pinPunch(String pin, String? type) async {
     if (!_isKiosk) throw Exception('message: 只有店裡的打卡用帳號可以用密碼打卡,');
     if (_kioskXc) throw Exception('message: $_xcName打卡尚未開啟,');
-    final now = DateTime.now();
+    final now = zgNow();
     final lock = _pinLockedUntil;
     if (lock != null && lock.isAfter(now)) {
       return PinPunchResult(
@@ -9981,7 +9982,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<List<PinStatus>?> pinStatus(String storeId) async {
     if (_isKiosk) return const [];
-    final m = await shiftMonth(storeId, DateTime.now());
+    final m = await shiftMonth(storeId, zgNow());
     return [
       for (final p in m.people)
         if (!_isStaff || p.id == _mePid)
@@ -10046,7 +10047,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<KioskCode> kioskCode(String kioskId, String secret) async {
-    final now = DateTime.now();
+    final now = zgNow();
     final w = now.millisecondsSinceEpoch ~/ 30000;
     return KioskCode(
       storeName: _ycName,
@@ -10074,7 +10075,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<List<StaffEntry>> staffDirectory(String storeId) async {
-    final m = await shiftMonth(storeId, DateTime.now());
+    final m = await shiftMonth(storeId, zgNow());
     // 示範一位已停用（離職）的人：員工資料頁只有停用或已填離職日的人才顯示離職日
     final left = ShiftPerson(
       id: 'x0',
@@ -10195,7 +10196,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<Map<String, List<PayRate>>> storePayRates(String storeId) async {
-    final m = await shiftMonth(storeId, DateTime.now());
+    final m = await shiftMonth(storeId, zgNow());
     return {for (final p in m.people) p.id: List.of(_rates[p.id] ?? const <PayRate>[])};
   }
 
@@ -10313,7 +10314,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<void> setStaffLeaveCheck(String personId, String item, bool done) async {
     _roGuard();
     final t = _leaveTicks.putIfAbsent(personId, () => {});
-    done ? t[item] = StaffLeaveTick(DateTime.now(), _isManager ? '示範店長' : '示範老闆') : t.remove(item);
+    done ? t[item] = StaffLeaveTick(zgNow(), _isManager ? '示範店長' : '示範老闆') : t.remove(item);
   }
 
   @override
@@ -10436,7 +10437,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       gross: g?.toDouble(),
       editable: (status ?? r.status) == 'draft',
       missingRate: r.baseAmount == null,
-      updatedAt: DateTime.now(),
+      updatedAt: zgNow(),
       updatedAtRaw: 'demo-pay-${++_payRevision}',
     );
   }
@@ -10911,7 +10912,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final sm = await shiftMonth(storeId, month);
     final k = _payKey(storeId, month);
     final pub = _payStatus[k] == 'published';
-    final today = DateTime.now();
+    final today = zgNow();
     final ended = !DateTime(month.year, month.month + 1, 1).isAfter(DateTime(today.year, today.month, today.day)); // 月份過完了
     final rows = <PayrollEstimateRow>[];
     for (final p in sm.people) {
@@ -11276,7 +11277,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<List<AiConnectLog>> aiConnectLog(String storeId) async {
     if (!(_aiConnect[storeId] ?? false)) return const [];
-    final now = DateTime.now();
+    final now = zgNow();
     return [
       AiConnectLog(at: now.subtract(const Duration(minutes: 12)), tool: 'query', write: false, detail: 'revenue', userName: '示範老闆'),
       AiConnectLog(at: now.subtract(const Duration(minutes: 11)), tool: 'create_reservation', write: true, detail: '週六 20:00 4 位', userName: '示範老闆',
@@ -11306,7 +11307,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<({int done, int skipped})> undoAiCall(int callId) async {
     _roGuard();
     if (_aiUndone.containsKey(callId)) throw Exception('message: 這一次已經改回過了,');
-    _aiUndone[callId] = DateTime.now();
+    _aiUndone[callId] = zgNow();
     return (done: 1, skipped: 0);
   }
 
@@ -11330,7 +11331,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<String> aiAuthDecide(String authorizationId, bool approve) async {
     if (approve) {
       _aiGrants.removeWhere((g) => g.clientId == 'demo-claude');
-      _aiGrants.add(AiGrant(clientId: 'demo-claude', name: 'Claude', grantedAt: DateTime.now()));
+      _aiGrants.add(AiGrant(clientId: 'demo-claude', name: 'Claude', grantedAt: zgNow()));
     }
     return '';
   }
@@ -11358,7 +11359,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           : AppConfig.selfSignup
               ? const [driveScope]
               : const [gmailScope, driveScope],
-      linkedAt: DateTime.now(),
+      linkedAt: zgNow(),
     );
     return '';
   }
@@ -11374,7 +11375,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _cloudOwner(storeId);
     final l = _cloud['$storeId|$provider'];
     if (l == null || !l.canStore) throw Exception('message: 還沒連結可以放檔案的雲端,');
-    final n = DateTime.now();
+    final n = zgNow();
     final store = (await myMemberships()).where((m) => m.storeId == storeId).firstOrNull?.storeName ?? '示範店';
     final d = '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
     _cloud['$storeId|$provider'] = CloudLink(
@@ -11452,7 +11453,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (m.id != null && old == null) throw Exception('message: PAYABLE_GONE：這一筆已經不在了，請重新整理,');
     final id = m.id ?? 'man-${++_payableManualSeq}';
     String? t(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
-    final stamp = DateTime.now().toUtc().toIso8601String();
+    final stamp = zgNow().toUtc().toIso8601String();
     // 每個月都有的（ops 0361）：從這個月起照新的，以前的月份不動；關掉＝到這個月為止
     final series = old != null && old.recurring;
     if (series) {
@@ -11879,7 +11880,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final it = current ?? (await payablesMonth(storeId, m)).where((i) => i.key == key).firstOrNull;
     if (it == null) throw Exception('message: PAYABLE_GONE：這一筆已經不在這個月的待匯款裡，請重新整理,');
     _payableMarks[k] = it.amount;
-    _payablePaidAt[k] = DateTime.now();
+    _payablePaidAt[k] = zgNow();
   }
 
   @override
@@ -11918,7 +11919,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 跟正式版 payroll_my_slips 一樣只給「班表上綁到這個帳號、已經確認」的那一位（掌櫃全 10 情境重測 P0 #2：
     // 原本不管誰登入都給阿明的薪資單）。範例咖啡館裡示範帳號沒有對應到班表上的人＝沒有薪資單
     if (_bindingPending || _fresh || _isKiosk || storeId != 'yc') return const [];
-    final m = DateTime(DateTime.now().year, DateTime.now().month - 1, 1);
+    final m = DateTime(zgNow().year, zgNow().month - 1, 1);
     final rate = _seedRate(_mePid);
     final type = rate.payType, base = rate.amount;
     // 照薪資類型編一份上個月已發布的：日薪 22 天、時薪 82.5 小時、月薪整月＋全勤
@@ -11974,7 +11975,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       _docItems[storeId] = [];
       return;
     }
-    final now = DateTime.now();
+    final now = zgNow();
     DateTime inDays(int d) => DateTime(now.year, now.month, now.day + d);
     StoreDoc d(String id, String title, String kind, String vis, {String? vendor, DateTime? until, String? summary, List<String> points = const [], String mime = 'application/pdf', int ago = 10}) =>
         StoreDoc(
@@ -12098,7 +12099,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final name = (title ?? '').trim().isEmpty ? fileName.replaceFirst(RegExp(r'\.[A-Za-z0-9]+$'), '') : title!.trim();
     _docs[storeId]!.add(StoreDoc(
       id: id, storeId: storeId, title: name, kind: kind, visibility: visibility, storagePath: '$storeId/$id.$ext',
-      fileName: fileName, mime: docFileTypes[ext], bytes: bytes.length, status: 'reading', createdAt: DateTime.now(),
+      fileName: fileName, mime: docFileTypes[ext], bytes: bytes.length, status: 'reading', createdAt: zgNow(),
     ));
     _demoRead(id);
     return (id, null);
@@ -12186,7 +12187,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     if (q.contains('租') || q.contains('續約') || q.contains('房東')) {
       if (_roleAt(storeId) != Role.owner) return DocAnswer('文件裡找不到你看得到的租約，這類合約通常只有老闆看得到。', []);
-      final due = DateTime.now().add(const Duration(days: 31));
+      final due = zgNow().add(const Duration(days: 31));
       return DocAnswer('租約到期前三個月要書面通知房東，最晚是 ${due.month}/${due.day}，還有 31 天。每年 4 月租金調漲 3%。',
           [src('lease', '店面租約', page: 4, quote: '應於租期屆滿三個月前以書面通知')]);
     }
@@ -12815,7 +12816,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   /// 飲料店的範例單：一張做到一半、一張公司訂的、一張外送平台、一張還沒收錢、一張拿走了
   List<PosOrder> _posSampleDrinks(String storeId) {
-    final now = DateTime.now();
+    final now = zgNow();
     final day = bizToday(); // 台北的營業日，跟結帳記的日子同一個（原本看裝置的時區，國外早上會差一天、取餐號從 1 重來）
     final m = _posMenuOf(storeId);
     PosDraftLine cup(String name, List<String> picks, [int qty = 1]) {
@@ -12849,7 +12850,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   /// 示範看板：一張在做、一張做好等取餐、一張出餐了還沒收錢
   List<PosOrder> _posSampleOrders(String storeId) {
-    final now = DateTime.now();
+    final now = zgNow();
     final day = bizToday(); // 台北的營業日，跟結帳記的日子同一個（原本看裝置的時區，國外早上會差一天、取餐號從 1 重來）
     PosOrderLine l(String id, String name, int price, int qty, [List<Map<String, dynamic>> opts = const []]) {
       final unit = price + opts.fold<int>(0, (s, o) => s + (o['price'] as int));
@@ -13077,7 +13078,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: m.groups, settings: s.copyWith(
       acceptOnline: v['accept_online'] as bool?,
       requireConfirm: v['require_confirm'] as bool?,
-      pausedUntil: pause == null ? null : () => pause == 0 ? null : DateTime.now().add(Duration(minutes: pause)),
+      pausedUntil: pause == null ? null : () => pause == 0 ? null : zgNow().add(Duration(minutes: pause)),
       maxOpenOrders: v['max_open_orders'] as int?,
       maxItems: v['max_items'] as int?,
       followHours: v['follow_hours'] as bool?,
@@ -13147,7 +13148,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         refundBizDate: refundDay ?? o.refundBizDate,
         refunded: o.refunded + refund,
         refundedDay: refundDay == null ? o.refundedDay : refund + (o.refundBizDate != null && _day(o.refundBizDate!) == _day(refundDay) ? o.refundedDay : 0),
-        paidAt: o.paidAt ?? (pay == 'paid' ? DateTime.now() : null),
+        paidAt: o.paidAt ?? (pay == 'paid' ? zgNow() : null),
         status: status ?? o.status, makeStatus: make ?? o.makeStatus, payStatus: pay ?? o.payStatus,
         payMethod: method ?? o.payMethod,
         total: total ?? (lines == null || keepTotal ? o.total : lines.fold(0, (s, l) => s + l.lineTotal)),
@@ -13186,7 +13187,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (!kIsWeb) return;
     final key = _posMenuOf(storeId).settings.publicKey;
     if (key.isEmpty) return;
-    final today = bizToday(), now = DateTime.now();
+    final today = bizToday(), now = zgNow();
     final list = [for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) if (_day(o.bizDate) == _day(today)) o];
     final making = [
       for (final o in list)
@@ -13204,7 +13205,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 示範點餐頁下一張單會是幾號（那一頁照這個號碼先給客人看，兩邊一開始就對得上）
     final next = (_posOrdersBy[storeId] ?? const <PosOrder>[]).fold<int>(0, (m, o) => math.max(m, o.number)) + 1;
     SharedPreferences.getInstance()
-        .then((p) => p.setString('zg_demo_qr_next', jsonEncode({'n': next, 'at': DateTime.now().millisecondsSinceEpoch})))
+        .then((p) => p.setString('zg_demo_qr_next', jsonEncode({'n': next, 'at': zgNow().millisecondsSinceEpoch})))
         .catchError((_) => false);
     // 示範點餐頁送進來的單：做到哪也寫回去，客人那一頁跟著變（_posPullQr）
     if (_posQrOrder.isNotEmpty) {
@@ -13231,7 +13232,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       await p.reload();
       final raw = p.getString('zg_demo_qr');
       if (raw == null || raw.isEmpty) return;
-      final now = DateTime.now();
+      final now = zgNow();
       for (final x in (jsonDecode(raw) as List).whereType<Map>()) {
         final v = x['v'];
         if (v is! String) continue;
@@ -13309,7 +13310,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final old = _posOrdersBy[store]![i];
     final now = _posOrdersBy[store]![i] = _posTouch(f(old));
     final ready = now.makeStatus == 'done' || now.makeStatus == 'served';
-    if (ready && !(old.makeStatus == 'done' || old.makeStatus == 'served')) _posReadyAt[now.id] = DateTime.now();
+    if (ready && !(old.makeStatus == 'done' || old.makeStatus == 'served')) _posReadyAt[now.id] = zgNow();
     if (!ready) _posReadyAt.remove(now.id);
     _posPublishCall(store);
     // 同資料庫觸發器（ops 0278）：收款、退款一變，那天的每日營收自動跟著改
@@ -13426,7 +13427,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       throw Exception('message: POS_PRICE：價錢剛剛改過了，現在合計 $due 元，請確認後再送出,');
     }
     // 同資料庫 pos_order_create：取餐時間要在 5 分鐘前到 7 天內
-    final now = DateTime.now();
+    final now = zgNow();
     if (pickupAt != null &&
         (pickupAt.isBefore(now.subtract(const Duration(minutes: 5))) || pickupAt.isAfter(now.add(const Duration(days: 7))))) {
       throw Exception('message: POS_ITEMS：取餐時間要在現在到 7 天內,');
@@ -13448,7 +13449,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       note: (note ?? '').trim().isEmpty ? null : note!.trim(),
       guestName: (guestName ?? '').trim().isEmpty ? null : guestName!.trim(),
       phoneTail: (phoneTail ?? '').isEmpty ? null : phoneTail,
-      parentId: parentId, createdAt: DateTime.now(), lines: priced, clientKey: clientKey, pickupAt: pickupAt,
+      parentId: parentId, createdAt: zgNow(), lines: priced, clientKey: clientKey, pickupAt: pickupAt,
     ), discount));
     _posPublishCall(storeId);
     return (id: oid, number: no);
@@ -13475,7 +13476,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             done: had[sig(l)]?.done ?? false, partDone: had[sig(l)]?.partDone ?? const {})
     ];
     final next = _posDiscounted(
-        _posCopy(o, lines: kept, note: note, editedAt: DateTime.now(), make: o.makeStatus == 'done' ? 'doing' : null),
+        _posCopy(o, lines: kept, note: note, editedAt: zgNow(), make: o.makeStatus == 'done' ? 'doing' : null),
         setDiscount ? discount : o.discountRule);
     if (expectedTotal != null && expectedTotal != next.total) {
       throw Exception('message: POS_PRICE：價錢剛剛改過了，現在合計 ${next.total} 元，請確認後再送出,');
@@ -13658,7 +13659,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (o.payStatus == 'unpaid') return;
     if (!o.isPaid) throw Exception('message: POS_STATE：這張單已經退款了，不能復原,');
     if (o.refunded > 0) throw Exception('message: POS_STATE：這張單退過其中幾樣了，不能復原,');
-    if (DateTime.now().difference(o.paidAt ?? DateTime.now()) > const Duration(minutes: 2)) {
+    if (zgNow().difference(o.paidAt ?? zgNow()) > const Duration(minutes: 2)) {
       throw Exception('message: POS_STATE：收款超過 2 分鐘，不能直接復原。收錯了請找老闆或店長退款,');
     }
     // 收好錢就算完成的店：收款時順便標成完成的，一起退回去
@@ -13697,7 +13698,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       }
       if (o.isPaid) return _posRefunded(o, null, reason.trim(), null).order;
       return _posCopy(o, status: 'cancelled', pay: o.payStatus == 'paid' ? 'refunded' : null, cancelReason: reason.trim(),
-          cancelledAt: DateTime.now());
+          cancelledAt: zgNow());
     });
     return already;
   }
@@ -13712,7 +13713,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     for (final o in [...?_posOrdersBy[storeId]]) {
       final was = seen.where((x) => x.id == o.id).firstOrNull;
       if (was == null || o.status != 'pending' || o.payStatus != 'unpaid' || version(was) != version(o)) continue;
-      _posPut(o.id, (x) => _posCopy(x, status: 'cancelled', cancelReason: reason.trim(), cancelledAt: DateTime.now()));
+      _posPut(o.id, (x) => _posCopy(x, status: 'cancelled', cancelReason: reason.trim(), cancelledAt: zgNow()));
       out.add(o.id);
     }
     return out;
@@ -13774,10 +13775,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       }
     }
     final (store, _) = _posFind(o.id);
-    _posRefunds.add((store: store, order: o.id, day: day, at: DateTime.now(), amount: amount, pays: pays, sameWay: same, whole: whole, reason: reason, who: booksMe(store), lines: lines));
+    _posRefunds.add((store: store, order: o.id, day: day, at: zgNow(), amount: amount, pays: pays, sameWay: same, whole: whole, reason: reason, who: booksMe(store), lines: lines));
     return (
       order: _posCopy(o, lines: next, keepTotal: true, refund: amount, refundDay: day,
-          status: whole ? 'cancelled' : null, pay: whole ? 'refunded' : null, cancelReason: whole ? reason : null, cancelledAt: whole ? DateTime.now() : null),
+          status: whole ? 'cancelled' : null, pay: whole ? 'refunded' : null, cancelReason: whole ? reason : null, cancelledAt: whole ? zgNow() : null),
       amount: amount,
       pays: pays,
     );
@@ -13837,7 +13838,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final expected = (rev?.cashExpected ?? 0) - (_drawerOn(storeId, day)?.amount ?? 0);
     final diff = counted - fl - expected + posTakenSum(before), taken = take ? math.max(counted - fl, 0.0) : 0.0;
     final c = PosCashCount(
-        id: 'pc-${++_posSeq}', at: DateTime.now(), who: booksMe(storeId), counted: counted, cashFloat: fl, taken: taken, expected: expected,
+        id: 'pc-${++_posSeq}', at: zgNow(), who: booksMe(storeId), counted: counted, cashFloat: fl, taken: taken, expected: expected,
         diff: diff, shiftDiff: diff - (before.lastOrNull?.diff ?? 0), note: (note ?? '').trim().isEmpty ? null : note!.trim(), canVoid: true);
     (_posCounts['$storeId|${_day(day)}'] ??= []).add(c);
     return _posCountRequests[requestId] = (counted: counted, taken: taken, shiftDiff: c.shiftDiff, expected: expected);

@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -60,14 +61,14 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
     super.dispose();
   }
 
-  bool get _urlFresh => _url != null && _urlAt != null && DateTime.now().difference(_urlAt!) < const Duration(minutes: 9);
+  bool get _urlFresh => _url != null && _urlAt != null && zgNow().difference(_urlAt!) < const Duration(minutes: 9);
 
   void _refreshUrl(String path) {
     _repo.storeDocUrl(path).then((u) {
       if (mounted) {
         setState(() {
           _url = u;
-          _urlAt = DateTime.now();
+          _urlAt = zgNow();
         });
       }
     }, onError: (_) {});
@@ -100,7 +101,7 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
         ];
         _error = null;
       });
-      if (_url == null || _urlAt == null || DateTime.now().difference(_urlAt!) > const Duration(minutes: 8)) {
+      if (_url == null || _urlAt == null || zgNow().difference(_urlAt!) > const Duration(minutes: 8)) {
         _refreshUrl(doc.storagePath);
       }
       _urlTimer ??= Timer.periodic(const Duration(minutes: 8), (_) {

@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 
 import '../config.dart';
@@ -393,7 +394,7 @@ class AssistHistorySource {
   bool canUndo(AssistRecord r, [DateTime? now]) =>
       r.undoneAt == null &&
       (undoHours == null ||
-          (now ?? DateTime.now()).difference(r.appliedAt) <
+          (now ?? zgNow()).difference(r.appliedAt) <
               Duration(hours: undoHours!));
   final Future<List<AssistRecord>> Function() load;
   /// 改回去；回傳字串＝要跟老闆說的話（例如過去的日子沒改回，CR-AI-25），其他（null、void）＝都改回了

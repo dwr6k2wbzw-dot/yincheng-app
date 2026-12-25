@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -240,7 +241,7 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
   Future<void> _export() async {
     setState(() => _exporting = true);
     try {
-      final m = await _repo.shiftMonth(_store, DateTime.now());
+      final m = await _repo.shiftMonth(_store, zgNow());
       final dir = await _repo.staffDirectory(_store);
       final name = staffRosterXlsxName(widget.storeName);
       final r = await pl.saveFile(

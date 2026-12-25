@@ -4,6 +4,7 @@
 // - 示範版：文件照這家店的身分擋、兩家範例店的交接通知分開、範例店改班表和新增員工存得進去、
 //   範例酒吧的月合計照每日營收加總、出勤確認後不再列、署名跟著身分
 // 公版那一份：加 --dart-define=SELF_SIGNUP=true 再跑一次。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -139,7 +140,7 @@ void main() {
 
     test('範例店改的班表存得進去，修改紀錄照實記', () async {
       final repo = await signIn('owner@demo');
-      final now = DateTime.now();
+      final now = zgNow();
       final day = DateTime(now.year, now.month, 4);
       final before = (await repo.shiftMonth('yc', day)).mark('f0', 4);
       final after = before == '休' ? 'V' : '休';
@@ -160,7 +161,7 @@ void main() {
 
     test('範例店手動改過的格子，公布班表時跟著換掉（Codex P2）', () async {
       final repo = await signIn('owner@demo');
-      final now = DateTime.now();
+      final now = zgNow();
       final month = DateTime(now.year, now.month);
       final day = DateTime(now.year, now.month, 4);
       await repo.setShift('yc', 'f0', day, '指休');
@@ -175,12 +176,12 @@ void main() {
       await repo.saveShiftPerson('yc',
           ShiftPerson(id: '', name: '新來的', fullName: '王新來', kind: 'part'),
           isNew: true);
-      final people = (await repo.shiftMonth('yc', DateTime.now())).people;
+      final people = (await repo.shiftMonth('yc', zgNow())).people;
       expect(people.where((p) => p.name == '新來的'), hasLength(1));
       expect((await repo.staffDirectory('yc')).map((e) => e.name),
           contains('王新來'));
       expect(
-          (await repo.shiftMonth('xc', DateTime.now()))
+          (await repo.shiftMonth('xc', zgNow()))
               .people
               .where((p) => p.name == '新來的'),
           isEmpty);
@@ -188,7 +189,7 @@ void main() {
 
     test('範例店新增的正職：特休從 0 天開始（同自己開的店；Codex P2）', () async {
       final repo = await signIn('owner@demo');
-      final month = DateTime(DateTime.now().year, DateTime.now().month);
+      final month = DateTime(zgNow().year, zgNow().month);
       await repo.saveShiftPerson('yc', ShiftPerson(id: '', name: '新正職', kind: 'full'), isNew: true);
       final p = (await repo.shiftMonth('yc', month)).people.singleWhere((x) => x.name == '新正職');
       final leave = await repo.specialLeaveStatus('yc', month);
@@ -199,7 +200,7 @@ void main() {
 
     test('範例酒吧的月合計＝每日營收加總；進貨成本率照進貨算', () async {
       final repo = await signIn('owner@demo');
-      final now = DateTime.now();
+      final now = zgNow();
       for (final m in [
         DateTime(now.year, now.month - 1),
         DateTime(now.year, now.month - 2)
@@ -224,12 +225,12 @@ void main() {
     test('AI 助理在範例酒吧照範例資料回答', () async {
       final repo = await signIn('owner@demo');
       final a = await repo.askAssistant('yc', '這個月成本率多少', const []);
-      expect(a.answer, contains('${DateTime.now().month} 月'));
+      expect(a.answer, contains('${zgNow().month} 月'));
     });
 
     test('出勤：確認過的打卡不再列在待確認', () async {
       final repo = await signIn('owner@demo');
-      final now = DateTime.now();
+      final now = zgNow();
       final from = now.subtract(const Duration(days: 7));
       final list = await repo.attendanceAnomalies('yc', from, now);
       expect(list.where((a) => a.kind == 'pending' && a.punchId == 'demo2'),

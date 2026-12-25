@@ -1,5 +1,6 @@
 // 掌櫃功能邏輯測試第二輪（2026-12-08）：日薪月薪不算「沒設時間」、營業時間外的訂位時段、
 // 不是今天的訂位入座要問、自動標的未到不算次數、示範資料對齊。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -121,7 +122,7 @@ void main() {
     test('阿明漏打下班的那天，範例班表上他有上班', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final now = DateTime.now();
+      final now = zgNow();
       final miss = (await repo.attendanceAnomalies(
               'yc', now.subtract(const Duration(days: 8)), now))
           .firstWhere((a) => a.personId == 'f0');
@@ -141,7 +142,7 @@ void main() {
     test('總覽的新訂位通知日期是範例訂位那一天，不是寫死的舊日期', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final n = DateTime.now().subtract(const Duration(hours: 6));
+      final n = zgNow().subtract(const Duration(hours: 6));
       final ev =
           (await repo.reservationEvents('yc')).firstWhere((e) => e.id == 901);
       expect(ev.body, contains('${n.month}/${n.day}'));

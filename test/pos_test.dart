@@ -1,4 +1,5 @@
 // 早餐店、小吃店點單（ops 0274、0278；老闆 2026-12-16 簡化）：按一下加、行內選項、看板分格、找零面額、示範版一鍵結帳與 3 步開店
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/pos.dart';
@@ -249,7 +250,7 @@ void main() {
     final repo = DemoRepository();
     await repo.signupCreateStore('測試早餐店', '示範老闆', kind: 'other');
     expect((await repo.posMenu('demo-new')).items, isEmpty);
-    expect(await repo.posOrders('demo-new', DateTime.now()), isEmpty);
+    expect(await repo.posOrders('demo-new', zgNow()), isEmpty);
     expect(await repo.posOrdersChanged('demo-new', DateTime(2000)), isEmpty);
   });
 
@@ -404,7 +405,7 @@ void main() {
       final ids = [for (final i in m.featuredItems) i.id].reversed.toList();
       await repo.savePosFeaturedOrder(store, ids);
       expect([for (final i in (await repo.posMenu(store)).featuredItems) i.id], ids);
-      final at = DateTime.now().add(const Duration(minutes: 15));
+      final at = zgNow().add(const Duration(minutes: 15));
       final r = await repo.posCheckout(store,
           clientKey: 'book1',
           dine: 'out',
@@ -412,14 +413,14 @@ void main() {
           phoneTail: '7788',
           pickupAt: at,
           lines: const [PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 30)]);
-      final made = (await repo.posOrders(store, DateTime.now())).firstWhere((x) => x.id == r.id);
+      final made = (await repo.posOrders(store, zgNow())).firstWhere((x) => x.id == r.id);
       expect(made.pickupAt, at);
       expect(made.isUnpaid, isTrue);
       expect(
           () => repo.posCheckout(store,
               clientKey: 'book2',
               dine: 'out',
-              pickupAt: DateTime.now().subtract(const Duration(hours: 1)),
+              pickupAt: zgNow().subtract(const Duration(hours: 1)),
               lines: const [PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 30)]),
           throwsA(predicate((e) => '$e'.contains('取餐時間'))));
     });

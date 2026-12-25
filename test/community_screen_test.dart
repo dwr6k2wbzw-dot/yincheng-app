@@ -6,6 +6,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -190,10 +191,10 @@ class _FakeApi extends CommunityApi {
         title: title,
         body: body,
         status: 'open',
-        createdAt: DateTime.now(),
+        createdAt: zgNow(),
         mine: true,
         need: need,
-        notifyAt: need?.urgent() ?? false ? DateTime.now() : null,
+        notifyAt: need?.urgent() ?? false ? zgNow() : null,
         store: const CommunityStoreRef(cid: 'me', name: '示範酒吧', area: '台北市大同區', kind: 'bar'));
     posts = [p, ...posts];
     return p;
@@ -238,7 +239,7 @@ class _FakeApi extends CommunityApi {
     final c = CommunityComment(
         id: 'c-new',
         body: body,
-        createdAt: DateTime.now(),
+        createdAt: zgNow(),
         mine: true,
         store: const CommunityStoreRef(cid: 'me', name: '示範酒吧'),
         replyToId: target?.id,
@@ -255,9 +256,9 @@ class _FakeApi extends CommunityApi {
     if (inviteError != null) throw Exception('message: $inviteError');
     if (cid == _partner.cid) pair = const CommunityPair(threadId: 't-new', state: 'invited_out');
     final t = CommunityThread(
-        id: 't-new', state: 'invited_out', partner: _partner, lastMessageAt: DateTime.now(), lastBody: body, lastMine: true);
+        id: 't-new', state: 'invited_out', partner: _partner, lastMessageAt: zgNow(), lastBody: body, lastMine: true);
     threads = [t, ...threads];
-    msgs['t-new'] = [CommunityMessage(id: 1, body: body, createdAt: DateTime.now(), mine: true)];
+    msgs['t-new'] = [CommunityMessage(id: 1, body: body, createdAt: zgNow(), mine: true)];
     return t;
   }
 
@@ -298,7 +299,7 @@ class _FakeApi extends CommunityApi {
   @override
   Future<CommunityMessage> send(String storeId, String threadId, String body, String clientId) async {
     calls.add('send $threadId $body');
-    final m = CommunityMessage(id: 99, body: body, createdAt: DateTime.now(), mine: true);
+    final m = CommunityMessage(id: 99, body: body, createdAt: zgNow(), mine: true);
     msgs[threadId] = [...?msgs[threadId], m];
     return m;
   }
@@ -592,7 +593,7 @@ void main() {
         title: title,
         body: '$title 的內容',
         status: status,
-        createdAt: DateTime.now().subtract(const Duration(minutes: 20)),
+        createdAt: zgNow().subtract(const Duration(minutes: 20)),
         mine: false,
         store: _partner,
         comments: 2);
@@ -605,9 +606,9 @@ void main() {
             joined: true,
             card: joined.card,
             rulesOk: stop,
-            suspendedUntil: stop ? DateTime.now().add(const Duration(days: 7)) : null))
+            suspendedUntil: stop ? zgNow().add(const Duration(days: 7)) : null))
           ..posts = [other('p1', 'help', '週末支援')]
-          ..threads = [CommunityThread(id: 'read', partner: _partner, state: 'accepted', lastMessageAt: DateTime.now())];
+          ..threads = [CommunityThread(id: 'read', partner: _partner, state: 'accepted', lastMessageAt: zgNow())];
         await _open(t, api);
         await t.tap(find.byKey(const Key('community-post-p1')));
         await t.pumpAndSettle();
@@ -701,7 +702,7 @@ void main() {
               title: '釋出冷藏櫃',
               body: '自取',
               status: 'open',
-              createdAt: DateTime.now(),
+              createdAt: zgNow(),
               mine: true,
               store: const CommunityStoreRef(name: '示範酒吧', cid: 'me'),
               photoCount: 1),
@@ -776,7 +777,7 @@ void main() {
     });
     testWidgets('訊息自動更新失敗移除對話摘要並提供重試', (t) async {
       final api = _FakeApi(joined)
-        ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: DateTime.now(), lastBody: '早上見')];
+        ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: zgNow(), lastBody: '早上見')];
       await _open(t, api);
       await t.tap(find.byKey(const Key('community-tab-inbox')));
       await t.pumpAndSettle();
@@ -793,7 +794,7 @@ void main() {
       expect(find.text('早上見'), findsOneWidget);
     });
     testWidgets('失權時隱藏對話及店名，延遲回傳的舊訊息也不能顯示', (t) async {
-      final now = DateTime.now();
+      final now = zgNow();
       final gate = Completer<void>();
       final api = _FakeApi(joined)
         ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: now)]
@@ -836,7 +837,7 @@ void main() {
               title: '一起辦早午餐市集',
               body: '想找附近的咖啡店',
               status: 'open',
-              createdAt: DateTime.now(),
+              createdAt: zgNow(),
               mine: false,
               store: near),
         ];
@@ -904,7 +905,7 @@ void main() {
     });
 
     testWidgets('B 批：別家店的徵求按「我有興趣」，邀請先帶好一句話；過期的只能私訊', (t) async {
-      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      final yesterday = zgNow().subtract(const Duration(days: 1));
       final api = _FakeApi(joined)
         ..posts = [
           other('p1', 'help', '週六內場支援'),
@@ -914,7 +915,7 @@ void main() {
               title: '上週的徵求',
               body: '已經過了',
               status: 'open',
-              createdAt: DateTime.now().subtract(const Duration(days: 3)),
+              createdAt: zgNow().subtract(const Duration(days: 3)),
               mine: false,
               store: const CommunityStoreRef(cid: 'corner', name: '轉角咖啡', area: '台北市大同區', kind: 'cafe'),
               need: CommunityNeed(on: DateTime(yesterday.year, yesterday.month, yesterday.day), people: 1),
@@ -944,7 +945,7 @@ void main() {
 
     testWidgets('B 批：回覆某一則留言，送出帶回覆對象，留言上寫回覆誰', (t) async {
       final c1 = CommunityComment(
-          id: 'c1', body: '我們有兼職可以支援', createdAt: DateTime.now(), mine: false, store: const CommunityStoreRef(cid: 'night', name: '晚安滷味'));
+          id: 'c1', body: '我們有兼職可以支援', createdAt: zgNow(), mine: false, store: const CommunityStoreRef(cid: 'night', name: '晚安滷味'));
       final api = _FakeApi(joined)
         ..posts = [
           other('p1', 'help', '週六內場支援').copyWith(commentList: [c1], comments: 1)
@@ -1111,7 +1112,7 @@ void main() {
 
     testWidgets('貼文內頁：點留言的店家頭像或店名開名片，⋯ 直接檢舉', (t) async {
       final post = other('p1', 'help', '週六缺一位內場').copyWith(commentList: [
-        CommunityComment(id: 'c9', body: '我們可以幫忙', createdAt: DateTime.now(), mine: false, store: _partner),
+        CommunityComment(id: 'c9', body: '我們可以幫忙', createdAt: zgNow(), mine: false, store: _partner),
       ]);
       final api = _FakeApi(joined)..posts = [post];
       await _open(t, api);
@@ -1174,12 +1175,12 @@ void main() {
     testWidgets('訊息：接受邀請後可以傳訊息；離開的店只能看', (t) async {
       final api = _FakeApi(joined)
         ..threads = [
-          CommunityThread(id: 't1', state: 'invited_in', partner: _partner, lastMessageAt: DateTime.now(), lastBody: '方便聊聊嗎？'),
+          CommunityThread(id: 't1', state: 'invited_in', partner: _partner, lastMessageAt: zgNow(), lastBody: '方便聊聊嗎？'),
           CommunityThread(
-              id: 't2', state: 'closed', partner: CommunityStoreRef.gone, lastMessageAt: DateTime.now().subtract(const Duration(days: 2))),
+              id: 't2', state: 'closed', partner: CommunityStoreRef.gone, lastMessageAt: zgNow().subtract(const Duration(days: 2))),
         ]
         ..msgs = {
-          't1': [CommunityMessage(id: 1, body: '方便聊聊嗎？', createdAt: DateTime.now(), mine: false)],
+          't1': [CommunityMessage(id: 1, body: '方便聊聊嗎？', createdAt: zgNow(), mine: false)],
         };
       await _open(t, api);
       await t.tap(find.byKey(const Key('community-tab-inbox')));
@@ -1198,7 +1199,7 @@ void main() {
     });
 
     testWidgets('對話：往上載過的舊訊息，自動更新後還在', (t) async {
-      final now = DateTime.now();
+      final now = zgNow();
       final api = _FakeApi(joined)
         ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: now, lastBody: '第三則')]
         ..msgPage = 2
@@ -1255,7 +1256,7 @@ void main() {
             title: title,
             body: body,
             status: status,
-            createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+            createdAt: zgNow().subtract(const Duration(hours: 2)),
             mine: true,
             rev: 'r1',
             store: const CommunityStoreRef(cid: 'me', name: '示範酒吧', area: '台北市大同區', kind: 'bar'),
@@ -1269,7 +1270,7 @@ void main() {
         title: title,
         body: '$title 的內容',
         status: 'open',
-        createdAt: DateTime.now().subtract(const Duration(minutes: 20)),
+        createdAt: zgNow().subtract(const Duration(minutes: 20)),
         mine: false,
         store: _partner);
 
@@ -1277,15 +1278,15 @@ void main() {
       final api = _FakeApi(joined(const CommunityUnread(comments: 1, replies: 1)))
         ..posts = [
           own('mine', '週六缺一位內場', comments: [
-            CommunityComment(id: 'old', body: '早就看過的', createdAt: DateTime.now(), mine: false, store: _partner),
-            CommunityComment(id: 'c1', body: '我們有人可以支援', createdAt: DateTime.now(), mine: false, store: _partner, isNew: true),
+            CommunityComment(id: 'old', body: '早就看過的', createdAt: zgNow(), mine: false, store: _partner),
+            CommunityComment(id: 'c1', body: '我們有人可以支援', createdAt: zgNow(), mine: false, store: _partner, isNew: true),
           ]),
           theirs('p1', '收二手製冰機', category: 'used'),
         ]
         ..unseenList = [
           CommunityUnseen(
-              postId: 'mine', postTitle: '週六缺一位內場', reply: false, count: 1, at: DateTime.now(), store: _partner, body: '我們有人可以支援'),
-          CommunityUnseen(postId: 'p1', postTitle: '收二手製冰機', reply: true, count: 1, at: DateTime.now(), store: _partner, body: '還在喔'),
+              postId: 'mine', postTitle: '週六缺一位內場', reply: false, count: 1, at: zgNow(), store: _partner, body: '我們有人可以支援'),
+          CommunityUnseen(postId: 'p1', postTitle: '收二手製冰機', reply: true, count: 1, at: zgNow(), store: _partner, body: '還在喔'),
         ];
       await _open(t, api);
       await tap(t, 'tab-inbox');
@@ -1309,7 +1310,7 @@ void main() {
       final api = _FakeApi(joined(const CommunityUnread(messages: 1)))
         ..threads = [
           CommunityThread(
-              id: 't1', state: 'accepted', partner: _partner, lastMessageAt: DateTime.now(), lastBody: '方便聊聊嗎？', lastMine: true, unread: 1, acceptedNew: true)
+              id: 't1', state: 'accepted', partner: _partner, lastMessageAt: zgNow(), lastBody: '方便聊聊嗎？', lastMine: true, unread: 1, acceptedNew: true)
         ];
       await _open(t, api);
       expect(find.text('1'), findsOneWidget);
@@ -1352,7 +1353,7 @@ void main() {
     });
 
     testWidgets('對方婉拒過：按鈕不能按，下面寫哪天之後可以再邀', (t) async {
-      final again = DateTime.now().add(const Duration(days: 12));
+      final again = zgNow().add(const Duration(days: 12));
       final api = _FakeApi(joined())
         ..posts = [theirs('p1', '週六內場支援')]
         ..pair = CommunityPair(threadId: 't0', state: 'declined', againAt: again);
@@ -1505,7 +1506,7 @@ void main() {
       final api = _FakeApi(joined())
         ..posts = [
           own('late', '長期徵求假日內場', expired: true),
-          own('dated', '上週六缺一位', need: CommunityNeed(on: DateTime.now().subtract(const Duration(days: 3)), time: '晚上'), expired: true),
+          own('dated', '上週六缺一位', need: CommunityNeed(on: zgNow().subtract(const Duration(days: 3)), time: '晚上'), expired: true),
           own('done', '已經找到人了', status: 'solved'),
         ];
       await _open(t, api);
@@ -1567,7 +1568,7 @@ void main() {
       await t.pumpWidget(const SizedBox());
 
       final c = _FakeApi(joined(const CommunityUnread(messages: 1)))
-        ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: DateTime.now(), lastBody: '早上見', unread: 1)];
+        ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: zgNow(), lastBody: '早上見', unread: 1)];
       await _open(t, c, push: '');
       expect(find.text('早上見'), findsOneWidget, reason: '直接看到訊息');
     });

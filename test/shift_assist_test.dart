@@ -1,4 +1,5 @@
 // 用講的改排班設定（ops 0154）：建議怎麼顯示、示範版的流程（建議 → 套用 → 改回去、被改過就不套）。示範資料都是虛構的。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/booking_assist.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -64,12 +65,12 @@ void main() {
       expect(r.changes.map((c) => c.raw['weekday']), [5, 6]);
       expect(r.changes.first.beforeText, '4 人（正職至少 1）');
       await repo.applyShiftAssist('yc', '週五週六要 5 個人', r.changes);
-      final setup = await repo.shiftPlanSetup('yc', DateTime.now());
+      final setup = await repo.shiftPlanSetup('yc', zgNow());
       expect(setup.staffing[5]!.need, 5);
       final h = await repo.shiftAssistHistory('yc');
       expect(h.single.request, '週五週六要 5 個人');
       await repo.undoShiftAssist(h.single.id);
-      expect((await repo.shiftPlanSetup('yc', DateTime.now())).staffing[5]!.need, 4);
+      expect((await repo.shiftPlanSetup('yc', zgNow())).staffing[5]!.need, 4);
       expect((await repo.shiftAssistHistory('yc')).single.undoneAt, isNotNull);
     });
 
@@ -79,7 +80,7 @@ void main() {
       expect(r.changes.length, 2);
       await repo.saveShiftDeadline('yc', 22);
       await expectLater(repo.applyShiftAssist('yc', 'x', r.changes), throwsA(predicate((e) => '$e'.contains('SHIFT_ASSIST_STALE'))));
-      expect((await repo.shiftPlanSetup('yc', DateTime.now())).offPerDay, 1, reason: '前一項也不能寫進去');
+      expect((await repo.shiftPlanSetup('yc', zgNow())).offPerDay, 1, reason: '前一項也不能寫進去');
     });
 
     test('改回去時之後又被改過：整筆不動', () async {
@@ -92,7 +93,7 @@ void main() {
       final h = await repo.shiftAssistHistory('yc');
       await expectLater(repo.undoShiftAssist(h.last.id), throwsA(predicate((e) => '$e'.contains('SHIFT_ASSIST_STALE'))));
       await repo.undoShiftAssist(h.first.id);
-      expect((await repo.shiftPlanSetup('yc', DateTime.now())).rules['p1']!.maxShifts, 12);
+      expect((await repo.shiftPlanSetup('yc', zgNow())).rules['p1']!.maxShifts, 12);
     });
 
     test('聽不懂時只回說明、沒有建議', () async {

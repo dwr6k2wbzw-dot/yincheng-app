@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -268,7 +269,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       };
 
   static String _when(DateTime t) {
-    final d = DateTime.now().difference(t);
+    final d = zgNow().difference(t);
     if (d.inMinutes < 1) return '剛剛';
     if (d.inMinutes < 60) return '${d.inMinutes} 分鐘前';
     if (d.inHours < 24) return '${d.inHours} 小時前';

@@ -1,5 +1,6 @@
 // 店裡的文件庫（ops 0176，老闆 2026-11-30）：合約、報價單、保固、保險、證照…
 // 純資料與計算（不依賴畫面）：文件、提醒日期、報價品項、比價、問答的回答。
+import 'package:yincheng_ops/zg_now.dart';
 import 'booking_assist.dart';
 import 'purchase_items_math.dart' show QuoteLine;
 import 'support_ticket.dart';
@@ -146,7 +147,7 @@ class StoreDoc {
 
   /// 上傳超過 3 分鐘還沒開始讀（AI 次數用完、讀的請求沒送到）：不要一直轉圈，給「重新讀」（CR-AI-21）
   bool stalled([DateTime? now]) =>
-      status == 'pending' && (now ?? DateTime.now()).difference(queuedAt ?? createdAt) > const Duration(minutes: 3);
+      status == 'pending' && (now ?? zgNow()).difference(queuedAt ?? createdAt) > const Duration(minutes: 3);
   bool get failed => status == 'failed';
   bool get isImage => (mime ?? '').startsWith('image/');
   bool get isStatement => kind == 'statement';

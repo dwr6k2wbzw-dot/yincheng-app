@@ -4,6 +4,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -104,7 +105,7 @@ void main() {
   testWidgets('指休入口是獨立卡片，直接顯示期限和箭頭，點卡片可進下個月', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final (repo, m) = await _owner(tester);
-    final now = DateTime.now();
+    final now = zgNow();
     final next = DateTime(now.year, now.month + 1).month;
     rememberScheduleMonth(m.storeId, now);
     addTearDown(() => rememberScheduleMonth(m.storeId, bizMonth()));

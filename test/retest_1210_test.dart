@@ -1,5 +1,6 @@
 // 重測 12/10：替員工補登下班要算進出勤；離職日之後的月份不列；補登帶班表時間
 //   flutter test test/retest_1210_test.dart
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:yincheng_ops/data/attendance_models.dart';
@@ -27,7 +28,7 @@ void main() {
     await repo.signIn('owner@demo', 'demo');
     final ms = await repo.myMemberships();
     final sid = ms.first.storeId;
-    final now = DateTime.now();
+    final now = zgNow();
     final last = DateTime(now.year, now.month + 1, 0); // 這個月最後一天
     final next = DateTime(now.year, now.month + 1);
     await repo.saveStaffHr(sid, 'p3', leaveDate: last);
@@ -47,8 +48,8 @@ void main() {
     await repo.signIn('owner@demo', 'demo');
     final ms = await repo.myMemberships();
     final sid = ms.first.storeId;
-    final from = DateTime.now().subtract(const Duration(days: 10)),
-        to = DateTime.now();
+    final from = zgNow().subtract(const Duration(days: 10)),
+        to = zgNow();
     final an = (await repo.attendanceAnomalies(sid, from, to))
         .firstWhere((a) => a.kind == 'missing_out');
     final d = an.businessDate!;
@@ -58,7 +59,7 @@ void main() {
     final after = await repo.attendanceAnomalies(sid, from, to);
     expect(after.any((a) => a.kind == 'missing_out'), isFalse);
     final rows = await repo.attendanceExport(sid, from, to);
-    expect(missingOutPunchIds(rows, DateTime.now()), isNot(contains('demo0')));
+    expect(missingOutPunchIds(rows, zgNow()), isNot(contains('demo0')));
     final s = (await repo.attendanceSessions(sid, from, to))
         .firstWhere((x) => x.personId == 'f0');
     expect(s.outAt, isNotNull);
@@ -69,8 +70,8 @@ void main() {
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'demo');
     final sid = (await repo.myMemberships()).first.storeId;
-    final from = DateTime.now().subtract(const Duration(days: 10)),
-        to = DateTime.now();
+    final from = zgNow().subtract(const Duration(days: 10)),
+        to = zgNow();
     final miss = (await repo.attendanceAnomalies(sid, from, to))
         .firstWhere((a) => a.kind == 'missing_out')
         .businessDate;

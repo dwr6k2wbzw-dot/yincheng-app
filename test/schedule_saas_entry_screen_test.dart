@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -74,7 +75,7 @@ void main() {
   }, skip: AppConfig.selfSignup);
 
   group('公版', () {
-    final now = DateTime.now();
+    final now = zgNow();
     final next = DateTime(now.year, now.month + 1);
 
     testWidgets('320 寬的班表圖例可換行，指休仍在卡片內', (tester) async {

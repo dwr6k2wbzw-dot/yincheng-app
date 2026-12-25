@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
@@ -100,7 +101,7 @@ Uint8List buildPayrollXlsx(PayrollExport p) {
   put(0, TextCellValue('${p.title}　${DateFormat('yyyy 年 M 月').format(p.month)} 薪資表（${p.published ? '已發布' : '草稿，還沒發布'}）'),
       style: CellStyle(bold: true, fontSize: 14));
   r++;
-  put(0, TextCellValue('產生時間：${DateFormat('yyyy/M/d HH:mm').format(DateTime.now())}（App 匯出，金額跟薪資單同一套算法）'));
+  put(0, TextCellValue('產生時間：${DateFormat('yyyy/M/d HH:mm').format(zgNow())}（App 匯出，金額跟薪資單同一套算法）'));
   r++;
   if (p.revenue != null) {
     put(0, TextCellValue('營業額'));

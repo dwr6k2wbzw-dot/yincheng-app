@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
@@ -28,7 +29,7 @@ void _row(Sheet sh, int r, List<CellValue> values, {CellStyle? style}) {
 /// 匯入範本：第一頁「每日營收」第一列是表頭、下面兩列範例（刪掉換成自己的）；第二頁「說明」。
 /// [multi]：這家店的營收有分咖啡、拉麵；[lines]：用自己分類的店（ops 0185），欄位照自己的收款方式、營收分類
 Uint8List buildRevenueTemplate({required bool multi, DateTime? today, RevenueLineSet lines = RevenueLineSet.empty}) {
-  final t = today ?? DateTime.now();
+  final t = today ?? zgNow();
   final fmt = DateFormat('yyyy-MM-dd');
   final d1 = fmt.format(DateTime(t.year, t.month - 1, 1));
   final d2 = fmt.format(DateTime(t.year, t.month - 1, 2));
@@ -386,4 +387,4 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
 }
 
 String revenueXlsxName(String store, {DateTime? now}) =>
-    '${store}_每日營收_${DateFormat('yyyyMMdd').format(now ?? DateTime.now())}.xlsx';
+    '${store}_每日營收_${DateFormat('yyyyMMdd').format(now ?? zgNow())}.xlsx';

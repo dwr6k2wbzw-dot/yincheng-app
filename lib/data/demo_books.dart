@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import '../widgets/format.dart' show ntd;
 import 'models.dart';
 import 'month_lock.dart';
@@ -45,7 +46,7 @@ mixin DemoBooks {
       return;
     }
     if (!_m(month).isBefore(_m(_today()))) throw _err('MONTH_LOCK：${month.month} 月還沒過完，月底過了再鎖');
-    (_locks[storeId] ??= {}).putIfAbsent(_m(month), () => MonthLock(_m(month), by: booksMe(storeId), at: DateTime.now(), atRaw: 'k${++_lockSeq}'));
+    (_locks[storeId] ??= {}).putIfAbsent(_m(month), () => MonthLock(_m(month), by: booksMe(storeId), at: zgNow(), atRaw: 'k${++_lockSeq}'));
   }
 
   // ---------------- 現金進貨的錢從哪裡來 ----------------

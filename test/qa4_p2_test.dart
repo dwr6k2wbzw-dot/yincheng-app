@@ -1,4 +1,5 @@
 // 第四份報告剩下的（公版試用）：不用瀏覽器的部分。人名都是示範資料（虛構）。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -143,7 +144,7 @@ void main() {
         StaffImportRow(line: 2, name: '阿德', kind: '正職', hireDate: '2026-01-01', payType: '月薪', amount: '32000'),
         StaffImportRow(line: 3, name: '小日', kind: '兼職', hireDate: '2026-01-01', payType: '日薪', amount: '1500'),
       ], null, 'req-q26');
-      final now = DateTime.now();
+      final now = zgNow();
       final m1 = DateTime(now.year, now.month - 2), m2 = DateTime(now.year, now.month - 1);
       final people = (await repo.shiftMonth(store, m1)).people;
       final de = people.singleWhere((x) => x.name == '阿德'), day = people.singleWhere((x) => x.name == '小日');
@@ -163,7 +164,7 @@ void main() {
     test('範例店：上個月改過的帶到下個月，不是每個月都給同一組範例數字', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final now = DateTime.now();
+      final now = zgNow();
       final m1 = DateTime(now.year, now.month - 2), m2 = DateTime(now.year, now.month - 1);
       await repo.preparePayroll('yc', m1);
       final first = (await repo.payrollMonth('yc', m1)).firstWhere((r) => r.payType == 'monthly');

@@ -1,6 +1,7 @@
 // 第四份報告 Q09（ops 0209，老闆 2026-12-07）：公版的正職預設看不到全店營收、成本率、進貨單價，老闆可以打開。
 // 開關關著：正職照樣能記日結、新增進貨，只看得到昨天以後的日結、最近 2 天的進貨。兩家店不變。
 // 公版那一份：加 --dart-define=SELF_SIGNUP=true 跑（兩家店那一份只確認不變）。
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/config.dart';
@@ -54,7 +55,7 @@ void main() {
     final yesterday = DateTime(t.year, t.month, t.day - 1);
     final rev = await repo.revenueEntries('yc');
     expect(rev.every((e) => !e.bizDate.isBefore(yesterday)), isTrue);
-    final now = DateTime.now();
+    final now = zgNow();
     expect(
         (await repo.monthlySummary('yc', DateTime(now.year, now.month - 1)))
             .revenue,
@@ -74,7 +75,7 @@ void main() {
     await owner.setStaffMoneyVisible('yc', true);
     expect(await owner.staffMoneyVisible('yc'), isTrue);
     expect(await owner.staffMoneyVisible('xc'), isFalse);
-    final now = DateTime.now();
+    final now = zgNow();
     expect(
         (await owner.monthlySummary('xc', DateTime(now.year, now.month - 1)))
             .revenue,

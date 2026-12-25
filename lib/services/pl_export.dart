@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -115,7 +116,7 @@ Uint8List buildProfitXlsx(ProfitStatement p) {
   put(0, TextCellValue('${p.storeName}　${DateFormat('yyyy 年 M 月').format(p.month)} 損益表'),
       style: CellStyle(bold: true, fontSize: 14));
   r++;
-  put(0, TextCellValue('產生時間：${DateFormat('yyyy/M/d HH:mm').format(DateTime.now())}（App 匯出${p.fromDailyReport ? '，營收、進貨以日報表為準' : ''}）'));
+  put(0, TextCellValue('產生時間：${DateFormat('yyyy/M/d HH:mm').format(zgNow())}（App 匯出${p.fromDailyReport ? '，營收、進貨以日報表為準' : ''}）'));
   r += 2;
   put(0, TextCellValue('項目'), style: bold);
   put(1, TextCellValue('金額'), style: bold);

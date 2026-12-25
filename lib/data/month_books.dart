@@ -1,6 +1,7 @@
 /// 一個月的損益怎麼算（總覽「本月損益」、匯出損益表、年度報表都用這一套；第 6 批 C-25 從總覽搬出來）。
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import '../config.dart';
 import '../widgets/format.dart' show ntd;
 import 'breakeven_auto.dart';
@@ -37,7 +38,7 @@ class MonthBooks {
     inputTax = m.inputTax;
   }
   PlAccount? accountOf(String? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
-  DateTime month = DateTime.now();
+  DateTime month = zgNow();
   List<DailyRevenue> days = const []; // 本月與上個月每日營收（含活動；累計線用全部、較上月同星期只看每日營收）
   /// 打平、目標營業額（ops 0206，只有老闆、店長讀得到）；null＝資料庫還沒更新或沒權限，不畫線也不給設定
   BreakevenLines? lines;

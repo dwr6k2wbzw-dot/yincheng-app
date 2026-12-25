@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -532,12 +533,12 @@ class _CloseCardState extends State<_CloseCard> {
     _deadline?.cancel();
     final until = widget.s.deleteAfter;
     if (!widget.s.closing || until == null) return;
-    final remaining = until.difference(DateTime.now());
+    final remaining = until.difference(zgNow());
     if (remaining <= Duration.zero) return;
     const week = Duration(days: 7);
     _deadline = Timer(remaining > week ? week : remaining, () {
       if (!mounted) return;
-      if (DateTime.now().isBefore(until)) {
+      if (zgNow().isBefore(until)) {
         _scheduleDeadline();
         return;
       }
@@ -635,7 +636,7 @@ class _CloseCardState extends State<_CloseCard> {
             else
               // 不能恢復（CR-AI-38）：過了保留期限，或有分店他不是老闆；不給一定會失敗的按鈕
               Text(
-                  s.deleteAfter != null && !DateTime.now().isBefore(s.deleteAfter!)
+                  s.deleteAfter != null && !zgNow().isBefore(s.deleteAfter!)
                       ? '保留期限已經結束，不能恢復了。'
                       : '有分店你不是老闆，要每一家店都是老闆的人才能恢復。',
                   key: const Key('close-restore-none'),

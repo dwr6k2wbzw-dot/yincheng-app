@@ -2,6 +2,7 @@
 // 只存在這台裝置（`pos_park_<店>`），每一份跟購物車（`pos_cart_<店>`）同一種寫法；拿回來時照現在的菜單重算。
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -19,7 +20,7 @@ class PosParked {
   static PosParked? from(Object? j) {
     if (j is! Map || j['cart'] is! Map || j['id'] is! String) return null;
     final at = DateTime.tryParse('${j['at']}');
-    final p = PosParked(id: j['id'] as String, at: at ?? DateTime.now(), cart: Map<String, dynamic>.from(j['cart'] as Map));
+    final p = PosParked(id: j['id'] as String, at: at ?? zgNow(), cart: Map<String, dynamic>.from(j['cart'] as Map));
     return p.lines.isEmpty ? null : p;
   }
 

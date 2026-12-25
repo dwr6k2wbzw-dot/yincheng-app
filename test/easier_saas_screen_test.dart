@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -221,7 +222,7 @@ void main() {
   });
 
   testWidgets('看單：平板把寬度排滿、一排三張；全螢幕短單上下疊兩張', (tester) async {
-    final now = DateTime.now();
+    final now = zgNow();
     _Repo busy() => _Repo()
       ..fixed = [
         for (var n = 1; n <= 9; n++)

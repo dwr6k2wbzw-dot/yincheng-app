@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -224,7 +225,7 @@ void main() {
     final repo = DemoRepository();
     await repo.signIn('owner@x', 'x');
     expect(await repo.specialLeaveHints('yc'), isEmpty, reason: '範例店的人起算就有天數');
-    final now = DateTime.now();
+    final now = zgNow();
     await repo.saveShiftPerson('yc', ShiftPerson(id: '', name: '新來的', hireDate: DateTime(now.year - 2, now.month, 1)), isNew: true);
     await repo.saveShiftPerson('yc', ShiftPerson(id: '', name: '剛到職', hireDate: DateTime(now.year, now.month, 1)), isNew: true);
     final h = (await repo.specialLeaveHints('yc'))!.single;

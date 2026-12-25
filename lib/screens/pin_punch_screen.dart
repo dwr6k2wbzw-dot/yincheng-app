@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -47,7 +48,7 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
     super.dispose();
   }
 
-  bool get _locked => _lockEnd != null && DateTime.now().isBefore(_lockEnd!);
+  bool get _locked => _lockEnd != null && zgNow().isBefore(_lockEnd!);
 
   void _touch() {
     _idle?.cancel();
@@ -164,10 +165,10 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
 
   /// 鎖定倒數：伺服器說鎖到幾點，換成這台手機的倒數（手機時間不準也不會超過 1 小時；提早解開的話伺服器照樣擋）
   void _startLock(DateTime? until) {
-    var secs = until == null ? 60 : until.difference(DateTime.now()).inSeconds + 1;
+    var secs = until == null ? 60 : until.difference(zgNow()).inSeconds + 1;
     secs = secs.clamp(1, 3600);
     _longLock = secs > 60;
-    _lockEnd = DateTime.now().add(Duration(seconds: secs));
+    _lockEnd = zgNow().add(Duration(seconds: secs));
     _tick?.cancel();
     _tick = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return t.cancel();
@@ -295,7 +296,7 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
   /// 輸入自己的密碼就打卡
   Widget _keypad(double z, KioskMine k) {
     final locked = _locked;
-    final left = locked ? _lockEnd!.difference(DateTime.now()).inSeconds + 1 : 0;
+    final left = locked ? _lockEnd!.difference(zgNow()).inSeconds + 1 : 0;
     Widget key(String d) => _Key(z: z, onTap: locked || _busy ? null : () => _press(d), child: Text(d));
     return _centered(z, [
       Text('${k.storeName}・打卡', style: TextStyle(fontSize: AppType.display * z, fontWeight: AppFont.heading)),

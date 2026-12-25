@@ -1,3 +1,4 @@
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -114,7 +115,7 @@ class _Fake extends OpenApiClient {
   @override
   Future<_Json> extend(String id) async {
     written.add('extend $id');
-    expires = DateTime.now().toUtc().add(const Duration(days: 90)).toIso8601String();
+    expires = zgNow().toUtc().add(const Duration(days: 90)).toIso8601String();
     return {'expires_at': expires};
   }
 }
@@ -349,7 +350,7 @@ void main() {
   });
 
   testWidgets('快到期的金鑰寫剩幾天、會斷線；確認後延長 90 天，金鑰不換（ops 0372）', (t) async {
-    final c = _Fake()..expires = DateTime.now().toUtc().add(const Duration(days: 2, hours: 5)).toIso8601String();
+    final c = _Fake()..expires = zgNow().toUtc().add(const Duration(days: 2, hours: 5)).toIso8601String();
     await _screen(t, c);
     expect(find.textContaining('剩 3 天。到期那一刻串接就會斷掉'), findsOneWidget);
     await _tap(t, 'extend-id');

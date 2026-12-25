@@ -3,6 +3,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -164,7 +165,7 @@ void main() {
     await _settle(tester);
     await tester.tap(find.byKey(const Key('staff-account-add')));
     await _settle(tester);
-    final people = (await tester.runAsync(() => repo.shiftMonth(store, DateTime.now())))!.people;
+    final people = (await tester.runAsync(() => repo.shiftMonth(store, zgNow())))!.people;
     final p = people.singleWhere((p) => p.name == '示範員工');
     expect((p.userId, p.kind), ('u3', 'full'));
     expect(_subtitle(tester, 'staff-person-${p.id}'), contains('App：正職'));
@@ -181,7 +182,7 @@ void main() {
     expect(find.byKey(const Key('staff-edit-mode')), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, '儲存'));
     await _settle(tester);
-    final p = (await tester.runAsync(() => repo.shiftMonth(store, DateTime.now())))!.people.singleWhere((p) => p.name == '小王');
+    final p = (await tester.runAsync(() => repo.shiftMonth(store, zgNow())))!.people.singleWhere((p) => p.name == '小王');
     expect((p.active, p.supportOnly), (true, false));
     await tester.pumpWidget(const SizedBox());
   });
@@ -236,7 +237,7 @@ void main() {
     await _settle(tester);
     final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
     expect((invite.displayName, invite.role), ('新店長', Role.manager));
-    final people = (await tester.runAsync(() => repo.shiftMonth('yc', DateTime.now())))!.people;
+    final people = (await tester.runAsync(() => repo.shiftMonth('yc', zgNow())))!.people;
     expect(people.singleWhere((p) => p.name == '新店長').kind, 'full');
     await tester.pumpWidget(const SizedBox());
   });
@@ -265,7 +266,7 @@ void main() {
     expect(find.byKey(const Key('staff-add-pin')), findsOneWidget);
     expect(find.byKey(const Key('staff-add-code')), findsOneWidget);
     expect(find.byKey(const Key('staff-add-invite-failed')), findsNothing);
-    final p = (await tester.runAsync(() => repo.shiftMonth('yc', DateTime.now())))!.people.singleWhere((p) => p.name == '新外場');
+    final p = (await tester.runAsync(() => repo.shiftMonth('yc', zgNow())))!.people.singleWhere((p) => p.name == '新外場');
     final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
     expect((invite.label, invite.shiftMode, invite.shiftPersonId), ('外場主管', 'person', p.id));
     await tester.pumpWidget(const SizedBox());

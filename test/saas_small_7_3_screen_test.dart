@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -348,7 +349,7 @@ void main() {
       final repo = _Repo()
         ..role = Role.manager
         ..invites = [invite()]
-        ..bell = [AppNotification(id: 1, kind: 'account', title: '老張 想把店交給你', body: '「轉角酒吧」', actorName: '老張', createdAt: DateTime.now())];
+        ..bell = [AppNotification(id: 1, kind: 'account', title: '老張 想把店交給你', body: '「轉角酒吧」', actorName: '老張', createdAt: zgNow())];
       await _pump(tester, repo, (m) => const HomeShell(), size: _phone);
       await _settle(tester, 4);
       await _key(tester, 'owner-invite-later');

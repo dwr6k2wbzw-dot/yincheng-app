@@ -6,6 +6,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -93,7 +94,7 @@ void main() {
       await settle(t);
       expect(repo.reads, first, reason: '剛打開不到 5 秒，不重讀');
 
-      // 「5 秒內剛讀過」看的是真的時間（DateTime.now），要真的等
+      // 「5 秒內剛讀過」看的是真的時間（zgNow），要真的等
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5200)));
       shownTab.value = '總覽';
       await settle(t);

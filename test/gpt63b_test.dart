@@ -1,5 +1,6 @@
 // GPT63B（2026-12-13 ChatGPT 驗收）：電話檢查、同名員工、示範 AI（新店、今天營業額）、提醒建立者
 //   flutter test test/gpt63b_test.dart
+import 'package:yincheng_ops/zg_now.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -59,7 +60,7 @@ void main() {
   test('GPT63B-07：自己建的提醒改過之後，還是自己建的（可以再改、刪）', () async {
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'demo');
-    await repo.saveReminder('yc', WorkReminder(id: '', title: 'QA每日', repeat: 'daily', startDate: DateTime.now()), isNew: true);
+    await repo.saveReminder('yc', WorkReminder(id: '', title: 'QA每日', repeat: 'daily', startDate: zgNow()), isNew: true);
     final r = (await repo.handoverBoard('yc')).reminders.firstWhere((x) => x.title == 'QA每日');
     expect(r.createdBy, repo.currentUserId);
     // 畫面改的時候送的是新組的一筆（沒帶建立者）

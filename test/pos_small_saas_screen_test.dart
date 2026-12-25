@@ -6,6 +6,7 @@
 @TestOn('browser')
 library;
 
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -169,7 +170,7 @@ Map<String, Object> _qr(int n) => {
           {
             'v': 'guest-$i', 'k': 'demodrink', 'dine': 'out', 'table': null, 'note': null, 'guest': {'name': '客人$i'}, 'pickup_at': null,
             'items': [{'name': '紅茶', 'qty': 1, 'unit': 30, 'total': 30, 'note': null, 'options': <Object>[]}],
-            'created_at': DateTime.now().toUtc().toIso8601String(),
+            'created_at': zgNow().toUtc().toIso8601String(),
           }
       ])
     };
@@ -452,7 +453,7 @@ void main() {
         'pickup': null, 'discount': null, 'sent': true, 'pay': 'cash', 'received': 100,
       };
       final box = const PosWaitBox()
-          .add(cart, now: DateTime.now().subtract(const Duration(days: 1)), bizDay: bizToday().subtract(const Duration(days: 1)));
+          .add(cart, now: zgNow().subtract(const Duration(days: 1)), bizDay: bizToday().subtract(const Duration(days: 1)));
       await (await SharedPreferences.getInstance()).setString('pos_wait_$_store', posWaitJson(box));
     });
     await _board(tester);
@@ -489,7 +490,7 @@ void main() {
     await _board(tester);
     await _key(tester, 'pos-reject-1', 3);
     final o = (await _orders(tester, app)).single;
-    await tester.runAsync(() => app.repo.posOrderInfo(o, dine: 'out', guestName: '客人0', pickupAt: DateTime.now().add(const Duration(minutes: 50))));
+    await tester.runAsync(() => app.repo.posOrderInfo(o, dine: 'out', guestName: '客人0', pickupAt: zgNow().add(const Duration(minutes: 50))));
     await _key(tester, 'pos-reject-賣完了', 4);
     expect(find.textContaining('剛剛有人處理或改過'), findsOneWidget);
     expect((await _orders(tester, app)).single.status, 'pending');
@@ -508,7 +509,7 @@ void main() {
     await _key(tester, 'pos-pickup-day-2', 3);
     await _key(tester, 'pos-book-go', 5);
     final o = (await _orders(tester, app)).single;
-    final days = calendarDaysBetween(toTaipei(DateTime.now()), toTaipei(o.pickupAt!));
+    final days = calendarDaysBetween(toTaipei(zgNow()), toTaipei(o.pickupAt!));
     // 快半夜的時候「20 分鐘後」已經是明天
     expect(days, 2);
     expect((o.pre, o.noText.startsWith('預')), (true, true));

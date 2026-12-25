@@ -1,4 +1,5 @@
 // 掌櫃商圈第 1 階段（ops 0305）：名片檢查跟資料庫一樣、狀態解析（畫面在 community_screen_test.dart，要用瀏覽器跑）
+import 'package:yincheng_ops/zg_now.dart';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -873,7 +874,7 @@ void main() {
           clientId: 'n$n',
           need: CommunityNeed(on: DateTime(now.year, now.month, now.day + days), time: '18:00–23:00'));
       // 日期的檢查用今天：測試的「今天」只比真的今天早或晚幾天時才準，所以用真的今天往後算
-      final real = DateTime.now();
+      final real = zgNow();
       now = DateTime(real.year, real.month, real.day, 15);
       expect((await need(4)).notifyAt, isNull);
       expect((await need(2)).notifyAt, now);
@@ -886,7 +887,7 @@ void main() {
 
     test('示範版：貼文可以改、標改過；別人先改過就不存；改成三天內這時才通知', () async {
       const id = 'demo-354-edit';
-      final real = DateTime.now();
+      final real = zgNow();
       final now = DateTime(real.year, real.month, real.day, 15);
       final api = _demo(id, now: () => now);
       await _join(api);
@@ -906,7 +907,7 @@ void main() {
 
     test('示範版：沒寫日期的徵求 30 天後收起來；按還在找再放 30 天，不標改過', () async {
       const id = 'demo-354-renew';
-      var now = DateTime.now();
+      var now = zgNow();
       final api = _demo(id, now: () => now);
       await _join(api);
       final p = await api.createPost(id, category: 'help', title: '長期找假日外場', body: '會一點英文', clientId: 'p');
