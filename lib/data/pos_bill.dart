@@ -169,10 +169,10 @@ double posBillHeight(PosBill b, double s, double w) {
 
 int posSharesSum(Iterable<PosShare> shares) => shares.fold(0, (s, x) => s + x.amount);
 
-/// 預訂內用、客人還沒到的（時間還沒到、也還沒出好）：不跟現在坐在那一桌的一起付
+/// 預訂內用、客人還沒到的（時間還沒到、也還沒出好）：不跟現在坐在那一桌的一起付，也不擋清桌（同資料庫 pos_table_clear）
 bool posNotHere(PosOrder o, DateTime now) => o.isOpen && o.makeStatus != 'served' && o.pickupAt != null && o.pickupAt!.isAfter(now);
 
-/// 還早：半小時以後才來的，先不佔桌子（同資料庫 pos_table_clear）
+/// 還早：半小時以後才來的，桌況先不寫；半小時內要來的，桌子空著就寫「12:30 來」
 bool posNotYet(PosOrder o, DateTime now) => posNotHere(o, now) && o.pickupAt!.isAfter(now.add(const Duration(minutes: 30)));
 
 /// 誰一起付：一樣的一起收。內用同一桌的一起，其他的跟追加單一起；昨天留下來的、預訂還沒到的各自分開
@@ -283,7 +283,7 @@ List<PosTableNow> posTableBoard(List<PosTable> tables, List<PosOrder> all, DateT
                       : look.any((o) => o.isUnpaid)
                           ? PosTableState.toPay
                           : PosTableState.eating;
-          return PosTableNow(t, state, here, bill: posBills(here, now: now).firstOrNull);
+          return PosTableNow(t, state, here, bill: posBills(look, now: now).firstOrNull);
         }()
     ];
 

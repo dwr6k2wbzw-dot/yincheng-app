@@ -173,6 +173,10 @@ void main() {
       // 快到了、可是那一桌還坐著人：看坐著的那幾張，錢也只收他們的
       final both = posTableBoard(const [t], [soon, here], _now).single;
       expect((both.state, both.due, both.orders.length), (PosTableState.toPay, 30, 2));
+      // 坐著的付清了、下一組快到：還是「用餐中」、沒有要收的，按得到清桌（Codex P2）
+      final ate = _o(5, table: 'A3', total: 30, status: 'closed', pay: 'paid', closed: _now);
+      final next = posTableBoard(const [t], [soon, ate], _now).single;
+      expect((next.state, next.bill, next.due), (PosTableState.eating, null, 0));
       expect(state([_o(2, table: 'A3', total: 70, mins: 60, come: _now.add(const Duration(hours: 3)))]), PosTableState.toPay, reason: '提早來、已經出好的照樣算');
       // 前兩天訂、今天來吃完的：從幾點來開始算，不是從訂的那天
       final done = _o(4, table: 'A3', total: 50, status: 'closed', pay: 'paid', mins: 60 * 48, come: _now.subtract(const Duration(minutes: 40)), closed: _now);
