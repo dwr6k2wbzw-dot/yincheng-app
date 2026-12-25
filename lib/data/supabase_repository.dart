@@ -38,6 +38,7 @@ import 'staff_import.dart';
 import 'staff_leave_todo.dart';
 import 'staff_order.dart';
 import 'store_docs.dart';
+import 'store_owner.dart';
 import 'support_ticket.dart';
 import 'pos.dart';
 import 'pos_preset.dart';
@@ -264,9 +265,53 @@ class SupabaseRepository implements Repository {
     }
   }
   @override
-  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind}) async =>
-      await _db.rpc('store_add_branch',
-          params: {'p_from_store': fromStoreId, 'p_store_name': storeName, if (kind != null) 'p_kind': kind}) as String;
+  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind, List<String> copy = const []}) async =>
+      await _db.rpc('store_add_branch', params: {
+        'p_from_store': fromStoreId,
+        'p_store_name': storeName,
+        if (kind != null) 'p_kind': kind,
+        if (copy.isNotEmpty) 'p_copy': copy,
+      }) as String;
+
+  @override
+  Future<StoreKindPlan> storeKindPlan(String storeId, String kind) async => StoreKindPlan.fromRpc(
+      Map<String, dynamic>.from(await _db.rpc('store_kind_plan', params: {'p_store': storeId, 'p_kind': kind}) as Map));
+  @override
+  Future<void> changeStoreKind(String storeId, StoreKindPlan seen) =>
+      _db.rpc('store_kind_change', params: {'p_store': storeId, 'p_kind': seen.to, 'p_seen': seen.raw});
+
+  @override
+  Future<OwnerState?> ownerState(String storeId) async {
+    try {
+      return OwnerState.fromRpc(await _db.rpc('owner_state', params: {'p_store': storeId}));
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42501') return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<OwnerState> offerOwner(String storeId, String userId, {required bool transfer}) async => OwnerState.fromRpc(await _db
+      .rpc('owner_offer_create', params: {'p_store': storeId, 'p_user': userId, 'p_kind': transfer ? 'transfer' : 'add'}));
+  @override
+  Future<OwnerState> cancelOwnerOffer(String storeId) async =>
+      OwnerState.fromRpc(await _db.rpc('owner_offer_cancel', params: {'p_store': storeId}));
+  @override
+  Future<List<OwnerInvite>> myOwnerInvites() async {
+    try {
+      return OwnerInvite.listFrom(await _db.rpc('owner_offer_mine'));
+    } on PostgrestException {
+      return const []; // 資料庫還沒更新：當成沒有
+    }
+  }
+
+  @override
+  Future<void> answerOwnerInvite(String id, bool accept) => _db.rpc('owner_offer_answer', params: {'p_id': id, 'p_accept': accept});
+  @override
+  Future<void> stepDownOwner(String storeId) => _db.rpc('owner_step_down', params: {'p_store': storeId});
+  @override
+  Future<OwnerState> removeOwner(String storeId, String userId) async =>
+      OwnerState.fromRpc(await _db.rpc('owner_remove', params: {'p_store': storeId, 'p_user': userId}));
   @override
   Future<void> setStoreDayCutoff(String storeId, int minutes) async {
     final t = '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';

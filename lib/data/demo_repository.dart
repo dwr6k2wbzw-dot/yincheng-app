@@ -20,7 +20,7 @@ import 'booking_import.dart';
 import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'help_topics.dart' show searchFaq;
-import 'insurance.dart' show calcInsurance, calcEmployerInsurance, pensionSelfMonth;
+import 'insurance.dart' show insuredPayType, calcInsurance, calcEmployerInsurance, pensionSelfMonth;
 import 'line_notify_events.dart';
 import 'demo_books.dart';
 import 'models.dart';
@@ -56,6 +56,7 @@ import 'biz_cutoff.dart';
 import 'pos.dart';
 import 'pos_preset.dart';
 import 'pos_templates.dart';
+import 'store_owner.dart';
 import 'invite_link.dart' show normalizeInviteCode;
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
@@ -2289,7 +2290,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   /// 示範版只模擬一家自己開的店（各種資料都照「demo-new」這家算），分店不真的建：畫面看得到、按下去說明正式版會怎樣
   @override
-  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind}) async {
+  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind, List<String> copy = const []}) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (const [_ycName, _xcName].contains(storeName.trim()) || storeName.trim() == _newStore?.storeName) {
@@ -2379,6 +2380,76 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     return 'demo-new';
   }
+
+  // 改店型（ops 0372）：示範版自己開的那家店，記過進貨、營收的那兩樣照舊
+  final _retiredBooking = <String>{};
+  bool _kindUsed(String storeId, String what) => switch (what) {
+        'categories' => _purchases.any((p) => _purchaseSeen(p, storeId)),
+        'lines' => _revenue[storeId]?.isNotEmpty ?? false,
+        _ => false,
+      };
+  @override
+  Future<StoreKindPlan> storeKindPlan(String storeId, String kind) async {
+    final from = _storeKinds[storeId], pos = _posMode(storeId);
+    return StoreKindPlan.fromRpc({
+      'to': kind,
+      'from': from,
+      'mode': isPosKind(kind) && !isPosKind(from) && !pos ? 'pos' : (!isPosKind(kind) && pos ? 'booking' : null),
+      'swap': [for (final w in ['categories', 'lines', 'accounts', 'shifts']) if (!_kindUsed(storeId, w)) w],
+      'keep': [for (final w in ['categories', 'lines']) if (_kindUsed(storeId, w)) {'what': w, 'why': 'used'}],
+      'cutoff': kind == 'other' ? '03:00' : (from == 'other' ? '06:00' : null),
+    });
+  }
+
+  @override
+  Future<void> changeStoreKind(String storeId, StoreKindPlan seen) async {
+    _roGuard();
+    final kind = seen.to;
+    _storeKinds[storeId] = kind;
+    if (seen.mode == 'pos') _retiredBooking.add(storeId);
+    if (seen.mode == 'booking') _retiredBooking.remove(storeId);
+    if (seen.swap.contains('categories')) {
+      _storeCats.remove(storeId);
+      _seedCats(storeId);
+    }
+    if (seen.swap.contains('lines')) _revLines[storeId] = _templateLines(kind);
+    if (seen.cutoff != null) rememberBizCutoff(storeId, kind == 'other' ? '03:00' : null);
+    _staffing = {};
+    _markOpts.clear();
+    await applyShiftTemplate(storeId, kind);
+  }
+
+  // 老闆與移交（ops 0372）：示範版沒有另一個人可以按接受，送出去就停在「等他回覆」
+  OwnerOffer? _ownerOffer;
+  Future<OwnerState> _ownerNow() async => OwnerState(
+      holderId: currentUserId, meHolder: true, owners: 1, stores: (await myMemberships()).length, linked: const ['cloud'], offer: _ownerOffer);
+  bool get _demoOwner => !_isStaff && !_email.contains('manager');
+  @override
+  Future<OwnerState?> ownerState(String storeId) async => _demoOwner ? await _ownerNow() : null;
+  @override
+  Future<OwnerState> offerOwner(String storeId, String userId, {required bool transfer}) async {
+    _roGuard();
+    final m = _demoMembers.where((m) => m.userId == userId && m.active && m.role == Role.manager).firstOrNull;
+    if (m == null) throw Exception('message: OWNER_MANAGER：要先是這家店的店長，才能加成老闆或接手');
+    _ownerOffer = OwnerOffer(
+        id: 'offer', transfer: transfer, toUserId: userId, toName: m.displayName, fromName: '示範老闆', expiresAt: DateTime.now().add(const Duration(days: 7)));
+    return _ownerNow();
+  }
+
+  @override
+  Future<OwnerState> cancelOwnerOffer(String storeId) async {
+    _ownerOffer = null;
+    return _ownerNow();
+  }
+
+  @override
+  Future<List<OwnerInvite>> myOwnerInvites() async => const [];
+  @override
+  Future<void> answerOwnerInvite(String id, bool accept) async {}
+  @override
+  Future<void> stepDownOwner(String storeId) async => throw Exception('message: OWNER_LAST：這家店只有你一位老闆，要先移交或加一位老闆');
+  @override
+  Future<OwnerState> removeOwner(String storeId, String userId) => _ownerNow();
 
   @override
   Future<void> applyShiftTemplate(String storeId, String kind) async {
@@ -10286,8 +10357,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     return null;
   }
 
-  /// 帶上個月的勞保、健保、眷屬健保（和舊的合併勞健保欄）；其餘從 0 開始；日薪制不扣（第四份報告 Q26，同正式 0127）
-  PayExtras _payCarryIns(PayrollRow prev, String payType) => payType == 'daily'
+  /// 帶上個月的勞保、健保、眷屬健保（和舊的合併勞健保欄）；其餘從 0 開始；兩家店的日薪不扣（第四份報告 Q26，同正式 0127、0372）
+  PayExtras _payCarryIns(PayrollRow prev, String payType) => !insuredPayType(payType)
       ? const PayExtras()
       : PayExtras(
           laborIns: prev.extras.laborIns,
@@ -10564,8 +10635,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         kind: p.kind,
         payType: type,
         baseAmount: base,
-        // 改為日薪時依照正式版清掉保費，其他手填的收支仍然保留。
-        extras: type == 'daily'
+        // 兩家店改為日薪時依照正式版清掉保費，其他手填的收支仍然保留；公版的日薪照樣扣（ops 0372）
+        extras: !insuredPayType(type)
             ? PayExtras(attendanceBonus: ex.attendanceBonus, incomeTax: ex.incomeTax, cashPaid: ex.cashPaid, items: ex.items)
             : ex,
         scheduleBased: true,
@@ -10585,7 +10656,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         otMode: _payOt.otMode,
         otRate: _payOt.otRate,
         bonus: old?.bonus ?? 0,
-        insurance: type == 'daily' ? 0 : old?.insurance ?? prev?.insurance ?? 0,
+        insurance: !insuredPayType(type) ? 0 : old?.insurance ?? prev?.insurance ?? 0,
         deduction: old?.deduction ?? 0,
         note: old?.note,
         lsa: lsaKeep
@@ -10597,7 +10668,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         empDays: type == 'monthly' || self != null ? src.emp.days : null,
         empDaysOverride: type == 'monthly' ? old?.empDaysOverride : null,
         pensionMonth: self,
-        pensionOverride: type == 'daily' ? null : old?.pensionOverride,
+        pensionOverride: !insuredPayType(type) ? null : old?.pensionOverride,
         holidays: hols,
         payDays: la == null ? const [] : src.days,
         // 請假天數沒變才留著手動改過的扣薪（同 ops 0367）；金額在 _payCalc 算
@@ -11000,7 +11071,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (_payStatus[k] == 'published') throw Exception('message: 這個月已經發布，不能再改,');
     if (r.payType != 'monthly' && otHours + otHours2 > 0 && otHours != r.otHours)
       throw Exception('message: 只有月薪制可以填加班時數,');
-    if (r.payType == 'daily' && insurance != 0)
+    if (!insuredPayType(r.payType) && insurance != 0)
       throw Exception('message: 日薪制不扣勞健保,');
     if ([hours, otHours, otHours2].any((v) => v != null && !isHalfHour(v))) {
       throw Exception('message: 時數只能填 0.5 小時的倍數,');
@@ -11044,16 +11115,16 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       }
     }
     final ex = extras ?? r.extras;
-    if (r.payType == 'daily' &&
+    if (!insuredPayType(r.payType) &&
         ex.laborIns + ex.healthIns + ex.dependentsIns != 0)
       throw Exception('message: 日薪制不扣勞健保,');
     // 自己加了一筆自提：自動的馬上不扣；拿掉了就馬上自動算（同資料庫 0360）
     var penMonth = r.pensionMonth, empAuto = r.empDays;
-    if (r.payType != 'daily' && hasSelfPensionItem(ex.items) != hasSelfPensionItem(r.extras.items)) {
+    if (insuredPayType(r.payType) && hasSelfPensionItem(ex.items) != hasSelfPensionItem(r.extras.items)) {
       penMonth = hasSelfPensionItem(ex.items)
           ? null
           : pensionSelfMonth(month, _rateFor(personId, month), fullTime: r.kind == 'full');
-      if (r.payType == 'hourly') {
+      if (r.payType != 'monthly') {
         empAuto = penMonth == null
             ? null
             : (await _payInput(storeId, month, await shiftMonth(storeId, month), personId)).emp.days;
@@ -11559,7 +11630,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       if (e.hireDate != null && e.hireDate!.isAfter(m1)) continue;
       final rates = [...?_rates[e.personId]]..sort((a, b) => b.effectiveFrom.compareTo(a.effectiveFrom));
       final rate = rates.where((r) => !r.effectiveFrom.isAfter(m1)).firstOrNull;
-      if (rate == null || rate.payType == 'daily') continue;
+      if (rate == null || rate.payType == 'daily' && (!AppConfig.selfSignup || rate.insuredSalary == null)) continue; // 0372
       final ins = rate.insuredSalary ?? (rate.payType == 'monthly' ? rate.amount : null);
       final c = calcEmployerInsurance(m0, ins, fullTime: e.kind == 'full');
       rows.add(EmployerInsRow(
@@ -12419,7 +12490,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   int _posSeq = 0;
 
   /// 早餐店、小吃店、飲料店而且沒設過線上訂位＝點單（同 ops 0278、0343）
-  bool _posMode(String storeId) => isPosKind(_storeKinds[storeId]) && _resRow(storeId) == null;
+  bool _posMode(String storeId) => isPosKind(_storeKinds[storeId]) && (_resRow(storeId) == null || _retiredBooking.contains(storeId));
 
   @override
   Future<String> storeOrderMode(String storeId) async => _posMode(storeId) ? 'pos' : 'booking';

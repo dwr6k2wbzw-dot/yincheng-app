@@ -10,6 +10,7 @@ import 'data/invite_link.dart' show normalizeInviteCode;
 import 'data/models.dart';
 import 'data/push_open.dart';
 import 'data/repository.dart';
+import 'data/store_owner.dart';
 import 'data/subscription.dart';
 import 'data/community.dart';
 import 'data/open_api.dart';
@@ -257,6 +258,23 @@ class AppState extends ChangeNotifier {
   ({bool pos, bool booking}) orderModesOf(Iterable<Membership> stores) =>
       (pos: stores.any((m) => isPosMode(m.storeId)), booking: stores.isEmpty || stores.any((m) => !isPosMode(m.storeId)));
 
+  /// 有人想加我當老闆、把店交給我（ops 0372；只有公版的店長會有）：主畫面打開時問一次
+  List<OwnerInvite> ownerInvites = const [];
+  Future<void> loadOwnerInvites() async {
+    if (!AppConfig.selfSignup || !memberships.any((m) => m.role == Role.manager)) return;
+    final uid = repo.currentUserId;
+    final List<OwnerInvite> v;
+    try {
+      v = await repo.myOwnerInvites();
+    } catch (_) {
+      return; // 連不上：下次打開再問
+    }
+    if (uid == null || repo.currentUserId != uid) return;
+    if (v.isEmpty && ownerInvites.isEmpty) return;
+    ownerInvites = v;
+    notifyListeners();
+  }
+
   /// 公版的試用與帳號狀態（ops 0188）：目前這家店的。兩家店一律 none（不顯示）
   SubscriptionStatus sub = SubscriptionStatus.none;
   int _subSeq = 0;
@@ -403,6 +421,7 @@ class AppState extends ChangeNotifier {
       loadStaffMoney();
       loadOrderMode();
       loadCommunity();
+      loadOwnerInvites();
       unawaited(_loadApiVisibility());
       return;
     }
@@ -434,6 +453,7 @@ class AppState extends ChangeNotifier {
     loadStaffMoney();
     loadOrderMode();
     loadCommunity();
+    loadOwnerInvites();
     unawaited(_loadApiVisibility());
   }
 
@@ -540,7 +560,10 @@ class AppState extends ChangeNotifier {
   void startRoleWatch() {
     stopRoleWatch();
     _roleTimer = Timer.periodic(const Duration(minutes: 2), (_) => refreshRoles());
-    _roleLifecycle = AppLifecycleListener(onResume: refreshRoles);
+    _roleLifecycle = AppLifecycleListener(onResume: () {
+      refreshRoles();
+      loadOwnerInvites();
+    });
   }
 
   void stopRoleWatch() {
@@ -599,6 +622,7 @@ class AppState extends ChangeNotifier {
     _apiViewer = null;
     termsPending = const [];
     _termsSeq++;
+    ownerInvites = const [];
     notifyListeners();
   }
 }

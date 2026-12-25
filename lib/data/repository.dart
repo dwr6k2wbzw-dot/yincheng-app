@@ -46,6 +46,7 @@ import 'staff_leave_todo.dart';
 import 'store_ai.dart';
 import 'store_line.dart';
 import 'store_docs.dart';
+import 'store_owner.dart';
 export 'attendance_models.dart';
 export 'attendance_settings.dart';
 export 'kiosk_pair.dart';
@@ -252,7 +253,25 @@ abstract class Repository {
   Future<String> signupCreateStore(String storeName, String displayName, {String? kind});
   /// 新增分店（ops 0189，只有公版、只有那家店的老闆）：同一個組織再開一家，自己是老闆。回傳新店的 id。
   /// [kind] 沒給就跟原本那家店一樣
-  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind});
+  /// [copy]：照原店抄哪幾種設定（ops 0372，[branchCopyChoices]）；沒給的照店型的範本
+  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind, List<String> copy = const []});
+
+  /// 改店型（ops 0372，公版的老闆）：先看會跟著變什麼，看過再改；中間有人記了帳＝40001，要重看
+  Future<StoreKindPlan> storeKindPlan(String storeId, String kind);
+  Future<void> changeStoreKind(String storeId, StoreKindPlan seen);
+
+  /// 老闆與移交（ops 0372，公版）。資料庫還沒更新、不是老闆＝null
+  Future<OwnerState?> ownerState(String storeId);
+  Future<OwnerState> offerOwner(String storeId, String userId, {required bool transfer});
+  Future<OwnerState> cancelOwnerOffer(String storeId);
+
+  /// 有人想加我當老闆、把店交給我（哪一家店都算）；讀不到＝空的
+  Future<List<OwnerInvite>> myOwnerInvites();
+  Future<void> answerOwnerInvite(String id, bool accept);
+
+  /// 自己改成店長（還有別的老闆才行）／開帳號的老闆把另一位老闆改回店長
+  Future<void> stepDownOwner(String storeId);
+  Future<OwnerState> removeOwner(String storeId, String userId);
   /// 改店名（ops 0202，只有公版、只有那家店的老闆；30 天內最多 3 次）。回傳存好的店名（前後空白拿掉）
   Future<String> renameStore(String storeId, String name);
   /// 營業日幾點換日（ops 0273，只有老闆；分鐘 0～360、整點或半點）
@@ -1470,7 +1489,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|GUEST_MAIL_[A-Z]+|STAFF_CANCEL|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|DRAWER_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF|MONTH_LOCK|CASH_SOURCE|ADVANCE_REPAID|ADVANCE|PETTY|INPUT_INVOICE)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|GUEST_MAIL_[A-Z]+|STAFF_CANCEL|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|DRAWER_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|OWNER_[A-Z]+|STORE_KIND(?:_[A-Z]+)?|RESERVATION_RETIRED|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF|MONTH_LOCK|CASH_SOURCE|ADVANCE_REPAID|ADVANCE|PETTY|INPUT_INVOICE)：'), '');
   // 鎖起來的月份（ops 0366）：資料庫各處寫法不一樣，換成同一句、說清楚去哪裡解鎖
   if (RegExp(r'^(?:該月|(\d{4})-(\d{2}) )已月結鎖帳').firstMatch(msg) case final m?) {
     return '${m.group(2) == null ? '這個月' : '${int.parse(m.group(2)!)} 月'}的帳已經鎖起來，不能改。要改請老闆到「帳務」解鎖。';

@@ -21,6 +21,7 @@ import 'booking_page_screen.dart';
 import 'onboarding_screen.dart';
 import 'payroll_settings_screen.dart' show askPayrollCompany;
 import 'reservations_screen.dart';
+import 'store_kind_screen.dart';
 import '../widgets/settings_path.dart';
 import '../data/biz_cutoff.dart';
 import '../data/cutoff_split.dart';
@@ -155,7 +156,16 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _row('店名', m.storeName),
-                              _row('類型', kind.isEmpty ? '—' : kind),
+                              // 選錯可以改（ops 0372，公版；兩家店照舊）
+                              Row(children: [
+                                Expanded(child: _row('類型', kind.isEmpty ? '—' : kind)),
+                                if (AppConfig.selfSignup && _owner && !sample)
+                                  TextButton(
+                                    key: const Key('store-kind'),
+                                    onPressed: _saving ? null : () => _push(StoreKindScreen(membership: m)),
+                                    child: const Text('改'),
+                                  ),
+                              ]),
                               // ops 0273：營業日幾點換日（公版，老闆能改；兩家店照舊凌晨 6 點，日報表同步靠這個）
                               if (AppConfig.selfSignup)
                                 Row(children: [

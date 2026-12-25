@@ -2,6 +2,7 @@
 // 金額以資料庫算的為準（payroll_entries.gross）；這裡的 [payrollTotal] 和資料庫 app.payroll_total 同一套公式，
 // 只用在編輯畫面「按儲存前先試算」。
 
+import 'insurance.dart' show insuredPayType;
 import 'person_names.dart';
 
 double? _numOrNull(dynamic v) => v == null ? null : (v as num).toDouble();
@@ -19,7 +20,7 @@ String otModeLabel(String m) => m == 'lsa' ? '依勞基法' : '固定時薪';
 int roundYuan(double v) => v >= 0 ? (v + 0.5 + 1e-9).floor() : -((-v) + 0.5 + 1e-9).floor();
 
 /// 實發金額（和資料庫 app.payroll_total 同一套）。沒有薪率＝算不出來（null）。
-/// - 日薪：日薪 × 天數（＋獎金−扣項；不扣勞健保、沒有加班）
+/// - 日薪：日薪 × 天數（＋獎金−勞健保自付−扣項，沒有加班；兩家店的日薪不扣勞健保，公版可以，ops 0372）
 /// - 月薪：底薪＋獎金−勞健保自付−扣項＋加班費（固定：時數×加班時薪；勞基法：月薪÷240×(1.34×前 2 小時＋1.67×之後)）
 /// - 時薪：時薪 × 時數＋獎金−勞健保自付−扣項
 /// 扣項（ops 0124）：三種計薪方式都從實發扣掉，扣的是什麼寫在備註
@@ -49,7 +50,7 @@ int? payrollTotal({
   bonus += extras.income + lsa.extra(payType: payType, base: base, otMode: otMode) + _dailyOt(payType, otMode, otRate, otHours);
   deduction += extras.deduction + pensionSelf + payrollPartCut(payType, base, empDays) + leaveCut;
   return switch (payType) {
-    'daily' => roundYuan(base * (days ?? 0) + bonus - deduction),
+    'daily' => roundYuan(base * (days ?? 0) + bonus - (insuredPayType(payType) ? insurance : 0) - deduction),
     'hourly' => roundYuan(base * (hours ?? 0) + bonus - insurance - deduction),
     _ => roundYuan(base +
         bonus -
@@ -105,7 +106,7 @@ bool hasSelfPensionItem(Iterable<PayItem> items) =>
 
 /// 這個月代扣的勞退自提：手動填的優先；不然整個月的金額照在職天數（同資料庫 app.payroll_pension_due）
 double payrollPensionDue(String payType, {double? month, double? override, double? empDays}) {
-  if (payType == 'daily') return 0;
+  if (!insuredPayType(payType)) return 0;
   if (override != null) return override;
   if (month == null) return 0;
   final days = empDays == null || empDays > 30 ? 30 : empDays;
@@ -573,7 +574,7 @@ class PayrollRow {
   double? get laborCost => gross == null
       ? null
       : roundYuan(gross! +
-              (payType == 'daily' ? 0 : insurance) +
+              (insuredPayType(payType) ? insurance : 0) +
               extras.laborIns +
               extras.healthIns +
               extras.dependentsIns +

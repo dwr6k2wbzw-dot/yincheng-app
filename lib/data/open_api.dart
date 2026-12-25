@@ -33,6 +33,8 @@ abstract class OpenApiClient {
   Future<OpenApiJson> issue(
       String name, List<String> scopes, int days, int rpm);
   Future<OpenApiJson> revoke(String id);
+  /// 從今天起再用 90 天，同一把金鑰（ops 0372）
+  Future<OpenApiJson> extend(String id);
   /// expectedActual 是老闆按下確認時看到的掌櫃營收，未登錄必須傳 null，不能改成 0。
   Future<OpenApiJson> review(String id, String decision, num? expectedActual);
   Future<OpenApiJson> hookStatus();
@@ -67,6 +69,12 @@ class _Rpc extends OpenApiClient {
         throw const OpenApiError('這筆日報已經處理，請重新整理。');
       }
       if (e.message.startsWith('OPEN_API_STALE')) throw OpenApiError.staleReport;
+      if (e.message.startsWith('OPEN_API_EXPIRED')) {
+        throw const OpenApiError('這把金鑰已經到期或撤銷了，請重新新增一把。');
+      }
+      if (e.code == 'PGRST202' && fn == 'extend') {
+        throw const OpenApiError('現在還不能延長，請晚一點再試。');
+      }
       if (e.code == '55000') {
         throw const OpenApiError('通知服務尚未就緒，請稍後再試或聯絡平台。');
       }
@@ -103,6 +111,8 @@ class _Rpc extends OpenApiClient {
       });
   @override
   Future<OpenApiJson> revoke(String id) => _json('revoke', {'p_id': id});
+  @override
+  Future<OpenApiJson> extend(String id) => _json('extend', {'p_id': id});
   @override
   Future<OpenApiJson> review(String id, String decision, num? expectedActual) =>
       _json('review', {'p_id': id, 'p_decision': decision, 'p_expected_actual': expectedActual});
@@ -219,6 +229,16 @@ class _Demo extends OpenApiClient {
       _log(row['name'] as String, 'revoke');
     }
     return {'ok': true};
+  }
+
+  @override
+  Future<OpenApiJson> extend(String id) async {
+    final row = _keys.where((e) => e['id'] == id).firstOrNull;
+    if (row == null) throw const OpenApiError('查無這把金鑰。');
+    if (row['revoked_at'] != null) throw const OpenApiError('這把金鑰已經到期或撤銷了，請重新新增一把。');
+    row['expires_at'] = _stamp(const Duration(days: -90));
+    _log(row['name'] as String, 'extend');
+    return {'expires_at': row['expires_at']};
   }
 
   @override

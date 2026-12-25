@@ -57,9 +57,9 @@ class PayrollScreen extends StatefulWidget {
 
 String _n(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(v * 10 % 1 == 0 ? 1 : 2);
 
-/// 勞健保試算（修改清單 #59）：員工資料填的投保級距；沒填的月薪制照月薪推級距；日薪制不扣勞健保
+/// 勞健保試算（修改清單 #59）：員工資料填的投保級距；沒填的月薪制照月薪推級距；兩家店的日薪不扣勞健保
 InsuranceCalc? insuranceCalcFor(DateTime month, PayrollRow r, double? insured) {
-  if (r.payType == 'daily') return null;
+  if (!insuredPayType(r.payType)) return null;
   return calcInsurance(month, insured ?? (r.payType == 'monthly' ? r.baseAmount : null), fullTime: r.kind == 'full');
 }
 
@@ -453,7 +453,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               _basis,
               if (untimed > 0) '有 $untimed 班沒設時間，這些班不會算進時數。',
               if (d.plan != null) '${month.month} 月另有排班草稿，尚未算入。只使用主班表，包含尚未公布的修改。',
-              if (again) '會更新薪資和計薪方式。計薪方式沒變時，保留手動調整的時數、天數、加給和獎金。日薪不扣勞健保。',
+              if (again) '會更新薪資和計薪方式。計薪方式沒變時，保留手動調整的時數、天數、加給和獎金。${AppConfig.selfSignup ? '' : '日薪不扣勞健保。'}',
               if (_overtimeChange(d) case final message?) message,
               for (final c in switches) _typeChange(c),
               if (AppConfig.selfSignup && again)
@@ -920,11 +920,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ];
     // 公版：勞健保跟投保級距試算的不一樣、沒辦法試算（沒填投保級距的時薪制）的人（#59）
     final ins = d.insured;
-    // insGuess：月薪制沒填投保級距，先照月薪推級距試算的人（第四份報告 Q26：原本不提醒）；日薪本來就不扣勞健保，不列
+    // insGuess：月薪制沒填投保級距，先照月薪推級距試算的人（第四份報告 Q26：原本不提醒）；
+    // 日薪沒填投保級距的不列（偶爾來幫忙的多半沒有在這裡投保）
     final insDiff = <PayrollRow>[], insNone = <PayrollRow>[], insGuess = <PayrollRow>[];
     if (ins != null && !r.published && insuranceTableOn(month) != null) {
       for (final x in rows) {
-        if (x.hidden || !x.editable || x.missingRate || x.exempt || x.payType == 'daily' || x.insurance != 0) continue;
+        if (x.hidden || !x.editable || x.missingRate || x.exempt || x.insurance != 0) continue;
+        if (x.payType == 'daily' && ins[x.personId] == null) continue;
         final c = insuranceCalcFor(month, x, ins[x.personId]);
         if (c == null) {
           insNone.add(x);
@@ -1508,7 +1510,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   };
 
   /// 舊的「勞健保自付額」（合計）：只有已經填過的才顯示，之後分開填勞保、健保
-  bool get _legacyIns => r.payType != 'daily' && r.insurance != 0;
+  bool get _legacyIns => insuredPayType(r.payType) && r.insurance != 0;
 
   /// 這個人會用到的數字欄位（欄位、哪一類）
   List<(TextEditingController, String)> get _fields => [
@@ -1522,7 +1524,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         ],
         (_bonus, '金額'),
         (_att, '金額'),
-        if (r.payType != 'daily') ...[(_lab, '金額'), (_hea, '金額'), (_dep, '金額')],
+        if (insuredPayType(r.payType)) ...[(_lab, '金額'), (_hea, '金額'), (_dep, '金額')],
         if (_hasPension) (_pen, '金額'),
         if (_hasCut) (_cut, '金額'),
         (_tax, '金額'),
@@ -1538,9 +1540,9 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     return null;
   }
 
-  /// 畫面上現在填的其他項目（日薪制不扣勞健保）
+  /// 畫面上現在填的其他項目（兩家店的日薪不扣勞健保）
   PayExtras get _extras {
-    final ins = r.payType != 'daily';
+    final ins = insuredPayType(r.payType);
     return PayExtras(
         attendanceBonus: _parse(_att) ?? 0,
         laborIns: ins ? _parse(_lab) ?? 0 : 0,
@@ -1673,7 +1675,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
 
   /// 整個月的自提：自己加了一筆自提的支出就不自動扣，拿掉了改回自動（資料庫存檔時也一樣）
   double? get _penMonth => hasSelfPensionItem(_items) ? null : (_penBack ? widget.pension : r.pensionMonth);
-  bool get _hasPension => r.payType != 'daily' && (_penMonth != null || r.pensionOverride != null || _penManual);
+  bool get _hasPension => insuredPayType(r.payType) && (_penMonth != null || r.pensionOverride != null || _penManual);
   double get _penAuto => payrollPensionDue(r.payType, month: _penMonth, empDays: _empNow);
 
   /// 加、拿掉自己填的項目
@@ -2275,7 +2277,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
             child: Text('班表上${r.leave.days}。${payrollTypeLabel(r.payType)}請假那天本來就沒有算，不另外扣。',
                 key: const Key('leave-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
-        if (r.payType != 'daily') ...[
+        if (insuredPayType(r.payType)) ...[
           if (!widget.editInsurance && _calcNow != null) _insuranceCard(),
           _num(_lab, '勞保費（自付）',
               helper: _calc != null

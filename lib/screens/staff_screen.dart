@@ -24,6 +24,7 @@ import 'attendance_manage_screen.dart' show StaffEditScreen, canViewStaffRate;
 import 'member_perms_screen.dart';
 import 'members_screen.dart';
 import 'staff_import_screen.dart';
+import 'store_owner_screen.dart';
 import '../widgets/read_only.dart';
 import '../widgets/settings_path.dart';
 
@@ -1033,6 +1034,22 @@ class _StaffScreenState extends State<StaffScreen> {
   /// 修改身分、停權、重設密碼：只有老闆，對象不是自己也不是老闆
   bool _canManageMember(MemberInfo? m) => _isOwner && m != null && m.userId != _me && m.role != Role.owner;
 
+  /// 加他當老闆、把店交給他（ops 0372，公版）：在職的店長才行，正職、兼職要先改成店長
+  bool _canOffer(MemberInfo? m) => AppConfig.selfSignup && _canManageMember(m) && m!.active && m.role == Role.manager && !m.kiosk;
+  Widget _offerTile(BuildContext sheet) => ListTile(
+        key: const Key('staff-sheet-owner'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.storefront_outlined),
+        title: const Text('加他當老闆、把店交給他'),
+        subtitle: const Text('合夥、夫妻，或頂讓', style: TextStyle(fontSize: AppType.small)),
+        onTap: () => Navigator.pop(sheet, 'owner'),
+      );
+  Future<void> _openOwner(MemberInfo m) async {
+    await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => StoreOwnerScreen(membership: widget.membership, suggest: m.userId)));
+    if (mounted) await _loadAll();
+  }
+
   /// 公版：現在的薪資低於最低工資、或下一次調整後會低於（#17）。看不到薪資、已離職、停用的不提醒
   String? _wageNote(StaffEntry? s) {
     if (s == null || !s.canSeePay || !s.active || s.leaveDate != null) return null;
@@ -1424,6 +1441,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   title: const Text('修改身分、停權、重設密碼'),
                   onTap: () => Navigator.pop(c, 'member'),
                 ),
+                if (_canOffer(m)) _offerTile(c),
               ],
             ],
             if (e != null) ...[
@@ -1499,6 +1517,8 @@ class _StaffScreenState extends State<StaffScreen> {
         await _invite(person: p);
       case 'member':
         if (m != null) await _editMember(m);
+      case 'owner':
+        if (m != null) await _openOwner(m);
       case 'perms':
         if (m != null) await _openMemberPerms(m);
       case 'leave':
@@ -1609,6 +1629,7 @@ class _StaffScreenState extends State<StaffScreen> {
               title: Text(m.active ? '修改身分、停權、重設密碼' : '恢復權限'),
               onTap: () => Navigator.pop(c, 'member'),
             ),
+            if (_canOffer(m)) _offerTile(c),
           ],
         ]),
       ),
@@ -1617,6 +1638,8 @@ class _StaffScreenState extends State<StaffScreen> {
     switch (action) {
       case 'member':
         await _editMember(m);
+      case 'owner':
+        await _openOwner(m);
       case 'perms':
         await _openMemberPerms(m);
       case 'add':

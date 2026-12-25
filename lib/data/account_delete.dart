@@ -39,7 +39,8 @@ String? accountDeleteBlockText(AccountDeleteCheck c) {
     for (final n in {for (final b in c.blockers) if (b.reason == 'owner') b.storeName}) '「$n」',
   ];
   if (owner.isNotEmpty) {
-    return '你還是${owner.join('、')}的老闆。要刪除帳號，先到「方案與付款」刪除店家（整個帳號底下的店一起刪，資料保留 90 天）。';
+    return '你是${owner.join('、')}唯一的老闆。店要繼續開：先到「方案與付款 → 老闆與移交」把店交給別人，或加一位老闆。'
+        '店不開了：到「方案與付款」刪除店家（整個帳號底下的店一起刪，資料保留 90 天）。';
   }
   return null;
 }

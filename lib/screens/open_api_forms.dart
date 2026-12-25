@@ -255,6 +255,8 @@ class _EditorState extends State<_Editor> with WidgetsBindingObserver {
         _gap,
         _selector('每分鐘上限', _rpm, const [10, 30, 60], '次', (v) => _rpm = v),
         _gap,
+        _note('到期前 7 天會通知你，按一下就能延長 90 天，金鑰不用換。'),
+        const SizedBox(height: 4),
         _note('完整金鑰只在建立後顯示一次，請先準備好存放位置。'),
       ];
 
@@ -353,7 +355,7 @@ class _Endpoint extends StatelessWidget {
             if (_includes('pos:write')) ...[
               _note('送入 POS 日報'),
               const SelectableText('POST /pos-reports'),
-              _note('請送出含活動收入、已扣除手記與跨日退款的淨額。允許負數，最多兩位小數。'),
+              _note('請送出含活動收入、已扣除手記與跨日退款的淨額。允許負數，最多兩位小數。日期只收今天和以前（台灣時間），還沒到的日子會回 400。'),
               _gap,
               _note('日報採 JSON，請加上 Idempotency-Key 標頭（8 至 80 個英數字、底線或連字號），同一筆重送時沿用。'),
               _gap,

@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'add_branch_screen.dart';
 import 'export_center_screen.dart';
+import 'store_owner_screen.dart';
 
 /// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、每月費用怎麼算、條款。
 /// 線上綁卡（綠界信用卡定期定額）開放前（[selfPayOpen]），付款一律寫「寫信給我們開通」。
@@ -92,6 +93,23 @@ class _PlanScreenState extends State<PlanScreen> {
         _AiQuotaCard(storeId: widget.membership.storeId),
         const SizedBox(height: 16),
         if (!locked) ...[payment, const SizedBox(height: 16)],
+        // 老闆與移交（ops 0372，測試報告 F-11）：合夥、頂讓不用刪店重開
+        if (s.managed && !s.closing) ...[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              key: const Key('plan-owner'),
+              leading: const Icon(Icons.manage_accounts_outlined),
+              title: const Text('老闆與移交'),
+              subtitle: const Text('加一位老闆（合夥、夫妻），或把店交給別人（頂讓）', style: TextStyle(fontSize: AppType.small)),
+              trailing: const Icon(Icons.chevron_right),
+              minTileHeight: 60,
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => StoreOwnerScreen(membership: widget.membership))),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(children: [
