@@ -13703,12 +13703,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<List<String>> posRejectOrders(String storeId, List<String> orderIds, String reason) async {
+  Future<List<String>> posRejectOrders(String storeId, List<PosOrder> seen, String reason) async {
     _roGuard();
     if (reason.trim().isEmpty) throw Exception('message: POS_STATE：請寫不接的原因（60 字內）,');
     final out = <String>[];
+    // 示範版沒有 updated_at：看得到的內容有變就算改過
+    String version(PosOrder o) => [o.editedAt, o.total, o.dine, o.tableId, o.guestName, o.phoneTail, o.pickupAt, o.note].join('|');
     for (final o in [...?_posOrdersBy[storeId]]) {
-      if (!orderIds.contains(o.id) || o.status != 'pending' || o.payStatus != 'unpaid') continue;
+      final was = seen.where((x) => x.id == o.id).firstOrNull;
+      if (was == null || o.status != 'pending' || o.payStatus != 'unpaid' || version(was) != version(o)) continue;
       _posPut(o.id, (x) => _posCopy(x, status: 'cancelled', cancelReason: reason.trim(), cancelledAt: DateTime.now()));
       out.add(o.id);
     }

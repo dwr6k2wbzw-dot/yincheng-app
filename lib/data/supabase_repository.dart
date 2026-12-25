@@ -6958,8 +6958,13 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<String>> posRejectOrders(String storeId, List<String> orderIds, String reason) async {
-    final r = await _db.rpc('pos_orders_reject', params: {'p_store': storeId, 'p_orders': orderIds, 'p_reason': reason});
+  Future<List<String>> posRejectOrders(String storeId, List<PosOrder> seen, String reason) async {
+    final r = await _db.rpc('pos_orders_reject', params: {
+      'p_store': storeId,
+      'p_orders': [for (final o in seen) o.id],
+      'p_reason': reason,
+      'p_seen': {for (final o in seen) o.id: o.updatedAtRaw},
+    });
     return [for (final x in r as List) (x as Map)['id'] as String];
   }
 
