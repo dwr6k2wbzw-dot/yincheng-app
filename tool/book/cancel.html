@@ -96,6 +96,8 @@
     if (r.can_cancel) h += '<div class="sep"></div><p class="err" id="err" hidden></p><button class="primary danger" id="go">' + T('cancelBtn') + '</button>' +
       '<div id="cfm" hidden><p class="ok" id="cfmText">' + T('cancelAsk', YC.dateLabel(YC.arrival(r.date, r.time, r.day_cutoff)) + ' ' + r.time + '・' + T('guests', r.party)) + '</p>' +
       '<button class="primary danger" id="cyes">' + T('cancelYes') + '</button><button class="primary ghost" id="cno">' + T('cancelKeep') + '</button></div>';
+    // 訂位時間過了：不能自己取消、改人數（ops 0369，F-13），寫清楚要找誰；電話在下面
+    if (r.passed) h += '<div class="sep"></div><p class="note" id="late">' + T(r.phone ? 'passed' : 'passedNoTel') + '</p>';
     // 取消了：想改天再來，直接回訂位頁（B-27：原本只剩「已取消」，要自己再找網址）
     if (r.status === 'cancelled' && r.can_book && r.slug) {
       const back = ((window.YC_PRE || {})[r.slug] ? './' + r.slug + '/?' : './?s=' + encodeURIComponent(r.slug) + '&') + 'lang=' + YCI.lang;
@@ -108,7 +110,7 @@
       rows.push('<div class="irow"><span class="ik">' + T('address') + '</span><span><a href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">' + YC.esc(la || r.address) + '</a>' +
         (la && pk(pf.directions_i18n) ? '<small>' + YC.esc(pk(pf.directions_i18n)) + '</small>' : '') + '</span></div>');
     }
-    if (r.phone) rows.push('<div class="irow"><span class="ik">' + T('tel') + '</span><span><a href="tel:' + YC.esc(r.phone.replace(/[^0-9+]/g, '')) + '">' + YC.esc(r.phone) + '</a></span></div>');
+    if (r.phone) rows.push('<div class="irow"><span class="ik">' + T('tel') + '</span><span><a href="' + YC.esc(YC.tel(r.phone)) + '">' + YC.esc(r.phone) + '</a></span></div>');
     if (rows.length) h += '<div class="sep"></div>' + rows.join('');
     // 其他店家資訊照語言（ops 0173 contact_note_i18n，同訂位頁）；英日文沒填照舊顯示中文
     const ni = YCI.lang !== 'zh' ? (r.contact_note_i18n || {})[YCI.lang] : '';

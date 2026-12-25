@@ -2,6 +2,7 @@
 // 金額以資料庫算的為準（payroll_entries.gross）；這裡的 [payrollTotal] 和資料庫 app.payroll_total 同一套公式，
 // 只用在編輯畫面「按儲存前先試算」。
 
+import 'insurance.dart' show insuredPayType;
 import 'person_names.dart';
 
 double? _numOrNull(dynamic v) => v == null ? null : (v as num).toDouble();
@@ -19,7 +20,7 @@ String otModeLabel(String m) => m == 'lsa' ? '依勞基法' : '固定時薪';
 int roundYuan(double v) => v >= 0 ? (v + 0.5 + 1e-9).floor() : -((-v) + 0.5 + 1e-9).floor();
 
 /// 實發金額（和資料庫 app.payroll_total 同一套）。沒有薪率＝算不出來（null）。
-/// - 日薪：日薪 × 天數（＋獎金−扣項；不扣勞健保、沒有加班）
+/// - 日薪：日薪 × 天數（＋獎金−勞健保自付−扣項，沒有加班；兩家店的日薪不扣勞健保，公版可以，ops 0372）
 /// - 月薪：底薪＋獎金−勞健保自付−扣項＋加班費（固定：時數×加班時薪；勞基法：月薪÷240×(1.34×前 2 小時＋1.67×之後)）
 /// - 時薪：時薪 × 時數＋獎金−勞健保自付−扣項
 /// 扣項（ops 0124）：三種計薪方式都從實發扣掉，扣的是什麼寫在備註
@@ -49,7 +50,7 @@ int? payrollTotal({
   bonus += extras.income + lsa.extra(payType: payType, base: base, otMode: otMode) + _dailyOt(payType, otMode, otRate, otHours);
   deduction += extras.deduction + pensionSelf + payrollPartCut(payType, base, empDays) + leaveCut;
   return switch (payType) {
-    'daily' => roundYuan(base * (days ?? 0) + bonus - deduction),
+    'daily' => roundYuan(base * (days ?? 0) + bonus - (insuredPayType(payType) ? insurance : 0) - deduction),
     'hourly' => roundYuan(base * (hours ?? 0) + bonus - insurance - deduction),
     _ => roundYuan(base +
         bonus -
@@ -105,7 +106,7 @@ bool hasSelfPensionItem(Iterable<PayItem> items) =>
 
 /// 這個月代扣的勞退自提：手動填的優先；不然整個月的金額照在職天數（同資料庫 app.payroll_pension_due）
 double payrollPensionDue(String payType, {double? month, double? override, double? empDays}) {
-  if (payType == 'daily') return 0;
+  if (!insuredPayType(payType)) return 0;
   if (override != null) return override;
   if (month == null) return 0;
   final days = empDays == null || empDays > 30 ? 30 : empDays;
@@ -478,10 +479,17 @@ class PayItem {
   final bool income; // true＝收入，false＝支出
   final String label;
   final double amount;
-  const PayItem({required this.income, required this.label, required this.amount});
-  factory PayItem.fromJson(Map<String, dynamic> j) =>
-      PayItem(income: j['side'] == 'income', label: j['label'] as String? ?? '', amount: _num(j['amount']));
-  Map<String, dynamic> toJson() => {'side': income ? 'income' : 'deduction', 'label': label, 'amount': amount};
+
+  /// 之前先給他的薪水（預支、借支；ops 0369）：從實發扣回來，但這筆薪水早就付了，人事成本照算
+  final bool advance;
+  const PayItem({required this.income, required this.label, required this.amount, this.advance = false});
+  factory PayItem.fromJson(Map<String, dynamic> j) => PayItem(
+      income: j['side'] == 'income', label: j['label'] as String? ?? '', amount: _num(j['amount']), advance: j['side'] == 'advance');
+  Map<String, dynamic> toJson() =>
+      {'side': income ? 'income' : (advance ? 'advance' : 'deduction'), 'label': label, 'amount': amount};
+
+  /// 看名稱像不像先給的薪水：是的話先替店家勾好，不是再關掉
+  static bool looksAdvance(String label) => RegExp('預支|借支|預借|先領|先拿|先支').hasMatch(label);
 }
 
 /// 自訂項目最多幾項、名稱最多幾個字（跟資料庫 app.payroll_items_ok 一樣）
@@ -523,6 +531,9 @@ class PayExtras {
   double get deduction =>
       laborIns + healthIns + dependentsIns + incomeTax + items.where((i) => !i.income).fold(0.0, (a, i) => a + i.amount);
 
+  /// 這個月扣回來的預支薪水
+  double get advances => items.where((i) => i.advance).fold(0.0, (a, i) => a + i.amount);
+
   /// 存檔時送給資料庫的 p_more
   Map<String, dynamic> toJson() => {
         'attendance_bonus': attendanceBonus,
@@ -558,16 +569,17 @@ class PayrollRow {
   final double otRate;
   final double bonus;
   final double insurance;
-  /// 人事成本（ops 0208，第四份報告 Q03）：實際入帳＋代扣（勞保、健保、眷屬、所得稅、舊的合併勞健保欄）；
-  /// 扣項、自訂支出照舊不算成本。同資料庫 app.payroll_cost
+  /// 人事成本（ops 0208，第四份報告 Q03）：實際入帳＋代扣（勞保、健保、眷屬、所得稅、舊的合併勞健保欄）＋扣回的預支（0369）；
+  /// 扣項、其他自訂支出照舊不算成本。同資料庫 app.payroll_cost
   double? get laborCost => gross == null
       ? null
       : roundYuan(gross! +
-              (payType == 'daily' ? 0 : insurance) +
+              (insuredPayType(payType) ? insurance : 0) +
               extras.laborIns +
               extras.healthIns +
               extras.dependentsIns +
               extras.incomeTax +
+              extras.advances +
               pensionSelf)
           .toDouble();
 
@@ -612,6 +624,8 @@ class PayrollRow {
   final List<PayDay> payDays;
   /// 病假、事假和扣多少（ops 0367）
   final LeaveCut leave;
+  /// 自動帶入的時數裡，有幾小時是特休（時薪，ops 0369）
+  final double leaveHours;
   /// 時薪、日薪：算進來的核准加班時數
   double get approvedOt => payType == 'monthly' ? 0 : autoOtHours ?? 0;
   /// 這個人會算勞基法的加班、休息日、國定假日（依勞基法的店、時薪或日薪）
@@ -661,6 +675,7 @@ class PayrollRow {
     this.holidays = const [],
     this.payDays = const [],
     this.leave = const LeaveCut(),
+    this.leaveHours = 0,
   }) : slipName = slipName ?? name;
   factory PayrollRow.fromRow(Map<String, dynamic> r) => PayrollRow(
         personId: r['person_id'] as String,
@@ -707,6 +722,7 @@ class PayrollRow {
         holidays: HolidayPay.listFrom(r['lsa_auto']),
         payDays: payDaysFrom(r['lsa_auto']),
         leave: LeaveCut.fromRow(r),
+        leaveHours: _num(r['leave_hours']),
       );
 
   bool get published => status == 'published';
@@ -805,6 +821,8 @@ class PayrollSlip {
   final List<HolidayPay> holidays;
   /// 病假、事假和扣多少（ops 0367）
   final LeaveCut leave;
+  /// 時數裡有幾小時是特休（時薪，ops 0369；手動改過時數就不寫，分不出來）
+  final double leaveHours;
   /// 公司登記全名（薪資單抬頭）；沒設就用店名
   final String? companyName;
   final String? note;
@@ -833,6 +851,7 @@ class PayrollSlip {
     this.pensionSelf = 0,
     this.holidays = const [],
     this.leave = const LeaveCut(),
+    this.leaveHours = 0,
     this.companyName,
     this.note,
     this.gross,
@@ -863,6 +882,7 @@ class PayrollSlip {
             HolidayPay(day: _date((x as Map)['d']), name: x['n'] as String? ?? '國定假日', choice: 'double')
         ],
         leave: LeaveCut.fromRow(r),
+        leaveHours: _num(r['leave_hours']),
         companyName: r['company_name'] as String?,
         note: r['note'] as String?,
         gross: _numOrNull(r['gross']),
@@ -891,6 +911,7 @@ class PayrollSlip {
         pensionSelf: r.pensionSelf,
         holidays: r.lsaManual ? const [] : [for (final h in r.holidays) if (h.choice == 'double') h],
         leave: r.leave,
+        leaveHours: r.hoursEdited ? 0 : r.leaveHours,
         companyName: companyName,
         note: r.note,
         gross: r.gross,
@@ -953,7 +974,11 @@ class PayrollSlip {
     return [
       switch (payType) {
         'daily' => (label: '日薪', detail: '${_n(b)} × ${_n(days ?? 0)} 天', amount: _r(b * (days ?? 0))),
-        'hourly' => (label: '時薪', detail: '${_n(b)} × ${_n(hours ?? 0)} 小時', amount: _r(b * (hours ?? 0))),
+        'hourly' => (
+            label: '時薪',
+            detail: '${_n(b)} × ${_n(hours ?? 0)} 小時${leaveHours > 0 ? '（含特休 ${_n(leaveHours)} 小時）' : ''}',
+            amount: _r(b * (hours ?? 0))
+          ),
         _ when payrollPartCut(payType, b, empDays) > 0 =>
           (label: '底薪', detail: '${_n(b)}÷30 × 在職 ${_n(empDays!)} 天', amount: _r(b * empDays! / 30)),
         _ => (label: '底薪', detail: '', amount: _r(b)),
@@ -1062,6 +1087,11 @@ class PayrollEstimateRow {
   final double? lsaExtra;
   /// 班表上的病假、事假，和預估裡扣掉多少（ops 0367；發布了照薪資列）
   final LeaveCut leave;
+  /// 時薪的特休算了幾小時（ops 0369；資料庫還沒更新、看不到薪資＝null）
+  final double? leaveHours;
+  /// 班表劃了特休、卻還沒填「特休一天給幾小時」的時薪人員：這幾天沒算錢
+  bool get leaveUnpaid =>
+      !published && payType == 'hourly' && leaveHours == 0 && basis != 'none' && basis != 'exempt' && (schedPaidDays ?? 0) > schedDays;
   const PayrollEstimateRow({
     required this.personId,
     required this.name,
@@ -1082,6 +1112,7 @@ class PayrollEstimateRow {
     this.schedPaidDays,
     this.lsaExtra,
     this.leave = const LeaveCut(),
+    this.leaveHours,
   });
   factory PayrollEstimateRow.fromRow(Map<String, dynamic> r) => PayrollEstimateRow(
         personId: r['person_id'] as String,
@@ -1103,6 +1134,7 @@ class PayrollEstimateRow {
         schedPaidDays: _numOrNull(r['sched_paid_days']),
         lsaExtra: _numOrNull(r['lsa_extra']),
         leave: LeaveCut.fromRow(r),
+        leaveHours: _numOrNull(r['leave_hours']),
       );
 
   /// 一行說明怎麼算的，例如「時薪 200 × 29.5 小時（班表）」
@@ -1121,7 +1153,7 @@ class PayrollEstimateRow {
       // ops 0360：沒做滿的月份才有天數
       'monthly' => '月薪$r${days == null || days! >= 30 ? '' : '，在職 ${n(days!)} 天'}${leave.amount > 0 ? '，請假扣 ${g(leave.amount)}' : ''}$lsa',
       'daily' => '日薪$r × ${n(days ?? 0)} 天$lsa（$src）',
-      'hourly' => '時薪$r × ${n(hours ?? 0)} 小時$lsa（$src）',
+      'hourly' => '時薪$r × ${n(hours ?? 0)} 小時$lsa（$src${(leaveHours ?? 0) > 0 ? '，含特休 ${n(leaveHours!)} 小時' : ''}）',
       _ => '',
     };
   }
@@ -1148,6 +1180,8 @@ class PayrollEstimate {
   List<PayrollEstimateRow> get exemptScheduled => [for (final r in rows) if (!r.hidden && r.basis == 'exempt') r];
   /// 算進預估、列在「每個人怎麼算」的人
   List<PayrollEstimateRow> get counted => [for (final r in rows) if (!r.hidden && r.basis != 'none' && r.basis != 'exempt') r];
+  /// 沒發布、一個算得到薪水的人都沒有（店長看不到自己的那一列不算「沒有人」）
+  bool get nobody => !published && !hasHidden && counted.isEmpty;
   /// 預估不完整的提醒（沒有薪資資料的人、沒設時間的班）；沒有＝null
   String? get incompleteNote {
     final parts = [
@@ -1155,9 +1189,12 @@ class PayrollEstimate {
       // 只寫人數：這段也會寫進損益表 Excel，名字留在薪資頁
       if (exemptScheduled.isNotEmpty) '${exemptScheduled.length} 人標了不計薪但有排班，沒算進來',
       if (untimed > 0) '$untimed 班沒設時間，沒算進時數',
+      if (leaveUnpaid.isNotEmpty) '${leaveUnpaid.length} 人領時薪、劃了特休，還沒填特休一天給幾小時，沒算錢',
     ];
     return parts.isEmpty ? null : parts.join('；');
   }
+  /// 領時薪、劃了特休，還沒填一天給幾小時的人（ops 0369，D-23）
+  List<PayrollEstimateRow> get leaveUnpaid => [for (final r in rows) if (!r.hidden && r.leaveUnpaid) r];
   /// 班表上沒時間、沒算進時數的班（只算照班表算的時薪的人；用薪資草稿時數的不影響）。
   /// 日薪看天數、月薪固定，班有沒有設時間都不影響金額，不算（掌櫃功能測試第二輪 #1：日薪林志明 22 天被說「沒算進時數」）
   int get untimed => rows
@@ -1247,6 +1284,11 @@ List<String> payrollPublishWarnings(DateTime month, DateTime today, List<Payroll
   // 只在最後確認提醒人數，不在薪資頁或對話框逐人列出差異。
   final count = payrollScheduleGaps(rows, est).length;
   if (count > 0) out.add('有 $count 人排了班，計薪時數或天數仍是 0。請確認後再發布。');
+  final unpaid = est?.leaveUnpaid ?? const <PayrollEstimateRow>[];
+  if (unpaid.isNotEmpty) {
+    out.add('${[for (final r in unpaid) fullNameOfPerson(r.personId, r.name)].join('、')} 劃了特休，還沒填特休一天給幾小時，這幾天沒算錢。'
+        '到 員工 → 點他 → 電話、薪資、身分資料 填');
+  }
   return out;
 }
 

@@ -69,7 +69,7 @@ void registerPayrollScheduleDemoTests() {
       expect(r.lsaDays.map((d) => d.kind), ['rest', 'off', 'work']);
       expect(r.gross, payrollTotal(payType: 'hourly', base: 200, hours: 23, otMode: 'lsa', lsa: expected));
       final estimate = (await repo.payrollEstimate(store, month)).rows.single;
-      expect(estimate.schedHours, 22.75);
+      expect(estimate.schedHours, 23, reason: '跟建立薪資一樣取到半小時（ops 0369）');
       expect(estimate.untimed, 1);
 
       await repo.savePayrollEntry(store, id, month, hours: 0, lsa: const LsaHours(ot1: 1), bonus: 100, note: '已核對');

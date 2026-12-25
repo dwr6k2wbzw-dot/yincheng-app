@@ -127,6 +127,8 @@ class MonthlySummary {
   final int cashDays;
   /// 用自己分類的店（ops 0288）：這個月的退款／折讓合計（手記＋點單跨日退款）。[revenue] 已經扣掉了
   final double refund;
+  /// 有填自己手續費率的刷卡、行動支付（ops 0370）：這個月收了多少（含在 [card] 裡）、手續費多少
+  final double cardOwn, cardFee;
   MonthlySummary({
     required this.month,
     required this.revenue,
@@ -158,6 +160,8 @@ class MonthlySummary {
     this.cashDiff = 0,
     this.cashDays = 0,
     this.refund = 0,
+    this.cardOwn = 0,
+    this.cardFee = 0,
   });
 }
 
@@ -237,6 +241,8 @@ class Purchase {
   final DateTime? periodMonth;
   /// 成本算到下個月（ops 0187，老闆 2026-12-03）：只影響成本率、損益，進貨頁照原本的月份
   bool nextMonth;
+  /// 貨款算在哪個月的帳（ops 0370，公版）：廠商設了每月結到幾號，之後進的貨才有；空的＝照歸屬月份。成本不受影響
+  DateTime? billMonth;
   /// 有沒有讀到「算到下個月」的記號（GPT63D-01）：讀記號失敗時改走不含記號的讀法，這時不能說成本算在當月
   final bool costMonthKnown;
   /// 讀到時的修改時間原字串（ops 0308）：修改時帶著比，跟畫面上的內容是同一次讀的（GPT CR-AC-04、Codex P2）
@@ -265,6 +271,7 @@ class Purchase {
     this.photoPath,
     this.periodMonth,
     this.nextMonth = false,
+    this.billMonth,
     this.costMonthKnown = true,
     this.updatedAtRaw,
   });
@@ -288,6 +295,10 @@ class Purchase {
         periodMonth: _date(r['period_month']),
         // 0187：一對一的關聯，PostgREST 回物件或陣列都接
         nextMonth: switch (r['purchase_cost_shifts']) { final List l => l.isNotEmpty, final Map _ => true, _ => false },
+        billMonth: switch (r['purchase_bill_shifts']) {
+          [final Map m, ...] || final Map m => _date(m['bill_month']),
+          _ => null,
+        },
         // 查詢有帶記號欄位（沒有記號是 null）才算讀到；退回不含記號的讀法時這一欄整個不在（GPT63D-01）
         costMonthKnown: r.containsKey('purchase_cost_shifts'),
         updatedAtRaw: r['updated_at'] as String?,
@@ -694,6 +705,8 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
       cashDiff: (lines?['cash_diff'] as num?)?.toDouble() ?? 0,
       cashDays: (lines?['cash_days'] as num?)?.toInt() ?? 0,
       refund: _d(lines?['refund']),
+      cardOwn: _d(lines?['card_own']),
+      cardFee: _d(lines?['card_fee']),
     );
 
 DailyRevenue dailyFromRow(Map<String, dynamic> r) =>
@@ -750,6 +763,8 @@ class RevenueEntry {
   /// 應有現金（「現金」那一個收款方式的金額，資料庫算；只讀）、這天外送平台的抽成（資料庫照當時的抽成 % 算；只讀）
   final double? cashExpected;
   final double? deliveryFee;
+  /// 有填自己手續費率的刷卡、行動支付（ops 0370，只讀）：這天收了多少、手續費多少，照存的時候的 % 算
+  final double cardOwn, cardFee;
   /// 退款／折讓（ops 0288，只有公版）：手記的，記在退款那天、從當天營收扣；點單跨日退款（只讀，點單自己寫）
   final double refund;
   final double posRefund;
@@ -788,6 +803,8 @@ class RevenueEntry {
     this.cashFloat,
     this.cashExpected,
     this.deliveryFee,
+    this.cardOwn = 0,
+    this.cardFee = 0,
     this.refund = 0,
     this.posRefund = 0,
     this.posRefundCash = 0,
@@ -828,7 +845,7 @@ class RevenueEntry {
     DrawerOut? drawer,
     String? updatedAt,
   }) {
-    final b = set.buckets(lines);
+    final b = set.buckets(lines), own = set.cardOwn(lines);
     return RevenueEntry(
       id: id,
       bizDate: bizDate,
@@ -849,6 +866,8 @@ class RevenueEntry {
       // 應有現金跟資料庫一樣扣掉從收銀機退的現金：點單跨日退（ops 0288）＋手記退（ops 0295）
       cashExpected: set.cashExpected(lines) - posRefundCash - refundCash,
       deliveryFee: set.deliveryFee(lines),
+      cardOwn: own.amount,
+      cardFee: own.fee,
       refund: refund,
       posRefund: posRefund,
       posRefundCash: posRefundCash,
@@ -891,6 +910,8 @@ class RevenueEntry {
         cashFloat: cashFloat,
         cashExpected: cashExpected,
         deliveryFee: deliveryFee,
+        cardOwn: cardOwn,
+        cardFee: cardFee,
         refund: refund,
         posRefund: posRefund,
         posRefundCash: posRefundCash,
@@ -940,6 +961,8 @@ class RevenueEntry {
         cashCounted: (r['cash_counted'] as num?)?.toDouble(),
         cashExpected: (r['cash_expected'] as num?)?.toDouble(),
         deliveryFee: (r['delivery_fee'] as num?)?.toDouble(),
+        cardOwn: _d(r['card_own']),
+        cardFee: _d(r['card_fee']),
         refund: _d(r['refund']),
         posRefund: _d(r['pos_refund']),
         posRefundCash: _d(r['pos_refund_cash']),
@@ -976,14 +999,25 @@ class FixedCosts {
   const FixedCosts({this.rent, this.payroll});
 }
 
-/// 外送抽成跟現在的抽成 % 對不上的日子（BIZ-1218 #01）：每天的抽成照「新增、或金額改了那天」的 % 存（ops 0237），
-/// 之後才設或改抽成 %，以前的日子不會自己變。回（那天、存的、照現在的 % 算的），差不到 1 元的不算
-List<(RevenueEntry, double, double)> deliveryFeeMismatches(List<RevenueEntry> entries, RevenueLineSet set) {
+/// 外送抽成、各自的手續費跟現在的 % 對不上的日子（BIZ-1218 #01、A-19）：每天的抽成照「新增、或金額改了那天」的 % 存（ops 0237、0370），
+/// 之後才設或改 %，以前的日子不會自己變。回（那天、存的、照現在的 % 算的），差不到 1 元的不算。
+/// [sharedRate]＝那個月全店共用的刷卡費率：那天還沒有自己費率的那幾種，原本是照它算的。
+/// 讀不到（店長看不到損益設定）給 null：要用到它的那幾天先不比，不拿別的費率猜（Codex P2）
+List<(RevenueEntry, double, double)> deliveryFeeMismatches(List<RevenueEntry> entries, RevenueLineSet set, {double? sharedRate = 0}) {
   if (!set.inUse) return const [];
+  (double, double) fees(RevenueEntry e) {
+    final own = set.cardOwn(e.lines!), more = own.amount - e.cardOwn;
+    if (more != 0 && sharedRate == null) return (0, 0);
+    return (
+      (e.deliveryFee ?? 0) + e.cardFee + (more > 0 ? more * sharedRate! : 0),
+      set.deliveryFee(e.lines!) + own.fee + (more < 0 ? -more * sharedRate! : 0)
+    );
+  }
+
   return [
     for (final e in entries)
       if (e.lines != null)
-        if ((e.deliveryFee ?? 0, set.deliveryFee(e.lines!)) case (final had, final now) when (had - now).abs() >= 1) (e, had, now)
+        if (fees(e) case (final had, final now) when (had - now).abs() >= 1) (e, had, now)
   ]..sort((a, b) => a.$1.bizDate.compareTo(b.$1.bizDate));
 }
 
@@ -2099,6 +2133,8 @@ class WorkReminder {
   final String repeat; // once / daily / weekly / monthly
   final DateTime? dueDate;
   final int? weekday; // 0＝週日
+  /// 每週選了兩天以上時是哪幾天（ops 0369，0＝週日，由小到大）；只有一天的是空的，看 [weekday]
+  final List<int> weekdays;
   final int? monthDay;
   final DateTime startDate;
   final String? assignPersonId;
@@ -2112,6 +2148,7 @@ class WorkReminder {
     required this.repeat,
     this.dueDate,
     this.weekday,
+    this.weekdays = const [],
     this.monthDay,
     required this.startDate,
     this.assignPersonId,
@@ -2127,6 +2164,7 @@ class WorkReminder {
         repeat: r['repeat'] as String,
         dueDate: r['due_date'] == null ? null : DateTime.parse(r['due_date'] as String),
         weekday: (r['weekday'] as num?)?.toInt(),
+        weekdays: [for (final x in (r['weekdays'] as List?) ?? const []) (x as num).toInt()],
         monthDay: (r['month_day'] as num?)?.toInt(),
         startDate: DateTime.parse(r['start_date'] as String),
         assignPersonId: r['assign_person_id'] as String?,
@@ -2137,9 +2175,16 @@ class WorkReminder {
 
   static const weekdayNames = ['日', '一', '二', '三', '四', '五', '六'];
 
+  /// 每週的是哪幾天（0＝週日）
+  List<int> get days => weekdays.length > 1 ? weekdays : [weekday ?? 0];
+
+  /// 一、三、五：從週一排起，週日放最後
+  static String daysLabel(Iterable<int> days) =>
+      ([...days]..sort((a, b) => (a + 6) % 7 - (b + 6) % 7)).map((d) => weekdayNames[d]).join('、');
+
   String get repeatLabel => switch (repeat) {
         'daily' => '每天',
-        'weekly' => '每週${weekdayNames[weekday ?? 0]}',
+        'weekly' => '每週${daysLabel(days)}',
         'monthly' => '每月 $monthDay 號',
         _ => dueDate == null ? '指定日期' : '${dueDate!.month}/${dueDate!.day}',
       };
@@ -2155,7 +2200,8 @@ class WorkReminder {
       case 'daily':
         d = today;
       case 'weekly':
-        d = today.subtract(Duration(days: (today.weekday % 7 - (weekday ?? 0) + 7) % 7));
+        // 選了好幾天：最近的那一天
+        d = today.subtract(Duration(days: [for (final w in days) (today.weekday % 7 - w + 7) % 7].reduce((a, b) => a < b ? a : b)));
       case 'monthly':
         DateTime inMonth(int y, int m) {
           final last = DateTime(y, m + 1, 0).day;
@@ -2175,7 +2221,7 @@ class WorkReminder {
       final ok = switch (repeat) {
         'once' => dueDate != null && _same(dueDate!, d),
         'daily' => true,
-        'weekly' => d.weekday % 7 == weekday,
+        'weekly' => days.contains(d.weekday % 7),
         'monthly' => d.day == (monthDay ?? 1).clamp(1, DateTime(d.year, d.month + 1, 0).day),
         _ => false,
       };
@@ -2275,6 +2321,11 @@ class VendorContact {
   final String account; // 匯款帳號
   final String note; // 備註
   final String billingDay; // 結帳日、幾號付款（一句話；拆開看 data/billing_day.dart）
+  /// 每月結到幾號，之後的貨算下個月的帳（ops 0370，公版）；空的＝月底結。[closeFrom]：從哪個月的進貨開始這樣算（1 號）
+  final int? closeDay;
+  final DateTime? closeFrom;
+  final bool closeSupported; // 資料庫已經更新到 0370
+  final String? updatedAt; // 讀到時的修改時間：存的時候帶上，打開之後別人改過就不存
   const VendorContact({
     this.id,
     required this.kind,
@@ -2285,6 +2336,10 @@ class VendorContact {
     this.account = '',
     this.note = '',
     this.billingDay = '',
+    this.closeDay,
+    this.closeFrom,
+    this.closeSupported = false,
+    this.updatedAt,
   });
 
   static const kinds = {'monthly': '月結廠商', 'other': '其他廠商'};
@@ -2302,6 +2357,10 @@ class VendorContact {
       account: s('account'),
       note: s('note'),
       billingDay: s('billing_day'),
+      closeDay: (r['close_day'] as num?)?.toInt(),
+      closeFrom: _date(r['close_from']),
+      closeSupported: r.containsKey('close_from'),
+      updatedAt: r['updated_at'] as String?,
     );
   }
 
@@ -2317,6 +2376,8 @@ class VendorContact {
       'account': n(account),
       'note': n(note),
       'billing_day': n(billingDay),
+      // 沒用過這個設定的不送（資料庫還沒更新也存得了）
+      if (closeFrom != null) ...{'close_day': closeDay, 'close_from': closeFrom!.toIso8601String().substring(0, 10)},
     };
   }
 }

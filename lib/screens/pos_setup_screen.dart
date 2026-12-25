@@ -2,6 +2,8 @@
 //   1. 選範本（西式早餐／中式早餐／麵店小吃／便當；飲料店是手搖飲／果汁冰沙；自己建＝到菜單頁）
 //   2. 一頁改價：勾掉不賣的、點名稱或價錢直接改、星號＝常用（櫃檯第一頁），最後一次存
 //   3. 收錢習慣：先收後做或先做後收、外帶或內用、收哪些錢、一滑結帳
+// 走到哪一步記在資料庫（ops 0371 pos_settings.setup_step）：返回鍵回上一步，選錯範本可以整份換；
+// 沒走完就離開，點單頁上面會寫還差哪一步，點了接著做（測試報告 E-01）。
 // 收錢習慣之後在「設定 → 點單設定」也能改（同一個表單 [PosHabitsForm]）。
 import 'package:flutter/material.dart';
 
@@ -43,27 +45,35 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
   int _round = 0; // 換過幾次最新的：整頁的格子跟著重畫
   PosSettings _habits = const PosSettings();
   Object? _err;
+  bool _asked = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.pricesOnly && _menu == null && _err == null) _loadMenu();
+    if (_asked) return;
+    _asked = true;
+    _loadMenu();
   }
 
+  /// 菜單和上次走到哪一步：接著做
   Future<void> _loadMenu() async {
+    setState(() => _err = null);
     try {
       final m = await _repo.posMenu(_store);
       if (mounted) {
         setState(() {
           _menu = m;
-          _step = 1;
-          _err = null;
+          _habits = m.settings;
+          _step = widget.pricesOnly ? 1 : (m.items.isEmpty ? 0 : m.settings.setupStep.clamp(0, 2));
         });
       }
     } catch (e) {
       if (mounted) setState(() => _err = e);
     }
   }
+
+  /// 已經套了範本、還沒開始賣：選範本那一頁變成「換一份」
+  bool get _hasMenu => _menu?.items.isNotEmpty ?? false;
 
   @override
   void dispose() {
@@ -84,16 +94,59 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
     }
   }
 
-  Future<void> _pickTemplate(String kind) => _run(() async {
-        await _repo.posMenuTemplate(_store, kind);
-        final m = await _repo.posMenu(_store);
-        markPosMenuChanged();
+  Future<void> _pickTemplate(String kind, String name) async {
+    final m = _menu;
+    if (_hasMenu) {
+      // 選錯了要換：現在這一份整份拿掉，先說清楚有幾樣
+      final groups = m!.plainGroups.length;
+      final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+                title: Text('換成「$name」？'),
+                content: Text('現在的 ${m.items.length} 樣餐點${groups > 0 ? '、$groups 組選項' : ''}會整份換掉，改過的價錢也不會留。', style: const TextStyle(height: 1.5)),
+                actions: [
+                  TextButton(key: const Key('pos-tpl-stay'), onPressed: () => Navigator.pop(c, false), child: const Text('不換')),
+                  FilledButton(key: const Key('pos-tpl-replace'), onPressed: () => Navigator.pop(c, true), child: const Text('整份換掉')),
+                ],
+              ));
+      if (ok != true || !mounted) return;
+    }
+    await _run(() async {
+      try {
+        await _repo.posMenuTemplate(_store, kind, replacing: _hasMenu ? m : null);
+      } on StaleWrite {
+        // 確認的時候別台剛改過菜單：沒換，換成最新的給他看（Codex P1）
+        final now = await _repo.posMenu(_store);
         if (!mounted) return;
-        setState(() {
-          _menu = m;
-          _habits = m.settings;
-          _step = 1;
-        });
+        _show(now, 0);
+        await showDialog<void>(
+            context: context,
+            builder: (c) => AlertDialog(
+                  key: const Key('pos-tpl-stale'),
+                  title: const Text('菜單剛剛被改過'),
+                  content: Text('有人在別台改了菜單，這次沒有換成「$name」。現在有 ${now.items.length} 樣餐點，還是要換就再選一次。',
+                      style: const TextStyle(height: 1.5)),
+                  actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+                ));
+        return;
+      }
+      final next = await _repo.posMenu(_store);
+      markPosMenuChanged();
+      if (mounted) _show(next, 1);
+    });
+  }
+
+  /// 換上新的菜單、到第幾步；之前打的都不算了
+  void _show(PosMenu m, int step) => setState(() {
+        _edits.clear();
+        _old.addAll([..._names.values, ..._prices.values, for (final z in _sizes.values) ...z]);
+        _names.clear();
+        _prices.clear();
+        _sizes.clear();
+        _round++;
+        _menu = m;
+        _habits = m.settings;
+        _step = step;
       });
 
   Future<void> _ownMenu() async {
@@ -119,7 +172,8 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             throw Exception('message: POS_MENU：「${_names[it.id]?.text.trim() ?? it.name}」的價錢要填,');
           }
         }
-        if (_edits.isNotEmpty) {
+        // 開店第 2 步：沒改也送一次，資料庫才知道價錢對過了（ops 0371）
+        if (_edits.isNotEmpty || !widget.pricesOnly) {
           final seen = _menu!, items = {for (final i in seen.items) i.id: i};
           try {
             await _repo.posMenuQuickSave(_store, [
@@ -137,7 +191,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
           showMessage(context, _edits.isEmpty ? '沒有改到價錢' : '價錢改好了，下一張單就照新的', top: true);
           Navigator.of(context).pop(true);
         } else {
-          setState(() => _step = 2);
+          _show(await _repo.posMenu(_store), 2);
         }
       });
 
@@ -203,15 +257,28 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
         ),
       );
     }
-    return Scaffold(
-      appBar: AppBar(title: Text('開始點單・第 ${_step + 1}／3 步')),
-      body: AbsorbPointer(
-        absorbing: _busy,
-        child: switch (_step) {
-          0 => _templates(),
-          1 => _priceStep(),
-          _ => _habitsStep()
-        },
+    return PopScope<Object?>(
+      // 返回＝回上一步；第 1 步才離開（價錢改到一半的先問）
+      canPop: _step == 0 && !_busy && _edits.isEmpty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _busy) return;
+        if (_step > 0) return setState(() => _step--);
+        if (await confirmDiscard(context) && mounted) Navigator.of(context).pop();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text('開始點單・第 ${_step + 1}／3 步')),
+        body: _menu == null
+            ? (_err != null
+                ? ErrorView(message: friendlyError(_err!), onRetry: _loadMenu)
+                : const Center(child: CircularProgressIndicator()))
+            : AbsorbPointer(
+                absorbing: _busy,
+                child: switch (_step) {
+                  0 => _templates(),
+                  1 => _priceStep(),
+                  _ => _habitsStep()
+                },
+              ),
       ),
     );
   }
@@ -221,8 +288,15 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             style: TextStyle(
                 fontSize: AppType.heading, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text('範本含菜單與選項，可調整售價。',
+        Text(_hasMenu ? '現在有 ${_menu!.items.length} 樣餐點。選錯了就換一份，還沒開始賣都能換。' : '範本含菜單與選項，可調整售價。',
             style: TextStyle(color: AppColors.muted)),
+        if (_hasMenu) ...[
+          const SizedBox(height: 12),
+          OutlinedButton(
+              key: const Key('pos-tpl-keep'),
+              onPressed: () => setState(() => _step = 1),
+              child: const Text('留著現在的菜單，繼續對價錢')),
+        ],
         const SizedBox(height: 12),
         for (final (kind, name, sub) in posTemplatesFor(StoreFeatures.ofStore(_store).storeKind))
           Padding(
@@ -236,14 +310,15 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
                         fontSize: AppType.title, fontWeight: AppFont.heading)),
                 subtitle: Text(sub),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _pickTemplate(kind),
+                onTap: () => _pickTemplate(kind, name),
               ),
             ),
           ),
-        TextButton(
-            key: const Key('pos-tpl-own'),
-            onPressed: _ownMenu,
-            child: const Text('都不像，我自己建菜單')),
+        if (!_hasMenu)
+          TextButton(
+              key: const Key('pos-tpl-own'),
+              onPressed: _ownMenu,
+              child: const Text('都不像，我自己建菜單')),
         if (_busy) const LinearProgressIndicator(minHeight: 2),
       ]);
 
@@ -259,9 +334,18 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: [
               if (!widget.pricesOnly) ...[
-                const Text('價錢對一下',
-                    style: TextStyle(
-                        fontSize: AppType.heading, fontWeight: AppFont.heading)),
+                Row(children: [
+                  const Expanded(
+                    child: Text('價錢對一下',
+                        style: TextStyle(
+                            fontSize: AppType.heading, fontWeight: AppFont.heading)),
+                  ),
+                  if (m.settings.hasSmallTools)
+                    TextButton(
+                        key: const Key('pos-tpl-change'),
+                        onPressed: () => setState(() => _step = 0),
+                        child: const Text('換別的範本')),
+                ]),
                 const SizedBox(height: 4),
               ],
               Text(widget.pricesOnly

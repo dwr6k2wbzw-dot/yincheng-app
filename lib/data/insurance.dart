@@ -16,6 +16,7 @@
 /// - 正職（[calcInsurance] 的 fullTime）不用第 1 級以下的等級：員工資料還填去年的 29,500 時照今年第 1 級算
 library;
 
+import '../config.dart';
 import 'attendance_models.dart';
 
 /// 這個月適用的投保級距：生效日在月底以前、最近的那一筆薪率的投保級距
@@ -33,10 +34,14 @@ PayRate? payRateOn(List<PayRate> rates, DateTime month) {
   return pick;
 }
 
+/// 這種薪別扣不扣勞健保、勞退自提：兩家店的日薪一律不扣；公版的日薪也可以扣（ops 0372，測試報告 F-20：
+/// 日薪制的正職照樣要投保，原本整塊不能填）
+bool insuredPayType(String? payType) => payType != 'daily' || AppConfig.selfSignup;
+
 /// 勞退自提，做滿整個月的金額：月提繳工資級距 × 自提率（同資料庫 app.payroll_pension_month，ops 0360）。
-/// 沒有自提、日薪、時薪沒填投保級距＝null
+/// 沒有自提、時薪日薪沒填投保級距、兩家店的日薪＝null
 double? pensionSelfMonth(DateTime month, PayRate? rate, {bool fullTime = false}) {
-  if (rate == null || rate.pensionSelfRate <= 0 || rate.payType == 'daily') return null;
+  if (rate == null || rate.pensionSelfRate <= 0 || !insuredPayType(rate.payType)) return null;
   final c = calcEmployerInsurance(month, rate.insuredSalary ?? (rate.payType == 'monthly' ? rate.amount : null),
       fullTime: fullTime);
   return c == null ? null : c.pensionGrade * rate.pensionSelfRate / 100;
@@ -248,8 +253,9 @@ const _injuryUpper = [48200, 50600, 53000, 55400, 57800, 60800, 63800, 66800, 69
 const _pensionLow = [1500, 3000, 4500, 6000, 7500, 8700, 9900];
 final _pensionUpper = [for (final g in _healthUpper) if (g <= 150000) g];
 
-/// 職災投保薪資：勞保的等級再往上到 72,800
-List<int> injuryGradesOf(InsuranceTable t) => [...t.laborGrades, ..._injuryUpper];
+/// 職災投保薪資：從第 1 級（這一年的最低工資）起，往上到 72,800。
+/// 部分工時也沒有更低的等級（勞工職業災害保險投保薪資分級表，115.1.1：29,500 元以下都是 29,500；測試報告 D-22）
+List<int> injuryGradesOf(InsuranceTable t) => [...t.laborGrades.where((g) => g >= t.laborFirst), ..._injuryUpper];
 
 /// 勞退月提繳工資：1,500 起，跟勞保低的等級、健保的等級接起來，最高 150,000
 List<int> pensionGradesOf(InsuranceTable t) => [

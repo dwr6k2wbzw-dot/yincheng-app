@@ -9,13 +9,15 @@ import '../data/repository.dart';
 import '../data/shift_templates.dart';
 import '../data/signup.dart';
 import '../data/store_features.dart';
+import '../data/store_owner.dart' show branchCopyChoices;
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'shift_template_picker.dart';
 
 /// 新增分店（公版，ops 0189；只有老闆）：同一個帳號、同一個方案再開一家店（試用報告統整 #48，老闆 2026-12-04）。
-/// 分店從空白開始：排班、進貨類別、收款方式、營收分類照店型帶入；員工、訂位要另外設定。
+/// 進貨類別、收款方式與營收分類、會計科目、班別：照原店的（ops 0372，勾哪幾樣抄哪幾樣），沒勾的照店型帶入；
+/// 員工、班表、訂位、菜單要另外設定。
 /// 店名旁邊可以切換；月費照方案自動算（第一家 990，每多一家 690）。
 class AddBranchScreen extends StatefulWidget {
   const AddBranchScreen({super.key, required this.membership});
@@ -33,6 +35,12 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
       defaultShiftTemplate;
   String? _nameErr, _err;
   bool _busy = false, _demo = false;
+
+  /// 照原店抄哪幾種設定：同一種店預設全抄、換了店型預設不抄；自己點過就照自己的
+  Set<String>? _copyPicked;
+  Set<String> get _copy =>
+      _copyPicked ??
+      {if (_kind == StoreFeatures.ofStore(widget.membership.storeId).storeKind) for (final (k, _) in branchCopyChoices) k};
 
   @override
   void dispose() {
@@ -65,7 +73,7 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
     setState(() => _busy = true);
     try {
       final id = await state.repo
-          .addBranchStore(widget.membership.storeId, name, kind: _kind);
+          .addBranchStore(widget.membership.storeId, name, kind: _kind, copy: [for (final (k, _) in branchCopyChoices) if (_copy.contains(k)) k]);
       // 開店設定照店型帶入訂位時段（同建店頁：這支手機另外記一份，資料庫還沒更新時用）
       try {
         (await SharedPreferences.getInstance())
@@ -174,6 +182,26 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
                 selected: _kind,
                 enabled: !_busy,
                 onChanged: (k) => setState(() => _kind = k)),
+            const SizedBox(height: 12),
+            Text('照「${widget.membership.storeName}」的設定',
+                style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+            const SizedBox(height: 4),
+            Text('勾的直接抄過去（手續費、外送抽成也一起），沒勾的用店型的預設。',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (k, label) in branchCopyChoices)
+                SelectChip(
+                  key: Key('branch-copy-$k'),
+                  large: true,
+                  avatar: Icon(_copy.contains(k) ? Icons.check_box : Icons.check_box_outline_blank, size: 18),
+                  label: Text(label),
+                  selected: _copy.contains(k),
+                  onSelected: _busy
+                      ? null
+                      : (on) => setState(() => _copyPicked = on ? {..._copy, k} : ({..._copy}..remove(k))),
+                ),
+            ]),
             const SizedBox(height: 16),
             // 早餐店、飲料店沒有訂位，要講的是菜單（測試報告 E-36）
             Text('員工、班表、${isPosKind(_kind) ? '菜單' : '訂位'}不會複製。跨店員工需重新邀請。',

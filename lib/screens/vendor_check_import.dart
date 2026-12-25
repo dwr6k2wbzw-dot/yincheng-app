@@ -129,7 +129,7 @@ class _ImportPageState extends State<_ImportPage> {
     }
     try {
       final table = _table!;
-      final lines = table.lines(widget.month, date: _date!, number: _number!, amount: _amount!);
+      final lines = table.lines(widget.month, date: _date!, number: _number!, amount: _amount!, from: widget.current.from);
       _match = VendorBillMatch.of(applyVendorCheckDemo(widget.current, 'import', table.payload(lines)));
       _lines = lines;
     } on FormatException catch (e) {

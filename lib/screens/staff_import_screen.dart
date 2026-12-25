@@ -7,6 +7,7 @@ import '../data/data_changes.dart';
 import '../data/booking_import.dart' show parseCsv, decodeCsvBytes;
 import '../data/repository.dart';
 import '../data/staff_import.dart';
+import '../data/staff_leave_todo.dart' show staffPhoneHint;
 import '../services/file_pick.dart';
 import '../services/pl_export.dart' as pl;
 import '../services/reservation_xlsx.dart' show reservationXlsxMime;
@@ -492,6 +493,20 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
           ),
         ),
       ],
+      // 手機少一碼：照樣可以匯入，提醒一句（D-18）
+      if (!hasErrors)
+        if ([
+          for (final r in ok)
+            for (final h in {staffPhoneHint(r.phone), staffPhoneHint(r.emergencyPhone)})
+              if (h != null) StaffImportIssue(r.line, '${r.fullName.isEmpty ? r.name : r.fullName}的$h')
+        ] case final odd when odd.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('電話好像打錯了（照樣可以匯入，之後也能改）',
+              key: const Key('staff-import-phones'),
+              style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.label)),
+          const SizedBox(height: 6),
+          ..._issues(odd, AppColors.warn),
+        ],
       if (!hasErrors && ok.isNotEmpty) ...[
         const SizedBox(height: 12),
         Text(

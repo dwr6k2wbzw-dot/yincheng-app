@@ -259,12 +259,17 @@ void registerVendorLedgerBrowserTests() {
       await _done(tester);
     });
 
-    testWidgets('看不到進貨金額的人（只開了帳務）看得到合計、不能勾', (tester) async {
-      final raw = Membership(storeId: 'test-store', storeName: '測試店', role: Role.staff, displayName: '會計',
-          perms: const {'accounts': true, 'purchases': false});
-      await _ledger(tester, _LedgerRepo(three), actual: raw);
+    testWidgets('看得到進貨、看不到金額的人只看得到合計、不能勾；看不到進貨的整張卡不放（A-12）', (tester) async {
+      Membership member(Role role, Map<String, bool> perms) =>
+          Membership(storeId: 'test-store', storeName: '測試店', role: role, displayName: '會計', perms: perms);
+      await _ledger(tester, _LedgerRepo(three), actual: member(Role.bartender, const {'accounts': true}));
       expect(find.byType(Checkbox), findsNothing);
       expect(find.textContaining('請用看得到進貨的老闆或店長帳號'), findsOneWidget);
+      await _done(tester);
+      // 資料庫不給他看進貨，讀回來是空的：原本寫「沒有月結的進貨」，其實有
+      await _ledger(tester, _LedgerRepo(three), actual: member(Role.staff, const {'accounts': true, 'purchases': false}));
+      expect(find.byKey(const Key('ledger-vendor')), findsNothing);
+      expect(find.textContaining('沒有月結的進貨'), findsNothing);
       await _done(tester);
     });
 

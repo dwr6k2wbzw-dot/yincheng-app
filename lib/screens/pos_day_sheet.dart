@@ -21,18 +21,20 @@ import 'revenue_screen.dart' show RevenueFormScreen;
 import 'pos_screen.dart' show showPosCancelSheet;
 
 /// [cashFloat]＝點單設定的找零金；null＝資料庫還沒 0368，交班點錢、誰按的都不放
-Future<void> showPosDaySheet(BuildContext context, Membership m, {int? cashFloat}) =>
+/// [waiting]＝這台還有幾張離線的單沒送出去（還沒算進來）
+Future<void> showPosDaySheet(BuildContext context, Membership m, {int? cashFloat, int waiting = 0}) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _PosDaySheet(membership: m, cashFloat: cashFloat),
+      builder: (_) => _PosDaySheet(membership: m, cashFloat: cashFloat, waiting: waiting),
     );
 
 class _PosDaySheet extends StatefulWidget {
-  const _PosDaySheet({required this.membership, this.cashFloat});
+  const _PosDaySheet({required this.membership, this.cashFloat, this.waiting = 0});
   final Membership membership;
   final int? cashFloat;
+  final int waiting;
   @override
   State<_PosDaySheet> createState() => _PosDaySheetState();
 }
@@ -171,6 +173,12 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                   onPressed: isToday ? null : () => _shift(1),
                   icon: const Icon(Icons.chevron_right)),
             ]),
+            if (widget.waiting > 0 && isToday)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('這台還有 ${widget.waiting} 張離線的單沒送出去，還沒算進來。',
+                    key: const Key('pos-day-waiting'), textAlign: TextAlign.center, style: TextStyle(color: AppColors.warn)),
+              ),
             if (_err != null)
               ErrorView(message: friendlyError(_err!), onRetry: _load)
             else if (s == null)

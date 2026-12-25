@@ -46,6 +46,9 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
   // 凌晨的訂位：檔案的日期是哪一種（沒有凌晨的＝null，不問；B-16）
   ImportTable? _table;
   NightDate? _night;
+  // 訂位時段、特殊日期：預覽提醒「這個時間平常不收」（讀不到就不提醒；B-18）
+  ReservationSettings? _slots;
+  Map<String, ReservationSpecialDay> _special = const {};
   String? _fileProblem;
   ImportResult? _done;
   bool _busy = false, _exporting = false, _changed = false;
@@ -158,6 +161,7 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
     final skipped = [...t.skipped, ...n.passed];
     // 狀態欄是已取消、未到、已到店的列、看不懂的狀態：App 讀檔時就分出來，不送資料庫
     final p = n.rows.isEmpty ? const ImportResult() : await _repo.previewReservationImport(_store, n.rows);
+    await _loadSlots(n.rows);
     if (!mounted) return;
     setState(() {
       _table = t;
@@ -167,6 +171,25 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
       _preview = p.withLocal(skipped, t.errors);
     });
   }
+
+  Future<void> _loadSlots(List<ImportRow> rows) async {
+    final days = [for (final r in rows) DateTime.tryParse(r.date)].whereType<DateTime>().toList()..sort();
+    if (days.isEmpty) return;
+    try {
+      final r = await Future.wait<Object?>([_repo.reservationSettings(_store), _repo.specialDays(_store, days.first, days.last)]);
+      _slots = r[0] as ReservationSettings?;
+      _special = {for (final d in r[1] as List<ReservationSpecialDay>) DateFormat('yyyy-MM-dd').format(d.day): d};
+    } catch (_) {
+      _slots = null;
+    }
+  }
+
+  /// 這一筆要老闆看一下的地方（橘字；照樣會匯入）
+  List<String> _look(ImportRow r) => [
+        if (_slots case final s?)
+          if (importTimeNote(r, s, _special) case final t?) t,
+        if (r.kids.isNotEmpty) r.kids,
+      ];
 
   /// 「2026-12-28 00:30」是哪一晚：用檔案裡第一筆當例子問
   Future<NightDate?> _askNight(ImportRow r, int n) => showDialog<NightDate>(
@@ -490,6 +513,8 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
         if (!bad.contains(r.line) && !skip.contains(r.line)) r
     ];
     final hasErrors = p.errors.isNotEmpty;
+    final look = [for (final r in ok) if (_look(r).isNotEmpty) r], rest = [for (final r in ok) if (_look(r).isEmpty) r];
+    final unused = _table?.unused ?? const <String>[];
     return [
       const SizedBox(height: 18),
       Divider(height: 1, color: AppColors.line),
@@ -505,6 +530,12 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
         _count('有問題', p.errors.length,
             p.errors.isEmpty ? AppColors.muted : AppColors.bad),
       ]),
+      if (unused.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Text('檔案裡這幾欄沒有匯入：${unused.take(12).join('、')}${unused.length > 12 ? '…' : ''}',
+            key: const Key('import-unused'),
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+      ],
       if (hasErrors) ...[
         const SizedBox(height: 14),
         Text(p.ready > 0 ? '有問題的列（可以先匯入其他的，這幾列之後再補）' : '有問題的列：改好檔案後再選一次',
@@ -529,15 +560,25 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
           ),
         ),
       ],
-      if (ok.isNotEmpty) ...[
+      if (look.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        Text('${look.length} 筆匯入前看一下，對的就照樣匯入${look.length > _previewMax ? '（先列 $_previewMax 筆）' : ''}',
+            key: const Key('import-look'),
+            style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.label)),
+        const SizedBox(height: 6),
+        for (final r in look.take(_previewMax)) _okRow(r),
+      ],
+      if (rest.isNotEmpty) ...[
         const SizedBox(height: 12),
         Text(
-            ok.length > _previewMax
-                ? '前 $_previewMax 筆（共 ${ok.length} 筆）'
-                : '會匯入的訂位',
+            rest.length > _previewMax
+                ? '${look.isEmpty ? '' : '其他會匯入的：'}前 $_previewMax 筆（共 ${rest.length} 筆）'
+                : look.isEmpty
+                    ? '會匯入的訂位'
+                    : '其他會匯入的訂位',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 6),
-        for (final r in ok.take(_previewMax)) _okRow(r),
+        for (final r in rest.take(_previewMax)) _okRow(r),
       ],
       if (_night != null) ...[
         const SizedBox(height: 10),
@@ -633,6 +674,7 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
                 overflow: TextOverflow.ellipsis),
             if (night != null)
               Text('$night到店', style: TextStyle(fontSize: AppType.caption, color: AppColors.warn)),
+            for (final t in _look(r)) Text(t, style: TextStyle(fontSize: AppType.caption, color: AppColors.warn)),
           ]),
         ),
       ]),

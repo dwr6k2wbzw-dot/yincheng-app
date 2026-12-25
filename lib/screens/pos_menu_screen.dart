@@ -15,6 +15,7 @@ import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/pos_menu_copy.dart';
 import '../widgets/read_only.dart';
+import '../widgets/unsaved_guard.dart';
 import 'pos_setup_screen.dart';
 
 class PosMenuScreen extends StatefulWidget {
@@ -447,6 +448,19 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     );
   }
 
+  /// 新增、修改的那幾個面板：打了字又手滑碰到外面、按 ✕，先問要不要丟掉（測試報告 E-28）。
+  /// [now]＝現在每一格的內容，跟打開時不一樣就是改過。往下拖不經過這個問法，所以關掉拖曳
+  Future<T?> _sheet<T>(String Function() now, Widget Function(BuildContext ctx, StateSetter set) body) {
+    final was = now();
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: false,
+      builder: (ctx) => UnsavedGuard(dirty: () => now() != was, child: StatefulBuilder(builder: body)),
+    );
+  }
+
   // ---------------- 分類 ----------------
   Future<void> _editCategory(PosCategory? c) async {
     final menu = _menu!;
@@ -455,12 +469,10 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     String? line = c?.revenueLineId ??
         _sale.where((l) => l.name == c?.name).firstOrNull?.id;
     String? err;
-    final r = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-          builder: (ctx, set) => Padding(
+    String now() => [name.text.trim(), active, line].join('|');
+    final r = await _sheet<String>(
+      now,
+      (ctx, set) => Padding(
                 padding: EdgeInsets.fromLTRB(
                     16, 0, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
                 child: Column(
@@ -513,7 +525,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                               style: TextStyle(color: AppColors.bad)),
                         ),
                     ]),
-              )),
+              ),
     );
     if (r == 'save') {
       await _run(
@@ -651,12 +663,13 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     var featured = it?.featured ?? false;
     var sameForCat = false;
     String? nameErr, priceErr;
-    final r = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-          builder: (ctx, set) => Padding(
+    String now() => [
+          name.text.trim(), price.text, cat, ([...groups]..sort()).join(','), [for (final z in sizes) '${z.$1.text}:${z.$2.text}'].join(','), //
+          desc.text.trim(), active, featured, sameForCat,
+        ].join('|');
+    final r = await _sheet<String>(
+      now,
+      (ctx, set) => Padding(
                 padding: EdgeInsets.fromLTRB(
                     16, 0, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
                 child: SingleChildScrollView(
@@ -844,7 +857,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                           ),
                       ]),
                 ),
-              )),
+              ),
     );
     if (r != 'save' && ph.changed) await _load(); // 只換了照片就關掉：菜單照樣更新
     if (r == 'save') {
@@ -889,7 +902,8 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   }
 
   // ---------------- 套餐（ops 0285） ----------------
-  /// 主餐＋客人選一杯飲料、一個套餐價。飲料是連到菜單上的餐點：那杯賣完，套餐裡也選不到；銷售分析把套餐裡的份數算給那杯
+  /// 主餐＋客人選一杯飲料、一個套餐價。飲料是連到菜單上的餐點：那杯賣完，套餐裡也選不到；銷售分析把套餐裡的份數算給那杯。
+  /// 每次都要問是哪一杯，不先幫忙選（測試報告 E-18：原本直接帶第一種，忘了問就做錯）；可以再送一樣小點（A 餐、B 餐）
   Future<void> _editCombo(PosMenu menu) async {
     final catOrder = {for (final (i, c) in menu.liveCategories.indexed) c.id: i};
     final live = [for (final i in menu.items) if (i.active) i]..sort((a, b) {
@@ -903,23 +917,25 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     var nameTouched = false;
     final drinksDefault = [for (final i in live) if (isDrink(i)) i.id];
     final picked = <String>{if (drinksDefault.length <= 12) ...drinksDefault};
+    var side = false; // 再送一樣小點
+    final sides = <String>{};
     String? err;
     PosItem? byId(String? id) => live.where((i) => i.id == id).firstOrNull;
-    final r = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+    List<PosItem> drinksOf() => [for (final i in live) if (picked.contains(i.id) && i.id != mainId) i];
+    List<PosItem> sidesOf() => [for (final i in live) if (side && sides.contains(i.id) && i.id != mainId && !picked.contains(i.id)) i];
+    int lowOf(List<PosItem> l) => l.isEmpty ? 0 : l.map((d) => d.price).reduce((a, b) => a < b ? a : b);
+    String deltaText(List<PosItem> l) => '加價：${[for (final d in l) '${d.name} +${posComboDeltas(l)[d.id]}'].join('、')}';
+    final r = await _sheet<String>(
+      () => [mainId, name.text, price.text, ([...picked]..sort()).join(','), side, ([...sides]..sort()).join(',')].join('|'),
+      (ctx, set) {
         final main = byId(mainId);
-        final drinks = [for (final i in live) if (picked.contains(i.id) && i.id != mainId) i];
-        final deltas = posComboDeltas(drinks);
-        final low = drinks.isEmpty ? null : drinks.map((d) => d.price).reduce((a, b) => a < b ? a : b);
+        final drinks = drinksOf(), more = sidesOf();
         return Padding(
           padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
           child: SingleChildScrollView(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
               const SheetTitle('做成套餐'),
-              Text('套餐含主餐和一杯飲料。飲料加價按單點價差計算，可在「選項」調整。',
+              Text('套餐含主餐和一杯飲料，點的時候會問要哪一杯。加價按單點價差計算，可在「選項」調整。',
                   style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
@@ -935,6 +951,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                 onChanged: (v) => set(() {
                   mainId = v;
                   picked.remove(v);
+                  sides.remove(v);
                   if (!nameTouched) name.text = '${byId(v)?.name ?? ''}套餐';
                 }),
               ),
@@ -952,7 +969,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                 decoration: InputDecoration(
                   labelText: '套餐價',
                   prefixText: '\$ ',
-                  helperText: main != null && low != null ? '單點加起來 ${ntd(main.price + low)}（配最便宜的那杯）' : null,
+                  helperText: main != null && drinks.isNotEmpty
+                      ? '單點加起來 ${ntd(main.price + lowOf(drinks) + lowOf(more))}（配最便宜的）'
+                      : null,
                 ),
               ),
               const SizedBox(height: 12),
@@ -965,14 +984,42 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                       key: Key('pos-combo-drink-${i.id}'),
                       label: Text('${i.name} ${ntd(i.price)}'),
                       selected: picked.contains(i.id),
-                      onSelected: (_) => set(() => picked.contains(i.id) ? picked.remove(i.id) : picked.add(i.id)),
+                      onSelected: (_) => set(() {
+                        picked.contains(i.id) ? picked.remove(i.id) : picked.add(i.id);
+                        sides.remove(i.id);
+                      }),
                     ),
               ]),
               if (drinks.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                Text('加價：${[for (final d in drinks) '${d.name} +${deltas[d.id]}'].join('、')}',
+                Text(deltaText(drinks),
                     key: const Key('pos-combo-deltas'),
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ],
+              // A 餐、B 餐：主餐＋飲料＋一樣小點
+              SwitchListTile(
+                  key: const Key('pos-combo-side'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('再送一樣小點'),
+                  subtitle: const Text('例如 薯餅、雞塊選一樣'),
+                  value: side,
+                  onChanged: (v) => set(() => side = v)),
+              if (side) ...[
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final i in live)
+                    if (i.id != mainId && !picked.contains(i.id))
+                      SelectChip(
+                        key: Key('pos-combo-side-${i.id}'),
+                        label: Text('${i.name} ${ntd(i.price)}'),
+                        selected: sides.contains(i.id),
+                        onSelected: (_) => set(() => sides.contains(i.id) ? sides.remove(i.id) : sides.add(i.id)),
+                      ),
+                ]),
+                if (more.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(deltaText(more),
+                      key: const Key('pos-combo-side-deltas'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ],
               ],
               if (err != null) FieldNote(err!),
               const SizedBox(height: 8),
@@ -990,7 +1037,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                                   ? '價錢太大了'
                                   : drinks.isEmpty
                                       ? '至少選一杯飲料'
-                                      : null;
+                                      : side && more.isEmpty
+                                          ? '小點至少選一樣，不送就關掉「再送一樣小點」'
+                                          : null;
                   if (e != null) return set(() => err = e);
                   Navigator.pop(ctx, 'save');
                 },
@@ -999,20 +1048,24 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
             ]),
           ),
         );
-      }),
+      },
     );
     if (r != 'save') return;
     final main = byId(mainId)!;
-    final drinks = [for (final i in live) if (picked.contains(i.id) && i.id != mainId) i];
-    final deltas = posComboDeltas(drinks);
+    final drinks = drinksOf(), more = sidesOf();
     final comboName = name.text.trim();
-    await _run(() async {
-      final same = posComboSameGroup(menu.groups, deltas);
-      final gid = same?.id ??
-          await _repo.savePosGroup(_store, name: posComboGroupName(menu.groups), min: 1, max: 1, options: [
-            for (final (n, d) in drinks.indexed)
+    // 每次都要問：不先幫忙選第一種（資料庫還沒 0343 的店沒有這種用途，照舊）
+    Future<String> groupOf(List<PosItem> list, String title) async {
+      final deltas = posComboDeltas(list);
+      return posComboSameGroup(menu.groups, deltas)?.id ??
+          await _repo.savePosGroup(_store, name: posComboGroupName(menu.groups, title), min: 1, max: 1, kind: 'ask', options: [
+            for (final (n, d) in list.indexed)
               PosOption(id: 'new-$n', groupId: '', name: d.name, priceDelta: deltas[d.id]!, itemId: d.id)
           ]);
+    }
+
+    await _run(() async {
+      final own = [await groupOf(drinks, '套餐飲料'), if (more.isNotEmpty) await groupOf(more, '套餐小點')];
       // 飲料都有的選項（例如冰量）、主餐的加料，一起放到套餐上
       final shared = drinks.first.groupIds.where((g) => drinks.every((d) => d.groupIds.contains(g)));
       await _repo.savePosItem(_store,
@@ -1020,11 +1073,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           price: int.parse(price.text.replaceAll(',', '')),
           categoryId: main.categoryId,
           sortOrder: menu.items.length,
-          groupIds: [
-            gid,
-            for (final g in main.groupIds) if (g != gid) g,
-            for (final g in shared) if (g != gid && !main.groupIds.contains(g)) g,
-          ]);
+          groupIds: {...own, ...main.groupIds, ...shared}.toList());
     }, '套餐建好了：「$comboName」');
   }
 
@@ -1061,12 +1110,13 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
         TextEditingController()
       ));
     String? err;
-    final r = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-          builder: (ctx, set) => Padding(
+    String now() => [
+          name.text.trim(), advanced ? '$min-$max' : '$one', ask, //
+          for (final (o, n, p) in rows) '${o.id}:${n.text}:${p.text}:${minus.contains(o.id)}',
+        ].join('|');
+    final r = await _sheet<String>(
+      now,
+      (ctx, set) => Padding(
                 padding: EdgeInsets.fromLTRB(
                     16, 0, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
                 child: SingleChildScrollView(
@@ -1231,16 +1281,20 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                           },
                           child: const Text('儲存'),
                         ),
+                        // 跟「儲存」拉開一點，不會順手按到
                         if (g != null)
-                          TextButton(
-                            key: const Key('pos-group-delete'),
-                            onPressed: () => Navigator.pop(ctx, 'delete'),
-                            child: Text('刪掉這組選項',
-                                style: TextStyle(color: AppColors.bad)),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: TextButton(
+                              key: const Key('pos-group-delete'),
+                              onPressed: () => Navigator.pop(ctx, 'delete'),
+                              child: Text('刪掉這組選項',
+                                  style: TextStyle(color: AppColors.bad)),
+                            ),
                           ),
                       ]),
                 ),
-              )),
+              ),
     );
     if (r == 'save') {
       if (!advanced) {
@@ -1276,7 +1330,29 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                   ]),
           '選項存好了');
     } else if (r == 'delete' && g != null) {
-      await _run(() => _repo.deletePosGroup(g.id), '選項刪掉了');
+      // 先問，寫清楚有幾樣餐點在用（測試報告 E-02：原本一按就刪，12 樣飲料馬上不問甜度）
+      final used = [for (final i in _menu?.items ?? const <PosItem>[]) if (i.active && i.groupIds.contains(g.id)) i.name];
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+          context: context,
+          builder: (d) => AlertDialog(
+                title: Text('刪掉「${g.name}」這組選項？'),
+                content: Text(
+                    used.isEmpty
+                        ? '沒有餐點在用。'
+                        : '${used.length} 樣餐點在用（${used.take(4).join('、')}${used.length > 4 ? '…' : ''}），刪掉之後點單、客人掃碼都不會再問${g.name}。以前的單照樣看得到。',
+                    key: const Key('pos-group-delete-used'),
+                    style: const TextStyle(height: 1.5)),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
+                  FilledButton(
+                      key: const Key('pos-group-delete-go'),
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.bad),
+                      onPressed: () => Navigator.pop(d, true),
+                      child: const Text('刪掉')),
+                ],
+              ));
+      if (ok == true) await _run(() => _repo.deletePosGroup(g.id), '選項刪掉了');
     }
   }
 }

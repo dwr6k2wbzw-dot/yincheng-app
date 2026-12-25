@@ -27,6 +27,7 @@ import 'attendance_screen.dart';
 import 'shift_history_screen.dart';
 import 'shift_plan_screen.dart';
 import 'shift_people_screen.dart';
+import 'staff_leave_todo.dart';
 import 'staff_screen.dart';
 import '../data/saas_words.dart';
 import '../widgets/read_only.dart';
@@ -771,10 +772,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       if (mounted && editMonth == _month) _refreshStatus(includeDraft: false);
       // 劃上或拿掉「特休」：特休剩餘是資料庫算的，重新讀一次（Codex P2）
       if (_leave != null && (mark == '特休' || current == '特休')) _refreshLeave();
+      if (mark == '特休') await _askLeaveHours(p);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       _reload();
     }
+  }
+
+  // 時薪的人劃特休要有「一天給幾小時」才算得出錢（ops 0369，D-23）：這一頁讀一次，還沒填的問一次
+  Map<String, double?>? _leaveHours;
+  Set<String>? _hourly;
+
+  Future<void> _askLeaveHours(ShiftPerson p) async {
+    final own = AppScope.of(context).memberships.where((m) => m.storeId == _store).firstOrNull ?? widget.membership;
+    if (!(own.inArea('staff')?.isManager ?? false)) return;
+    try {
+      _leaveHours ??= await _repo.leaveDayHours(_store);
+      if (_leaveHours == null || _leaveHours!.containsKey(p.id) && _leaveHours![p.id] != null) return;
+      _hourly ??= {for (final e in await _repo.staffDirectory(_store)) if (paidByHour(e)) e.personId};
+    } catch (_) {
+      return; // 讀不到就不問；薪資頁會提醒還沒填
+    }
+    if (!mounted || !_hourly!.contains(p.id)) return;
+    final h = await askLeaveDayHours(context, storeId: _store, personId: p.id, name: p.shortLabel);
+    if (h == null || !mounted) return;
+    _leaveHours![p.id] = h;
+    showMessage(context, '記好了：${p.shortLabel} 休一天特休給 ${dayText(h)} 小時');
   }
 
   String _swapMarkName(String? m) => m == null ? '空白' : (_labels[m] ?? m);

@@ -12,6 +12,74 @@ Widget _kv(String k, String v, {Color? color}) => Padding(
       ]),
     );
 
+/// 這張單買了哪些東西（公版；測試報告 F-06：存好之後看不到品項，跟廠商對帳不知道買了什麼）。只看，不能改。
+/// 兩家店照老闆 2026-11-13 的決定不列品項
+class PurchaseItemsView extends StatelessWidget {
+  const PurchaseItemsView({super.key, required this.items, this.isReturn = false});
+  final List<PurchaseItem> items;
+  final bool isReturn; // 退貨：小計寫負的
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final it in items)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(it.name),
+                if (!isDiffLine(it.name))
+                  Text(
+                      '${fmtReceiveQty(it.qty)}${(it.unit ?? '').isEmpty ? '' : ' ${it.unit}'} × ${ntdExact(it.unitPrice ?? 0)}${it.toStock ? '・有入庫' : ''}',
+                      style: muted),
+              ]),
+            ),
+            const SizedBox(width: 12),
+            Text(ntdExact(isReturn ? -it.amount : it.amount), style: const TextStyle(fontFeatures: tabular)),
+          ]),
+        ),
+    ]);
+  }
+}
+
+/// 點開那一筆時列出品項：背景讀，讀不到就說
+class _PurchaseItemsOf extends StatefulWidget {
+  const _PurchaseItemsOf(this.p);
+  final Purchase p;
+  @override
+  State<_PurchaseItemsOf> createState() => _PurchaseItemsOfState();
+}
+
+class _PurchaseItemsOfState extends State<_PurchaseItemsOf> {
+  Future<List<PurchaseItem>>? _load;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _load ??= AppScope.of(context).repo.purchaseItems(widget.p.id);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<PurchaseItem>>(
+        future: _load,
+        builder: (context, snap) {
+          final list = snap.data;
+          if (snap.hasError) return _kv('品項', '暫時讀不到，請稍後再點開');
+          if (list == null) return _kv('品項', '讀取中…');
+          if (list.isEmpty) return _kv('品項', '只記了總額');
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 6),
+            Divider(height: 1, color: AppColors.line),
+            const SizedBox(height: 8),
+            Text('買了 ${list.where((x) => !isDiffLine(x.name)).length} 樣', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            PurchaseItemsView(key: const Key('purchase-items'), items: list, isReturn: widget.p.amount < 0),
+          ]);
+        },
+      );
+}
+
 /// 點一筆進貨：先看內容，再決定要不要修改、刪除。回傳 'edited'／'deleted'／null
 Future<String?> purchaseTapped(BuildContext context, Membership membership, Purchase p, String categoryName) async {
   final repo = AppScope.of(context).repo;
@@ -99,7 +167,10 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
                       ? '${next.year != book.year ? '${next.year} 年 ' : ''}${next.month} 月（${book.month} 月進貨，算到下個月）'
                       : '${book.month} 月',
               color: p.nextMonth || !p.costMonthKnown ? AppColors.warn : null),
+          // 廠商設了每月結到幾號（ops 0370）：結帳日之後的貨，錢算在下個月的帳
+          if (p.billMonth case final m? when p.counted) _kv('貨款算在', '${m.year != book.year ? '${m.year} 年 ' : ''}${m.month} 月的帳（結帳日之後進的）'),
           _kv('來源', status, color: p.excelCovered && !p.superseded ? AppColors.warn : null),
+          if (AppConfig.selfSignup) _PurchaseItemsOf(p),
           if (why != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),

@@ -32,6 +32,15 @@ int? billingPayDay(String text) {
   return _day(_anyNumber.firstMatch(t)?[1]);
 }
 
+/// 「結帳日」那一格寫的是幾號（1～27）：之後的貨可以算下個月的帳（ops 0370）。
+/// 月底、28 號以後、寫的是下個月付款日、看不出來的回 null
+int? billingCloseDay(String text) {
+  final t = _half(text);
+  if (t.contains('月底') || _nextMonth.hasMatch(t)) return null;
+  final n = _day(_anyNumber.firstMatch(t)?[1]);
+  return n == null || n > 27 ? null : n;
+}
+
 /// 拆成畫面上的兩格
 ({String closing, int? payDay}) splitBillingDay(String text) {
   final t = _half(text).trim();

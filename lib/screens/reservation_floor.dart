@@ -10,7 +10,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../data/saas_words.dart';
-import 'reservation_timeline.dart' show bizMinute, minuteLabel, seatedOn, clearedOn;
+import 'reservation_timeline.dart' show bizMinute, minuteLabel, seatedOn, clearedOn, noGuestAlerts, foodAlertIcon;
 
 /// 訂位座位圖（老闆 2026-11-01，照 iCHEF 座位表的樣子）：平面圖 10 格寬，每張桌一個圓（吧台、小圓桌）或方塊（方桌），
 /// 整張圖一次看完，兩指可以放大看人名；上方選時間（今天預設「現在」），每張桌顯示那個時間的狀態。
@@ -28,6 +28,7 @@ class ReservationFloorPlan extends StatefulWidget {
     required this.onTapReservation,
     required this.onTapEmpty,
     required this.onLayoutSaved,
+    this.alertsOf = noGuestAlerts,
   });
   final String storeId;
   final DateTime day;
@@ -40,6 +41,9 @@ class ReservationFloorPlan extends StatefulWidget {
   final void Function(ReservationTable? table, int minute) onTapEmpty;
   final VoidCallback onLayoutSaved;
 
+  /// 這組客人跟吃有關的提醒（過敏、吃素…），桌上放一個紅色小圖示（B-05）
+  final List<String> Function(Reservation r) alertsOf;
+
   @override
   State<ReservationFloorPlan> createState() => _ReservationFloorPlanState();
 }
@@ -48,7 +52,8 @@ class ReservationFloorPlan extends StatefulWidget {
 const _cols = 10;
 const _cell = 64.0;
 const _gap = 6.0;
-const _minRows = 7;
+const _minRows = 7; // 排版時至少留幾列，才有地方拖
+const _viewRows = 4; // 平常看的時候：桌子只有一兩列就不要留一大片空白（B-08）
 
 /// 一張桌在某個時間的狀態
 enum _Seat { free, upcoming, seated, cleared }
@@ -73,7 +78,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
   late List<ReservationTable> _draft; // 排版中的位置
   final _tc = TransformationController();
   double _fit = 1; // 整張圖剛好塞進寬度的縮放
-  Size _viewSize = const Size(360, 300); // 平面圖可視範圍（放大時以中央為準）
+  double _viewW = 360; // 平面圖可視範圍的寬
   double _scale = 1; // 目前縮放（決定桌子上顯示多少字）
   bool _zoomed = false;
   static String? _floorPick; // 記住上次看的樓層（換天、重開頁面都一樣）
@@ -255,22 +260,34 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
 
   // ---------------- 縮放 ----------------
 
-  void _setZoom(bool zoomIn, Size viewport) {
-    // 放大後桌上的人名、時間要到手機上 12 點以上才看得清楚（2026-11-12 健檢）：
-    // 原本最多放大到 1 倍，手機上整張圖約 0.5 倍，放大後實際字只有 9 點左右；改成至少 1.3 倍
-    final target = zoomIn ? math.max(_fit * 1.8, 1.3) : _fit;
-    final cur = _tc.value;
-    // 放大：以目前畫面中心為準；縮小：回到左上整張圖
-    if (!zoomIn) {
-      _tc.value = Matrix4.identity()..scaleByDouble(target, target, target, 1);
-    } else {
-      final curS = cur.getMaxScaleOnAxis();
-      final center = Offset(viewport.width / 2, viewport.height / 2);
-      final scene = Offset((center.dx - cur.getTranslation().x) / curS, (center.dy - cur.getTranslation().y) / curS);
-      _tc.value = Matrix4.identity()
-        ..translateByDouble(center.dx - scene.dx * target, center.dy - scene.dy * target, 0, 1)
-        ..scaleByDouble(target, target, target, 1);
-    }
+  /// 放大後桌上的人名、時間要到手機上 12 點以上才看得清楚（2026-11-12 健檢）：
+  /// 原本最多放大到 1 倍，手機上整張圖約 0.5 倍，放大後實際字只有 9 點左右；改成至少 1.3 倍
+  double get _zoomScale => math.max(_fit * 1.8, 1.3);
+
+  /// 平面圖那一塊的高度：平常剛好放整張圖；放大時桌子只有一兩列也留高一點，看得到上下
+  double _viewHeight(double canvasH, bool zoomed) =>
+      zoomed ? math.min(canvasH * _zoomScale, math.max(canvasH * _fit, 320.0)) : canvasH * _fit;
+
+  /// 放大時要看哪裡：有客人（或等一下有客人）的桌裡，離大家中間最近的那張；都沒有就全部的桌。
+  /// 原本照整張圖的正中央放大，桌子都排在上面一列的店只看得到一片空白（B-08）
+  Offset _zoomFocus(List<ReservationTable> tables, Map<String, _TableState> states) {
+    const u = _cell + _gap;
+    Offset mid(ReservationTable t) => Offset((t.posX! + t.w / 2) * u, (t.posY! + t.h / 2) * u);
+    final busy = [for (final t in tables) if (states[t.id]?.r != null || states[t.id]?.next != null) mid(t)];
+    final all = busy.isEmpty ? [for (final t in tables) mid(t)] : busy;
+    if (all.isEmpty) return Offset.zero;
+    final c = all.reduce((a, b) => a + b) / all.length.toDouble();
+    return all.reduce((a, b) => (a - c).distance <= (b - c).distance ? a : b);
+  }
+
+  void _setZoom(bool zoomIn, {required Size canvas, required Offset focus}) {
+    final s = zoomIn ? _zoomScale : _fit;
+    // 縮小：回到左上整張圖。放大：那張桌放中間，但不要露出圖外面的空白
+    double at(double view, double size, double p) =>
+        !zoomIn || size * s <= view ? 0 : (view / 2 - p * s).clamp(view - size * s, 0.0).toDouble();
+    _tc.value = Matrix4.identity()
+      ..translateByDouble(at(_viewW, canvas.width, focus.dx), at(_viewHeight(canvas.height, zoomIn), canvas.height, focus.dy), 0, 1)
+      ..scaleByDouble(s, s, s, 1);
     setState(() => _zoomed = zoomIn);
   }
 
@@ -429,8 +446,11 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
     return best;
   }
 
+  Map<String, int> _short = const {}; // 位子不夠的訂位 → 排的桌一共幾個位子（B-09）
+
   @override
   Widget build(BuildContext context) {
+    _short = shortSeats(widget.list, widget.tables);
     final allTables = _arranging ? _draft : _autoPlace(widget.tables);
     final floor = _floor;
     final tables = allTables.where((t) => t.floor == floor).toList();
@@ -466,7 +486,8 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
       }
       if (s.on.isEmpty && t.floor == floor) freeTables++;
     }
-    final rows = math.max(_minRows, tables.isEmpty ? 0 : tables.map((t) => t.posY! + t.h).reduce(math.max)) + (_arranging ? 2 : 0);
+    final used = tables.isEmpty ? 0 : tables.map((t) => t.posY! + t.h).reduce(math.max);
+    final rows = _arranging ? math.max(_minRows, used) + 2 : math.max(_viewRows, used);
     const canvasW = _cols * _cell + (_cols - 1) * _gap;
     final canvasH = rows * _cell + (rows - 1) * _gap;
 
@@ -534,7 +555,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
               if (!_arranging)
                 IconButton(
                   tooltip: _zoomed ? '看整張圖' : '放大看人名',
-                  onPressed: () => _setZoom(!_zoomed, _viewSize),
+                  onPressed: () => _setZoom(!_zoomed, canvas: Size(canvasW, canvasH), focus: _zoomFocus(tables, states)),
                   icon: Icon(_zoomed ? Icons.zoom_out_map : Icons.zoom_in, size: 20),
                 ),
               if (widget.canArrange && !_arranging)
@@ -567,8 +588,8 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
               }
               // 排版時用 1:1 的格子（手指才抓得到），畫面高度固定、可以拖著看
               final arrangeScale = math.max(fit, 0.85);
-              final viewH = _arranging ? math.min(canvasH * arrangeScale, 460.0) : canvasH * fit;
-              _viewSize = Size(box.maxWidth, viewH);
+              final viewH = _arranging ? math.min(canvasH * arrangeScale, 460.0) : _viewHeight(canvasH, _zoomed);
+              _viewW = box.maxWidth;
               return SizedBox(
                 height: viewH,
                 child: InteractiveViewer(
@@ -740,6 +761,12 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
       dot(AppColors.primary, '有訂位'),
       dot(AppColors.good, '已入座'),
       dot(AppColors.muted, '剛清桌'),
+      if (widget.list.any((r) => r.active && widget.alertsOf(r).isNotEmpty))
+        Row(key: const Key('floor-legend-food'), mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.no_food, size: 12, color: AppColors.bad),
+          const SizedBox(width: 5),
+          Text('過敏、吃素', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+        ]),
     ]);
   }
 
@@ -895,6 +922,17 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
           style: TextStyle(fontSize: detailed ? 9.5 : 11, height: 1.15, color: AppColors.bad, fontWeight: FontWeight.w700));
       sub = sub == null ? tag : Column(mainAxisSize: MainAxisSize.min, children: [sub, tag]);
     }
+    // 這桌現在、或等一下那組：位子不夠標橘色；跟吃有關的提醒放一個紅色小圖示
+    final who = _arranging || seat == _Seat.cleared ? null : (filled ? r : s?.next);
+    final short = !clash && who != null && _short.containsKey(who.id);
+    if (short && s!.primary) {
+      final tag = Text('位子不夠',
+          key: Key('floor-short-${t.id}'),
+          maxLines: 1,
+          style: TextStyle(fontSize: detailed ? 9.5 : 11, height: 1.15, color: AppColors.warn, fontWeight: FontWeight.w700));
+      sub = sub == null ? tag : Column(mainAxisSize: MainAxisSize.min, children: [sub, tag]);
+    }
+    final alerts = who == null || !s!.primary ? const <String>[] : widget.alertsOf(who);
     final card = Material(
       color: Colors.transparent,
       child: Container(
@@ -902,7 +940,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
           color: bg,
           shape: round ? BoxShape.circle : BoxShape.rectangle,
           borderRadius: round ? null : BorderRadius.circular(AppRadius.sm + 2),
-          border: Border.all(color: clash ? AppColors.bad : border, width: clash ? 2 : (filled || booked ? 1.5 : 1)),
+          border: Border.all(color: clash ? AppColors.bad : short ? AppColors.warn : border, width: clash || short ? 2 : (filled || booked ? 1.5 : 1)),
           boxShadow: lifted ? [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 14, offset: const Offset(0, 6))] : null,
         ),
         padding: EdgeInsets.symmetric(horizontal: round ? 6 : 5, vertical: 4),
@@ -932,7 +970,21 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
           widget.onTapEmpty(t, _viewMinute);
         }
       },
-      child: card,
+      child: alerts.isEmpty
+          ? card
+          : Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
+              card,
+              Positioned(
+                key: Key('floor-alert-${t.id}'),
+                top: -2,
+                right: -2,
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
+                  child: foodAlertIcon(alerts, size: detailed ? 13 : 18),
+                ),
+              ),
+            ]),
     );
   }
 }

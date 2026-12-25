@@ -158,9 +158,9 @@ StaffImportTable readStaffImportTable(List<List<String>> cells) {
         fullName: full,
         kind: at(r, 'kind'),
         hireDate: _date(at(r, 'hire_date')),
-        phone: at(r, 'phone'),
+        phone: _phone(at(r, 'phone')),
         emergencyContact: at(r, 'emergency_contact'),
-        emergencyPhone: at(r, 'emergency_phone'),
+        emergencyPhone: _phone(at(r, 'emergency_phone')),
         payType: at(r, 'pay_type'),
         amount: _amount(at(r, 'amount')),
         effectiveFrom: _date(at(r, 'effective_from')),
@@ -171,6 +171,9 @@ StaffImportTable readStaffImportTable(List<List<String>> cells) {
   if (rows.isEmpty) return const StaffImportTable([], '表頭下面沒有任何員工');
   return StaffImportTable(rows);
 }
+
+/// Excel 把手機當成數字、最前面的 0 不見了（912345678）：補回來（D-18）。其他照原樣
+String _phone(String s) => RegExp(r'^9\d{8}$').hasMatch(s.replaceAll(RegExp(r'[\s-]'), '')) ? '0$s' : s;
 
 /// 2026/3/1、2026年3月1日 → 2026-03-01（看不懂照原樣交給資料庫）
 String _date(String s) => s.isEmpty ? '' : normDate(s);

@@ -24,7 +24,7 @@ import 'payroll_screen.dart' show MyPayslipsScreen;
 import 'cloud_links_screen.dart';
 import 'community_screen.dart';
 import '../services/home_icon.dart';
-import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams;
+import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams, dropInviteParam;
 import 'plan_screen.dart';
 import 'ai_hub_screen.dart';
 import 'ledger_screen.dart';
@@ -50,6 +50,9 @@ import 'kiosk_pair_screen.dart' show PairedKioskView;
 import 'purchases_screen.dart';
 import 'revenue_screen.dart';
 import 'stock_counts_screen.dart';
+import 'store_owner_screen.dart';
+import 'open_api_screen.dart';
+import '../data/store_owner.dart';
 import 'schedule_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -137,6 +140,18 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       page = PlanScreen(membership: m);
     } else if (what == 'community' || what.startsWith('community:')) {
       page = CommunityScreen(membership: m, push: what.split(':').skip(1).firstOrNull ?? '');
+    } else if (what == 'openapi' && owner) {
+      page = OpenApiScreen(membership: m, client: _state!.openApiFor(m)); // 金鑰快到期（ops 0372）
+    } else if (what == 'owner') {
+      if (owner) {
+        page = StoreOwnerScreen(membership: m);
+      } else {
+        // 被邀請的店長：點了通知就再問一次（剛剛按過「晚點再說」也問）
+        _ownerLater.clear();
+        _state!.loadOwnerInvites().then((ok) {
+          if (ok && mounted && _state!.ownerInvites.isEmpty) showMessage(context, '這個邀請已經取消或過期了');
+        });
+      }
     } else if (what == 'docs') {
       page = StoreDocsScreen(membership: m);
     } else if (what == 'payslip') {
@@ -154,6 +169,39 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final p = page;
     Navigator.of(context).push(MaterialPageRoute(
         settings: p is CommunityScreen ? const RouteSettings(arguments: communityRouteName) : null, builder: (_) => p));
+  }
+
+  /// 有人想加我當老闆、把店交給我（ops 0372）：畫面畫好就問，一次一個；「晚點再說」的這次打開不再問
+  final _ownerLater = <String>{};
+  bool _askingOwner = false;
+  Future<void> _askOwnerInvite(AppState state) async {
+    final i = state.ownerInvites.where((x) => !_ownerLater.contains(x.id)).firstOrNull;
+    if (i == null || _askingOwner || !mounted) return;
+    _askingOwner = true;
+    try {
+      final yes = await showOwnerInvite(context, i);
+      if (!mounted) return;
+      _ownerLater.add(i.id);
+      if (yes == null) return;
+      state.ownerInvites = [for (final x in state.ownerInvites) if (x.id != i.id) x];
+      if (!yes) {
+        showMessage(context, '已回覆「不要」');
+        return;
+      }
+      await state.refreshRoles();
+      final m = state.memberships.where((x) => x.storeId == i.storeId).firstOrNull;
+      if (m == null || !mounted) return;
+      await state.switchStore(m);
+      state.loadTerms(); // 老闆才要看的條款，當老闆之後要同意
+      if (!mounted) return;
+      showMessage(context, '你現在是「${m.storeName}」的老闆了');
+      if (i.transfer) {
+        final s = await state.repo.ownerState(m.storeId).then<OwnerState?>((v) => v, onError: (_) => null);
+        if (s != null && mounted) await showOwnerLinked(context, m.storeName, s.linked);
+      }
+    } finally {
+      _askingOwner = false;
+    }
   }
 
   /// 「只能看」擋下來的提示條上那顆「方案與付款」（掌櫃全 10 情境重測 P0 #1）：只有老闆，從主畫面打開方案頁
@@ -191,6 +239,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (cur != null) maybeShowDemoWelcome(context, fresh: !state.repo.isSampleStore(cur.storeId));
     // 加到手機桌面（老闆 2026-12-08）：每台裝置自動跳一次，之後在 ⋯／更多裡找得到
     if (cur != null && !state.loading) maybeShowInstallHint(context);
+    if (cur != null && !state.loading && state.ownerInvites.isNotEmpty && state.termsAsked && state.termsPending.isEmpty && !_askingOwner) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _askOwnerInvite(state);
+      });
+    }
     // 公版：桌面上的名字、圖示換成這家店的（切店、改店名也跟著換）
     if (cur != null && !state.loading) syncHomeIcon(state.repo, cur).ignore();
     // 切到別家店：上一家的提示條（例如「已完成盤點」）收掉，不要留到這一家（BIZ-1218 #26）
@@ -239,7 +292,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (link != null && !state.loading && state.error == null) {
       consumeInviteLinkCode();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) enterInviteCode(context, prefill: link);
+        if (mounted) enterInviteCode(context, prefill: link).whenComplete(dropInviteParam);
       });
     }
   }
@@ -689,7 +742,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               // 帳務打開（那一塊是老闆）＝看得到本月損益；訂位關掉＝總覽也不放訂位卡片（Codex 2026-12-16）
               // 進貨被關掉就讀不到進貨，損益會少算成本：不放損益（GPT CR-AC-19／DB-14）
               showProfit: area('accounts')?.role == Role.owner && pur != null,
-              showReservations: m.sees('reservations')),
+              showReservations: m.sees('reservations'),
+              showCosts: pur != null),
           dest(Icons.home_outlined, '總覽'),
         )
       else if (area('handover') case final h?)
@@ -832,7 +886,7 @@ class _StoreSwitcher extends StatelessWidget {
     // 公版的老闆：只有一家店也打得開選單，最下面「新增分店」（ops 0189，#48）。範例店不能加
     // 只能看（試用結束、申請刪除，ops 0190）的時候不能加
     final canBranch =
-        AppConfig.selfSignup && m.role == Role.owner && !sample && state.kiosk == null && !state.sub.readOnly;
+        AppConfig.selfSignup && m.role == Role.owner && !sample && state.kiosk == null && !state.sub.readOnly && state.sub.canAddBranch;
     final multi = state.memberships.length > 1 || canBranch; // 店名旁邊有箭頭＝點了有選單
     const nameStyle = TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading);
     final tagStyle = TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label);

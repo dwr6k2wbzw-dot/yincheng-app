@@ -101,6 +101,17 @@ int _add(int left, int right) {
 bool _sameMonth(DateTime date, DateTime? month) =>
     month == null || (date.year == month.year && date.month == month.month);
 
+/// 一家廠商這個月的帳從哪天到哪天：平常是整個月；設了「每月結到幾號」的是上個月結帳日的隔天～這個月結帳日（ops 0370）。
+/// [from]、[to]：資料庫說這一期從哪一天到哪一天（空的＝1 號、月底）
+({DateTime from, DateTime to}) billPeriod(DateTime month, DateTime? from, [DateTime? to]) => (
+      from: from ?? DateTime(month.year, month.month),
+      to: to ?? DateTime(month.year, month.month + 1, 0),
+    );
+
+/// 這個日期的單子能不能放進這一期（結帳日之後、還在同一個月的照樣收，跟資料庫一樣）
+bool inBillPeriod(DateTime date, DateTime month, DateTime? from) =>
+    !date.isBefore(billPeriod(month, from).from) && date.isBefore(DateTime(month.year, month.month + 1));
+
 String _required(Object? value) {
   if (value is String && value.trim().isNotEmpty) return value;
   throw const FormatException('對帳資料不完整，請重新讀取');
@@ -268,6 +279,9 @@ class VendorCheckLink {
 class VendorCheck {
   final String vendor;
   final DateTime? month;
+
+  /// 設了「每月結到幾號」的廠商：這一期從哪一天到哪一天的單子（ops 0370）；空的＝照月份
+  final DateTime? from, to;
   final int revision;
   final String snapshot;
   final bool done;
@@ -295,7 +309,7 @@ class VendorCheck {
   final int? count;
 
   VendorCheck({
-    required this.vendor, this.month, this.revision = 0, required this.snapshot, this.done = false,
+    required this.vendor, this.month, this.from, this.to, this.revision = 0, required this.snapshot, this.done = false,
     this.completedName, this.completedAt, this.locked = false,
     this.changed = false, this.fromCents, this.paid = false,
     this.quickCents, this.quickDraftCents,
@@ -317,6 +331,8 @@ class VendorCheck {
     return VendorCheck(
       vendor: _required(json['vendor']),
       month: month,
+      from: json['bill_from'] == null ? null : _date(json['bill_from']),
+      to: json['bill_to'] == null ? null : _date(json['bill_to']),
       revision: _integer(json['revision']),
       snapshot: _required(json['snapshot']),
       done: json['done'] == true,
@@ -363,6 +379,8 @@ class VendorCheck {
     'vendor': vendor, 'revision': revision, 'snapshot': snapshot, 'done': done,
     'completed_name': completedName, 'completed_at': completedAt?.toUtc().toIso8601String(),
     'locked': locked, 'changed': changed, 'from_cents': fromCents, 'paid': paid,
+    if (from != null) 'bill_from': _dateKey(from!),
+    if (to != null) 'bill_to': _dateKey(to!),
     'rows': [for (final row in rows) row.toJson()],
     'state': <String, dynamic>{
       if (quickCents != null) 'quick_cents': quickCents,
@@ -447,6 +465,8 @@ class _Index<T> {
 /// 最後才找同日同額的候選。候選仍是差異，須由人確認。
 VendorCheckResult evaluateVendorCheck(VendorCheck check, {DateTime? month, bool allSeen = false}) {
   final period = month ?? check.month;
+  final from = check.from;
+  bool inside(DateTime d) => from == null || period == null ? _sameMonth(d, period) : inBillPeriod(d, period, from);
   final rows = check.rows;
   final lines = check.statement?.lines;
   final matched = <VendorCheckMatch>[];
@@ -495,7 +515,7 @@ VendorCheckResult evaluateVendorCheck(VendorCheck check, {DateTime? month, bool 
     bool duplicate(String number) =>
         (books.numbers[number]?.length ?? 0) > 1 || (bills.numbers[number]?.length ?? 0) > 1;
     bool cross(VendorCheckRow b, VendorCheckLine l) =>
-        !_sameMonth(b.day, l.date) || !_sameMonth(l.date, period);
+        (from == null && !_sameMonth(b.day, l.date)) || !inside(b.day) || !inside(l.date);
     final usedBooks = <String>{};
     final usedLines = <int>{};
     void pair(String type, VendorCheckRow b, VendorCheckLine l) {
@@ -540,7 +560,7 @@ VendorCheckResult evaluateVendorCheck(VendorCheck check, {DateTime? month, bool 
         }
       }
       final ambiguous = duplicate(no) || (candidates != null && (no.isEmpty || books.missingNumber.contains(key)));
-      record(!_sameMonth(line.date, period) ? 'crossPeriod' : ambiguous ? 'ambiguous' : 'lineOnly', line: line);
+      record(!inside(line.date) ? 'crossPeriod' : ambiguous ? 'ambiguous' : 'lineOnly', line: line);
     }
 
     for (final book in rows) {
@@ -548,7 +568,7 @@ VendorCheckResult evaluateVendorCheck(VendorCheck check, {DateTime? month, bool 
       final no = book.normalized;
       final key = (_dateKey(book.day), book.cents);
       final ambiguous = duplicate(no) || (bills.amounts.containsKey(key) && (no.isEmpty || bills.missingNumber.contains(key)));
-      record(!_sameMonth(book.day, period) ? 'crossPeriod' : ambiguous ? 'ambiguous' : 'bookOnly', book: book);
+      record(!inside(book.day) ? 'crossPeriod' : ambiguous ? 'ambiguous' : 'bookOnly', book: book);
     }
   }
 
@@ -578,8 +598,9 @@ void _validateCents(int cents) {
   if (cents < -_maxCents || cents > _maxCents) throw const FormatException('金額超過上限');
 }
 
-void _validateDate(DateTime date, DateTime? month) {
-  if (!_sameMonth(date, month)) throw const FormatException('單據日期不在所選月份');
+void _validateDate(DateTime date, VendorCheck check) {
+  final month = check.month;
+  if (month != null && !inBillPeriod(date, month, check.from)) throw const FormatException('單據日期不在所選月份');
 }
 
 bool _sameLines(List<VendorCheckLine> old, List<VendorCheckLine> next) {
@@ -659,7 +680,7 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
       if (line.number.runes.length > 100) {
         throw const FormatException('請確認帳單列號與單號');
       }
-      _validateDate(line.date, check.month);
+      _validateDate(line.date, check);
       _validateCents(line.cents);
     }
     final previous = statement;
@@ -724,8 +745,8 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
     case 'link':
       final book = selectedBook();
       final line = selectedLine();
-      _validateDate(book.day, line.date);
-      _validateDate(line.date, check.month);
+      if (check.from == null && !_sameMonth(book.day, line.date)) throw const FormatException('單據日期不在所選月份');
+      _validateDate(line.date, check);
       if (note.isEmpty || book.cents != line.cents) throw const FormatException('需同額且填寫確認原因');
       if (check.linkFor(book) != null || check.rows.any((r) => check.linkFor(r)?.row == line.row)) {
         throw const FormatException('已連結其他單據，請先取消原本的連結');
@@ -736,7 +757,7 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
     case 'extra':
       final extra = VendorCheckExtra.fromJson({...data, 'waiting': false});
       _validateCents(extra.cents);
-      _validateDate(extra.date, check.month);
+      _validateDate(extra.date, check);
       if (extra.number.runes.length > 100) throw const FormatException('單號最多 100 個字');
       if (extras.any((e) => e.id == extra.id)) throw const FormatException('這張紙本已經記下了');
       extras.add(extra);
@@ -767,7 +788,7 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
       throw const FormatException('無法辨認對帳操作，請重新讀取');
   }
   return VendorCheck(
-    vendor: check.vendor, month: check.month, revision: check.revision + 1, snapshot: check.snapshot,
+    vendor: check.vendor, month: check.month, from: check.from, to: check.to, revision: check.revision + 1, snapshot: check.snapshot,
     rows: check.rows, statement: statement, marks: marks, links: links, waits: waits,
     extras: extras, total: total, count: count, done: done,
     quickCents: quick, quickDraftCents: done ? null : quickDraft, paid: check.paid,

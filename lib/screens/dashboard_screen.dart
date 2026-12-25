@@ -24,6 +24,7 @@ import '../data/weekday_compare.dart';
 import '../theme.dart';
 import '../widgets/stale_dialog.dart';
 import '../widgets/number_field.dart';
+import '../widgets/read_only.dart';
 import '../widgets/pos_month_stats.dart';
 import '../widgets/breakeven_chart.dart';
 import '../widgets/dot_leader.dart';
@@ -39,17 +40,21 @@ import 'support_start_card.dart';
 import 'pl_settings_screen.dart';
 import 'pos_screen.dart';
 import 'reservations_screen.dart';
+import 'revenue_lines_screen.dart';
 import '../widgets/unsaved_guard.dart';
 
 /// 營運總覽（PRD 畫面 01）。老闆／店長看營收與成本；員工版只顯示零用金與快速操作（營收由資料庫權限隱藏）。
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen(
-      {super.key, required this.membership, this.expensesMonth, this.showProfit, this.showReservations = true});
+      {super.key, required this.membership, this.expensesMonth, this.showProfit, this.showReservations = true, this.showCosts = true});
   final Membership membership;
   /// 老闆調過開關的人（ops 0275）：「帳務」打開了就看得到本月損益、可以匯出（null＝照身分：老闆才有）
   final bool? showProfit;
   /// 老闆調過開關的人：「訂位」關掉了，總覽也不放訂位卡片（點了會進訂位頁）
   final bool showReservations;
+
+  /// 看不看得到進貨：看不到的人讀回來是空的，原本寫「本月沒有算進成本的進貨」，其實有（A-12）
+  final bool showCosts;
   /// 只顯示這個月的「其他支出明細」（兩家店的帳務分頁用，老闆 2026-12-08：總覽最下面的其他支出明細搬到帳務）。
   /// 編輯的視窗、資料都跟總覽同一套；改了會叫總覽重讀
   final DateTime? expensesMonth;
@@ -451,10 +456,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 這個月鎖起來了：先講，不讓人填完才被擋下來（第 6 批 C-15）。資料庫本來就會擋，讀不到就照舊打開
   Future<bool> _locked(DateTime month) async {
+    if (_readOnly()) return true;
     final repo = AppScope.of(context).repo, sid = widget.membership.storeId;
     final locks = await repo.monthLocks(sid).then<Map<DateTime, MonthLock>?>((v) => v, onError: (_) => repo.peekMonthLocks(sid));
     if (locks == null || !locks.containsKey(DateTime(month.year, month.month))) return false;
     if (mounted) showMessage(context, monthLockedText(month), error: true);
+    return true;
+  }
+
+  /// 公版只能看的時候（試用到期）：先講，不讓人填完按儲存才說不能存（測試報告 A-25）
+  bool _readOnly() {
+    if (!storeReadOnly(context)) return false;
+    showReadOnlyNotice(context);
     return true;
   }
 
@@ -521,6 +534,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 不拿打開視窗時的舊打平擋、也不把舊打平送回去（審查 2026-12-06 P2）
   /// 打平留白＝自動算（ops 0207）：視窗裡寫出自動算的數字和算法，有手填時可以按「改用自動」清掉；[auto]＝總覽已經算好的
   Future<void> _editBreakeven(BreakevenLines cur, {bool targetOnly = false, BreakevenAuto? auto}) async {
+    if (_readOnly()) return;
     // 打開前先向資料庫確認身分：這次確認不到（沒網路）或在別台裝置被降成員工，就不打開（複審 2026-12-06 P2）
     final app = AppScope.of(context);
     final ok = await app.refreshRoles();
@@ -1138,7 +1152,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               flex: 2,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (_showToday) ...[reservation, const SizedBox(height: 14)],
-                costCard,
+                if (widget.showCosts) costCard,
                 if (_isOwner) ...[const SizedBox(height: 14), _profitCard(d, s)],
               ]),
             ),
@@ -1153,8 +1167,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         revenueCard,
         const SizedBox(height: 14),
         if (!noGuests) ...[statRow, const SizedBox(height: 14)] else if (posStats != null) posStats,
-        costCard,
-        const SizedBox(height: 14),
+        if (widget.showCosts) ...[costCard, const SizedBox(height: 14)],
         if (_isOwner) _profitCard(d, s),
       ];
     }
@@ -1206,7 +1219,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _tile('客單價', avgText, unit: avgUnit, sub: avgSub, trailing: cmp.ticket),
         ],
       ),
-      const SizedBox(height: 12),
+      if (widget.showCosts) const SizedBox(height: 12),
+      if (widget.showCosts)
       SectionCard(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1726,7 +1740,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (AppConfig.selfSignup && d.autoMisc(s) != 0) ...[
           // BIZ-1218 #22：這一行是進貨裡的雜項＋其他支出；手續費、抽成在下面各自一行
           line('雜項與其他支出', misc - d.autoMisc(s)),
-          if (d.cardFee(s) != 0) line('${d.cardFeeName}（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
+          if (d.cardFee(s) != 0) line('${d.cardFeeName}（自動${s.cardOwn == 0 ? ' ${_ratePct(d.cardFeeRate)}%' : ''}）', d.cardFee(s)),
           // 外送抽成、現金溢短收（ops 0237，老闆 2026-12-10）
           if (d.deliveryFee(s) != 0) line('外送抽成', d.deliveryFee(s)),
           // 點了列出是哪幾天（第 5 批 C-19：原本只有整月合計，要一天一天點修改才看得到）
@@ -1740,6 +1754,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
         ] else
           line('雜項', misc),
+        // 有外送收入、抽成沒扣到（測試報告 C-09）：不說的話以為外送很賺
+        if (d.deliveryNotDeducted(s) case final x?)
+          InkWell(
+            key: const Key('pl-delivery-gap'),
+            onTap: x.rateSet ? () => AppScope.of(context).tabRequest.value = '營收' : _openRevenueLines,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                  '外送平台收了 ${ntd(x.amount)}，${x.rateSet ? '抽成設好了，以前的還沒重算：到營收按「重算抽成」' : '還沒填抽成 %，沒有扣：去填'} ›',
+                  style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+            ),
+          ),
         // 帳務記的「營業稅」：未稅時不算在支出裡（ops 0361），寫出來才知道錢去哪了
         if (taxOut != 0)
           Padding(
@@ -1858,7 +1884,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         pl.PlLine('進貨雜項', s.miscCost, '雜項類進貨'),
         if (cardFee != 0)
           pl.PlLine(d.cardFeeName, cardFee,
-              '${d.cardFeeDetail(s) ?? '刷卡 ${ntd(s.card)}'} × ${_ratePct(d.cardFeeRate)}%'),
+              d.cardFeeHow(s, _ratePct(d.cardFeeRate))),
         if (d.deliveryFee(s) != 0) pl.PlLine('外送抽成', d.deliveryFee(s), '外送平台金額 × 抽成 %'),
         if (d.cashShort(s) != 0)
           pl.PlLine(d.cashShort(s) > 0 ? '現金短收' : '現金溢收', d.cashShort(s), '實點現金 − 應有現金（${s.cashDays} 天）'),
@@ -1866,11 +1892,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ],
       rentDetail: detail('rent', d.rentBase, _rentBaseLabel),
       payrollDetail: detail('payroll', d.payrollBase, d.payrollBaseLabel),
-      warnings: [
-        if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入租金',
-        if (d.payrollBase == null) '尚未輸入人事',
-        if (d.payrollAutoNote != null) '人事預估不完整：${d.payrollAutoNote}',
-      ],
+      warnings: d.warnings,
       drinkLabel: groups.drink,
       foodLabel: groups.food,
       fromDailyReport: features.excelSynced,
@@ -1907,7 +1929,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       Row(children: [
         const Text('其他支出明細', style: TextStyle(fontWeight: FontWeight.w600)),
         const Spacer(),
-        TextButton.icon(onPressed: () => _editItem(d, null), icon: const Icon(Icons.add, size: 18), label: const Text('新增')),
+        ReadOnlyGate(
+            label: '新增其他支出',
+            child: TextButton.icon(onPressed: () => _editItem(d, null), icon: const Icon(Icons.add, size: 18), label: const Text('新增'))),
       ]),
       if (noManual)
         Padding(
@@ -1919,7 +1943,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _expItemRow('雜項', d.cardFeeName, cardFee,
           tag: d.hasManualCardFee
               ? '本月已有手動、未重複計'
-              : '自動 ${_ratePct(d.cardFeeRate)}%${d.cardFeeDetail(s) == null ? '' : '・${d.cardFeeDetail(s)}'}',
+              : s.cardOwn != 0
+                  ? '自動・${d.cardFeeHow(s, _ratePct(d.cardFeeRate))}'
+                  : '自動 ${_ratePct(d.cardFeeRate)}%${d.cardFeeDetail(s) == null ? '' : '・${d.cardFeeDetail(s)}'}',
           onTap: () => _editCardFeeRate(d)),
       // 外送抽成（自動，ops 0237）：原本只在損益表，這裡看不到，店家以為漏記又手動補一次（BIZ-1218 #12）
       if (s.deliveryFee != 0)
@@ -2616,6 +2642,12 @@ String _ratePct(double rate) {
   }
 
   /// 外送抽成怎麼算（BIZ-1218 #12）：每天的外送金額 × 那天記的抽成 %；每天的在營收頁看
+  /// 去填外送抽成 %（測試報告 C-09）；回來重讀
+  Future<void> _openRevenueLines() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RevenueLinesScreen(membership: widget.membership)));
+    if (mounted) _reload();
+  }
+
   Future<void> _explainDeliveryFee(MonthlySummary s) => showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
@@ -2636,6 +2668,7 @@ String _ratePct(double rate) {
 
   // 修改刷卡手續費率
   Future<void> _editCardFeeRate(_DashboardData d) async {
+    if (_readOnly()) return;
     final ctrl = TextEditingController(text: _ratePct(d.cardFeeRate));
     final v = await showDialog<double>(
       context: context,
@@ -2768,7 +2801,7 @@ String _ratePct(double rate) {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: Text('人事薪資', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-              Icon(d.payrollAuto ? Icons.calculate_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
+              Icon(d.payrollAuto && v != null ? Icons.calculate_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
             ]),
             const SizedBox(height: 4),
             Text(v == null ? '尚未輸入' : ntd(v),
@@ -2786,7 +2819,8 @@ String _ratePct(double rate) {
 
   Future<void> _editPayrollBase(_DashboardData d) async {
     if (await _locked(d.month) || !mounted) return;
-    final est = d.payrollEst, manual = d.fixed.payroll;
+    final manual = d.fixed.payroll, nobody = d.nobodyPaid;
+    final est = nobody ? null : d.payrollEst; // 一個算得到薪水的人都沒有：不拿 $0 當預估
     final ctrl = TextEditingController(text: manual == null ? '' : manual.round().toString());
     // 回傳：數字＝手動填；-1＝改用自動；null＝取消
     String? err; // 沒填就按儲存：留在視窗裡說（三份報告 2026-12-04：按了像沒反應）
@@ -2805,9 +2839,13 @@ String _ratePct(double rate) {
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 12),
           ],
+          if (nobody) ...[
+            Text('還沒有算得到薪水的人。有請人：到「員工」填薪水，這裡就會自動算；沒有請人：填 0。', style: TextStyle(color: AppColors.muted, height: 1.45)),
+            const SizedBox(height: 12),
+          ],
           NumberField.money(
             controller: ctrl,
-            autofocus: est == null,
+            autofocus: est == null && !nobody,
             grouping: false,
             onChanged: (_) => err == null ? null : set(() => err = null),
             decoration: InputDecoration(prefixText: '\$ ', labelText: '手動填金額（元）', errorText: err),
@@ -2816,6 +2854,7 @@ String _ratePct(double rate) {
         actions: [
           if (manual != null && est != null)
             TextButton(onPressed: () => Navigator.pop(c, -1.0), child: const Text('改用自動')),
+          if (nobody) TextButton(key: const Key('payroll-none'), onPressed: () => Navigator.pop(c, 0.0), child: const Text('沒有請人，填 0')),
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
           FilledButton(
               onPressed: () {

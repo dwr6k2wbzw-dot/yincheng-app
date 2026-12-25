@@ -158,12 +158,14 @@ Future<({List<({DateTime date, String mark})> shifts, List<({DateTime date, Stri
     final sm = await repo.shiftMonth(storeId, m);
     person ??= sm.people.where((p) => p.id == personId).firstOrNull;
     final row = sm.marks[personId] ?? const <int, String>{};
+    // 班別有中文名稱的寫名稱（跟班表上看到的一樣），不寫代碼
+    final names = {for (final c in sm.options?.allCodes ?? const <ShiftMarkOption>[]) if (c.label != null) c.mark: c.label!};
     for (final e in row.entries) {
-      final d = DateTime(m.year, m.month, e.key);
+      final d = DateTime(m.year, m.month, e.key), mark = names[e.value] ?? e.value;
       if (d.isAfter(start) && e.value.isNotEmpty) {
-        out.add((date: d, mark: e.value));
+        out.add((date: d, mark: mark));
       } else if (d.isAfter(last) && ShiftMonth.isOn(e.value)) {
-        kept.add((date: d, mark: e.value));
+        kept.add((date: d, mark: mark));
       }
     }
   }

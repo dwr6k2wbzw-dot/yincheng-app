@@ -46,7 +46,7 @@ const permAreas = <PermArea>[
   PermArea('purchases', permGroupMoney, Role.staff, Role.parttime, '進貨與成本', '可以記進貨，看得到進貨和成本率', '完全看不到進貨和成本，也不能記進貨',
       recent: '可以記進貨，只看得到昨天和今天的'),
   PermArea('payroll', permGroupMoney, Role.manager, Role.staff, '薪資', '看得到、可以算別人的薪資', '只看得到自己的薪資單'),
-  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '支出、待匯款、損益都看得到、可以改（營收會一起打開）', '看不到支出、待匯款、損益'),
+  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '支出、待匯款都看得到、可以改（營收會一起打開）。損益要「進貨與成本」也打開才看得到', '看不到支出、待匯款、損益'),
 ];
 
 /// 一起動的開關：損益要用到營收，所以打開帳務＝營收也打開，關掉營收＝帳務也關掉

@@ -17,15 +17,16 @@ void main() {
       expect(c.closingStores, ['乙店']);
     });
 
-    test('還在當老闆：講清楚要先到方案與付款刪除店家，同一家店只寫一次', () {
+    test('是唯一的老闆：店要繼續開就移交、不開了就刪除店家，同一家店只寫一次', () {
       const c = AccountDeleteCheck(allowed: true, blockers: [
         (storeId: 's1', storeName: '甲店', reason: 'owner'),
         (storeId: 's2', storeName: '甲店分店', reason: 'owner'),
         (storeId: 's1', storeName: '甲店', reason: 'owner'),
       ]);
       final t = accountDeleteBlockText(c)!;
-      expect(t, contains('「甲店」、「甲店分店」的老闆'));
-      expect(t, contains('方案與付款'));
+      expect(t, contains('「甲店」、「甲店分店」唯一的老闆'));
+      expect(t, contains('方案與付款 → 老闆與移交'));
+      expect(t, contains('刪除店家'));
     });
 
     test('打卡平板的公用帳號：請老闆先取消', () {

@@ -26,7 +26,7 @@ Future<bool> openCheckPurchase(
     final check = await VendorCheckService(membership: membership, month: month, repo: repo).load(expected.vendor);
     final lineId = 'file:${expected.statement?.fingerprint}:${line.row}';
     if (check.done || check.locked || check.snapshot != expected.snapshot || check.revision != expected.revision ||
-        line.date.year != month.year || line.date.month != month.month ||
+        !inBillPeriod(line.date, month, check.from) ||
         !currentPurchaseSource(check, lineId, line.date, line.number, line.cents)) {
       throw const VendorCheckException('進貨或帳單剛剛變了，請重新開啟這一頁再補登。');
     }
@@ -36,7 +36,7 @@ Future<bool> openCheckPurchase(
     return await Navigator.of(context).push<bool>(MaterialPageRoute(
           builder: (_) => PurchaseFormScreen(
             membership: membership, initialVendor: check.vendor, initialSlipNo: line.number,
-            initialDate: line.date, initialAmount: line.cents / 100, initialLineId: lineId,
+            initialDate: line.date, initialAmount: line.cents / 100, initialLineId: lineId, billMonth: month,
           ),
         )) ??
         false;

@@ -125,6 +125,58 @@ void main() {
     });
   });
 
+  group('小孩、少一個 0、不在訂位時段（測試報告 B-18）', () {
+    ImportRow one(List<String> head, List<String> row) => readImportTable([['日期', '時間', '姓名', ...head], ['2026-12-24', '19:00', '王', ...row]], today: DateTime(2026, 12, 1)).rows.single;
+
+    test('大人、小孩分兩欄：加起來，小孩幾位寫進備註和預覽', () {
+      final a = one(['大人', '小孩', '備註'], ['2', '2', '靠窗']);
+      expect([a.party, a.kids, a.note], ['4', '大人 2＋小孩 2', '靠窗・小孩 2']);
+      final b = one(['小朋友', 'Adults'], ['3 位', '1']);
+      expect([b.party, b.kids], ['4', '大人 1＋小孩 3']);
+      for (final none in ['', '0', '無', '-']) {
+        expect([one(['大人', '兒童'], ['2', none])].map((r) => '${r.party}|${r.kids}|${r.note}'), ['2||'], reason: none);
+      }
+    });
+    test('有「人數」那一欄：人數是全部，小孩只寫備註，不會又加一次', () {
+      final a = one(['人數', '兒童'], ['4', '1']);
+      expect([a.party, a.kids, a.note], ['4', '含小孩 1', '小孩 1']);
+      final b = one(['大人', '人數', '小孩'], ['2', '4', '2']);
+      expect([b.party, b.kids], ['4', '含小孩 2']);
+    });
+    test('寫在同一格：2大2小、大人2 小孩1、2大0小', () {
+      expect([for (final s in ['2大2小', '2位大人、1位小孩', '大人2 小孩1', '３大＋１小', '2大0小', '4 位', '大桌']) one(['人數'], [s]).party], ['4', '3', '3', '4', '2', '4', '大桌']);
+      expect(one(['人數'], ['2大2小']).note, '小孩 2');
+    });
+    test('小孩那欄看不懂：不亂加，原文留在備註', () {
+      final a = one(['大人', '小孩'], ['2', '兩位 5 歲']);
+      expect([a.party, a.kids, a.note], ['2', '小孩那一欄看不懂（兩位 5 歲），沒有加', '小孩：兩位 5 歲']);
+    });
+    test('手機少了開頭的 0：補回去；市話、國外的照舊', () {
+      expect([for (final s in ['912000202', '912-000-202', '0912000202', '912000202#12', '912000202/0988111222', '223456789', '+886912000202', '91234567']) splitPhone(s).$1],
+          ['0912000202', '0912000202', '0912000202', '0912000202', '0912000202', '223456789', '+886912000202', '91234567']);
+      expect(splitPhone('0223456789、912000202').$2, '另一支電話 0912000202');
+    });
+    test('檔案裡用不到的欄位說出來', () {
+      final t = readImportTable([['日期', '時間', '人數', '姓名', '桌號', '', '訂單來源'], ['2026-12-24', '19:00', '2', '王', 'A1', '', 'inline']]);
+      expect(t.unused, ['桌號', '訂單來源']);
+    });
+    test('時間不在訂位時段、那天不開放：提醒；差幾分鐘、本來就有的時段不吵', () {
+      ReservationSettings s(List<String> slots) => ReservationSettings(
+          storeId: 's', slug: 's', enabled: true, displayName: 's', firstSlot: slots.first, lastSlot: slots.last, slotMinutes: 30,
+          maxGuestsPerSlot: 20, maxParty: 6, daysAhead: 30, sameDayCutoff: '18:00', slotTimes: slots, closedWeekdays: const [1]);
+      final lunchDinner = s(['11:30', '12:00', '12:30', '17:30', '18:00', '18:30', '19:00', '19:30']);
+      String? note(String day, String time, [ReservationSettings? by]) =>
+          importTimeNote(ImportRow(line: 2, date: day, time: time), by ?? lunchDinner, {'2026-12-25': ReservationSpecialDay(day: DateTime(2026, 12, 25), closed: true)});
+      expect(note('2026-12-24', '07:30'), '不在訂位時段（11:30～19:30）', reason: '晚上 7:30 寫成 7:30');
+      expect([note('2026-12-24', '15:00'), note('2026-12-24', '21:00')].map((x) => x?.substring(0, 6)), ['不在訂位時段', '不在訂位時段']);
+      expect([note('2026-12-24', '12:00'), note('2026-12-24', '12:10'), note('2026-12-24', '看不懂'), note('', '07:30')], everyElement(isNull));
+      expect([note('2026-12-25', '12:00'), note('2026-12-28', '12:00')], everyElement('那天不開放訂位'), reason: '特殊日期、每週公休');
+      // 開到半夜的店：00:30 在晚上後面，不是「太早」
+      final bar = s(['19:00', '21:00', '23:00', '00:00', '01:00']);
+      expect([note('2026-12-24', '00:30', bar), note('2026-12-24', '02:30', bar), note('2026-12-24', '12:30', bar)], [null, '不在訂位時段（19:00～01:00）', '不在訂位時段（19:00～01:00）']);
+    });
+  });
+
   group('狀態欄', () {
     test('有效的匯入；已取消、未到、已到店略過；看不懂的列成問題；列號照檔案', () {
       final t = readImportTable([

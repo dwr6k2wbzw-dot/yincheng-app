@@ -18,6 +18,8 @@ import 'payables_screen.dart';
 import 'payroll_screen.dart';
 import 'cloud_links_screen.dart';
 import 'store_docs_screen.dart';
+import 'store_owner_screen.dart';
+import 'open_api_screen.dart';
 import 'handover_screen.dart';
 import 'reservations_screen.dart';
 
@@ -90,7 +92,7 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
       builder: (_) => NotificationsScreen(membership: widget.membership),
     ));
     if (action == 'schedule') widget.onOpenSchedule?.call();
-    if (action != null && action.startsWith('ledger') && mounted) AppScope.of(context).tabRequest.value = 'push:$action';
+    if (action != null && (action == 'owner' || action.startsWith('ledger')) && mounted) AppScope.of(context).tabRequest.value = 'push:$action';
     _refresh();
   }
 
@@ -230,6 +232,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         // 補登、加班等你核准（ops 0367）：打開出勤管理那一頁
         await Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => AttendanceInboxScreen(membership: widget.membership, overtime: n.title.startsWith('加班'))));
+      case 'account':
+        // 店的帳號（ops 0372）：金鑰快到期 → 開放平台；加老闆、移交有人回覆 → 老闆與移交；
+        // 店長看到的是別人邀他接手：回主畫面再問一次（按過「晚點再說」也問）
+        final m = widget.membership;
+        if (m.role != Role.owner) {
+          Navigator.of(context).pop('owner');
+          return;
+        }
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (c) => n.title.startsWith('開放平台')
+                ? OpenApiScreen(membership: m, client: AppScope.of(c).openApiFor(m))
+                : StoreOwnerScreen(membership: m)));
       case 'platform_wish':
         // 許願單（ops 0149）：平台回覆了。老闆 2026-12-15 拿掉許願單，以前的這種通知點了不再打開
         break;
@@ -249,6 +263,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'attendance' => Icons.fact_check_outlined,
         'vendor_check' => Icons.fact_check_outlined,
         'cloud' => Icons.cloud_off_outlined,
+        'account' => Icons.manage_accounts_outlined,
         _ => Icons.notifications_outlined,
       };
 

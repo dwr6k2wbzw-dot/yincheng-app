@@ -20,6 +20,7 @@ class _Fake extends OpenApiClient {
   int hookLoads = 0;
   _Json hookFields = {};
   final written = <String>[];
+  String expires = '2099-01-01T19:45:00Z';
   final Completer<_Json> pending = Completer<_Json>();
   @override
   String get baseUrl => 'https://demo.invalid/example';
@@ -40,7 +41,7 @@ class _Fake extends OpenApiClient {
           'scopes': ['revenue:read'],
           'suffix': '012345',
           'rpm': 30,
-          'expires_at': '2099-01-01T19:45:00Z',
+          'expires_at': expires,
           'last_used_at': null,
           'revoked_at': null
         },
@@ -108,6 +109,13 @@ class _Fake extends OpenApiClient {
   Future<_Json> revoke(String id) async {
     written.add('revoke $id');
     return {'ok': true};
+  }
+
+  @override
+  Future<_Json> extend(String id) async {
+    written.add('extend $id');
+    expires = DateTime.now().toUtc().add(const Duration(days: 90)).toIso8601String();
+    return {'expires_at': expires};
   }
 }
 
@@ -338,6 +346,32 @@ void main() {
     await _tap(t, 'revoke-id');
     await _tap(t, 'confirm');
     expect(c.written, ['revoke id']);
+  });
+
+  testWidgets('快到期的金鑰寫剩幾天、會斷線；確認後延長 90 天，金鑰不換（ops 0372）', (t) async {
+    final c = _Fake()..expires = DateTime.now().toUtc().add(const Duration(days: 2, hours: 5)).toIso8601String();
+    await _screen(t, c);
+    expect(find.textContaining('剩 3 天。到期那一刻串接就會斷掉'), findsOneWidget);
+    await _tap(t, 'extend-id');
+    expect(find.text('「自動對帳」再用 90 天？'), findsOneWidget);
+    await _press(t, find.text('取消'));
+    expect(c.written, isEmpty);
+    await _tap(t, 'extend-id');
+    await _tap(t, 'confirm');
+    expect(c.written, ['extend id']);
+    expect(find.textContaining('就會斷掉'), findsNothing);
+    expect(find.text('已延長 90 天'), findsOneWidget);
+  });
+
+  testWidgets('示範版：延長之後紀錄寫「延長金鑰」；撤銷的不能延長', (t) async {
+    final api = OpenApiClient.demo('ui-extend');
+    final id = ((await api.overview())['keys'] as List).first['id'] as String;
+    await api.extend(id);
+    final o = await api.overview();
+    expect(openApiDaysLeft((o['keys'] as List).first['expires_at']), 90);
+    expect((o['logs'] as List).first['action'], 'extend');
+    await api.revoke(id);
+    await expectLater(api.extend(id), throwsA(isA<OpenApiError>()));
   });
 
   testWidgets('POS 日報清楚顯示差額，核對與忽略皆需確認', (t) async {

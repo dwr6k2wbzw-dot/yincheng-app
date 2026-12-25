@@ -110,6 +110,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     final app = AppScope.of(context);
     return vendorCheckMember(_m, app.memberships, seesMoney: (m) => app.canSeeMoney(m, area: 'purchases'));
   }
+  /// 看不看得到進貨：看不到的人讀回來是空的，原本寫「12 月沒有月結的進貨」，其實有（A-12）
+  bool get _seesBuys => AppScope.of(context).memberships.where((m) => m.storeId == _sid).firstOrNull?.sees('purchases') ?? true;
   String get _access => '$_sid/${_m.role.name}/${_pm?.role.name}/${_checkMember?.role.name}';
   String? _loadingAccess;
   int _generation = 0;
@@ -217,7 +219,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             .then<PayrollReport?>((v) => v, onError: (_) => null)
       else
         Future.value(null),
-      repo.monthPurchases(sid, m),
+      repo.billPurchases(sid, m),
       if (owner)
         repo
             .payablesMonth(sid, m)
@@ -230,7 +232,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
         repo.staffAdvances(sid).then<List<StaffAdvance>?>((v) => v, onError: (_) => null),
         repo.pettyCash(sid).then<PettyCash?>((v) => v, onError: (_) => null),
         // 上個月退貨比進貨多的廠商：這個月記得扣
-        repo.monthPurchases(sid, DateTime(m.year, m.month - 1)).then<List<Purchase>>((v) => v, onError: (_) => const <Purchase>[]),
+        repo.billPurchases(sid, DateTime(m.year, m.month - 1)).then<List<Purchase>>((v) => v, onError: (_) => const <Purchase>[]),
       ] else ...[
         Future.value(null),
         Future.value(null),
@@ -513,8 +515,10 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                     _payrollCard(d),
-                    const SizedBox(height: 12),
-                    _vendorCard(d),
+                    if (_seesBuys) ...[
+                      const SizedBox(height: 12),
+                      _vendorCard(d),
+                    ],
                     ..._cashCards(d),
                     if (_owner) ...[
                       const SizedBox(height: 12),
@@ -533,7 +537,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                       ),
                     ],
                     if (_canLock(d)) ...[const SizedBox(height: 12), _lockCard(d)],
-                    if (_owner) ...[
+                    // 損益要算進貨：看不到進貨的人不放，不然淨利會少扣進貨、看起來賺很多（A-12）
+                    if (_owner && _seesBuys) ...[
                       const SizedBox(height: 12),
                       _linkCard(
                           key: const Key('ledger-report'),

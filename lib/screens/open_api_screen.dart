@@ -39,6 +39,12 @@ String _error(Object e) => e is OpenApiError ? e.toString() : '暫時無法連�
 bool _active(_Json row) =>
     row['revoked_at'] == null && (DateTime.tryParse('${row['expires_at']}')?.isAfter(DateTime.now()) ?? false);
 
+/// 還有幾天到期（不到一天算 1 天）；讀不到算很久
+int openApiDaysLeft(Object? expiresAt, {DateTime? now}) {
+  final t = DateTime.tryParse('$expiresAt');
+  return t == null ? 999 : (t.difference(now ?? DateTime.now()).inMinutes / 1440).ceil();
+}
+
 /// 老闆管理單店對外串接。換店或失去權限時，連同一次性憑證與編輯中的網址一起卸載。
 class OpenApiScreen extends StatelessWidget {
   const OpenApiScreen({super.key, required this.membership, this.client});
@@ -338,6 +344,7 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
     final name = '${k['name']}';
     final id = k['id'] as String;
     final suffix = '•••• ${k['suffix']}';
+    final left = openApiDaysLeft(k['expires_at']), soon = active && left <= 7;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Expanded(child: Text(name, style: _label)),
@@ -356,12 +363,15 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
       _note('$suffix　每分鐘 ${k['rpm']} 次'),
       _note((k['scopes'] as List).map((s) => _scopes[s]?.$1 ?? '其他權限').join('、'), color: AppColors.text),
       _gap,
-      _note(revoked ? '撤銷　${_date(k['revoked_at'])}' : '到期　${_date(k['expires_at'])}'),
+      _note(
+          revoked
+              ? '撤銷　${_date(k['revoked_at'])}'
+              : '到期　${_date(k['expires_at'])}${soon ? '，剩 $left 天。到期那一刻串接就會斷掉' : ''}',
+          color: soon ? AppColors.warn : null),
       _note('上次使用　${k['last_used_at'] == null ? '尚未使用' : _date(k['last_used_at'])}'),
       if (active)
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
+        Wrap(alignment: WrapAlignment.end, children: [
+          TextButton.icon(
             key: Key('open-api-revoke-$id'),
             style: TextButton.styleFrom(foregroundColor: AppColors.bad),
             onPressed: _blocked
@@ -372,7 +382,19 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
             icon: const Icon(Icons.link_off, size: 18),
             label: const Text('撤銷金鑰'),
           ),
-        ),
+          TextButton.icon(
+            key: Key('open-api-extend-$id'),
+            onPressed: _blocked || !_enabled
+                ? null
+                : () => _confirm(
+                    '「$name」再用 90 天？',
+                    '從今天算起，到 ${_date(DateTime.now().add(const Duration(days: 90)).toIso8601String()).split(' ').first} 才到期。金鑰不變，對方不用改設定。',
+                    '延長 90 天',
+                    () => _api.extend(id)),
+            icon: const Icon(Icons.update_rounded, size: 18),
+            label: const Text('延長 90 天'),
+          ),
+        ]),
     ]);
   }
 
@@ -529,6 +551,7 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
         const {
           'issue': '新增金鑰',
           'revoke': '撤銷金鑰',
+          'extend': '延長金鑰',
           'checked': '完成核對',
           'ignored': '忽略日報',
           'unpilot': '停止串接',

@@ -31,7 +31,8 @@ import 'staff_import_screen.dart';
 /// 匯出資料（公版；交辦任務 BILLING-01、條款第 7 條，2026-12-04）：店家的主要資料都從這裡匯出。
 /// 原本 7 種匯出散在各頁（Gemini 實測以為只有營收、損益），這一頁全部列出來；
 /// 進貨明細、帳務（支出、待匯款、廠商）、班表直接在這裡下載；其他點了到那一頁按「匯出」。
-/// 老闆、店長（照各自看得到的資料；店長看不到損益、自己的薪資）
+/// 老闆、店長（照各自看得到的資料；店長看不到損益、自己的薪資）；帳務打開的人（例：會計）也進得來，
+/// 只列營收、進貨、帳務，客人電話、班表、員工名冊不給（A-14）
 class ExportCenterScreen extends StatefulWidget {
   const ExportCenterScreen({super.key, required this.membership});
   final Membership membership;
@@ -53,7 +54,18 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   }
 
   Membership get _m => widget.membership;
-  bool get _owner => _m.role == Role.owner;
+  Membership? get _acct => _m.sees('accounts') ? _m.inArea('accounts') : null; // 帳務那一塊的身分
+  bool get _owner => _acct?.role == Role.owner;
+  /// 看不看得到這一塊的錢：照打開之後的身分（兼職、調酒師也可以被打開；Codex P2）
+  bool _money(String area) {
+    final m = _m.inArea(area);
+    return m != null && _m.sees(area) && AppScope.of(context).canSeeMoney(m, area: area);
+  }
+
+  bool get _rev => _money('revenue');
+  bool get _pur => _money('purchases');
+  /// 損益要營收、進貨都看得到才算得對（同總覽）
+  bool get _books => _owner && _rev && _pur;
 
   Future<void> _run(String key, Future<String> Function() f) async {
     setState(() => _busy = key);
@@ -243,7 +255,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     final r = await Future.wait<dynamic>([
       repo.products(_m.storeId),
       repo.stockLastCounts(_m.storeId),
-      _owner ? repo.productCosts(_m.storeId) : Future.value(null),
+      _m.role == Role.owner ? repo.productCosts(_m.storeId) : Future.value(null),
       repo.purchaseQuoteLines(_m.storeId),
       repo.purchaseQuoteEdits(_m.storeId),
       repo.costCategories(),
@@ -286,20 +298,23 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     final included = <String>[];
     final skipped = <String>[];
     final parts = <(String, Future<_File?> Function())>[
-      ('每日營收', _revenueFile),
-      ('進貨明細（最近兩年）', _purchasesFile),
+      if (_rev) ('每日營收', _revenueFile),
+      if (_pur) ('進貨明細（最近兩年）', _purchasesFile),
       (_owner ? '支出、待匯款、廠商資料（最近兩年）' : '廠商資料', _ledgerFile),
-      if (_owner) ('損益表（一個月一欄）', _booksFile),
-      ('品項、最後盤點量、進貨單價', _productsFile),
-      if (posStoreOf(context))
-        ('點單（最近三個月）', () {
-          final (a, b) = _lastMonths(3);
-          return _posFile(a, b);
-        })
-      else
-        ('全部訂位', _reservationsFile),
-      ('班表（最近一年）', _shiftsFile),
-      ('員工名冊', _staffFile),
+      if (_books) ('損益表（一個月一欄）', _booksFile),
+      if (_m.isManager) ...[
+        if (_m.sees('stock')) ('品項、最後盤點量、進貨單價', _productsFile),
+        if (_m.sees('reservations'))
+          if (posStoreOf(context))
+            ('點單（最近三個月）', () {
+              final (a, b) = _lastMonths(3);
+              return _posFile(a, b);
+            })
+          else
+            ('全部訂位', _reservationsFile),
+        if (_m.sees('schedule')) ('班表（最近一年）', _shiftsFile),
+        if (_m.sees('staff')) ('員工名冊', _staffFile),
+      ],
     ];
     for (final (label, f) in parts) {
       try {
@@ -326,10 +341,10 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
           included: included,
           skipped: skipped,
           elsewhere: [
-            if (_owner) '以前年度的損益表、營業稅資料：帳務 → 年度報表',
-            if (_owner) '單月損益表：總覽 → 本月損益 → 匯出損益表',
-            '薪資表：班表 → 打卡・薪資（還沒開打卡的店叫「薪資」）→ ○ 月薪資 → 匯出薪資表',
-            '打卡紀錄：班表 → 打卡・薪資 → 出勤管理 → 匯出 CSV',
+            if (_books) '以前年度的損益表、營業稅資料：帳務 → 年度報表',
+            if (_books) '單月損益表：總覽 → 本月損益 → 匯出損益表',
+            if (_m.sees('payroll')) '薪資表：班表 → 打卡・薪資（還沒開打卡的店叫「薪資」）→ ○ 月薪資 → 匯出薪資表',
+            if (_m.isManager) '打卡紀錄：班表 → 打卡・薪資 → 出勤管理 → 匯出 CSV',
           ],
         ));
     final r = await pl.saveFile(zip, name, exportZipMime);
@@ -337,6 +352,14 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     final head = r == 'downloaded' ? '已下載 $name（${files.length} 個檔案）' : '已匯出 ${files.length} 個檔案';
     return failed == 0 ? head : '$head；有 $failed 種讀取失敗沒放進去，壓縮檔裡的「說明」有寫';
   }
+
+  /// 直接下載一份（不是老闆、店長的：那幾頁還有匯入，不給他們進去）
+  void _save(String key, String none, Future<_File?> Function() f) => _run(key, () async {
+        final x = await f();
+        if (x == null) return none;
+        final r = await pl.saveFile(x.bytes, x.name, exportXlsxMime);
+        return r == 'downloaded' ? '已下載 ${x.name}（${x.count}）' : '已匯出 ${x.count}';
+      });
 
   void _open(Widget page) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -381,45 +404,58 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
               ),
             ),
             const SizedBox(height: 6),
-            Text(_filesTax ? '下面這些一次下載；營業稅、薪資表、打卡紀錄另外匯出。' : '下面這些一次下載；薪資表、打卡紀錄另外匯出。',
+            Text(!_m.isManager ? '下面這些一次下載${_filesTax ? '；營業稅另外匯出' : ''}。'
+                : _filesTax ? '下面這些一次下載；營業稅、薪資表、打卡紀錄另外匯出。' : '下面這些一次下載；薪資表、打卡紀錄另外匯出。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
             const SizedBox(height: 16),
             Card(
               clipBehavior: Clip.antiAlias,
               child: Column(children: [
-                row('rev', Icons.payments_outlined, '每日營收',
-                    '每天的收款、分類、來客；另有每月合計',
-                    onTap: () => _open(RevenueImportScreen(membership: _m))),
+                if (_rev)
+                  row('rev', Icons.payments_outlined, '每日營收',
+                      '每天的收款、分類、來客；另有每月合計',
+                      download: !_m.isManager,
+                      onTap: () => _m.isManager
+                          ? _open(RevenueImportScreen(membership: _m))
+                          : _save('rev', '還沒有營收可以匯出', _revenueFile)),
+                if (_pur)
                 row('pur', Icons.receipt_long_outlined, '進貨明細',
                     '最近兩年每一筆進貨，有沒有進項發票、成本算在哪個月；另有每月合計',
                     download: true, onTap: () => _run('pur', _exportPurchases)),
                 row('ledger', Icons.account_balance_wallet_outlined, _owner ? '支出、待匯款、廠商資料' : '廠商資料',
                     _owner ? '最近兩年每個月的支出、匯過的款，廠商的聯絡方式和帳號' : '廠商的聯絡方式、品項和帳號',
                     download: true, onTap: () => _run('ledger', _exportLedger)),
-                if (_owner)
+                if (_books)
                   row('books', Icons.summarize_outlined, '損益表', '全年、半年、一季，一個月一欄',
-                      onTap: () => _open(BooksReportScreen(membership: _m))),
-                if (_filesTax)
+                      onTap: () => _open(BooksReportScreen(membership: _acct!))),
+                if (_filesTax && _books)
                   row('tax', Icons.request_quote_outlined, '營業稅', '兩個月一期的銷項、進項，給會計師報稅用',
-                      onTap: () => _open(BooksReportScreen(membership: _m, tax: true))),
-                row('prod', Icons.inventory_2_outlined, '品項、最後盤點量、進貨單價',
-                    '庫存品項和最近的進貨單價',
-                    onTap: () => _open(ProductImportScreen(membership: _m))),
-                if (posStoreOf(context))
-                  row('pos', Icons.receipt_outlined, '點單', '每張單、每一樣、哪樣賣多少；選日期匯出',
-                      download: true, onTap: _exportPos)
-                else
-                  row('res', Icons.event_seat_outlined, '全部訂位', '每一組訂位（含已取消、未到）',
-                      onTap: () => _open(BookingImportScreen(membership: _m))),
-                row('shift', Icons.calendar_month_outlined, '班表',
-                    '最近一年每個月的班表，一個月一頁',
-                    download: true, onTap: () => _run('shift', _exportShifts)),
-                row('staff', Icons.badge_outlined, '員工名冊',
-                    '姓名、到職日、計薪方式與薪資（身分證、銀行帳號不匯出）',
-                    onTap: () => _open(StaffImportScreen(
-                        storeId: _m.storeId, storeName: _m.storeName))),
+                      onTap: () => _open(BooksReportScreen(membership: _acct!, tax: true))),
+                if (_m.isManager) ...[
+                  if (_m.sees('stock'))
+                    row('prod', Icons.inventory_2_outlined, '品項、最後盤點量、進貨單價',
+                        '庫存品項和最近的進貨單價',
+                        onTap: () => _open(ProductImportScreen(membership: _m))),
+                  if (_m.sees('reservations'))
+                    if (posStoreOf(context))
+                      row('pos', Icons.receipt_outlined, '點單', '每張單、每一樣、哪樣賣多少；選日期匯出',
+                          download: true, onTap: _exportPos)
+                    else
+                      row('res', Icons.event_seat_outlined, '全部訂位', '每一組訂位（含已取消、未到）',
+                          onTap: () => _open(BookingImportScreen(membership: _m))),
+                  if (_m.sees('schedule'))
+                    row('shift', Icons.calendar_month_outlined, '班表',
+                        '最近一年每個月的班表，一個月一頁',
+                        download: true, onTap: () => _run('shift', _exportShifts)),
+                  if (_m.sees('staff'))
+                    row('staff', Icons.badge_outlined, '員工名冊',
+                        '姓名、到職日、計薪方式與薪資（身分證、銀行帳號不匯出）',
+                        onTap: () => _open(StaffImportScreen(
+                            storeId: _m.storeId, storeName: _m.storeName))),
+                ],
               ]),
             ),
+            if (_books || _m.isManager) ...[
             const SizedBox(height: 16),
             Text('在各自那一頁匯出的',
                 style:
@@ -431,14 +467,17 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (_owner)
+                      if (_books)
                         const _Where('單月損益表', '總覽 → 本月損益 → 匯出損益表'),
-                      const _Where('薪資表', '班表 → 打卡・薪資（還沒開打卡的店叫「薪資」）→ ○ 月薪資 → 匯出薪資表（每個月一份）'),
-                      const _Where(
-                          '打卡紀錄', '班表 → 打卡・薪資 → 出勤管理 → 匯出 CSV（依法要保存 5 年）'),
+                      if (_m.sees('payroll'))
+                        const _Where('薪資表', '班表 → 打卡・薪資（還沒開打卡的店叫「薪資」）→ ○ 月薪資 → 匯出薪資表（每個月一份）'),
+                      if (_m.isManager)
+                        const _Where(
+                            '打卡紀錄', '班表 → 打卡・薪資 → 出勤管理 → 匯出 CSV（依法要保存 5 年）'),
                     ]),
               ),
             ),
+            ],
           ]),
     );
   }

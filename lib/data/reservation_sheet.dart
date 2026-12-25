@@ -18,7 +18,7 @@ List<Reservation> sheetReservations(List<Reservation> list) => [for (final r in 
 
 /// 末三碼「…678」；沒留電話、不到三個數字的回空字串
 String sheetPhoneTail(String phone) {
-  final d = phoneDigitsOf(phone);
+  final (d, _) = phoneParts(phone); // 分機不算在末三碼
   return d.length < 3 ? '' : '…${d.substring(d.length - 3)}';
 }
 
@@ -53,8 +53,8 @@ String reservationSheetHtml({
     final late = afterMidnightTag(day, r.time);
     body.write('<tr${r.time == last ? '' : ' class="t"'}><td class="time">${e(r.time)}${late == null ? '' : '<small>${e(late)}</small>'}</td>'
         '<td class="seat">${e(seat)}</td><td class="name">${e(r.name)}</td><td class="n">${r.party}</td>'
-        '<td class="tel"><span class="pt">${e(sheetPhoneTail(r.phone))}</span>${fullPhone ? '<span class="pf">${e(r.phone)}</span>' : ''}</td>'
-        '<td class="tag">${[for (final t in tags) t.contains('過敏') ? '<b class="al">${e(t)}</b>' : e(t)].join('・')}</td>'
+        '<td class="tel"><span class="pt">${e(sheetPhoneTail(r.phone))}</span>${fullPhone ? '<span class="pf">${e(phoneLabel(r.phone))}</span>' : ''}</td>'
+        '<td class="tag">${[for (final t in tags) isFoodAlert(t) ? '<b class="al">${e(t)}</b>' : e(t)].join('・')}</td>'
         '<td class="note">${note.contains('過敏') ? '<b>${e(note)}</b>' : e(note)}</td><td class="ck">${r.status == 'arrived' ? '已到' : '<i></i>'}</td></tr>');
     last = r.time;
   }

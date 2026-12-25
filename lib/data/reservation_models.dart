@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../config.dart';
 import 'models.dart' show isSameBizDay;
 import 'biz_cutoff.dart';
@@ -46,6 +48,7 @@ class ReservationSettings {
   // 店長也能停收今天、特殊日期可以只關幾個時段、客人自己改時間
   final int? webNoticeMinutes;
   final bool selfServiceSupported;
+  final String? updatedAtRaw; // 讀到的時候是哪一版；存的時候帶著，別人剛改過就不會蓋掉（B-15）
   const ReservationSettings({
     required this.storeId,
     required this.slug,
@@ -79,8 +82,10 @@ class ReservationSettings {
     this.todayOffSupported = false,
     this.webNoticeMinutes,
     this.selfServiceSupported = false,
+    this.updatedAtRaw,
   });
   factory ReservationSettings.fromRow(Map<String, dynamic> r) => ReservationSettings(
+        updatedAtRaw: r['updated_at'] as String?,
         storeId: r['store_id'] as String,
         slug: r['slug'] as String,
         enabled: r['enabled'] as bool? ?? true,
@@ -177,8 +182,9 @@ const reservationSearchMax = 60;
 /// 打的是電話（只有數字和 - ( ) + 空白，至少 3 個數字）就回數字，不是回 null
 String? reservationSearchDigits(String q) {
   final v = q.trim();
-  final d = v.replaceAll(RegExp(r'[^0-9]'), '');
-  return d.length >= 3 && RegExp(r'^[0-9\s\-+()]+$').hasMatch(v) ? d : null;
+  final d = phoneDigitsOf(v);
+  if (d.length < 3 || !RegExp(r'^[0-9\s\-+()]+$').hasMatch(v)) return null;
+  return v.startsWith('+') ? d.replaceFirst(RegExp(r'^8860?'), '0') : d; // 「+886 912」打到一半也找得到 0912
 }
 
 /// 找姓名用的 LIKE 樣式：「王先生」也找得到「王 先生」（中間的空白不管）；% _ \\ 是客人名字裡的字，不能當萬用字元
@@ -218,6 +224,60 @@ String? contactNoteI18nTooLong(Map<String, String> texts) {
     if (e.value.runes.length > 300) return e.key;
   }
   return null;
+}
+
+/// 「訂位設定」那一頁能改的每一欄，存進資料庫的樣子。
+/// 公休不在這裡：只在「營業時間與公休」改，一起送會把另一支手機剛設好的公休改回去（B-15）
+Map<String, Object?> bookingSettingsRow(ReservationSettings s) => {
+      'enabled': s.enabled,
+      'slot_times': s.slots,
+      'weekday_slot_times': weekdaySlotsRow(s.weekdaySlotTimes),
+      'same_day_cutoff': s.sameDayCutoff,
+      'web_notice_minutes': s.webNoticeMinutes,
+      'max_groups_per_day': s.maxGroupsPerDay,
+      'max_guests_per_day': s.maxGuestsPerDay,
+      'large_party_size': s.largePartySize,
+      'max_large_groups_per_day': s.maxLargePerDay,
+      'max_groups_per_slot': s.maxGroupsPerSlot,
+      'auto_noshow_minutes': s.autoNoshowMinutes,
+      'noshow_block_count': s.noshowBlockCount,
+      'web_burst_limit': s.webBurstLimit,
+      'max_party': s.maxParty,
+      'days_ahead': s.daysAhead,
+      'contact_note': (s.contactNote ?? '').trim().isEmpty ? null : s.contactNote!.trim(),
+      'contact_note_i18n': contactNoteI18nRow(s.contactNoteI18n ?? const {}),
+    };
+
+Map<String, List<String>> weekdaySlotsRow(Map<int, List<String>> m) => {for (final k in m.keys.toList()..sort()) '$k': m[k]!};
+
+/// 那一頁的欄位叫什麼（別人也改了同一欄時，要說得出是哪一欄）
+const bookingSettingsNames = {
+  'enabled': '開放線上訂位',
+  'slot_times': '訂位時段',
+  'weekday_slot_times': '依星期另設的時段',
+  'same_day_cutoff': '當天訂位截止',
+  'web_notice_minutes': '至少要多久前訂',
+  'max_groups_per_day': '每天最多幾組',
+  'max_guests_per_day': '每天最多幾位',
+  'large_party_size': '幾位以上算大桌',
+  'max_large_groups_per_day': '大桌每天幾組',
+  'max_groups_per_slot': '每個時段最多幾組',
+  'auto_noshow_minutes': '座位保留幾分鐘',
+  'noshow_block_count': '未到幾次不能訂',
+  'web_burst_limit': '10 分鐘內最多幾筆',
+  'max_party': '一組最多幾位',
+  'days_ahead': '可以訂幾天內',
+  'contact_note': '其他店家資訊',
+  'contact_note_i18n': '其他店家資訊（外語）',
+};
+
+/// 兩支手機都開著設定（B-15）：[was] 打開那時、[mine] 現在畫面上、[now] 資料庫現在存的。
+/// 只存自己改過的欄位；同一欄別人也改了、改的不一樣＝撞到，回那幾欄
+({Map<String, Object?> save, List<String> clash}) mergeSettings(
+    Map<String, Object?> was, Map<String, Object?> mine, Map<String, Object?> now) {
+  bool same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
+  final save = {for (final e in mine.entries) if (!same(e.value, was[e.key])) e.key: e.value};
+  return (save: save, clash: [for (final k in save.keys) if (!same(now[k], was[k]) && !same(now[k], save[k])) k]);
 }
 
 bool showBurstLimitField(ReservationSettings s, {required bool selfSignup}) => selfSignup && s.webBurstLimit != null;
@@ -422,7 +482,6 @@ String? reservationNoticeBody(String title, String? body, Reservation? r, {int? 
 }
 
 /// 前台工作台（公版店裡的公用帳號）上客人電話預設遮住（ChatGPT 驗收 ZG-08，老闆 2026-12-11 選「前台工作台」）：
-/// 「0912-345-678」→「0912-***-678」；按「打電話」照樣撥得出去
 /// 店家新增／改訂位時電話哪裡不對（GPT63B-13：後台可以存 0000000000，客人訂位頁會擋）：
 /// 不到 8 個數字、整串同一個數字。沒填回 null（電話可以不填）；跟原本一樣（舊資料）不擋。
 String? reservationPhoneProblem(String phone, {String? original}) {
@@ -434,15 +493,16 @@ String? reservationPhoneProblem(String phone, {String? original}) {
   return null;
 }
 
+/// 「0912-345-678」→「0912-***-678」；按「打電話」照樣撥得出去
 String maskPhone(String phone) {
-  final d = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  final d = phoneParts(phone).$1;
   if (d.length < 7) return d.isEmpty ? phone : '***';
   return '${d.substring(0, 4)}-***-${d.substring(d.length - 3)}';
 }
 
 /// 只留末 3 碼（GPT63D-16：公版兼職帳號看已取消的訂位）
 String phoneTail(String phone) {
-  final d = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  final d = phoneParts(phone).$1;
   return d.length < 3 ? '電話已隱藏' : '電話尾號 ${d.substring(d.length - 3)}';
 }
 
@@ -787,9 +847,68 @@ class GuestStats {
   const GuestStats(this.visits, this.noShows, this.profile);
 }
 
-String phoneDigitsOf(String phone) => phone.replaceAll(RegExp(r'[^0-9]'), '');
+/// 電話拆成（號碼, 分機）：都只留數字，台灣國碼 +886 換成 0 開頭；分機寫「#12」「轉 12」「分機 12」「ext 12」都認得。
+/// 跟資料庫 app.phone_key（ops 0369）同一套，要改兩邊一起改
+(String, String) phoneParts(String phone) {
+  final at = phone.indexOf(RegExp('[#＃轉分eE]'));
+  String digits(String s) => s.replaceAll(RegExp(r'[^0-9]'), '');
+  final base = digits(at < 0 ? phone : phone.substring(0, at));
+  return (
+    base.replaceFirstMapped(RegExp(r'^8860?([2-9][0-9]{7,8})$'), (m) => '0${m[1]}'),
+    at < 0 ? '' : digits(phone.substring(at)),
+  );
+}
+
+/// 拿來認同一位客人的電話：0912-345-678、+886 912 345 678 都是 0912345678（B-10）
+String phoneDigitsOf(String phone) {
+  final (d, ext) = phoneParts(phone);
+  return '$d$ext';
+}
+
+/// 給人看的電話：手機、台北市話加上「-」比較好唸，其他照客人留的
+String phoneLabel(String phone) {
+  final (d, ext) = phoneParts(phone);
+  if (!RegExp(r'^0[29]\d{8}$').hasMatch(d)) return phone.trim();
+  final (a, b) = d.startsWith('02') ? (2, 6) : (4, 7);
+  return '${d.substring(0, a)}-${d.substring(a, b)}-${d.substring(b)}${ext.isEmpty ? '' : ' #$ext'}';
+}
+
+/// 撥號連結：分機用「,」隔開（接通後停一下再按），不要黏在號碼後面；別國的號碼留著 +
+String phoneTelUrl(String phone) {
+  final (d, ext) = phoneParts(phone);
+  return 'tel:${phone.trimLeft().startsWith('+') && !d.startsWith('0') ? '+' : ''}$d${ext.isEmpty ? '' : ',$ext'}';
+}
 
 const guestTagPresets = ['VIP', '熟客', '吧台', '生日', '過敏', '素食', '不吃辣'];
+
+/// 上菜前一定要知道的：過敏、吃素、不吃什麼。排第一個、用紅字（B-05）。
+/// 訂位頁有英文、日文：備註也可能這樣寫（最後一段是日文的過敏、素食、純素）
+bool isFoodAlert(String t) => _foodAlert.hasMatch(t);
+final _foodAlert = RegExp(
+    r'(?<!無|沒|沒有)過敏|[全純吃奶蛋邊便辛]素|素食|蛋奶|不吃|不能吃|忌口|清真'
+    r'|(?<!no |without )allerg|vegetarian|vegan|gluten|halal|kosher'
+    r'|\u30A2\u30EC\u30EB\u30AE\u30FC|\u30D9\u30B8\u30BF\u30EA\u30A2\u30F3|\u30F4\u30A3\u30FC\u30AC\u30F3|\u30D3\u30FC\u30AC\u30F3',
+    caseSensitive: false);
+
+/// 這位客人的標籤、備註裡跟吃有關的
+List<String> foodAlertsOf(GuestProfile? p) =>
+    [for (final t in [...?p?.tags, if ((p?.note ?? '').trim().isNotEmpty) p!.note!.trim()]) if (isFoodAlert(t)) t];
+
+/// 這組訂位的：熟客資料裡的，加上客人這次在備註寫的
+List<String> bookingFoodAlerts(Reservation r, GuestProfile? p) {
+  final note = (r.note ?? '').trim();
+  return {...foodAlertsOf(p), if (isFoodAlert(note)) note}.toList();
+}
+
+/// 還沒入座、排的桌子坐不下的訂位：id → 那幾張桌一共幾個位子（B-09）。桌子不在清單裡的不猜
+Map<String, int> shortSeats(List<Reservation> all, List<ReservationTable> tables) {
+  final seats = {for (final t in tables) t.id: t.seats};
+  return {
+    for (final r in all)
+      if (r.active && r.seatedAt == null && r.tableIds.isNotEmpty && r.tableIds.every(seats.containsKey))
+        if (r.tableIds.fold<int>(0, (s, id) => s + seats[id]!) case final n when n < r.party) r.id: n,
+  };
+}
 
 
 /// 座位圖／時間軸點空白處：今天、點到現在或已經過去的時間（含之後 15 分鐘內）＝登記現場客（跟右下角「現場客」一樣），

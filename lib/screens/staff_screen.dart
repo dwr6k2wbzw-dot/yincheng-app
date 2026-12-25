@@ -15,6 +15,8 @@ import '../data/shift_links.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'staff_leave.dart';
+import 'staff_leave_todo.dart';
+import '../data/staff_leave_todo.dart';
 import '../widgets/copy_button.dart';
 import '../widgets/perm_switches.dart' show ManagerPayrollSwitch;
 import '../widgets/scroll_hides_fab.dart';
@@ -22,6 +24,7 @@ import 'attendance_manage_screen.dart' show StaffEditScreen, canViewStaffRate;
 import 'member_perms_screen.dart';
 import 'members_screen.dart';
 import 'staff_import_screen.dart';
+import 'store_owner_screen.dart';
 import '../widgets/read_only.dart';
 import '../widgets/settings_path.dart';
 
@@ -258,6 +261,10 @@ class _StaffScreenState extends State<StaffScreen> {
       final staff = await staffF;
       final pins = await pinsF;
       final exempt = await exemptF;
+      // 有人離職才讀「離職要處理的事」（ops 0369）
+      final todo = _canLeave && (staff?.any((s) => s.leaveDate != null) ?? false)
+          ? await repo.staffLeaveTodo(store).then<List<StaffLeaveTodo>?>((v) => v, onError: (_) => null)
+          : null;
       final settings = await settingsF;
       final rates = await ratesF;
       if (!mounted) return;
@@ -267,6 +274,7 @@ class _StaffScreenState extends State<StaffScreen> {
         _members = r[1] as List<MemberInfo>;
         _invites = r[2] as List<MemberInvite>;
         _staff = staff;
+        _leaveTodo = {for (final t in todo ?? const <StaffLeaveTodo>[]) t.personId: t};
         _pins = pins == null ? null : {for (final x in pins) x.personId: x};
         _exempt = exempt;
         _settings = settings;
@@ -1026,6 +1034,22 @@ class _StaffScreenState extends State<StaffScreen> {
   /// 修改身分、停權、重設密碼：只有老闆，對象不是自己也不是老闆
   bool _canManageMember(MemberInfo? m) => _isOwner && m != null && m.userId != _me && m.role != Role.owner;
 
+  /// 加他當老闆、把店交給他（ops 0372，公版）：在職的店長才行，正職、兼職要先改成店長
+  bool _canOffer(MemberInfo? m) => AppConfig.selfSignup && _canManageMember(m) && m!.active && m.role == Role.manager && !m.kiosk;
+  Widget _offerTile(BuildContext sheet) => ListTile(
+        key: const Key('staff-sheet-owner'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.storefront_outlined),
+        title: const Text('加他當老闆、把店交給他'),
+        subtitle: const Text('合夥、夫妻，或頂讓', style: TextStyle(fontSize: AppType.small)),
+        onTap: () => Navigator.pop(sheet, 'owner'),
+      );
+  Future<void> _openOwner(MemberInfo m) async {
+    await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => StoreOwnerScreen(membership: widget.membership, suggest: m.userId)));
+    if (mounted) await _loadAll();
+  }
+
   /// 公版：現在的薪資低於最低工資、或下一次調整後會低於（#17）。看不到薪資、已離職、停用的不提醒
   String? _wageNote(StaffEntry? s) {
     if (s == null || !s.canSeePay || !s.active || s.leaveDate != null) return null;
@@ -1273,6 +1297,10 @@ class _StaffScreenState extends State<StaffScreen> {
         ],
         // 有 App 帳號的：權限一句話（調過的橘色；老闆 2026-12-16「一個成員名單」）
         if (m != null && !gone && m.active) _permRow(m),
+        // 離職還沒處理的事（ops 0369，D-16）
+        if (_leaveTodo[p.id] case final t? when t.remind(bizToday()))
+          Text('離職還沒處理：${t.open.join('、')}',
+              key: Key('staff-leave-todo-${p.id}'), style: TextStyle(fontSize: AppType.small, color: AppColors.warn)),
         // 現在的薪資低於最低工資、或下一次調整後會低於（#17）
         if (!AppConfig.selfSignup)
           if (_wageNote(e) case final w?) Text(w, style: TextStyle(fontSize: AppType.small, color: AppColors.warn)),
@@ -1281,6 +1309,17 @@ class _StaffScreenState extends State<StaffScreen> {
       // 拖曳的順序還在存：先不開（存順序會一起送這個人的資料，同時改會被蓋掉；Codex P2）
       onTap: _reordering ? null : () => _openPerson(p),
     );
+  }
+
+  /// 離職要處理的事（ops 0369）：打勾之後名單上的提醒跟著變
+  Map<String, StaffLeaveTodo> _leaveTodo = const {};
+  Future<void> _showLeaveTodo(String personId) async {
+    final t = _leaveTodo[personId];
+    if (t == null) return;
+    final after = await showStaffLeaveTodo(context, t);
+    if (!mounted || identical(after, t)) return;
+    setState(() => _leaveTodo = {..._leaveTodo, personId: after});
+    _rev.value++;
   }
 
   Widget _sheetLabel(String t) => Padding(
@@ -1402,6 +1441,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   title: const Text('修改身分、停權、重設密碼'),
                   onTap: () => Navigator.pop(c, 'member'),
                 ),
+                if (_canOffer(m)) _offerTile(c),
               ],
             ],
             if (e != null) ...[
@@ -1438,7 +1478,18 @@ class _StaffScreenState extends State<StaffScreen> {
                       style: const TextStyle(fontSize: AppType.small)),
                   onTap: () => Navigator.pop(c, 'leave'),
                 )
-              else
+              else ...[
+                if (_leaveTodo[p.id] case final t?)
+                  ListTile(
+                    key: const Key('staff-sheet-leave-todo'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.checklist_outlined),
+                    title: const Text('離職要處理的事'),
+                    subtitle: Text(t.open.isEmpty ? '都處理好了' : '還沒處理：${t.open.join('、')}',
+                        style: TextStyle(fontSize: AppType.small, color: t.open.isEmpty ? null : AppColors.warn)),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pop(c, 'leave-todo'),
+                  ),
                 ListTile(
                   key: const Key('staff-sheet-rejoin'),
                   contentPadding: EdgeInsets.zero,
@@ -1449,6 +1500,7 @@ class _StaffScreenState extends State<StaffScreen> {
                       style: const TextStyle(fontSize: AppType.small)),
                   onTap: () => Navigator.pop(c, 'rejoin'),
                 ),
+              ],
             ],
           ]),
         ),
@@ -1465,6 +1517,8 @@ class _StaffScreenState extends State<StaffScreen> {
         await _invite(person: p);
       case 'member':
         if (m != null) await _editMember(m);
+      case 'owner':
+        if (m != null) await _openOwner(m);
       case 'perms':
         if (m != null) await _openMemberPerms(m);
       case 'leave':
@@ -1483,7 +1537,10 @@ class _StaffScreenState extends State<StaffScreen> {
               gone
                   ? '已離職${m != null && m.active ? '，App 帳號也停權了' : ''}；在右上角「已離職」找得到他'
                   : '已設定最後工作日，過了那天會從名單拿掉${m != null && m.active ? '、App 帳號自動停權' : ''}');
+          await _showLeaveTodo(p.id);
         }
+      case 'leave-todo':
+        await _showLeaveTodo(p.id);
       case 'rejoin':
         if (e == null) return;
         final ok = await rejoinStaff(context, membership: widget.membership, entry: e, person: p);
@@ -1572,6 +1629,7 @@ class _StaffScreenState extends State<StaffScreen> {
               title: Text(m.active ? '修改身分、停權、重設密碼' : '恢復權限'),
               onTap: () => Navigator.pop(c, 'member'),
             ),
+            if (_canOffer(m)) _offerTile(c),
           ],
         ]),
       ),
@@ -1580,6 +1638,8 @@ class _StaffScreenState extends State<StaffScreen> {
     switch (action) {
       case 'member':
         await _editMember(m);
+      case 'owner':
+        await _openOwner(m);
       case 'perms':
         await _openMemberPerms(m);
       case 'add':

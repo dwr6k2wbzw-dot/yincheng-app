@@ -1,3 +1,4 @@
+import '../config.dart';
 import 'models.dart';
 
 /// 打平自動算（ops 0207，老闆 2026-12-06「先手填，同時加標記再做自動算」）：
@@ -59,8 +60,13 @@ class BreakevenAuto {
   });
 }
 
-/// 舊版手填的「刷卡手續費」明細：算那個月的變動成本（[BreakevenMonth.cardFee]），不當一般支出、也不攤到下個月
-bool isManualCardFee(ExpenseItem e) => e.name.trim() == '刷卡手續費';
+/// 自己記的手續費叫這幾個名字：這個月有記，自動的那筆就不算，不會扣兩次。
+/// 公版畫面叫「收款手續費」，照銀行帳單自己記的人就會打這個名字（測試報告 C-02）；兩家店照舊只認「刷卡手續費」。
+/// 小燈也有一份（ops assistant/data.ts 的 summarizePl），要改一起改
+const manualCardFeeNames = AppConfig.selfSignup ? {'刷卡手續費', '收款手續費', '信用卡手續費'} : {'刷卡手續費'};
+
+/// 自己記的手續費明細：算那個月的變動成本（[BreakevenMonth.cardFee]），不當一般支出、也不攤到下個月
+bool isManualCardFee(ExpenseItem e) => manualCardFeeNames.contains(e.name.trim());
 
 /// 要看哪 3 個月：[now]（台北時間）這個月之前的 3 個完整月份，舊的在前
 List<DateTime> breakevenWindow(DateTime now) => [for (var i = 3; i >= 1; i--) DateTime(now.year, now.month - i)];

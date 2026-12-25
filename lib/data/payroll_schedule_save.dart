@@ -10,7 +10,7 @@ Future<void> savePayrollScheduleRow(
       days: row.payType == 'daily' ? fill.value : null,
       hours: row.payType == 'hourly' ? fill.value : null,
       bonus: row.bonus,
-      insurance: row.payType == 'daily' ? 0 : row.insurance,
+      insurance: row.insurance,
       deduction: row.deduction,
       extras: row.extras,
       lsa: !row.lsaApplies ? null : keepScheduleExtras(row) ? row.lsa : fill.lsa ?? row.lsa,

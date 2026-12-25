@@ -21,6 +21,10 @@ import '../widgets/special_leave_sheet.dart';
 import '../widgets/unsaved_guard.dart';
 import '../widgets/read_only.dart';
 import 'staff_leave.dart';
+import 'staff_leave_todo.dart';
+import '../data/shift_off_rules.dart' show dayText;
+import '../data/staff_leave_todo.dart' show nationalIdHint, staffPhoneHint;
+import '../widgets/hint_text_field.dart';
 import 'attendance_check_screen.dart';
 import 'attendance_screen.dart' show showAmendmentForm;
 import 'kiosk_screen.dart' show kioskIdPref;
@@ -1216,6 +1220,23 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     super.didChangeDependencies();
     _initial; // 開頁時記下原本的內容
     if (canViewStaffRate(context, widget.membership, widget.entry)) _rates ??= _repo.payRates(widget.entry.personId);
+    if (!_hoursAsked && _canEditHire && paidByHour(widget.entry)) _loadHours();
+  }
+
+  // 領時薪的人特休一天給幾小時（ops 0369）：改了馬上存，不用再按儲存
+  bool _hoursAsked = false, _hoursReady = false;
+  double? _leaveHours;
+  Future<void> _loadHours() async {
+    _hoursAsked = true;
+    try {
+      final all = await _repo.leaveDayHours(widget.membership.storeId);
+      if (all != null && mounted) {
+        setState(() {
+          _hoursReady = true;
+          _leaveHours = all[widget.entry.personId];
+        });
+      }
+    } catch (_) {} // 讀不到就不顯示這一列
   }
 
   @override
@@ -1494,9 +1515,9 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         if (_punchExempt != null) _punchExemptRow(),
         if (widget.pin != null && !(_punchExempt ?? false)) _pinRow(),
         const Divider(),
-        TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: '電話')),
+        HintTextField(controller: _phone, keyboardType: TextInputType.phone, label: '電話', hint: staffPhoneHint),
         TextField(controller: _ec, decoration: const InputDecoration(labelText: '緊急聯絡人')),
-        TextField(controller: _ep, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: '緊急聯絡電話')),
+        HintTextField(controller: _ep, keyboardType: TextInputType.phone, label: '緊急聯絡電話', hint: staffPhoneHint),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(_hire == null ? '到職日：未填' : '到職日：${DateFormat('yyyy/M/d').format(_hire!)}'),
@@ -1512,6 +1533,22 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                   if (d != null) setState(() => _hire = d);
                 },
         ),
+        if (_hoursReady)
+          ListTile(
+            key: const Key('staff-leave-hours'),
+            contentPadding: EdgeInsets.zero,
+            title: Text('特休一天給幾小時：${_leaveHours == null ? '還沒填' : '${dayText(_leaveHours!)} 小時'}'),
+            subtitle: Text(_leaveHours == null ? '他領時薪，沒填的話休特休不會算錢' : '他領時薪，休特休照這個時數算錢',
+                style: TextStyle(color: _leaveHours == null ? AppColors.warn : null)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _saving
+                ? null
+                : () async {
+                    final h = await askLeaveDayHours(context,
+                        storeId: widget.membership.storeId, personId: e.personId, name: e.name, now: _leaveHours);
+                    if (h != null && mounted) setState(() => _leaveHours = h);
+                  },
+          ),
         // 離職：一個入口（兩份實測 12/9）——選最後工作日，之後的班一起清掉、提醒停帳號
         if (!AppConfig.selfSignup && !_showLeave && _canEditHire && (widget.entry.active || leaveRemovesFromList))
           Align(
@@ -1523,10 +1560,10 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                   : () async {
                       final done = await showStaffLeaveFlow(context,
                           membership: widget.membership, entry: widget.entry, pin: widget.pin);
-                      if (done && context.mounted) {
-                        showMessage(context, '已設定離職');
-                        Navigator.pop(context);
-                      }
+                      if (!done || !context.mounted) return;
+                      showMessage(context, '已設定離職');
+                      await offerStaffLeaveTodo(context, widget.membership.storeId, widget.entry.personId);
+                      if (context.mounted) Navigator.pop(context);
                     },
               icon: const Icon(Icons.logout, size: 18),
               label: const Text('設定離職…'),
@@ -1549,7 +1586,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
           InfoLine(text: '身分證 ${e.nationalId ?? '未填'}', icon: Icons.badge_outlined),
           InfoLine(text: '帳號 ${e.bankCode ?? ''} ${e.bankAccount ?? '未填'}', icon: Icons.account_balance_outlined),
         ] else ...[
-          TextField(controller: _nid, decoration: const InputDecoration(labelText: '身分證字號')),
+          HintTextField(controller: _nid, label: '身分證字號', hint: nationalIdHint),
           TextField(controller: _bank, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '銀行代碼')),
           TextField(
               controller: _acct,

@@ -59,9 +59,9 @@ class StatementItem {
   String get source => '第 $page 頁・明細第 ${row - 1} 筆';
 
   StatementItem confirm(DateTime month, {
-    required DateTime? day, required String slip, required int amount,
+    required DateTime? day, required String slip, required int amount, DateTime? from,
   }) {
-    if (!_inPeriod(day, month)) {
+    if (day == null || !inBillPeriod(day, month, from)) {
       throw const FormatException('請對照原單，選擇本月的日期。跨月的單據請分開核對。');
     }
     if (amount.abs() > _largest) throw const FormatException('單筆金額過大，請確認單位是元。');
@@ -71,9 +71,9 @@ class StatementItem {
     );
   }
 
-  VendorCheckLine _line(DateTime month) {
+  VendorCheckLine _line(DateTime month, DateTime? from) {
     if (cents == null) throw const FormatException('請補上原單金額。');
-    final item = confirm(month, day: date, slip: number, amount: cents!);
+    final item = confirm(month, day: date, slip: number, amount: cents!, from: from);
     return VendorCheckLine(row: row, date: item.date!, number: item.number, cents: item.cents!);
   }
 }
@@ -206,7 +206,7 @@ class VendorStatement {
     for (final item in rows) {
       sum = sum == null || item.cents == null ? null : sum + item.cents!;
       try {
-        final line = item._line(period);
+        final line = item._line(period, current.from);
         lines.add({...line.toJson(), 'page': item.page});
         if (item.reviewed) continue;
         if (line.normalized.isEmpty) {

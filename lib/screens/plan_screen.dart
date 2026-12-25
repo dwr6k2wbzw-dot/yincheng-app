@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'add_branch_screen.dart';
 import 'export_center_screen.dart';
+import 'store_owner_screen.dart';
 
 /// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、每月費用怎麼算、條款。
 /// 線上綁卡（綠界信用卡定期定額）開放前（[selfPayOpen]），付款一律寫「寫信給我們開通」。
@@ -92,6 +93,23 @@ class _PlanScreenState extends State<PlanScreen> {
         _AiQuotaCard(storeId: widget.membership.storeId),
         const SizedBox(height: 16),
         if (!locked) ...[payment, const SizedBox(height: 16)],
+        // 老闆與移交（ops 0372，測試報告 F-11）：合夥、頂讓不用刪店重開
+        if (s.managed && !s.closing) ...[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              key: const Key('plan-owner'),
+              leading: const Icon(Icons.manage_accounts_outlined),
+              title: const Text('老闆與移交'),
+              subtitle: Text('加一位老闆（合夥、夫妻），或把店交給別人（頂讓）', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+              trailing: const Icon(Icons.chevron_right),
+              minTileHeight: 60,
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => StoreOwnerScreen(membership: widget.membership))),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(children: [
@@ -194,7 +212,8 @@ class _PriceCard extends StatelessWidget {
           if (formula != null) ...[
             const Divider(height: 24),
             // 店名選單也列了你不是老闆的店（例：在別人的店當正職）：那幾家不算月費，寫出來才對得起來（第四份報告 Q31）
-            _row('你是老闆的店：${s.storeCount} 家', formula, strong: true),
+            // 後來加的老闆不一定每一家都是（ops 0372）：寫這個帳號的店
+            _row('${s.canAddBranch ? '你是老闆的店' : '這個帳號的店'}：${s.storeCount} 家', formula, strong: true),
             if (notOwned.isNotEmpty)
               Text('${notOwned.map((m) => '「${m.storeName}」').join('')}你不是老闆，不算在這裡',
                   key: const Key('plan-not-owned'),
@@ -204,7 +223,10 @@ class _PriceCard extends StatelessWidget {
           Text('都已含營業稅；所有功能都包含在內。自己接的 AI、LINE 官方帳號，費用直接付給那家公司。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           // 新增分店（ops 0189，#48）：只能看的時候不能加
-          if (s.access == 'full') ...[
+          if (s.access == 'full' && !s.canAddBranch)
+            Text('要新增分店，請開這個帳號的老闆來加（月費算在他的方案裡）。',
+                key: const Key('plan-branch-holder'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5))
+          else if (s.access == 'full') ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () => Navigator.of(context)

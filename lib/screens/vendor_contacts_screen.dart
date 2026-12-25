@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/billing_day.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -12,6 +13,8 @@ import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
 import '../widgets/settings_path.dart';
+import '../widgets/stale_dialog.dart';
+import '../widgets/unsaved_guard.dart';
 
 /// 廠商資料（0076，老闆 2026-10-29）：進貨分頁的廠商通訊錄。
 /// 分「月結廠商」「其他廠商」兩類；只有老闆、店長看得到、能新增修改刪除（資料庫 RLS 也只允許這兩種角色）。
@@ -65,7 +68,9 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
     } catch (_) {}
     return (all: all, aliases: aliases, missing: missing);
   }
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _edit(VendorContact? v, {String? name}) async {
     final saved = await Navigator.push<bool>(
@@ -242,7 +247,7 @@ class _VendorCard extends StatelessWidget {
             ),
             if (aliases.isNotEmpty) fact('也叫做', aliases.join('、')),
             if (splitBillingDay(v.billingDay) case final b) ...[
-              if (b.closing.isNotEmpty) fact('結帳', b.closing),
+              if (b.closing.isNotEmpty) fact('結帳', v.closeDay == null ? b.closing : '${b.closing}（${v.closeDay! + 1} 號以後的貨算下個月）'),
               if (b.payDay != null) fact('付款', b.payDay! >= 31 ? '月底' : '下個月 ${b.payDay} 號'),
             ],
             if (v.contact.trim().isNotEmpty) fact('聯絡', v.contact.trim()),
@@ -305,6 +310,25 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   }
   late final _note = TextEditingController(text: widget.vendor?.note ?? '');
   bool _saving = false;
+  // 現在資料庫裡的那一份：廠商存好了、「也叫做」沒存進去再按一次時，拿剛存的（不然會說被別人改過、已經有同名的）
+  late VendorContact? _at = widget.vendor;
+
+  // 結帳日之後的貨算下個月的帳（C-20，公版、ops 0370）
+  late bool _nextBill = widget.vendor?.closeDay != null;
+  DateTime _nextFrom = bizMonth();
+  int? get _closeDay => billingCloseDay(_billing.text);
+  /// 要存的：結到幾號（空的＝月底結）、有沒有改到
+  ({int? day, bool changed}) get _close {
+    final day = _nextBill ? _closeDay : null;
+    return (day: day, changed: day != widget.vendor?.closeDay);
+  }
+
+  // 改到一半按返回先問（A-09）：打開時的內容
+  late final String _start = _snap();
+  String _snap() => [
+        _kind, _nextBill, _nextFrom, _newAliases.join(','), _removedAliases.length,
+        for (final c in [_name, _items, _contact, _bank, _account, _billing, _payDay, _note, _addAlias]) c.text,
+      ].join('|');
 
   // 也叫做（廠商名稱設定的「合併寫法」，ops 0166 kind alias）：在這裡一起管（重測 12/10：廠商資料、廠商名稱分兩個地方）
   List<VendorRule> _aliases = const [];
@@ -317,6 +341,8 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   void initState() {
     super.initState();
     _kind = widget.vendor?.kind ?? widget.kind;
+    _start; // 記下打開時的內容
+    _billing.addListener(() => setState(() {})); // 「26 號以後的貨」跟著結帳日變
   }
 
   @override
@@ -386,10 +412,11 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
     }
     setState(() => _saving = true);
     try {
-      await AppScope.of(context).repo.saveVendorContact(
+      _at = await AppScope.of(context).repo.saveVendorContact(
             widget.membership.storeId,
             VendorContact(
-              id: widget.vendor?.id,
+              id: _at?.id,
+              updatedAt: _at?.updatedAt,
               kind: _kind,
               name: _name.text,
               items: _items.text,
@@ -398,6 +425,8 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
               account: _account.text,
               note: _note.text,
               billingDay: _billingText,
+              closeDay: _close.day,
+              closeFrom: _close.changed ? _nextFrom : widget.vendor?.closeFrom,
             ),
           );
       if (!mounted) return;
@@ -412,6 +441,9 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
       if (!mounted) return;
       showMessage(context, '已儲存');
       Navigator.pop(context, true);
+    } on StaleWrite catch (st) {
+      if (mounted) setState(() => _saving = false);
+      if (mounted && await showStaleDialog(context, st, reloadLabel: '關掉重新打開') && mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       final msg = friendlyError(e);
@@ -434,10 +466,12 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
     );
     if (ok != true || !mounted) return;
     try {
-      await AppScope.of(context).repo.deleteVendorContact(widget.vendor!.id!);
+      await AppScope.of(context).repo.deleteVendorContact(_at!);
       if (!mounted) return;
       showMessage(context, '已刪除');
       Navigator.pop(context, true);
+    } on StaleWrite catch (st) {
+      if (mounted && await showStaleDialog(context, st, reloadLabel: '關掉重新打開') && mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
@@ -456,6 +490,42 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
           decoration: InputDecoration(labelText: required ? '$label（必填）' : label, hintText: hint, counterText: ''),
         ),
       );
+
+  /// 每月 25 號結帳的廠商：26 號以後的貨算下個月的帳（C-20）。結帳日寫得出幾號才有得選
+  Widget _nextBillSection() {
+    final day = _closeDay, was = widget.vendor;
+    if (!AppConfig.selfSignup || (was != null && !was.closeSupported) || (day == null && was?.closeDay == null)) {
+      return const SizedBox.shrink();
+    }
+    final close = _close, now = bizMonth();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SwitchListTile(
+          key: const Key('vendor-next-bill'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(day == null ? '結帳日以後的貨，算下個月的帳' : '${day + 1} 號以後的貨，算下個月的帳'),
+          subtitle: Text('帳務、待匯款、核對帳單都照這樣分。成本還是算在進貨那個月。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+          value: close.day != null,
+          onChanged: day == null ? null : (v) => setState(() => _nextBill = v),
+        ),
+        if (close.changed)
+          Row(children: [
+            Expanded(child: Text(close.day == null ? '從哪個月的貨開始改回照月份算' : '從哪個月的貨開始這樣算')),
+            DropdownButton<DateTime>(
+              key: const Key('vendor-next-bill-from'),
+              value: _nextFrom,
+              items: [
+                for (final d in [-1, 0, 1])
+                  if (DateTime(now.year, now.month + d) case final m) DropdownMenuItem(value: m, child: Text('${m.year == now.year ? '' : '${m.year} 年 '}${m.month} 月')),
+              ],
+              onChanged: (v) => setState(() => _nextFrom = v ?? _nextFrom),
+            ),
+          ]),
+      ]),
+    );
+  }
 
   /// 也叫做：進貨單、日報表上這家廠商的其他寫法，進貨分組、待匯款都當成同一家
   Widget _aliasSection() {
@@ -496,7 +566,7 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.vendor != null;
-    return Scaffold(
+    return UnsavedGuard(dirty: () => _snap() != _start, busy: _saving, child: Scaffold(
       appBar: AppBar(
         title: Text(editing ? '修改廠商' : '新增廠商'),
         actions: [
@@ -526,6 +596,7 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
         _field(_bank, '匯款銀行', hint: '例：台灣銀行 004', maxLength: 60),
         _field(_account, '匯款帳號', maxLength: 40, keyboard: TextInputType.text),
         _field(_billing, '結帳日（選填）', hint: '例：每月 25 號、月底', maxLength: billingClosingMax),
+        _nextBillSection(),
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: NumberField(
@@ -555,6 +626,6 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
         Text('只有老闆、店長看得到廠商資料（含匯款帳號）。',
             textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
       ]),
-    );
+    ));
   }
 }

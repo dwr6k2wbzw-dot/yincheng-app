@@ -18,6 +18,7 @@ import '../data/purchase_items_math.dart';
 import '../data/purchase_slip.dart';
 import '../data/purchase_review.dart';
 import '../data/repository.dart';
+import '../data/stock_math.dart' show fmtReceiveQty;
 import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../services/slip_scan.dart';
@@ -29,6 +30,7 @@ import '../widgets/photo_thumb.dart';
 import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
+import '../data/vendor_check.dart' show billPeriod;
 import '../data/vendor_check_service.dart';
 import 'slip_items_review.dart';
 import 'stock_receive_screen.dart';
@@ -803,6 +805,7 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
           photoPath: p.photoPath ?? f.photoPath, // 核銷後照片縮圖要留著（Codex 審查）
           periodMonth: f.periodMonth ?? p.periodMonth,
           nextMonth: p.nextMonth, // 成本算到下個月的記號也要留著（0187，Codex P2）
+          billMonth: p.billMonth,
           costMonthKnown: p.costMonthKnown,
           updatedAtRaw: fresh?.updatedAtRaw,
         );
@@ -956,6 +959,7 @@ class _PurchaseTile extends StatelessWidget {
                       '${DateFormat('M/d').format(p.purchaseDate)}・$categoryName'
                       '${p.paidBy != 'petty_cash' ? '' : '・${tags[p.id]?.tag ?? '現金'}'}${p.noReceipt ? '・$_noReceiptWord' : ''}'
                       '${p.nextMonth && p.counted ? '・算到 ${p.costMonth.month} 月成本' : ''}'
+                      '${p.billMonth != null && p.counted ? '・貨款算 ${p.billMonth!.month} 月' : ''}'
                       '${!synced ? '' : p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
                       style: TextStyle(
                           color: AppColors.muted, fontSize: AppType.small),
@@ -1007,12 +1011,18 @@ class PurchaseFormScreen extends StatefulWidget {
     this.initialDate,
     this.initialAmount,
     this.initialLineId,
+    this.billMonth,
     this.forVendor,
+    this.vendorBillFrom,
+    this.vendorBillTo,
   });
   final Membership membership;
 
   /// 廠商核對頁按「新增進貨」：廠商先填好，日期先放在正在核對的那個月（照送貨單改）
   final (String, DateTime)? forVendor;
+
+  /// 那家廠商這一期從哪天的單子開始、到哪天（設了每月結到幾號才有；ops 0370）
+  final DateTime? vendorBillFrom, vendorBillTo;
 
   /// 廠商核對頁只帶入待補登的資料，仍由人確認收貨、選類別、存進貨。
   final String? initialVendor;
@@ -1020,6 +1030,9 @@ class PurchaseFormScreen extends StatefulWidget {
   final DateTime? initialDate;
   final double? initialAmount;
   final String? initialLineId;
+
+  /// 從對帳補登：這張單算哪個月的帳（結帳日之後的單子算下個月；ops 0370）。空的＝日期那個月
+  final DateTime? billMonth;
 
   /// 修改既有的 App 暫記（null＝新增）
   final Purchase? editing;
@@ -1216,7 +1229,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   // 成本算到下個月的，進項也算在下個月（資料庫 pl_month_settings 同一套），照那個月的課稅方式（GPT CR-AC-13）
   DateTime get _costMonth {
     final d = _date ?? DateTime.now();
-    return DateTime(d.year, d.month + (widget.editing?.nextMonth == true ? 1 : 0));
+    return DateTime(d.year, d.month + (widget.editing?.nextMonth == true && !_shiftDropped ? 1 : 0));
+  }
+
+  /// 標了「成本算到下個月」，日期卻改到別的月份：那個記號會拿掉，成本就算在新的那個月（ops 0369；
+  /// 原本記號還在，11 月底的貨改成 12/1，成本會跑到 1 月，C-06）
+  bool get _shiftDropped {
+    final e = widget.editing, d = _date;
+    return e != null && e.nextMonth && d != null && (d.year != e.bookMonth.year || d.month != e.bookMonth.month);
   }
 
   /// 這筆進貨那個月是一般營業人才顯示（還沒讀到那個月＝先不顯示，讀到再出來）
@@ -1318,8 +1338,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   void _fillForVendor() {
     final (vendor, month) = widget.forVendor!;
     _vendor.text = vendor;
-    // 今天不在那個月：放月底，忘了改也不會記到別的月份
-    if (_date!.year != month.year || _date!.month != month.month) _date = DateTime(month.year, month.month + 1, 0);
+    // 今天不在那一期：放最後一天（月底，或廠商的結帳日），忘了改也不會記到別期的帳
+    final p = billPeriod(month, widget.vendorBillFrom, widget.vendorBillTo);
+    if (_date!.isBefore(p.from) || _date!.isAfter(p.to)) _date = p.to;
   }
 
   void _fillCheckDraft() {
@@ -2204,6 +2225,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (date.isBefore(DateTime(2025)) || !date.isBefore(DateTime(today.year, today.month + 2))) {
       throw const VendorCheckException('這張單的日期不在可登記的範圍內，請先確認帳期。');
     }
+    final month = widget.billMonth ?? DateTime(date.year, date.month);
     if (_date!.month != date.month || _date!.year != date.year ||
         _paidBy != 'vendor' ||
         (_vendor.text.trim() != vendor && normalizeVendorName(_vendor.text, _rules) != vendor)) {
@@ -2215,7 +2237,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       throw const VendorCheckException('補登的日期、金額和單號要與原單相同。有差異請回核對頁確認。');
     }
     final check = await VendorCheckService(
-      membership: widget.membership, month: date, repo: AppScope.of(context).repo,
+      membership: widget.membership, month: month, repo: AppScope.of(context).repo,
     ).load(vendor);
     if (!currentPurchaseSource(check, line, date, widget.initialSlipNo, (original * 100).round())) {
       throw const VendorCheckException('單據已變更、已核對或鎖帳。請回核對頁確認最新資料。');
@@ -2223,6 +2245,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _checkVersion = {
       'vendor': vendor, 'line': line,
       'revision': check.revision, 'snapshot': check.snapshot,
+      if (month != DateTime(date.year, date.month)) 'bill_month': DateFormat('yyyy-MM-dd').format(month),
     };
     final row = duplicateCheckPurchase(check, _date!, _slipNo.text.trim(), (amount * 100).round());
     if (row == null) return null;
@@ -2507,7 +2530,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           return;
         }
         final feedback = widget.editing != null
-            ? '已修改'
+            ? '已修改${_shiftDropped ? '，成本算在 ${_costMonth.month} 月' : ''}'
             : _receive && rows.isEmpty
                 ? '已記${isReturn ? '退貨' : '進貨'} ${ntdExact(raw)}，未登庫存'
                 : '已新增';
@@ -2689,6 +2712,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     }
                   },
                 ),
+                if (widget.editing?.nextMonth == true)
+                  Text(
+                      _shiftDropped
+                          ? '日期換了月份，成本也算在 ${_costMonth.month} 月（原本標的「算到下個月」會拿掉）'
+                          : '成本算在 ${_costMonth.month} 月（標了「算到下個月」）',
+                      key: const Key('purchase-cost-month'),
+                      style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.45)),
                 const SizedBox(height: 8),
                 ..._vendorAndCategory(category: [
                 DropdownButtonFormField<String>(
@@ -2848,6 +2878,15 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   if (_items.isEmpty)
                     Text('只填總額會記帳，不會入庫。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ],
+                // 已經有品項的單：看得到買了什麼（F-06）。品項可能已經入庫，不在這裡改
+                if (AppConfig.selfSignup && widget.editing != null && _hadItems) ...[
+                  const SizedBox(height: 14),
+                  Text('這張單的品項', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: AppFont.label)),
+                  const SizedBox(height: 4),
+                  PurchaseItemsView(key: const Key('purchase-items'), items: _items, isReturn: _isReturn),
+                  Text('品項不能在這裡改。數量打錯，請刪掉這筆重新登記，入庫的數量會跟著扣回來。',
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
                 ],
                 const SizedBox(height: 8),
                 SwitchListTile(

@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/unsaved_guard.dart';
 
 /// 打卡設定（ops 0163，公版；只有老闆能改）：開不開放打卡、跟班表差幾分鐘算異常、
 /// 異常從哪天起列、補登幾次後要老闆核准、店長看不看得到薪資。改了會記在出勤異動紀錄。
@@ -157,7 +158,8 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final d = _draft;
-    final body = _body(d);
+    // 改到一半按返回先問（A-09）
+    final body = UnsavedGuard(dirty: () => _canEdit && _dirty, busy: _busy, child: _body(d));
     if (widget.embedded) return body;
     return Scaffold(appBar: AppBar(title: const Text('打卡設定')), body: body);
   }

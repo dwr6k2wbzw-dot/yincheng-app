@@ -74,14 +74,18 @@ class MonthBooks {
   double? get rentBase => summary == null
       ? fixed.rent
       : rentBaseOf(rate: rentBar, month: month, barRevenue: barRevenue, manual: fixed.rent);
-  /// 人事基底：手動填的優先，沒填就用薪資預估（老闆 2026-11-18）
-  double? get payrollBase => fixed.payroll ?? payrollEst?.autoBase;
+  /// 人事基底：手動填的優先，沒填就用薪資預估（老闆 2026-11-18）。
+  /// 公版：一個算得到薪水的人都沒有＝還沒填，不當成 0 元（測試報告 C-10：損益看起來多賺，也沒有提醒）
+  double? get payrollBase => fixed.payroll ?? (nobodyPaid ? null : payrollEst?.autoBase);
+  /// 沒手動填、薪資預估裡也沒有半個算得到的人（還沒建員工、或都還沒填薪水）
+  bool get nobodyPaid => AppConfig.selfSignup && fixed.payroll == null && (payrollEst?.nobody ?? false);
   /// 人事基底是自動帶入的（沒手動填）
   bool get payrollAuto => fixed.payroll == null && payrollEst != null;
   /// 人事基底是自動帶入、但預估不完整時的提醒（Codex P2：缺薪資資料的人不能悄悄算 0）
   /// 開了帳務權限的店長看不到自己的薪水：合計少他那一份，損益會偏高，要說清楚（GPT CR-AC-20）
   String? get payrollAutoNote {
     if (!payrollAuto) return null;
+    if (nobodyPaid) return payrollEst!.missingNames.isEmpty ? null : '${payrollEst!.missingNames.join('、')} 還沒填薪水';
     final parts = [
       if (payrollEst!.hasHidden) '不含你自己的薪資，損益會比實際高',
       if (!payrollEst!.published && payrollEst!.incompleteNote != null) payrollEst!.incompleteNote!,
@@ -99,8 +103,8 @@ class MonthBooks {
   double get rentFromExpenses => itemsOf('rent') + recurringOf('rent');
   double recurringOf(String category) =>
       recurring.where((e) => e.category == category).fold(0.0, (a, e) => a + e.amountFor(month));
-  /// 這個月有沒有舊版手動輸入的「刷卡手續費」明細（0037 舊 UI 可能已輸入過）
-  bool get hasManualCardFee => _handEntered(const {'刷卡手續費'});
+  /// 這個月有沒有自己記一筆手續費（0037 舊 UI 可能已輸入過；公版自己記「收款手續費」也算）
+  bool get hasManualCardFee => _handEntered(manualCardFeeNames);
   /// 這個月自己記了這幾個名字的支出：這個月記的、每月固定的（這個月有金額）都算
   /// （原本只看這個月記的，每月固定的「外送抽成」會跟自動算的重複扣；GPT CR-AC-14）
   bool _handEntered(Set<String> names) =>
@@ -108,12 +112,21 @@ class MonthBooks {
       recurring.any((e) => names.contains(e.name.trim()) && e.amountFor(month) != 0);
   /// 當月刷卡手續費＝刷卡金額 × 費率（歸雜項）。
   /// 若該月已有手動輸入的「刷卡手續費」明細，則自動費用不計（避免與舊資料重複計算）。
-  double cardFee(MonthlySummary s) => hasManualCardFee ? 0 : s.card * cardFeeRate;
+  /// 有填自己費率的那幾種（ops 0370）照每天存好的算，其他照共用的費率。
+  double cardFee(MonthlySummary s) => hasManualCardFee ? 0 : (s.card - s.cardOwn) * cardFeeRate + s.cardFee;
   /// 外送平台抽成（ops 0237，公版：每天照當時的抽成 % 算好的合計）。
   /// 這個月已經手動記了「外送抽成／外送平台抽成」的支出，就不再自動算（避免重複）
   bool get hasManualDeliveryFee => _handEntered(const {'外送抽成', '外送平台抽成'});
   /// 公版叫「收款手續費」：照費率扣的不只信用卡，行動支付這類算在同一格的也算（BIZ-1218 #14）；兩家店照舊
   String get cardFeeName => AppConfig.selfSignup ? '收款手續費' : '刷卡手續費';
+  /// 「× 2%」那一段：有的收款方式填了自己的費率時，兩邊分開寫（ops 0370）
+  String cardFeeHow(MonthlySummary s, String shared) {
+    final base = cardFeeDetail(s) ?? '刷卡 ${ntd(s.card)}';
+    return s.cardOwn == 0
+        ? '$base × $shared%'
+        : '$base；自己填費率的 ${ntd(s.cardOwn)} 收 ${ntd(s.cardFee)}，其他 ${ntd(s.card - s.cardOwn)} × $shared%';
+  }
+
   /// 收款手續費是哪幾個收款方式各收多少：「信用卡 0、行動支付 $30,000」（公版、有自己的收款方式才有）
   String? cardFeeDetail(MonthlySummary s) {
     if (!AppConfig.selfSignup || !lineSet.inUse || s.lineAmounts == null) return null;
@@ -121,6 +134,17 @@ class MonthBooks {
     return ls.isEmpty ? null : ls.join('、');
   }
   double deliveryFee(MonthlySummary s) => hasManualDeliveryFee ? 0 : s.deliveryFee;
+  /// 有外送收入、抽成卻沒扣到（公版；測試報告 C-09：損益偏高、完全沒提醒）：還沒填 % 的收了多少；
+  /// 都填了、以前的日子還沒重算的（[rateSet]）。自己記了抽成、抽成填 0＝沒有問題
+  ({double amount, bool rateSet})? deliveryNotDeducted(MonthlySummary s) {
+    if (!AppConfig.selfSignup || !lineSet.inUse || s.lineAmounts == null || hasManualDeliveryFee) return null;
+    double got(bool Function(double? rate) where) =>
+        [for (final l in lineSet.pay) if (l.isDelivery && where(l.feeRate)) s.lineAmounts![l.id] ?? 0].fold(0.0, (a, b) => a + b);
+    final blank = got((r) => r == null);
+    if (blank > 0) return (amount: blank, rateSet: false);
+    final old = s.deliveryFee == 0 ? got((r) => (r ?? 0) > 0) : 0.0;
+    return old > 0 ? (amount: old, rateSet: true) : null;
+  }
   /// 現金短收（正＝少了、要扣；負＝溢收）：只算有填實點現金的日子（ops 0237，公版）
   double cashShort(MonthlySummary s) => -s.cashDiff;
   /// 自動進雜項的：刷卡手續費＋外送抽成＋現金短收（溢收是負的）
@@ -135,6 +159,8 @@ class MonthBooks {
         if (rentBase == null && rentFromExpenses == 0) '尚未輸入租金',
         if (payrollBase == null) '尚未輸入人事',
         if (payrollAutoNote != null) '人事預估不完整：$payrollAutoNote',
+        if (summary != null)
+          if (deliveryNotDeducted(summary!) case final x?) '外送平台收了 ${ntd(x.amount)}，抽成${x.rateSet ? '還沒重算' : '還沒填 %'}，沒有扣',
       ];
 
   /// 匯出用的營業稅那幾列（ops 0288，公版有設課稅方式、稅率不是 0 才有）

@@ -146,7 +146,7 @@ void main() {
     test('桌號、過敏、備註、到了沒；客人打的字不會變成標籤', () {
       final h = html();
       expect(h, contains('<td class="seat">A1、A2</td>'));
-      expect(h, contains('VIP・<b class="al">過敏</b>・不吃花生'));
+      expect(h, contains('VIP・<b class="al">過敏</b>・<b class="al">不吃花生</b>'), reason: '跟吃有關的一律標出來（第 7 批 B-05）');
       expect(h, contains('&lt;b&gt;靠窗&lt;&#47;b&gt;・客人想改 5 位，還沒回'));
       expect(h, contains('>已到</td>'));
       expect(h, contains('英文客人'));

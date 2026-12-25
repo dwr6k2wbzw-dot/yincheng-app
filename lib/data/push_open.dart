@@ -9,8 +9,10 @@ final _uuid = RegExp(
 /// ops 0320 多：community 掌櫃商圈（有新私訊、本店貼文有新留言）；ops 0359 多 &view=help（同區有店家缺人）、local（週報）
 /// ops 0342 多：ledger 帳務那個月（&day=；月結廠商的進貨變了，要重新核對）
 /// ops 0367 多：payslip 我的薪資單、attendance 出勤管理（補登、加班等你核准）
+/// ops 0372 多：owner 老闆與移交（有人回覆了；被邀請的店長＝打開 App 就會問）、openapi 開放平台（金鑰快到期）
 const pushOpenTargets = {
-  'schedule', 'reminders', 'payables', 'docs', 'reservations', 'plan', 'overview', 'community', 'ledger', 'payslip', 'attendance'
+  'schedule', 'reminders', 'payables', 'docs', 'reservations', 'plan', 'overview', 'community', 'ledger', 'payslip', 'attendance',
+  'owner', 'openapi'
 };
 
 /// 通知要打開的店；不是點通知打開的回 null
@@ -45,6 +47,10 @@ String pushOpenTab(Uri u) {
       return 'push:payslip';
     case 'attendance':
       return 'push:attendance';
+    case 'owner':
+      return 'push:owner';
+    case 'openapi':
+      return 'push:openapi';
     case 'community':
       final view = u.queryParameters['view'];
       return view == 'help' || view == 'local' ? 'push:community:$view' : 'push:community';
@@ -76,6 +82,7 @@ const pushKindInfo = <String, PushKindInfo>{
   'payables': PushKindInfo('待匯款提醒', '薪資、廠商、租金等款項到期前 3 天，早上 9 點多提醒；核對過的廠商進貨金額變了，也會通知你重新核對。'),
   'document': PushKindInfo('文件快到期', '合約、保險等文件快到期（你看得到的那幾份）。'),
   'trial': PushKindInfo('試用快到期', '試用剩 7 天、3 天、1 天那天各提醒一次。'),
+  'account': PushKindInfo('店的帳號', '加老闆、移交有人回覆，開放平台的金鑰快到期時。'),
   'community': PushKindInfo('掌燈商圈', '有人邀請你、接受邀請、傳訊息、留言或回覆你，還有同區的店三天內缺人（預設關；通知不寫店名和內容）。'),
 };
 

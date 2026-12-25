@@ -6,6 +6,7 @@ import '../services/clock.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'number_field.dart';
+import 'pos_dialogs.dart' show PosPickupDays;
 import 'time_picker24.dart';
 
 /// 改成什麼（每一格都帶，沒改的照原本）
@@ -56,7 +57,7 @@ class _PosOrderInfoSheetState extends State<PosOrderInfoSheet> {
   Future<void> _pickTime() async {
     final now = DateTime.now();
     final t = await pickTime24(context, TimeOfDay.fromDateTime(toTaipei(_pickup ?? posPickupAfter(now, 15))), help: '客人幾點來拿');
-    if (t != null && mounted) setState(() => _pickup = posPickupClock(DateTime.now(), t.hour, t.minute));
+    if (t != null && mounted) setState(() => _pickup = posPickupClock(DateTime.now(), t.hour, t.minute, was: _pickup));
   }
 
   @override
@@ -112,6 +113,10 @@ class _PosOrderInfoSheetState extends State<PosOrderInfoSheet> {
           if (_pickup != null)
             TextButton(key: const Key('pos-info-pickup-clear'), onPressed: () => setState(() => _pickup = null), child: const Text('現在就做')),
         ]),
+        if (_pickup case final at?) ...[
+          const SizedBox(height: 8),
+          PosPickupDays(value: at, onChanged: (v) => setState(() => _pickup = v)),
+        ],
         const SizedBox(height: 14),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(

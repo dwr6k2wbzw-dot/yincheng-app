@@ -16,19 +16,23 @@ export '../data/booked_impact.dart';
 /// 店家的改動讓已經訂好的客人落空（改公休、縮短營業時間、刪時段、包場；2026-12-23 測試報告 B-14、B-22）：
 /// 列出是哪幾組，選「全部取消、通知客人」或「訂位留著」。
 class BookedChoice {
-  const BookedChoice([this.cancel = const [], this.note]);
+  const BookedChoice([this.cancel = const [], this.note, this.asked = const {}]);
 
   /// 要取消的（空的＝訂位都留著）
   final List<Reservation> cancel;
 
   /// 想跟客人說的話（寫進信裡）
   final String? note;
+
+  /// 問的時候列出來的是哪幾組；null＝那時候讀不到訂位
+  final Set<String>? asked;
 }
 
 /// 改之前、之後的規則比一比，有客人會落空才問。回 null＝店家按了「回去」，不要存。
 /// 讀不到訂位時講清楚再讓他決定（不能默默當成沒有；GPT CR-BK-32）。
+/// [was]＝剛剛已經問過的（存的時候別台又改了設定，要再算一次）：會落空的還是那幾組就照剛剛選的，名單變了再問一次（Codex P1）
 Future<BookedChoice?> askBookedImpact(BuildContext context, Repository repo, String storeId,
-    {required OpenPlan before, required OpenPlan after, required String what}) async {
+    {required OpenPlan before, required OpenPlan after, required String what, BookedChoice? was}) async {
   final today = bizToday();
   final List<Reservation> hit;
   final bool dayOff;
@@ -39,12 +43,16 @@ Future<BookedChoice?> askBookedImpact(BuildContext context, Repository repo, Str
     hit = bookedImpact(r[0] as List<Reservation>, before: before, after: after, special: special, taipeiWallNow: taipeiNow());
     dayOff = hit.any((x) => after.closed.contains(x.date.weekday) && !special.any((d) => sameDay(d.day, x.date)));
   } catch (_) {
+    if (was != null && was.asked == null) return was;
     if (!context.mounted) return null;
-    return await askUnknownBookings(context, what: what) ? const BookedChoice() : null;
+    return await askUnknownBookings(context, what: what) ? const BookedChoice([], null, null) : null;
   }
   if (hit.isEmpty) return const BookedChoice();
+  final ids = {for (final r in hit) r.id};
+  if (was?.asked case final a? when a.length == ids.length && a.containsAll(ids)) return was;
   if (!context.mounted) return null;
-  return askBooked(context, hit, what: what, dayOff: dayOff);
+  final c = await askBooked(context, hit, what: was == null ? what : '剛剛別台也改了設定，會影響的客人不一樣了。$what', dayOff: dayOff);
+  return c == null ? null : BookedChoice(c.cancel, c.note, ids);
 }
 
 /// 這幾天要設成不開放：那幾天已經訂好的全部都算。[why]＝「不開放訂位」「公休」。
@@ -124,7 +132,7 @@ class BookedList extends StatelessWidget {
                     [
                       if (afterMidnightTag(r.date, r.time) case final t?) t,
                       if (why[r.id] case final w?) w else if ((r.email ?? '').isEmpty) '沒有 Email',
-                      r.phone.trim().isEmpty ? '沒留電話' : r.phone,
+                      r.phone.trim().isEmpty ? '沒留電話' : phoneLabel(r.phone),
                     ].join('・'),
                     style: muted),
               ]),
@@ -134,7 +142,7 @@ class BookedList extends StatelessWidget {
             IconButton(
               tooltip: '打電話給 ${r.name}',
               icon: Icon(Icons.call_outlined, color: AppColors.primary),
-              onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
+              onPressed: () => openExternal(phoneTelUrl(r.phone)),
             ),
         ]),
       ],

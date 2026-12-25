@@ -369,7 +369,8 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
     if (member == null || storeReadOnly(context)) return;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => PurchaseFormScreen(membership: member, forVendor: (widget.vendor, widget.month)),
+        builder: (_) => PurchaseFormScreen(
+            membership: member, forVendor: (widget.vendor, widget.month), vendorBillFrom: _check?.from, vendorBillTo: _check?.to),
       ),
     );
     if (saved == true) await _purchasesChanged();
@@ -558,6 +559,13 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
 
   TextStyle get _muted => TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45);
 
+  /// 「（11/26～12/25 的貨）」：設了每月結到幾號的廠商才寫（ops 0370）
+  String _periodText(VendorCheck v) {
+    if (v.from == null && v.to == null) return '';
+    final p = billPeriod(widget.month, v.from, v.to);
+    return '（${p.from.month}/${p.from.day}～${p.to.month}/${p.to.day} 的貨）';
+  }
+
   Widget _body(VendorCheck v) {
     final match = VendorBillMatch.of(v);
     final seen = v.rows.where((r) => _seen(v, match, r)).length;
@@ -571,7 +579,8 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
           Text(
-            '${widget.month.month} 月的帳，${DateTime(widget.month.year, widget.month.month + 1).month} 月付',
+            '${widget.month.month} 月的帳${_periodText(v)}，${DateTime(widget.month.year, widget.month.month + 1).month} 月付',
+            key: const Key('bill-period'),
             style: _muted,
           ),
           const SizedBox(height: 10),

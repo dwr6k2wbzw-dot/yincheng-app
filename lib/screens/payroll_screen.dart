@@ -22,6 +22,7 @@ import 'attendance_manage_screen.dart' show StaffEditScreen, canEditStaffRate;
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'payroll_settings_screen.dart';
 import 'payables_screen.dart';
+import 'staff_leave_todo.dart' show askLeaveDayHours;
 import '../services/payroll_export.dart' as px;
 import '../services/pl_export.dart' as pl;
 import '../widgets/month_lock_bar.dart';
@@ -56,9 +57,9 @@ class PayrollScreen extends StatefulWidget {
 
 String _n(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(v * 10 % 1 == 0 ? 1 : 2);
 
-/// 勞健保試算（修改清單 #59）：員工資料填的投保級距；沒填的月薪制照月薪推級距；日薪制不扣勞健保
+/// 勞健保試算（修改清單 #59）：員工資料填的投保級距；沒填的月薪制照月薪推級距；兩家店的日薪不扣勞健保
 InsuranceCalc? insuranceCalcFor(DateTime month, PayrollRow r, double? insured) {
-  if (r.payType == 'daily') return null;
+  if (!insuredPayType(r.payType)) return null;
   return calcInsurance(month, insured ?? (r.payType == 'monthly' ? r.baseAmount : null), fullTime: r.kind == 'full');
 }
 
@@ -368,6 +369,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
     );
   }
 
+  Future<void> _askLeaveHours(PayrollEstimateRow r) async {
+    final h = await askLeaveDayHours(context, storeId: _store, personId: r.personId, name: r.name);
+    if (h != null && mounted) _reload();
+  }
+
   /// 只讀取排班草稿已排的工時，與薪資草稿及主班表分開。未設定的時間不當作完整金額。
   Future<void> _planPreview(_MonthData d) async {
     final plan = d.plan;
@@ -447,7 +453,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               _basis,
               if (untimed > 0) '有 $untimed 班沒設時間，這些班不會算進時數。',
               if (d.plan != null) '${month.month} 月另有排班草稿，尚未算入。只使用主班表，包含尚未公布的修改。',
-              if (again) '會更新薪資和計薪方式。計薪方式沒變時，保留手動調整的時數、天數、加給和獎金。日薪不扣勞健保。',
+              if (again) '會更新薪資和計薪方式。計薪方式沒變時，保留手動調整的時數、天數、加給和獎金。${AppConfig.selfSignup ? '' : '日薪不扣勞健保。'}',
               if (_overtimeChange(d) case final message?) message,
               for (final c in switches) _typeChange(c),
               if (AppConfig.selfSignup && again)
@@ -649,6 +655,24 @@ class _PayrollScreenState extends State<PayrollScreen> {
               label: const Text('設定班的時間'),
             ),
           ),
+        // 領時薪、劃了特休，還沒填一天給幾小時（ops 0369，D-23）：原本默默不算錢
+        if (e.leaveUnpaid.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                '${e.leaveUnpaid.map((r) => r.name).join('、')} 領時薪、${month.month} 月有劃特休，還沒填特休一天給幾小時，這幾天沒算錢。'
+                '${e.published ? '' : '填好後，已有草稿請再按「$_prepareLabel」。'}',
+                key: const Key('payroll-leave-unpaid'),
+                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ),
+          Wrap(spacing: 8, children: [
+            for (final r in e.leaveUnpaid)
+              TextButton(
+                  key: Key('leave-hours-${r.personId}'),
+                  onPressed: locked ? null : () => _askLeaveHours(r),
+                  child: Text('${r.name}・填時數')),
+          ]),
+        ],
         if (e.hasHidden)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -896,11 +920,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ];
     // 公版：勞健保跟投保級距試算的不一樣、沒辦法試算（沒填投保級距的時薪制）的人（#59）
     final ins = d.insured;
-    // insGuess：月薪制沒填投保級距，先照月薪推級距試算的人（第四份報告 Q26：原本不提醒）；日薪本來就不扣勞健保，不列
+    // insGuess：月薪制沒填投保級距，先照月薪推級距試算的人（第四份報告 Q26：原本不提醒）；
+    // 日薪沒填投保級距的不列（偶爾來幫忙的多半沒有在這裡投保）
     final insDiff = <PayrollRow>[], insNone = <PayrollRow>[], insGuess = <PayrollRow>[];
     if (ins != null && !r.published && insuranceTableOn(month) != null) {
       for (final x in rows) {
-        if (x.hidden || !x.editable || x.missingRate || x.exempt || x.payType == 'daily' || x.insurance != 0) continue;
+        if (x.hidden || !x.editable || x.missingRate || x.exempt || x.insurance != 0) continue;
+        if (x.payType == 'daily' && ins[x.personId] == null) continue;
         final c = insuranceCalcFor(month, x, ins[x.personId]);
         if (c == null) {
           insNone.add(x);
@@ -1322,7 +1348,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   late final String _start = _snap();
   String _snap() => [
         for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _emp, _pen, _cut, _note, _reason, ..._lsaCtrls]) c.text,
-        for (final i in _items) '${i.income}:${i.label}:${i.amount}',
+        for (final i in _items) '${i.income}:${i.advance}:${i.label}:${i.amount}',
         for (final h in _hol.values) '${h.day}:${h.choice}:${h.moveTo}',
       ].join('|');
 
@@ -1484,7 +1510,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   };
 
   /// 舊的「勞健保自付額」（合計）：只有已經填過的才顯示，之後分開填勞保、健保
-  bool get _legacyIns => r.payType != 'daily' && r.insurance != 0;
+  bool get _legacyIns => insuredPayType(r.payType) && r.insurance != 0;
 
   /// 這個人會用到的數字欄位（欄位、哪一類）
   List<(TextEditingController, String)> get _fields => [
@@ -1498,7 +1524,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         ],
         (_bonus, '金額'),
         (_att, '金額'),
-        if (r.payType != 'daily') ...[(_lab, '金額'), (_hea, '金額'), (_dep, '金額')],
+        if (insuredPayType(r.payType)) ...[(_lab, '金額'), (_hea, '金額'), (_dep, '金額')],
         if (_hasPension) (_pen, '金額'),
         if (_hasCut) (_cut, '金額'),
         (_tax, '金額'),
@@ -1514,9 +1540,9 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     return null;
   }
 
-  /// 畫面上現在填的其他項目（日薪制不扣勞健保）
+  /// 畫面上現在填的其他項目（兩家店的日薪不扣勞健保）
   PayExtras get _extras {
-    final ins = r.payType != 'daily';
+    final ins = insuredPayType(r.payType);
     return PayExtras(
         attendanceBonus: _parse(_att) ?? 0,
         laborIns: ins ? _parse(_lab) ?? 0 : 0,
@@ -1649,7 +1675,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
 
   /// 整個月的自提：自己加了一筆自提的支出就不自動扣，拿掉了改回自動（資料庫存檔時也一樣）
   double? get _penMonth => hasSelfPensionItem(_items) ? null : (_penBack ? widget.pension : r.pensionMonth);
-  bool get _hasPension => r.payType != 'daily' && (_penMonth != null || r.pensionOverride != null || _penManual);
+  bool get _hasPension => insuredPayType(r.payType) && (_penMonth != null || r.pensionOverride != null || _penManual);
   double get _penAuto => payrollPensionDue(r.payType, month: _penMonth, empDays: _empNow);
 
   /// 加、拿掉自己填的項目
@@ -1889,6 +1915,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         empDays: _empNow,
         pensionSelf: _penNow,
         leave: _leaveNow,
+        leaveHours: r.payType == 'hourly' && _override == null ? r.leaveHours : 0,
         holidays: r.lsaManual || (r.lsaApplies && !(_autoNow != null && _lsaSame(_autoNow!))) ? const [] : _holDoubled,
         companyName: widget.companyName,
         note: _note.text.trim(),
@@ -2008,24 +2035,36 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   Future<void> _addItem(bool income) async {
     final name = TextEditingController(), amount = TextEditingController();
     String? err;
+    bool? advance; // 沒按過＝看名稱（預支、借支先勾好）
     final item = await showDialog<PayItem>(
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, set) => AlertDialog(
           title: Text(income ? '新增收入項目' : '新增支出項目'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: name,
                 autofocus: true,
                 maxLength: payItemLabelMax,
-                decoration: InputDecoration(labelText: '項目名稱', hintText: income ? '例如：交通津貼' : '例如：制服費')),
+                onChanged: (_) => set(() {}),
+                decoration: InputDecoration(labelText: '項目名稱', hintText: income ? '例如：交通津貼' : '例如：制服費、預支薪水')),
             NumberField(
                 controller: amount,
                 decimals: true,
                 keepInvalid: true,
                 onChanged: (text) => set(() => err = payrollNumberError(text, decimals: 2, max: 9999999)),
                 decoration: InputDecoration(labelText: '金額', errorText: err, errorMaxLines: 2)),
-          ]),
+            // 原本只有「支出」一種：扣回預支也當成少付薪水，人事成本就少算了（D-11）
+            if (!income)
+              CheckboxListTile(
+                  key: const Key('pay-item-advance'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: advance ?? PayItem.looksAdvance(name.text),
+                  onChanged: (v) => set(() => advance = v),
+                  title: const Text('這是預支的薪水'),
+                  subtitle: Text('之前先給過了，這個月扣回來；人事成本照算', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+          ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
             FilledButton(
@@ -2035,7 +2074,13 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                       : payrollNumberError(amount.text, decimals: 2, max: 9999999) ??
                           ((double.tryParse(amount.text.trim()) ?? 0) <= 0 ? '金額要大於 0' : null);
                   if (e != null) return set(() => err = e);
-                  Navigator.pop(d, PayItem(income: income, label: name.text.trim(), amount: double.parse(amount.text.trim())));
+                  Navigator.pop(
+                      d,
+                      PayItem(
+                          income: income,
+                          label: name.text.trim(),
+                          amount: double.parse(amount.text.trim()),
+                          advance: !income && (advance ?? PayItem.looksAdvance(name.text))));
                 },
                 child: const Text('新增')),
           ],
@@ -2051,7 +2096,10 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         for (final i in _items)
           if (i.income == income)
             Row(children: [
-              Expanded(child: Text(i.label)),
+              Expanded(
+                  child: Text.rich(TextSpan(text: i.label, children: [
+                if (i.advance) TextSpan(text: '　預支，人事成本照算', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ]))),
               Text(income ? ntd(i.amount) : ntdLess(i.amount)),
               IconButton(
                   tooltip: '拿掉「${i.label}」',
@@ -2154,10 +2202,10 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                   ? (r.payType == 'hourly' ? '手動填，0.5 小時的倍數' : '手動填')
                   : r.scheduleBased && r.approvedOt > 0
                       ? (r.payType == 'hourly'
-                          ? '班表 ${_n(_auto! - r.approvedOt)} 小時＋核准的加班 ${_n(r.approvedOt)} 小時。留空就用這個數字。'
+                          ? '班表 ${_n(_auto! - r.approvedOt)} 小時${r.leaveHours > 0 ? '（含特休 ${_n(r.leaveHours)} 小時）' : ''}＋核准的加班 ${_n(r.approvedOt)} 小時。留空就用這個數字。'
                           : '班表 ${_n(_auto!)} 天。核准的加班 ${_n(r.approvedOt)} 小時另外照加班算。')
                       : r.scheduleBased
-                      ? '留空會使用班表帶入的 ${_n(_auto!)} $unit${r.payType == 'hourly' ? '（全月合計取到半小時）' : '（含有薪特休）'}。手動調整會保留紀錄。'
+                      ? '留空會使用班表帶入的 ${_n(_auto!)} $unit${r.payType == 'hourly' ? '（全月合計取到半小時${r.leaveHours > 0 ? '，含特休 ${_n(r.leaveHours)} 小時' : ''}）' : '（含有薪特休）'}。手動調整會保留紀錄。'
                       : '留空會使用打卡帶入的 ${_n(_auto!)} $unit（只算已確認的${r.payType == 'hourly' ? '，每段四捨五入到半小時' : ''}）；改了會保留原始值和修改紀錄'),
         if (r.payType != 'monthly' && _auto != null && _override != null)
           Align(
@@ -2229,7 +2277,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
             child: Text('班表上${r.leave.days}。${payrollTypeLabel(r.payType)}請假那天本來就沒有算，不另外扣。',
                 key: const Key('leave-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
-        if (r.payType != 'daily') ...[
+        if (insuredPayType(r.payType)) ...[
           if (!widget.editInsurance && _calcNow != null) _insuranceCard(),
           _num(_lab, '勞保費（自付）',
               helper: _calc != null

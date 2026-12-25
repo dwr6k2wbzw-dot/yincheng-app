@@ -163,12 +163,16 @@ void main() {
           PosOptionGroup(id: 'b', name: '套餐飲料 2')
         ]),
         '套餐飲料 3');
-    const g = PosOptionGroup(id: 'g', name: '套餐飲料', min: 1, max: 1, options: [
+    const options = [
       PosOption(id: 'o1', groupId: 'g', name: '紅茶', itemId: 'tea'),
       PosOption(
           id: 'o2', groupId: 'g', name: '奶茶', priceDelta: 10, itemId: 'milk'),
-    ]);
+    ];
+    const g = PosOptionGroup(id: 'g', name: '套餐飲料', min: 1, max: 1, options: options, kind: 'ask');
     expect(posComboSameGroup(const [g], d)?.id, 'g');
+    const old = PosOptionGroup(id: 'old', name: '套餐飲料', min: 1, max: 1, options: options);
+    expect(posComboSameGroup(const [old], d), isNull, reason: '不會問的那種不沿用：新套餐又會忘了問（Codex P2）');
+    expect(posComboSameGroup(const [old, g], d)?.id, 'g');
     expect(posComboSameGroup(const [g], {'tea': 0}), isNull);
     expect(posComboSameGroup(const [g], {'tea': 0, 'milk': 5}), isNull);
   });
