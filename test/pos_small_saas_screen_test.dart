@@ -515,6 +515,29 @@ void main() {
     await _end(tester);
   });
 
+  testWidgets('ZD25-03 明天才來拿的按完成先問；先不要就沒動，今天的不問', (tester) async {
+    final app = await _pump(tester, before: (repo, menu) async {
+      await repo.posCreateOrder(_store, clientKey: 'a', source: 'counter', dine: 'out', lines: [_cup(menu, '紅茶')], pickupAt: DateTime.now().add(const Duration(hours: 24)));
+      await repo.posCreateOrder(_store, clientKey: 'b', source: 'counter', dine: 'out', lines: [_cup(menu, '紅茶')]);
+    });
+    final all = await _orders(tester, app);
+    final later = all.firstWhere((o) => o.pickupAt != null), now = all.firstWhere((o) => o.pickupAt == null);
+    Future<String> make(PosOrder o) async => (await _orders(tester, app)).firstWhere((x) => x.id == o.id).makeStatus;
+    await _board(tester);
+    await _key(tester, 'pos-done-${later.number}', 3);
+    expect(find.text('第 ${later.number} 號還沒到時間'), findsOneWidget);
+    expect(find.textContaining('才來拿。確定已經做好了嗎？'), findsOneWidget);
+    await _key(tester, 'pos-early-keep', 3);
+    expect(await make(later), isNot('served'));
+    await _key(tester, 'pos-done-${later.number}', 3);
+    await _key(tester, 'pos-early-done', 4);
+    expect(await make(later), 'served');
+    await _key(tester, 'pos-done-${now.number}', 4);
+    expect(find.byKey(const Key('pos-early-keep')), findsNothing);
+    expect(await make(now), 'served');
+    await _end(tester);
+  });
+
   testWidgets('掃碼點餐設定：打開「可以先訂」', (tester) async {
     final app = await _pump(tester, size: const Size(420, 2600), home: (m) => PosQrScreen(membership: m),
         before: (repo, menu) => repo.setPosSettings(_store, {'accept_online': true}));

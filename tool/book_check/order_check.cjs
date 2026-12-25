@@ -369,6 +369,26 @@ async function page(b, url, routes) {
     await p.close();
   }
 
+  console.log('先訂的、店家提早按完成：不叫他現在來（ZD25-03）');
+  {
+    let pickup = new Date(Date.now() + 22 * 3600e3), ready = new Date();
+    const { p } = await page(b, `http://localhost:${port}/order/?k=storekey&v=vk9`, (fn) => fn === 'pos_menu_public' ? [200, MENU]
+      : [200, { store: '測試早餐', number: 6, pre: true, dine: 'out', table: null, status: 'open', make_status: 'served', pay_status: 'unpaid', total: 140, items: [], created_at: ready.toISOString(), ready_at: ready.toISOString(), pickup_at: pickup.toISOString() }]);
+    const look = async () => { await p.goto(`http://localhost:${port}/order/?k=storekey&v=vk9`); await p.waitForSelector('.state'); return p.locator('.card').first().textContent(); };
+    let t = await look();
+    ok(t.includes('店家準備好了') && t.includes('來拿就好') && !t.includes('請到櫃檯取餐') && !t.includes('可以取餐'), '離來拿還久：寫什麼時候來拿，不寫請取餐');
+    ready = new Date(Date.now() - 5 * 3600e3);
+    t = await look();
+    ok(t.includes('來拿就好') && !t.includes('謝謝光臨'), '早就做好、還沒到時間：不寫謝謝光臨');
+    pickup = new Date(Date.now() + 10 * 60e3);
+    t = await look();
+    ok(t.includes('做好了，請到櫃檯取餐'), '快到時間：叫他來拿');
+    pickup = new Date(Date.now() - 40 * 60e3);
+    t = await look();
+    ok(t.includes('謝謝光臨'), '過了來拿的時間半小時：謝謝光臨');
+    await p.close();
+  }
+
   console.log('飲料店（ops 0343～0345）：大小杯、甜度冰塊一定要選、自備杯減錢、再點一次');
   {
     const { p } = await page(b, `http://localhost:${port}/demo/?k=demodrink`);
