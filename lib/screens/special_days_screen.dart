@@ -46,6 +46,11 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
     return (r[0] as List<ReservationSpecialDay>, r[1] as ReservationSettings?);
   }
 
+  // 大括號的寫法：箭頭會把 Future 交給 setState，測試模式會報錯
+  void _reload() => setState(() {
+        _future = _load();
+      });
+
   Future<void> _edit(ReservationSpecialDay? d, List<ReservationSpecialDay> list, ReservationSettings? s) async {
     // 新增：可以選從哪天到哪天，一次設好（第 5 批 A-10）
     var days = [if (d != null) d.day];
@@ -87,18 +92,42 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
       await cancelBooked(context, _repo, store, booked,
           saved: plan.skipped.isEmpty ? '已儲存' : '已儲存。${dayRunsText(plan.skipped)}本來就不開放，沒有動');
       if (!mounted) return;
-      setState(() => _future = _load());
+      _reload();
     } catch (e) {
       if (!mounted) return;
       if (saved == 0) return showMessage(context, friendlyError(e), error: true);
       final all = [for (final x in plan.save) x.day];
       await cancelBookedPartly(context, _repo, store, booked, done: all.take(saved).toList(), left: all.skip(saved).toList());
-      if (mounted) setState(() => _future = _load());
+      if (mounted) _reload();
     }
   }
 
   Future<void> _delete(ReservationSpecialDay d) async {
     final store = widget.membership.storeId;
+    // 整天不開放、只關幾個時段的：刪掉就會開始收訂位，先問（ZD25-04；原本手滑一下就開放了）
+    if (d.closed || d.closedSlots.isNotEmpty) {
+      var off = false;
+      try {
+        off = (await _repo.reservationSettings(store))?.closedWeekdays.contains(d.day.weekday) ?? false;
+      } catch (_) {}
+      if (!mounted) return;
+      // 那天本來就是每週公休：刪掉照樣不開放，不用問
+      if (!off) {
+        final note = (d.note ?? '').trim();
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text('${dayRunsText([d.day])}要恢復收訂位嗎？'),
+            content: Text('${note.isEmpty ? '' : '原本的備註：$note\n'}刪掉以後，客人馬上可以在網路上訂${d.closed ? '這一天' : '原本關掉的時段'}。'),
+            actions: [
+              TextButton(key: const Key('sp-del-keep'), onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
+              FilledButton(key: const Key('sp-del-go'), onPressed: () => Navigator.pop(c, true), child: const Text('恢復收訂位')),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+      }
+    }
     // 這天本來是每週公休、另外設成開放的：刪掉就變回公休，已經訂的客人一樣先問（B-14）
     var weeklyOff = false;
     if (!d.closed) {
@@ -114,7 +143,7 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
       if (!mounted) return;
       await cancelBooked(context, _repo, store, booked, saved: weeklyOff ? '已刪除，這天照每週公休' : '已刪除，這天照平常開放');
       if (!mounted) return;
-      setState(() => _future = _load());
+      _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
@@ -138,7 +167,7 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
           ));
 
   Widget _body(AsyncSnapshot<(List<ReservationSpecialDay>, ReservationSettings?)> snap) {
-    if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load()));
+    if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
     if (!snap.hasData) return const Center(child: CircularProgressIndicator());
     final (list, settings) = snap.data!;
     if (list.isEmpty) {

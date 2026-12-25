@@ -190,6 +190,8 @@ String get resumeAction => selfPayOpen ? '付款繼續使用' : '聯絡開通';
 
 /// 線上綁卡開放前，付款怎麼付（方案頁「付款方式」；操作驗收 2026-12-22：原本寫「信用卡每月自動扣款」，頁面上卻沒有綁卡的地方）
 String payByContactText(SubscriptionStatus s) => switch (s.status) {
+      // 申請刪除中：這一頁沒有「聯絡開通」那顆，先恢復才能續用（ZD25-07）
+      _ when s.closing => s.canRestore() ? '這家店已經申請刪除，現在不用付款。想繼續用，先按下面的「恢復，繼續使用」。' : '這家店已經申請刪除，現在不用付款。',
       'trial' when !s.readOnly => '試用期間不用付款。想繼續用，按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付；確認收到就開通，並開電子發票。',
       'active' => '要續付，按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付；確認收到就幫你延長，並開電子發票。',
       _ => '按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付款；確認收到就開通、馬上恢復，資料一筆都不會少。付款後開電子發票。',
@@ -197,6 +199,7 @@ String payByContactText(SubscriptionStatus s) => switch (s.status) {
 
 /// 線上綁卡開放前，方案頁「什麼時候付」
 String payWhenText(SubscriptionStatus s, {DateTime? now}) => switch (s.status) {
+      _ when s.closing => '申請刪除中，不用付',
       'trial' when s.readOnly => '試用已經結束，要繼續用現在付',
       'trial' when s.trialEndsAt != null => '試用到 ${closeDayText(s.trialEndsAt!, now: now)}，這之前不用付',
       'active' when s.paidThrough != null => '${paidThroughText(s.paidThrough!)}，到期前再續付',
