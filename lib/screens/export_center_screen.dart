@@ -86,7 +86,8 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     final now = DateTime.now();
     // 一頁一頁讀到完：每個月不管幾筆都會全部匯出（Codex P2：原本每個月最多 2,000 筆，多的會默默不見）
     final data = await repo.purchaseExport(_m.storeId, DateTime(now.year, now.month - 23));
-    if (data.rows.isEmpty) return null;
+    final count = exportedPurchases(data).length;
+    if (count == 0) return null;
     final cats = await repo.costCategories();
     final names = {
       for (final c in categoriesOfStore(cats, _m.storeId, _m.storeName))
@@ -95,7 +96,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     return _File(
         purchasesXlsxName(_m.storeName),
         buildPurchasesXlsx(data, (code) => names[code] ?? code, order: names.keys.toList()),
-        '${data.rows.length} 筆');
+        '$count 筆');
   }
 
   /// 帳務（第 6 批 C-33）：最近 24 個月的支出、待匯款（老闆才有），廠商資料、零用金。什麼都沒有回 null

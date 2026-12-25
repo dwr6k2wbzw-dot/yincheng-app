@@ -570,6 +570,17 @@ String slotTimeText(DateTime bizDay, String time) {
   return tag == null ? time : '$time（$tag）';
 }
 
+/// 搜尋結果寫的「哪一天幾點」：半夜的寫客人真的到店的那一天，後面註明算哪一晚的訂位
+/// （ZD25-02：12/31 那晚的 00:30 原本寫成「12/31 00:30 凌晨」，客人來電問會報錯一天）。
+/// 「12/28（一） 19:00」「2027/1/1（五） 00:30 凌晨（12/31 那晚的訂位）」
+String reservationWhenText(Reservation r, DateTime today) {
+  final at = reservationAt(r);
+  final late = at != null && afterMidnightTag(r.date, r.time) != null;
+  final d = late ? DateTime(at.year, at.month, at.day) : r.date;
+  final day = '${d.year == today.year ? '' : '${d.year}/'}${d.month}/${d.day}（${'一二三四五六日'[d.weekday - 1]}）';
+  return late ? '$day ${r.time} 凌晨（${r.date.month}/${r.date.day} 那晚的訂位）' : '$day ${r.time}';
+}
+
 /// 訂位那一刻（台北牆上時鐘；換日時間（預設凌晨 6 點）前的時段算營業日的隔天凌晨）；時間格式不對回 null
 DateTime? reservationAt(Reservation r) {
   final p = r.time.split(':');

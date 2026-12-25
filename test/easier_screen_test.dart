@@ -16,6 +16,7 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/attendance_manage_screen.dart';
 import 'package:yincheng_ops/screens/reservations_screen.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
+import 'package:yincheng_ops/screens/special_days_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
 Membership _m(Role r) =>
@@ -98,6 +99,69 @@ void main() {
       await tester.tap(find.byKey(Key('res-found-${r.id}')));
       await _settle(tester);
       expect(find.text('修改訂位內容'), findsOneWidget, reason: '回訂位頁，打開那一組');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ZD25-02 半夜的訂位，搜尋寫隔天凌晨到，點了回那一晚', (tester) async {
+      final repo = _Repo();
+      final t = bizToday(), day = DateTime(t.year, t.month, t.day + 3), next = DateTime(t.year, t.month, t.day + 4);
+      await tester.runAsync(() => repo.addReservation('yc', date: day, time: '00:30', party: 2, name: '夜 先生', phone: '0911555666'));
+      await _pump(tester, repo, ReservationsScreen(membership: _m(Role.owner)), size: _tall);
+      await tester.tap(find.byKey(const Key('res-search')));
+      await _settle(tester);
+      await tester.enterText(find.byKey(const Key('res-search-input')), '夜 先');
+      await _settle(tester);
+      expect(find.textContaining('${next.month}/${next.day}（'), findsOneWidget);
+      expect(find.textContaining('00:30 凌晨（${day.month}/${day.day} 那晚的訂位）'), findsOneWidget);
+      await tester.tap(find.textContaining('00:30 凌晨'));
+      await _settle(tester);
+      expect(find.text('修改訂位內容'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ZD25-04 刪掉「不開放」先問；按先不要就沒刪；只改名額的直接刪', (tester) async {
+      final repo = _Repo();
+      final t = bizToday(), a = DateTime(t.year, t.month, t.day + 40), b = DateTime(t.year, t.month, t.day + 41);
+      await tester.runAsync(() async {
+        await repo.saveReservationSettings('yc', {'closed_weekdays': <int>[]});
+        await repo.saveSpecialDay('yc', ReservationSpecialDay(day: a, closed: true, note: '包場'));
+        await repo.saveSpecialDay('yc', ReservationSpecialDay(day: b, maxGroups: 5));
+      });
+      Future<List<ReservationSpecialDay>> left() async => (await tester.runAsync(() => repo.specialDays('yc', a, b)))!;
+      await _pump(tester, repo, SpecialDaysScreen(membership: _m(Role.owner)), size: _tall);
+      final bin = find.byTooltip('刪除');
+      expect(bin, findsNWidgets(2));
+      await tester.tap(bin.first);
+      await _settle(tester);
+      expect(find.textContaining('要恢復收訂位嗎？'), findsOneWidget);
+      expect(find.textContaining('原本的備註：包場'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sp-del-keep')));
+      await _settle(tester);
+      expect(await left(), hasLength(2));
+      await tester.tap(bin.first);
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('sp-del-go')));
+      await _settle(tester);
+      expect((await left()).single.maxGroups, 5);
+      await tester.tap(find.byTooltip('刪除'));
+      await _settle(tester);
+      expect(find.byKey(const Key('sp-del-go')), findsNothing, reason: '只改名額的，刪掉不會突然開放');
+      expect(await left(), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ZD25-04 那天本來就每週公休：刪掉照樣不開放，不用問', (tester) async {
+      final repo = _Repo();
+      final t = bizToday(), a = DateTime(t.year, t.month, t.day + 40);
+      await tester.runAsync(() async {
+        await repo.saveReservationSettings('yc', {'closed_weekdays': [a.weekday]});
+        await repo.saveSpecialDay('yc', ReservationSpecialDay(day: a, closed: true));
+      });
+      await _pump(tester, repo, SpecialDaysScreen(membership: _m(Role.owner)), size: _tall);
+      await tester.tap(find.byTooltip('刪除'));
+      await _settle(tester);
+      expect(find.byKey(const Key('sp-del-go')), findsNothing);
+      expect((await tester.runAsync(() => repo.specialDays('yc', a, a)))!, isEmpty);
       await tester.pumpWidget(const SizedBox());
     });
 

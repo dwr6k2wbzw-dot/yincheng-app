@@ -2008,6 +2008,30 @@ class _PosScreenState extends State<PosScreen>
   /// 單子滿了、掃碼自己先停收（測試報告 E-06）
   String? get _busyText => posBusyText(_orders, _settings, DateTime.now());
 
+  /// 「完成」：按錯了 5 秒內可以復原。離來拿還有 1 小時以上的先問（ZD25-03）
+  Future<void> _finish(PosOrder o) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    final at = o.pickupAt;
+    if (at != null && posDoneTooEarly(o, DateTime.now())) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('第 ${o.number} 號還沒到時間'),
+          content: Text('客人 ${posWhenText(at)} 才來拿。確定已經做好了嗎？'),
+          actions: [
+            TextButton(key: const Key('pos-early-done'), onPressed: () => Navigator.pop(c, true), child: const Text('已經做好了')),
+            FilledButton(key: const Key('pos-early-keep'), onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    await _act(() => _repo.posMakeOrder(o.id, 'served'),
+        done: '第 ${o.number} 號完成了',
+        undo: () => _act(() => _repo.posMakeOrder(o.id, o.makeStatus == 'served' ? 'doing' : o.makeStatus),
+            done: '第 ${o.number} 號改回進行中'));
+  }
+
   /// 「全部完成」：這一格接了單、還沒完成的一次改成完成，5 秒內可以復原。
   /// 還沒收錢的完成後留在「待收款」；等接單的、晚一點才來拿的預訂不動
   Future<void> _doneAll(List<PosOrder> list) async {
@@ -4463,10 +4487,7 @@ class _PosScreenState extends State<PosScreen>
             'done',
             '完成',
             // 按錯了 5 秒內可以復原
-            () => _act(() => _repo.posMakeOrder(o.id, 'served'),
-                done: '第 ${o.number} 號完成了',
-                undo: () => _act(() => _repo.posMakeOrder(o.id, o.makeStatus == 'served' ? 'doing' : o.makeStatus),
-                    done: '第 ${o.number} 號改回進行中')),
+            () => _finish(o),
             filled: o.isPaid || allDone),
     ];
   }
@@ -4730,10 +4751,7 @@ class _PosScreenState extends State<PosScreen>
             'done',
             '完成',
             // 按錯了 5 秒內可以復原（GPT 第四輪 P1-3）
-            () => run(() => _act(() => _repo.posMakeOrder(o.id, 'served'),
-                done: '第 ${o.number} 號完成了',
-                undo: () => _act(() => _repo.posMakeOrder(o.id, o.makeStatus == 'served' ? 'doing' : o.makeStatus),
-                    done: '第 ${o.number} 號改回進行中'))),
+            () => run(() => _finish(o)),
             filled: o.isPaid),
       // 直接收現：一下就收好；找零、其他付款方式在「⋯」（GPT 第二輪 前 5 項第 4 名）
       if (o.isUnpaid)

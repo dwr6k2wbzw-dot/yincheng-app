@@ -146,7 +146,7 @@ class _ReservationSearchScreenState extends State<ReservationSearchScreen> {
                 ListTile(
                   key: Key('res-found-${r.id}'),
                   onTap: () => Navigator.pop(context, r),
-                  title: Text('${DateFormat(r.date.year == widget.today.year ? 'M/d（E）' : 'yyyy/M/d（E）', 'zh_TW').format(r.date)} ${slotChipText(r.time)}',
+                  title: Text(reservationWhenText(r, widget.today),
                       style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: tabular)),
                   subtitle: Text(
                       ['${r.name}・${r.party} 位', r.phone.isEmpty ? '沒留電話' : widget.phoneOf(r), if ((r.note ?? '').isNotEmpty) '備註：${r.note}'].join('・'),

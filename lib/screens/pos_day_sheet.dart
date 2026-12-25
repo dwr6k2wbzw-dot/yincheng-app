@@ -212,7 +212,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                     muted: true, key: const Key('pos-day-discount'), onTap: _events),
               if (s.refundCount > 0)
                 // 退款已經從上面扣掉了，不要寫成 −$X 讓人以為還要再扣一次
-                _row('退款 ${s.refundCount} 張（已從上面扣掉）', ntd(s.refunded),
+                _row('退款 ${s.refundCount} 次（已從上面扣掉）', ntd(s.refunded),
                     color: AppColors.muted, key: const Key('pos-day-refund'), onTap: _events),
               if (s.unpaidCount > 0)
                 _row('還沒收 ${s.unpaidCount} 張', ntd(s.unpaid),
