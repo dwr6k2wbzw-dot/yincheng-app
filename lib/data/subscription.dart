@@ -25,6 +25,7 @@ class SubscriptionStatus {
     this.openStores,
     this.paidThrough,
     this.canRestoreDb,
+    this.canAddBranch = true,
   });
 
   /// 有沒有訂閱紀錄（兩家店、還沒更新的資料庫＝false）
@@ -67,6 +68,9 @@ class SubscriptionStatus {
   bool canRestore([DateTime? now]) =>
       closing && canRestoreDb != false && (deleteAfter == null || (now ?? DateTime.now()).isBefore(deleteAfter!));
 
+  /// 能不能新增分店（ops 0372）：月費算在開這個帳號的老闆的方案裡，只有他能加；資料庫還沒更新＝老闆都能
+  final bool canAddBranch;
+
   static const none = SubscriptionStatus(managed: false);
 
   bool get readOnly => managed && (access != 'full' || branchClosed);
@@ -99,6 +103,7 @@ class SubscriptionStatus {
       openStores: i(j['open_stores']),
       paidThrough: _day(j['paid_through']),
       canRestoreDb: j['can_restore'] is bool ? j['can_restore'] as bool : null,
+      canAddBranch: j['add_branch'] != false,
     );
   }
 }

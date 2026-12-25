@@ -110,7 +110,8 @@ class PosWaitBox {
   PosWaitBox _change(String key, PosWaiting Function(PosWaiting w) f) =>
       PosWaitBox(day: day, last: last, list: [for (final w in list) w.key == key ? f(w) : w]);
 
-  PosWaitBox without(String key) => PosWaitBox(day: day, last: last, list: [for (final w in list) if (w.key != key) w]);
+  PosWaitBox without(String key) => withoutAll({key});
+  PosWaitBox withoutAll(Set<String> keys) => PosWaitBox(day: day, last: last, list: [for (final w in list) if (!keys.contains(w.key)) w]);
 
   PosWaitBox withError(String key, String? error) => _change(key, (w) => w._with(error: error));
 

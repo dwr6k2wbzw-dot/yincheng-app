@@ -222,7 +222,10 @@ class _PriceCard extends StatelessWidget {
           Text('都已含營業稅；所有功能都包含在內。自己接的 AI、LINE 官方帳號，費用直接付給那家公司。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           // 新增分店（ops 0189，#48）：只能看的時候不能加
-          if (s.access == 'full') ...[
+          if (s.access == 'full' && !s.canAddBranch)
+            Text('要新增分店，請開這個帳號的老闆來加（月費算在他的方案裡）。',
+                key: const Key('plan-branch-holder'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5))
+          else if (s.access == 'full') ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () => Navigator.of(context)

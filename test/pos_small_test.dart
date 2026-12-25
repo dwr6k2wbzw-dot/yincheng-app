@@ -225,6 +225,7 @@ void main() {
       final w = back.list.single;
       expect((w.key, w.no, w.total, w.pay, w.given, w.error, w.title, back.last), ('k1', 1, 75, 'cash', 100, '「紅茶」賣完了', '離線 1 號・王先生', 1));
       expect(back.due(day), isEmpty, reason: '被擋下來的不自動重送');
+      expect(b.withoutAll({'k1', '沒有這張'}).list, isEmpty);
       expect(posWaitFrom('{').list, isEmpty);
       expect(posWaitFrom(null).list, isEmpty);
     });

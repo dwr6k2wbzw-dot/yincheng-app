@@ -76,6 +76,23 @@ bool posMoneyVisible(BuildContext context, Membership m) {
   return revenueMoneyVisible(m, staffMoney: staffMoney, saas: AppConfig.selfSignup);
 }
 
+/// 存一份在這台（null＝刪掉）。裝置滿了沒存成：套件自己記的那一份已經先改了，改回原本的，
+/// 不然下一次會把沒存成的當成存好了（畫面上說沒存、之後卻自己送出去）
+Future<bool> _savePref(SharedPreferences p, String key, String? value) async {
+  final was = p.getString(key);
+  Future<bool> put(String? v) async {
+    try {
+      return await (v == null ? p.remove(key) : p.setString(key, v));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  if (await put(value)) return true;
+  await put(was);
+  return false;
+}
+
 /// 剛拿掉的一樣；[discount]、[guest]＝拿掉的是最後一樣時一起拿掉的折扣、老樣子的稱呼
 typedef _Undo = ({PosDraftLine line, int index, String name, PosDiscount? discount, String? guest});
 
@@ -720,7 +737,7 @@ class _PosScreenState extends State<PosScreen>
     try {
       final p = await SharedPreferences.getInstance();
       final next = f(posParkedFrom(p.getString(k)));
-      final ok = next.isEmpty ? await p.remove(k) : await p.setString(k, posParkedJson(next));
+      final ok = await _savePref(p, k, next.isEmpty ? null : posParkedJson(next));
       if (ok && mounted) setState(() => _parked = next);
       return ok;
     } catch (_) {
@@ -800,19 +817,38 @@ class _PosScreenState extends State<PosScreen>
   /// 沒網路：這時候按結帳直接先記著，不用等它轉半天
   bool get _cutOff => _offline && _noNet;
 
-  /// 裝置存不下來、已經說過一次了（背景每幾秒試一次，不要一直跳）
+  /// 裝置存不下來了：一次都還沒送過的先不送（每次重讀都再試一次，存得下來就自己送）
   bool _waitFull = false;
-  Future<bool> _changeWaiting(PosWaitBox Function(PosWaitBox now) f, {String? key}) async {
+  String? get _heldText {
+    final held = _waitFull ? [for (final w in _waiting.due(bizToday())) if (w.fresh) w.no] : const <int>[];
+    return held.isEmpty ? null : '離線 ${held.take(6).join('、')}${held.length > 6 ? '…' : ''} 號先不送，請清一下瀏覽器儲存空間';
+  }
+
+  /// 處理完了、裝置卻存不下來所以還留在裡面的代號：不再送第二次，之後存得下來一起拿掉
+  static final _waitGone = <String>{};
+
+  /// [anyway]＝資料庫那邊已經有結果了：裝置存不下來，畫面上也照樣改，不然會一直重送
+  Future<bool> _changeWaiting(PosWaitBox Function(PosWaitBox now) f, {String? key, bool anyway = false}) async {
     final k = key ?? _waitKey;
+    PosWaitBox? next;
     try {
       final p = await SharedPreferences.getInstance();
-      final next = f(posWaitFrom(p.getString(k)));
-      final ok = next.last == 0 && next.list.isEmpty ? true : await p.setString(k, posWaitJson(next));
-      if (ok && mounted && k == _waitKey) setState(() => _waiting = next);
-      return ok;
-    } catch (_) {
-      return false;
+      final b = f(posWaitFrom(p.getString(k)).withoutAll(_waitGone));
+      if (b.last == 0 && b.list.isEmpty || await _savePref(p, k, posWaitJson(b))) next = b;
+    } catch (_) {}
+    if (mounted && k == _waitKey) {
+      setState(() {
+        _waitFull = next == null;
+        _waiting = next ?? (anyway ? f(_waiting) : _waiting);
+      });
     }
+    return next != null;
+  }
+
+  /// 這張有結果了（送到了、確定沒成立）：拿掉。裝置存不下來也不能再送，不然「送到了 → 重讀 → 又送」會一直轉
+  Future<void> _waitDone(String key, String box) {
+    _waitGone.add(key);
+    return _changeWaiting((b) => b.without(key), key: box, anyway: true);
   }
 
   /// 先記著，點下一張：連訂單代號、怎麼收錢一起存在這台，網路好了自己送
@@ -869,13 +905,18 @@ class _PosScreenState extends State<PosScreen>
       for (final w in unsure) {
         try {
           final made = await repo.posVoidKey(store, w.key).timeout(_sendWait);
-          await _changeWaiting((b) => made == null || made.status == 'cancelled' ? b.without(w.key) : b.withError(w.key, _reachedText(made)), key: box);
+          if (made == null || made.status == 'cancelled') {
+            await _waitDone(w.key, box);
+          } else {
+            await _changeWaiting((b) => b.withError(w.key, _reachedText(made)), key: box, anyway: true);
+          }
         } catch (e) {
           if (!posWaitRejected(e)) return; // 又斷了：下次再來
-          await _changeWaiting((b) => b.withError(w.key, friendlyError(e)), key: box);
+          await _changeWaiting((b) => b.withError(w.key, friendlyError(e)), key: box, anyway: true);
         }
       }
       List<PosTable>? tables;
+      var full = false;
       for (final w in list) {
         try {
           final seat = w.dine == 'in' ? w.cart['tableName'] as String? : null;
@@ -890,18 +931,17 @@ class _PosScreenState extends State<PosScreen>
             if (now != seat && (w.fresh || await repo.posOrderByClientKey(store, w.key).timeout(_sendWait) == null)) {
               await _changeWaiting(
                   (b) => b.withError(w.key, '點的時候是「$seat」，${now == null ? '那張桌子已經拿掉了' : '現在改叫「$now」'}。按「放回點單改」重新選桌'),
-                  key: box);
+                  key: box, anyway: true);
               continue;
             }
           }
           // 從這一刻起，沒回應也可能其實成立了：「送過了」要先存得下來才送。沒存成就先不送，不然之後按「不要了」
-          // 會以為一次都沒送過、不去查（Codex P2）
-          if (w.fresh && !await _changeWaiting((b) => b.tried(w.key), key: box)) {
-            if (mounted && (only != null || !_waitFull)) _fail('裝置沒存下來，離線 ${w.no} 號先不送。請清一下瀏覽器的儲存空間，再按「送出」');
-            _waitFull = true;
-            break;
+          // 會以為一次都沒送過、不去查（Codex P2）。已經送過的不用存，照送
+          if (w.fresh && (full || !await _changeWaiting((b) => b.tried(w.key), key: box))) {
+            if (mounted && only != null) _fail('裝置沒存下來，離線 ${w.no} 號先不送。請清一下瀏覽器儲存空間，再按一次');
+            full = true;
+            continue;
           }
-          _waitFull = false;
           final r = await repo
               .posCheckout(store,
                   clientKey: w.key,
@@ -920,13 +960,13 @@ class _PosScreenState extends State<PosScreen>
                   discount: w.discount)
               .timeout(_sendWait);
           sent.add((w: w, number: r.number, id: r.id));
-          await _changeWaiting((b) => b.without(w.key), key: box);
+          await _waitDone(w.key, box);
         } catch (e) {
           if (!posWaitRejected(e)) {
             cut = e; // 又斷了：剩下的下次再送
             break;
           }
-          await _changeWaiting((b) => b.withError(w.key, friendlyError(e)), key: box);
+          await _changeWaiting((b) => b.withError(w.key, friendlyError(e)), key: box, anyway: true);
         }
       }
     } finally {
@@ -959,7 +999,7 @@ class _PosScreenState extends State<PosScreen>
     if (_sendingWait) return _say('正在送先記著的單，等一下再看', color: AppColors.warn, icon: Icons.info_outline);
     switch (r.what) {
       case PosWaitDo.send:
-        await _changeWaiting((b) => b.withError(w.key, null));
+        await _changeWaiting((b) => b.withError(w.key, null), anyway: true);
         await _sendWaiting(only: w);
       case PosWaitDo.back:
         await _takeBack(w);
@@ -1014,10 +1054,10 @@ class _PosScreenState extends State<PosScreen>
     } catch (e) {
       if (!mounted) return;
       if (!posNoNetwork(e)) return _fail(e);
-      if (await _changeWaiting((b) => b.drop(w.key)) && mounted) {
-        _say('離線 ${w.no} 號不會再送了。剛剛可能已經送到，網路好了會自己確認', color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
-      }
-      return;
+      final ok = await _changeWaiting((b) => b.drop(w.key));
+      if (!mounted) return;
+      if (!ok) return _fail('裝置沒存下來，離線 ${w.no} 號還在。請清一下瀏覽器儲存空間，再按一次');
+      return _say('離線 ${w.no} 號不會再送了。剛剛可能已經送到，網路好了會自己確認', color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
     }
     if (!mounted) return;
     if (made == null || made.status == 'cancelled') return _say('離線 ${w.no} 號不要了', color: AppColors.warn, icon: Icons.info_outline);
@@ -1070,8 +1110,8 @@ class _PosScreenState extends State<PosScreen>
 
   /// 看單上面那一條：這台還有幾張等網路，點開看要做什麼
   Widget _waitStrip({bool big = false}) {
-    final stuck = _waiting.stuck(bizToday()).length, wanted = _waiting.wanted, n = wanted.length;
-    final color = stuck > 0 ? AppColors.bad : AppColors.warn;
+    final stuck = _waiting.stuck(bizToday()).length, wanted = _waiting.wanted, n = wanted.length, held = _heldText;
+    final color = stuck > 0 || held != null ? AppColors.bad : AppColors.warn;
     return Padding(
       padding: big ? const EdgeInsets.fromLTRB(12, 10, 12, 0) : const EdgeInsets.fromLTRB(8, 6, 8, 8),
       child: Material(
@@ -1084,15 +1124,16 @@ class _PosScreenState extends State<PosScreen>
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             child: Row(children: [
-              Icon(Icons.wifi_off, size: 18, color: color),
+              Icon(held == null ? Icons.wifi_off : Icons.error_outline, size: 18, color: color),
               const SizedBox(width: 8),
               Expanded(
                   child: Text(
                       stuck > 0
                           ? '$stuck 張離線的單沒送出去，點這裡處理'
-                          : n == 0
-                              ? '${_waiting.list.length} 張不要了的，網路好了會確認一次'
-                              : '$n 張等網路：離線 ${[for (final w in wanted.take(6)) w.no].join('、')}${n > 6 ? '…' : ''} 號，點開看要做什麼',
+                          : held ??
+                              (n == 0
+                                  ? '${_waiting.list.length} 張不要了的，網路好了會確認一次'
+                                  : '$n 張等網路：離線 ${[for (final w in wanted.take(6)) w.no].join('、')}${n > 6 ? '…' : ''} 號，點開看要做什麼'),
                       style: TextStyle(color: color, fontWeight: AppFont.heading, fontSize: big ? AppType.title : null))),
               Icon(Icons.chevron_right, color: color),
             ]),
@@ -2344,9 +2385,10 @@ class _PosScreenState extends State<PosScreen>
       color = AppColors.bad;
       tap = _openWaiting;
     } else if (wait > 0) {
-      icon = Icons.sync;
-      text = '$wait 張離線的單正在送';
-      color = AppColors.warn;
+      final held = _heldText;
+      icon = held == null ? Icons.sync : Icons.error_outline;
+      text = held ?? '$wait 張離線的單正在送';
+      color = held == null ? AppColors.warn : AppColors.bad;
       tap = _openWaiting;
     } else if (pending.isNotEmpty && !said) {
       icon = Icons.notifications_active_outlined;

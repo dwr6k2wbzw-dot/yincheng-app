@@ -10,6 +10,7 @@ import 'package:yincheng_ops/data/attendance_models.dart' show PayRate;
 import 'package:yincheng_ops/data/insurance.dart' show pensionSelfMonth;
 import 'package:yincheng_ops/data/push_open.dart';
 import 'package:yincheng_ops/data/store_owner.dart';
+import 'package:yincheng_ops/data/subscription.dart';
 
 final _month = DateTime(2026, 11);
 const _lines = RevenueLineSet([
@@ -150,6 +151,10 @@ void main() {
         'offer': {'id': 'o', 'kind': 'add', 'to_user': 'u2', 'to_name': '阿長', 'from_name': '阿闆', 'expires_at': '2027-01-01T04:00:00+00:00'}});
       expect((s.meHolder, s.owners, s.offer?.toName, s.offer?.transfer), (true, 2, '阿長', false));
       expect(ownerLinkedLines(s.linked), hasLength(2), reason: '不認得的不列');
+    });
+    test('新增分店：不是開帳號的老闆不能加；資料庫還沒更新照舊', () {
+      bool can(Map<String, dynamic> j) => SubscriptionStatus.fromJson({'managed': true, ...j}).canAddBranch;
+      expect([can({'add_branch': true}), can({'add_branch': false}), can({})], [true, false, true]);
     });
     test('點通知：老闆與移交、開放平台', () {
       const sid = '00000000-0000-0000-0000-000000000001';

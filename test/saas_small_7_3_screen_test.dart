@@ -50,6 +50,7 @@ class _Repo extends DemoRepository {
   List<OwnerInvite> invites = const [];
   StoreKindPlan? plan;
   bool readOnly = false; // 試用到期
+  bool canAddBranch = true; // 不是開帳號的老闆＝false
   List<TermsDoc> terms = const []; // 還沒同意的條款
   List<AppNotification>? bell; // 鈴鐺裡的通知
   String? fail;
@@ -64,7 +65,12 @@ class _Repo extends DemoRepository {
   Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async => const PayrollEstimate([]); // 還沒有請人
   @override
   Future<SubscriptionStatus> subscriptionStatus(String storeId) async =>
-      readOnly ? const SubscriptionStatus(managed: true, status: 'trial', access: 'readonly', daysLeft: 0) : await super.subscriptionStatus(storeId);
+      readOnly
+          ? const SubscriptionStatus(managed: true, status: 'trial', access: 'readonly', daysLeft: 0)
+          : canAddBranch
+              ? await super.subscriptionStatus(storeId)
+              : const SubscriptionStatus(
+                  managed: true, status: 'trial', daysLeft: 30, priceFirst: 990, priceExtra: 690, monthlyTotal: 990, canAddBranch: false);
   @override
   Future<OwnerState?> ownerState(String storeId) async => role == Role.owner ? owner : null;
   @override
@@ -188,6 +194,17 @@ void main() {
       expect(find.text('先請對方加入，當這家店的店長'), findsOneWidget);
       expect(find.byKey(const Key('owner-add')), findsNothing);
       expect(find.byKey(const Key('owner-transfer')), findsNothing);
+      await _end(tester);
+    });
+
+    testWidgets('後來的老闆：方案頁不放「新增分店」，寫要請誰加（Codex P2）', (tester) async {
+      await _pump(tester, _Repo()..canAddBranch = false, (m) => PlanScreen(membership: m));
+      expect(find.byKey(const Key('plan-branch-holder')), findsOneWidget);
+      expect(find.textContaining('新增分店（每月'), findsNothing);
+      await _end(tester);
+      await _pump(tester, _Repo(), (m) => PlanScreen(membership: m));
+      expect(find.byKey(const Key('plan-branch-holder')), findsNothing);
+      expect(find.textContaining('新增分店（每月'), findsOneWidget);
       await _end(tester);
     });
 
