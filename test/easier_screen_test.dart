@@ -143,6 +143,8 @@ void main() {
       await _settle(tester);
       await tester.tap(find.byKey(const Key('sp-del-go')));
       await _settle(tester);
+      await _settle(tester); // 刪完還要重讀清單
+      expect(find.byTooltip('刪除'), findsOneWidget, reason: '清單上也少了那一天');
       expect((await left()).single.maxGroups, 5);
       await tester.tap(find.byTooltip('刪除'));
       await _settle(tester);
