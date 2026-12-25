@@ -1,8 +1,9 @@
-/// 許願單（ops 0149，公版）：店家想要 App 沒有的功能，寫一則送到平台待辦；平台回覆狀態和說明。
+/// 需求單（ops 0149、0267，公版）：店家跟小燈說想要的功能、壞掉的地方，按「送出」存起來；平台在後台
+/// （tool/seo/zg-admin.html「需求單」）改狀態、回覆。以前自己寫的「許願單」也在同一張表。
 /// 只有公版那一份（SELF_SIGNUP）有入口；隱城、小城外用的是「功能許願」（change_requests）。
 library;
 
-/// 一家店每個月最多寫幾則（資料庫 platform_wish_create 也擋同一個數字）
+/// 一家店每個月最多送幾張（資料庫 support_ticket_create 也擋同一個數字）
 const platformWishMonthlyLimit = 20;
 const platformWishTitleMax = 60;
 const platformWishBodyMax = 1000;
@@ -92,72 +93,8 @@ String? _nonEmpty(Object? v) {
 /// 清單上的小標籤：客服寫的需求單寫「需求單・功能」「需求單・問題」，自己寫的許願單沒有
 String? wishTicketTag(PlatformWish w) => w.isTicket ? '需求單・${wishKindLabel(w.kind)}' : null;
 
-/// 「想要什麼」「為什麼」合成資料庫的一段內容（為什麼可以不寫）
-String composeWishBody(String what, String why) {
-  final w = what.trim(), y = why.trim();
-  return y.isEmpty ? w : '$w\n\n為什麼需要：$y';
-}
-
 /// 這個月（台北時間，傳進來的 now 已經是台北時間）寫了幾則
 int wishesThisMonth(List<PlatformWish> items, DateTime now) => items.where((w) {
   final t = w.createdAt.toUtc().add(const Duration(hours: 8));
   return t.year == now.year && t.month == now.month;
 }).length;
-
-/// 送出前檢查（跟資料庫同一套規則，先在 App 講清楚）；沒問題回 null
-String? validateWish(String title, String what, String why) {
-  final t = title.trim();
-  if (t.isEmpty) return '請寫一個標題';
-  if (t.length > platformWishTitleMax) return '標題最多 $platformWishTitleMax 個字';
-  if (what.trim().isEmpty) return '請寫你想要什麼';
-  if (composeWishBody(what, why).length > platformWishBodyMax) {
-    return '內容最多 $platformWishBodyMax 個字';
-  }
-  return null;
-}
-
-/// 資料庫的狀態代碼（new／planned／declined／done）
-String platformWishStatusCode(PlatformWishStatus s) => switch (s) {
-  PlatformWishStatus.received => 'new',
-  PlatformWishStatus.planned => 'planned',
-  PlatformWishStatus.declined => 'declined',
-  PlatformWishStatus.done => 'done',
-};
-
-/// 平台管理者看的狀態名稱（ops 0159）：分頁、回覆時選狀態用
-String platformAdminStatusLabel(PlatformWishStatus s) => switch (s) {
-  PlatformWishStatus.received => '新的',
-  PlatformWishStatus.planned => '規劃中',
-  PlatformWishStatus.declined => '不做',
-  PlatformWishStatus.done => '完成',
-};
-
-/// 平台管理者看到的一則許願（ops 0159）：多帶店名；回覆時要把看到的狀態、回覆時間原樣送回去比對
-class PlatformAdminWish {
-  final PlatformWish wish;
-  final String storeId;
-  final String storeName;
-  /// 資料庫給的回覆時間原字串（不經過 DateTime 轉換，送回去比對才不會差到微秒）
-  final String? repliedAtRaw;
-  const PlatformAdminWish({required this.wish, required this.storeId, required this.storeName, this.repliedAtRaw});
-
-  factory PlatformAdminWish.fromRow(Map<String, dynamic> r) => PlatformAdminWish(
-    wish: PlatformWish.fromRow(r),
-    storeId: r['store_id'] as String,
-    storeName: (r['store_name'] as String?) ?? '',
-    repliedAtRaw: r['replied_at'] as String?,
-  );
-}
-
-/// 各狀態有幾則（分頁上的數字）；沒有的狀態算 0
-Map<PlatformWishStatus, int> platformWishCountsOf(Iterable<MapEntry<String, int>> rows) => {
-  for (final s in PlatformWishStatus.values) s: 0,
-  for (final e in rows) platformWishStatusOf(e.key): e.value,
-};
-
-/// 回覆前檢查：回覆最多 1000 字（資料庫同一個數字）；沒問題回 null
-String? validateAdminReply(String reply) =>
-    reply.trim().length > platformWishBodyMax ? '回覆最多 $platformWishBodyMax 個字' : null;
-
-/// 資料庫說「別人剛回覆過」（ops 0159，40001 WISH_STALE）
-bool isWishStale(Object e) => e.toString().contains('WISH_STALE');

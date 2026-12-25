@@ -19,6 +19,9 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tool'))
+from test_fail_notes import thrown  # noqa: E402
+
 CLOCK = """const _zg = String.fromEnvironment('ZG_NOW');
 final Duration _off = _zg.isEmpty ? Duration.zero : DateTime.parse(_zg).difference(DateTime.now());
 DateTime zgNow() => DateTime.now().add(_off);
@@ -65,7 +68,7 @@ def commands():
     for m in re.finditer(r'^\s*(?:run:\s*)?(TZ=\S+\s+)?flutter test(.*)$', text, re.M):
         if m.group(1) and 'Taipei' not in m.group(1):
             continue
-        out.append(m.group(2).split())
+        out.append(m.group(2).split('|')[0].split())
     if len(out) < 4:
         sys.exit(f'pr-check.yml 只找到 {len(out)} 行測試，寫法是不是改了？')
     return out
@@ -93,15 +96,8 @@ def main():
             continue
         bad += 1
         fails = sorted({re.sub(r'^[0-9:]+ \+\d+( ~\d+)?( -\d+)?: ', '', l).replace(f'{ROOT}/test/', '')[:200] for l in lines if l.endswith('[E]')})
-        # 每一段「The following … was thrown」連同後面幾行（原因寫在那裡）
-        why, left = [], 0
-        for l in lines:
-            left = 7 if l.startswith('The following') else left
-            if left and l.strip():
-                why.append(l.strip()[:200])
-                left -= 1
         print('\n'.join(l for l in lines if l.strip())[-20000:])
-        msg = '\n'.join([*(fails or ['（沒有列出是哪一項，看紀錄）']), '', *why[:80]])
+        msg = '\n'.join([*(fails or ['（沒有列出是哪一項，看紀錄）']), '', *thrown(lines)[:80]])
         print(f'::error title={when} {name} 有 {len(fails)} 項失敗::' + msg.replace('%', '%25').replace('\n', '%0A'))
     sys.exit(1 if bad else 0)
 

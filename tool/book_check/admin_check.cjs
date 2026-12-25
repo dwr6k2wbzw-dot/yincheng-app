@@ -1,5 +1,6 @@
 // 掌燈平台後台（tool/seo/zg-admin.html）檢查：頁面原封不動打開，只把登入元件換成示範資料（tool/preview/zg_admin_mock.js）。
 // 店家頁（2026-12-22 重排）：數字只算客戶、要處理的順序和理由、分類／搜尋／排序、點進一家和返回、匯款開通送的參數、
+// 需求單（2026-12-25）：張數、回覆送的參數、別人剛回過、寫到一半不會不見；
 // 店名裡有程式碼不會被執行、讀不到時的畫面、極端資料在各種寬度不會超出去；加到 Dock 用的圖示是掌燈的。
 // 用法：node tool/book_check/admin_check.cjs（在 repo 根目錄；CHROME= 可指定瀏覽器）
 const { chromium } = require('playwright');
@@ -12,9 +13,10 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
 
 (async () => {
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
-  // patch：在示範資料後面再跑一段程式，可以改店家清單（shops）；err：讓某個 rpc 回錯誤
-  async function open(q, { w = 756, h = 896, patch = '', err = null, wait = '#ledger .list, #store h1, #cList > *, #notAdmin:not([hidden]), #retry' } = {}) {
+  // patch：在示範資料後面再跑一段程式，可以改店家清單（shops）；late：改需求單（tickets）；err：讓某個 rpc 回錯誤
+  async function open(q, { w = 756, h = 896, patch = '', late = '', err = null, wait = '#ledger .list, #store h1, #tList .tk, #tList .state, #cList > *, #notAdmin:not([hidden]), #retry' } = {}) {
     let mock = MOCK.replace('  function shopOf(id)', `  ${patch}\n  function shopOf(id)`);
+    if (late) mock = mock.replace('  function replyTicket(p)', () => `  ${late}\n  function replyTicket(p)`);
     if (err) mock = mock.replace('var rpc = function (name, p) {', `var rpc = function (name, p) { if (name === '${err[0]}') return Promise.resolve({ data: null, error: ${JSON.stringify(err[1])} });`);
     const ctx = await b.newContext({ viewport: { width: w, height: h }, locale: 'zh-TW', timezoneId: 'Asia/Taipei', reducedMotion: 'reduce' });
     const p = await ctx.newPage(); p.errs = [];
@@ -187,6 +189,71 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok((await text(q, '#dMoney')).includes('營收') && (await text(q, '#dStaff')).includes('讀不到'), '只有一部分讀不到時，讀得到的照樣顯示'); await q.context().close();
     q = await open('?s=s-north', { err: ['platform_admin_store_detail', { code: 'XX000', message: '逾時' }] }); await q.waitForFunction(() => /讀不到明細/.test(document.getElementById('dAct').textContent));
     ok((await text(q, '.stcard')).includes('試用中'), '明細讀不到，狀態照樣看得到'); await q.context().close();
+  }
+
+  console.log('需求單：看、回覆（老闆 2026-12-25）');
+  {
+    const p = await open(''); const calls = () => p.evaluate(() => window.zgAdminCalls);
+    const tabs = () => p.$$eval('#tTabs .tab', (t) => t.map((x) => x.textContent).join());
+    const titles = () => p.$$eval('#tList .tk h2', (t) => t.map((x) => x.textContent));
+    await p.waitForFunction(() => document.getElementById('tkCount').textContent === '2');
+    ok(true, '店家頁上面就看得到有 2 張還沒回（回覆過「收到了」的不算）');
+    await p.click('[data-view="tickets"]'); await p.waitForSelector('#tList .tk');
+    ok(p.url().includes('p=tickets') && await p.isHidden('#board') && (await tabs()) === '待回覆2,處理中2,結案1', '三個分頁的張數', await tabs());
+    const first = await text(p, '#tList .tk');
+    ok(['功能', '河岸咖啡', '阿哲', '從「訂位」送的', '候位的客人想要先留電話', '現在都用紙本記'].every((x) => first.includes(x)) && !first.includes('等了'), '一張單寫得出哪家店、誰送的、從哪一頁、寫了什麼', first);
+    ok((await text(p, '#tList .tk:nth-child(2)')).includes('等了 3 天'), '放了兩天以上的寫等了幾天');
+    const form = '#tList .tk:nth-child(1) form';
+    await p.click(form + ' .btn');
+    ok((await text(p, form + ' .paymsg')) === '寫幾句，或選一個狀態' && !(await calls()).length, '什麼都沒寫就按：不送、說要做什麼');
+    await p.click(form + ' label:has([value="planned"])');
+    ok((await text(p, form + ' .note')) === '店家的小鈴鐺會寫「需求單：排進待辦了」' && /排進下個月/.test(await p.getAttribute(form + ' textarea', 'placeholder')), '選了狀態，下面寫店家會看到什麼');
+    await p.fill(form + ' textarea', ' 收到，排進一月，做好再通知你。 ');
+    // 打到一半切走再回來、重新整理，都還在
+    await p.click('[data-tview="doing"]'); ok((await titles()).join() === '盤點可以掃條碼,每天收店想看一張今天的總結', '處理中：排進待辦的、回覆「收到了」的', await titles());
+    await p.click('[data-tview="open"]'); await p.click('#refresh'); await p.waitForFunction(() => !document.getElementById('refresh').disabled);
+    ok((await p.inputValue(form + ' textarea')).includes('排進一月') && await p.isChecked(form + ' input[value="planned"]'), '寫到一半換分頁、重新整理，字和狀態都還在');
+    await p.click(form + ' .btn'); await p.waitForFunction(() => /已回覆/.test(document.getElementById('tSaid').textContent));
+    let c = (await calls())[0];
+    ok(c.p_id === 't1' && c.p_status === 'planned' && c.p_reply === '收到，排進一月，做好再通知你。' && c.p_expected_status === 'new' && c.p_expected_replied_at === null, '送出狀態、回覆，帶著畫面上看到的版本', c);
+    ok((await tabs()) === '待回覆1,處理中3,結案1' && (await text(p, '#tkCount')) === '1' && (await text(p, '#tSaid')) === '已回覆河岸咖啡的「候位的客人想要先留電話」，店家會收到通知。', '回覆完移到處理中，紅色數字少一張', [await tabs(), await text(p, '#tSaid')]);
+    // 處理中的：先收著，按了才打開；只改狀態，原本的回覆留著
+    await p.click('[data-tview="doing"]');
+    ok((await p.$$('#tList form')).length === 0 && (await text(p, '#tList .tk')).includes('收到，排進一月') && (await text(p, '#tSaid')) === '', '處理中：看得到回覆了什麼，表單先收著');
+    await p.click('[data-tkmore="t1"]');
+    ok(await p.evaluate(() => document.activeElement.id === 'tr-t1') && (await p.inputValue('#tr-t1')) === '', '按「再回覆、改狀態」打開，直接可以打字');
+    await p.click('[data-tk="t1"] .btn'); ok((await text(p, '[data-tk="t1"] .paymsg')) === '寫幾句，或換一個狀態', '沒改就不送');
+    await p.click('[data-tk="t1"] label:has([value="done"])'); await p.click('[data-tk="t1"] .btn'); await p.waitForFunction(() => /已回覆/.test(document.getElementById('tSaid').textContent));
+    c = (await calls())[1];
+    ok(c.p_status === 'done' && c.p_reply === null && c.p_expected_status === 'planned' && !!c.p_expected_replied_at && (await tabs()) === '待回覆1,處理中2,結案2', '只改狀態：不帶回覆，原本那句留著', [c, await tabs()]);
+    await p.click('[data-tview="closed"]'); const done = await text(p, '#tList .tk'); ok(done.includes('做好了') && done.includes('收到，排進一月'), '結案的看得到狀態和回覆', done);
+    // 點店名看那家店，「所有店家」回清單；上一頁回需求單
+    await p.click('[data-tview="open"]'); await p.click('#tList .who'); await p.waitForSelector('#sName');
+    ok((await text(p, '#sName')) === '北風酒吧' && p.url().includes('s=s-north') && !p.url().includes('p='), '點店名看那一家店');
+    await p.goBack(); await p.waitForSelector('#tList .tk'); ok(p.url().includes('p=tickets') && await p.isHidden('#store'), '上一頁回到需求單');
+    await p.click('#tList .who'); await p.waitForSelector('#sName'); await p.click('[data-back]'); await p.waitForSelector('#ledger .list'); ok((await rows(p)).length === 9, '「所有店家」回清單');
+    ok(!p.errs.length, '沒有程式錯誤', p.errs);
+    await p.context().close();
+    // 直接開這一頁的網址（加到書籤）、店名也點得進去
+    let q = await open('?p=tickets'); ok((await q.$$('#tList .tk')).length === 2 && (await q.getAttribute('[data-view="tickets"]', 'aria-pressed')) === 'true' && (await q.getAttribute('[data-view="stores"]', 'aria-pressed')) === 'false', '直接開需求單的網址');
+    await q.click('#tList .who'); await q.waitForSelector('#sName'); ok((await text(q, '#sName')) === '河岸咖啡', '還沒讀店家清單時點店名，也看得到那家店'); await q.context().close();
+    // 別人剛回覆過：不蓋掉，換到最新的，寫到一半的還在
+    q = await open('?p=tickets'); await q.fill('#tr-t1', '我也回一下');
+    await q.evaluate(() => window.supabase.createClient().rpc('platform_admin_reply', { p_id: 't1', p_status: 'planned', p_reply: '別人先回了', p_expected_status: 'new', p_expected_replied_at: null }));
+    await q.click('[data-tk="t1"] .btn'); await q.waitForFunction(() => /剛剛有人回覆過/.test(document.getElementById('tSaid').textContent));
+    ok((await text(q, '#tList')).includes('別人先回了') && (await q.inputValue('#tr-t1')) === '我也回一下' && (await q.getAttribute('[data-tview="doing"]', 'aria-pressed')) === 'true', '別人剛回覆過：換成最新的，自己寫的還在'); await q.context().close();
+    // 送不出去、讀不到、不是管理者、一張都沒有
+    q = await open('?p=tickets', { err: ['platform_admin_reply', { code: 'XX000', message: '逾時' }] }); await q.fill('#tr-t1', '好'); await q.click('[data-tk="t1"] .btn'); await q.waitForFunction(() => /沒有送出：逾時/.test(document.querySelector('[data-tk="t1"] .paymsg').textContent));
+    ok((await q.inputValue('#tr-t1')) === '好' && await q.isEnabled('[data-tk="t1"] .btn'), '沒送出去會說，字還在、可以再按一次'); await q.context().close();
+    q = await open('?p=tickets', { err: ['platform_admin_wishes', { code: 'XX000', message: '連線中斷' }] }); ok((await text(q, '#tList')).includes('連線中斷') && await q.isVisible('[data-treload]') && await q.isEnabled('#refresh'), '讀不到寫原因、可以再試一次'); await q.context().close();
+    q = await open('?p=tickets', { err: ['platform_admin_wishes', { code: '42501', message: 'x' }] }); ok(await q.isVisible('#notAdmin') && await q.isHidden('#tickets'), '不是管理者看不到'); await q.context().close();
+    q = await open('?p=tickets', { late: 'tickets.length = 0;' }); ok((await text(q, '#tList')).includes('沒有等你回覆的需求單') && (await text(q, '#tkCount')) === '', '一張都沒有'); await q.context().close();
+    // 店家寫的內容只當成文字；很長的字、各種寬度都不會超出去
+    const bad = `tickets.forEach(function (t, i) { t.title = '<img src=x onerror=window.pwn=1>"\\'' + 'VeryLongTitleWithoutAnySpaces'.repeat(4); t.body = '<script>window.pwn=1</script>' + '一二三四五六七八九十'.repeat(60) + ' https://example.com/' + 'a'.repeat(200); t.store_name = '很長很長的店名 SuperLongUnbreakableEnglishNameWithoutSpaces'; t.author_name = '"><b>x</b>'; if (t.reply) t.reply = 'b'.repeat(300); });`;
+    for (const w of [360, 390, 660, 756, 1056, 1440]) {
+      q = await open('?p=tickets', { w, late: bad }); const a = await wide(q); await q.click('[data-tview="doing"]'); await q.click('[data-tkmore]'); const d = await wide(q);
+      ok(!a.length && !d.length && !q.errs.length && !(await q.evaluate(() => window.pwn)), `寬 ${w}：很長的內容不會超出去，程式碼只當成文字`, [a, d, q.errs]); await q.context().close();
+    }
   }
 
   console.log('登入失敗照原因說（程式碼檢查 2026-12-25）');

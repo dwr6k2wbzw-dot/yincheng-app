@@ -4368,7 +4368,7 @@ class SupabaseRepository implements Repository {
         .select(select)
         .eq('store_id', storeId)
         .order('created_at', ascending: false)
-        .limit(200);
+        .limit(1000); // 一個月最多 20 張，夠放 4 年；只讀 200 張的話，平台回覆更早的那張，點通知會找不到（Codex P2）
     List<Map<String, dynamic>> rows;
     try {
       // 需求單（掌櫃客服第 3 輪）多三欄；資料庫還沒更新時退回舊的欄位
@@ -4379,10 +4379,6 @@ class SupabaseRepository implements Repository {
     }
     return [for (final r in rows) PlatformWish.fromRow(r)];
   }
-
-  @override
-  Future<String> createPlatformWish(String storeId, String title, String body) async =>
-      await _db.rpc('platform_wish_create', params: {'p_store': storeId, 'p_title': title, 'p_body': body}) as String;
 
   // ops 0188：試用與帳號狀態、條款
   static bool _noSubscriptionFn(Object e) {
@@ -4472,40 +4468,6 @@ class SupabaseRepository implements Repository {
               ? '刪除帳號的功能還沒開通，請稍後再試'
               : '暫時連不上，請稍後再試');
     }
-  }
-
-  @override
-  Future<bool> platformAdminMe() async {
-    try {
-      return await _db.rpc('platform_admin_me') == true;
-    } catch (_) {
-      return false; // 資料庫還沒有 0159：當作不是
-    }
-  }
-
-  @override
-  Future<List<PlatformAdminWish>> platformAdminWishes() async {
-    final rows = await _db.rpc('platform_admin_wishes') as List;
-    return [for (final r in rows) PlatformAdminWish.fromRow(Map<String, dynamic>.from(r as Map))];
-  }
-
-  @override
-  Future<Map<PlatformWishStatus, int>> platformAdminWishCounts() async {
-    final rows = await _db.rpc('platform_admin_wish_counts') as List;
-    return platformWishCountsOf([
-      for (final r in rows) MapEntry((r as Map)['status'] as String, (r['n'] as num).toInt()),
-    ]);
-  }
-
-  @override
-  Future<void> platformAdminReply(PlatformAdminWish w, PlatformWishStatus status, String reply) async {
-    await _db.rpc('platform_admin_reply', params: {
-      'p_id': w.wish.id,
-      'p_status': platformWishStatusCode(status),
-      'p_reply': reply.trim(),
-      'p_expected_status': platformWishStatusCode(w.wish.status),
-      'p_expected_replied_at': w.repliedAtRaw,
-    });
   }
 
   @override
