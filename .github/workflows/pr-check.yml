@@ -84,10 +84,6 @@ jobs:
   screens:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -103,16 +99,13 @@ jobs:
           rm -f test/widget_test.dart
           python3 tool/patch_index.py
           flutter pub get
-      - name: 一支一支跑（暫時的，找出是哪幾支）
-        run: python3 tool/date_check/one_by_one.py ${{ matrix.shard }} 8
       - name: 其他畫面
-        if: false
         run: flutter test --platform chrome test/attendance_card_refresh_test.dart test/attendance_kiosk_test.dart test/attendance_setup_screen_test.dart test/batch1_fixes_test.dart test/booking_page_screen_test.dart test/booking_self_service_screen_test.dart test/gpt63_demo_test.dart test/handover_for_test.dart test/insurance_calc_screen_test.dart test/line_notify_events_screen_test.dart test/payable_merge_screen_test.dart test/pin_punch_test.dart test/pl_settings_screen_test.dart test/platform_admin_wishes_test.dart test/platform_wishes_screen_test.dart test/product_import_screen_test.dart test/punch_choose_type_test.dart test/r27_screen_test.dart test/r27b_screen_test.dart test/reservation_card_date_test.dart test/revenue_cash_auto_test.dart test/revenue_import_screen_test.dart test/saas_ready_test.dart test/schedule_fixes_screen_test.dart test/schedule_open_both_test.dart test/settings_batch1_test.dart test/settings_batch3_test.dart test/settings_batch4_test.dart test/shift_auto_public_test.dart test/special_leave_month_screen_test.dart test/staff_hire_date_test.dart test/stock_count_refresh_test.dart test/stock_receive_screen_test.dart test/stock_skip_receive_test.dart test/store_ai_screen_test.dart test/store_ledger_negative_test.dart test/store_line_screen_test.dart test/store_rename_test.dart test/timeline_clash_test.dart test/top_toast_test.dart test/vendor_merge_test.dart test/zg_report_screen_test.dart
       - name: 其他畫面（公版的建置參數）
-        if: false
+        if: ${{ !cancelled() }}
         run: flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/product_import_screen_test.dart test/schedule_buttons_layout_test.dart test/schedule_saas_entry_screen_test.dart test/staff_pay_ux_test.dart test/start_schedule_screen_test.dart test/payroll_fix_browser.dart
       - name: 開放接口的畫面（示範版）
-        if: false
+        if: ${{ !cancelled() }}
         run: flutter test --platform chrome --dart-define=SELF_SIGNUP=true --dart-define=DEMO=true test/open_api_flow_test.dart
   # 客人看得到的頁面、同意頁、平台後台：每個欄位、網址參數都塞攻擊碼，一段都不能執行；頁面自己的程式不能被安全規則擋到（資安檢查 2026-12-22）
   page-security:
