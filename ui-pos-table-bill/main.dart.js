@@ -186909,11 +186909,6 @@ if(h<=l)h=h===l&&g.b>0
 else h=!0}else h=e
 else h=e
 else h=e
-if(h){h=k.ag(18e8)
-f=g.a
-e=h.a
-if(f<=e)h=f===e&&g.b>h.b
-else h=!0}else h=!1
 h=!h}}if(h)j.push(i)}a1=A.am(new A.B(j,new A.aXT(),o))
 if(a1!=null)throw A.r(A.a2("message: POS_STATE\uff1a\u300c"+A.C(a1.x)+"\u300d\u7684\u7b2c "+a1.f+" \u865f\u9084\u6c92\u505a\u597d\u6216\u9084\u6c92\u6536\u9322\uff0c\u5148\u8655\u7406\u5b8c\u518d\u6e05\u684c,"))
 for(m=j.length,a2=0;a2<j.length;j.length===m||(0,A.m)(j),++a2){a3=j[a2]
@@ -192998,7 +192993,7 @@ if(a.length===0)a0=B.qB
 else if(B.a.X(a,new A.dpA()))a0=B.a7s
 else{if(B.a.X(a,new A.dpB()))a1=B.b3n
 else a1=B.a.X(a,new A.dpC())?B.Hd:B.a7t
-a0=a1}return new A.kO(q,a0,a2,A.am(A.dPP(a2,o)))},
+a0=a1}return new A.kO(q,a0,a2,A.am(A.dPP(a,o)))},
 $S:1188}
 A.dpz.prototype={
 $2(a,b){var s,r=a.id
