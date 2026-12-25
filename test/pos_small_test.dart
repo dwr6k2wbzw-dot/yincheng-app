@@ -141,6 +141,26 @@ void main() {
       ]);
       expect([for (final p in posPieces(combo, _menu)) p.combo], [null, '豬肉漢堡套餐', '豬肉漢堡套餐']);
     });
+    test('點完之後菜單才改：選項、群組、那樣飲料拿掉了，客人要的去冰還是看得到（Codex P2）', () {
+      List<String> tea(PosMenu m) => [
+            for (final p in posPieces(combo, m))
+              if (p.part != 'cs-potato') '${p.part}：${p.text}'
+          ];
+      PosMenu cut({String? option, String? group, String? item}) => PosMenu(
+            categories: _menu.categories,
+            items: [for (final i in _menu.items) if (i.id != item) i],
+            groups: [
+              for (final g in _menu.groups)
+                if (g.id != group)
+                  PosOptionGroup(id: g.id, name: g.name, min: g.min, max: g.max, kind: g.kind, options: [for (final o in g.options) if (o.id != option) o])
+            ],
+          );
+      final ice = _menu.groups.firstWhere((g) => g.options.any((o) => o.id == 'noice')).id;
+      const both = ['main：加蛋、切開、去冰、給小美', 'cd-tea：切開、去冰、給小美'];
+      expect(tea(cut(option: 'noice')), both);
+      expect(tea(cut(group: ice)), both);
+      expect(tea(cut(item: 'tea')).last, contains('去冰'));
+    });
     test('飲料那台看得到套餐裡的紅茶；煎台看得到主餐和薯餅', () {
       final o = _order([combo]);
       expect([for (final p in const PosStation({'drink'}).piecesOf(o, _menu)) p.name], ['紅茶']);
