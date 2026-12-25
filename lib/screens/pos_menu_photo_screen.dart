@@ -37,7 +37,8 @@ class _PosMenuPhotoScreenState extends State<PosMenuPhotoScreen> {
   final List<PosMenuDraft> _items = [];
   final List<Uint8List> _photos = [];
   final List<String> _notes = [];
-  final Map<PosMenuDraft, _RowCtl> _ctl = {};
+  final Map<PosMenuDraft, GlobalKey<_DraftRowState>> _rows = {}; // 找得到那一列，才能直接跳過去
+  final ValueNotifier<int> _tick = ValueNotifier(0); // 改了哪一列：只重畫那一列和最下面那條，打字才不會頓
   PosMenu? _menu; // 原本的菜單：看得出哪幾樣已經有了
   bool _reading = false, _saving = false;
   String? _err;
@@ -55,9 +56,7 @@ class _PosMenuPhotoScreenState extends State<PosMenuPhotoScreen> {
 
   @override
   void dispose() {
-    for (final c in _ctl.values) {
-      c.dispose();
-    }
+    _tick.dispose();
     super.dispose();
   }
 
@@ -85,10 +84,6 @@ class _PosMenuPhotoScreenState extends State<PosMenuPhotoScreen> {
       if (!mounted) return;
       final had = _items.length;
       final added = mergeMenuDrafts(_items, r.items);
-      for (final d in _items) {
-        _ctl.putIfAbsent(d, () => _RowCtl(d));
-        if (_menu != null && menuHasDraft(_menu!, d)) d.on = false;
-      }
       setState(() {
         if (r.notes case final n? when !_notes.contains(n)) _notes.add(n);
         if (r.items.isEmpty) {
@@ -111,7 +106,19 @@ class _PosMenuPhotoScreenState extends State<PosMenuPhotoScreen> {
     }
   }
 
-  List<PosMenuDraft> get _wanted => [for (final d in _items) if (d.on) d];
+  /// 會加進去的：勾著、而且菜單還沒有同名的
+  List<PosMenuDraft> get _wanted => [for (final d in _items) if (d.on && (_menu == null || menuItemLike(_menu!, d) == null)) d];
+
+  /// 跳到第一樣還沒好的：先找價錢沒填的，再找看不清楚的
+  void _goFix() {
+    final w = _wanted;
+    final d = w.where((x) => x.problem != null).firstOrNull ?? w.where((x) => x.unsure).firstOrNull;
+    final row = d == null ? null : _rows[d]?.currentState;
+    if (row == null) return;
+    FocusManager.instance.primaryFocus?.unfocus(); // 游標留在別列的話，畫面會被拉回去
+    Scrollable.ensureVisible(row.context, alignment: .3, duration: AppMotion.fast, curve: AppMotion.curve);
+    if (d!.problem != null) row.focusProblem();
+  }
 
   Future<void> _save() async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
@@ -176,7 +183,7 @@ class _PosMenuPhotoScreenState extends State<PosMenuPhotoScreen> {
             const Text('把菜單拍下來，不用一樣一樣打',
                 textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
             const SizedBox(height: 10),
-            Text('分類、品名、價錢、大小杯會自己讀出來，你對過再加進菜單。\n菜單很大就分幾張拍，拍近一點、不要反光。', textAlign: TextAlign.center, style: muted),
+            Text('分類、品名、價錢、大小杯自己讀出來，\n你對過、改過才會加進菜單。\n菜單很大就分幾張拍，近一點、不要反光。', textAlign: TextAlign.center, style: muted),
             if (_err case final e?) ...[const SizedBox(height: 14), _error(e)],
             const SizedBox(height: 24),
             ReadOnlyGate(
@@ -218,165 +225,134 @@ class _PosMenuPhotoScreenState extends State<PosMenuPhotoScreen> {
       ]);
 
   Widget _review() {
-    final cats = <String>[for (final d in _items) if (_items.indexWhere((x) => x.category == d.category) == _items.indexOf(d)) d.category];
-    final wanted = _wanted, bad = wanted.where((d) => d.problem != null).length;
-    final look = wanted.where((d) => d.unsure && d.problem == null).length;
+    final cats = <String>[];
+    for (final d in _items) {
+      if (!cats.contains(d.category)) cats.add(d.category);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 20), children: [
-          Text('讀到 ${_items.length} 樣，對一下再加',
-              key: const Key('menu-photo-count'), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 64,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              for (final (i, p) in _photos.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: InkWell(
-                    key: Key('menu-photo-thumb-$i'),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    onTap: () => _look(p),
-                    child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                        child: Image.memory(p, width: 64, height: 64, fit: BoxFit.cover, semanticLabel: '看第 ${i + 1} 張照片')),
-                  ),
+        // 不用會回收的清單：每一列都在，才跳得到「還沒填好」的那一樣
+        child: SingleChildScrollView(
+          key: const Key('menu-photo-list'),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('讀到 ${_items.length} 樣，對一下再加',
+                    key: const Key('menu-photo-count'), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 64,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final (i, p) in _photos.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Semantics(
+                          button: true,
+                          label: '放大看第 ${i + 1} 張照片',
+                          child: InkWell(
+                            key: Key('menu-photo-thumb-$i'),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            onTap: () => _look(p),
+                            child: ClipRRect(
+                                borderRadius: BorderRadius.circular(AppRadius.sm),
+                                child: Image.memory(p, width: 64, height: 64, fit: BoxFit.cover, excludeFromSemantics: true)),
+                          ),
+                        ),
+                      ),
+                    OutlinedButton.icon(
+                        key: const Key('menu-photo-more'),
+                        onPressed: _reading || _saving ? null : _more,
+                        icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+                        label: Text(_reading ? '正在讀…' : '再拍一張')),
+                  ]),
                 ),
-              OutlinedButton.icon(
-                  key: const Key('menu-photo-more'),
-                  onPressed: _reading || _saving ? null : _more,
-                  icon: const Icon(Icons.add_a_photo_outlined, size: 20),
-                  label: Text(_reading ? '正在讀…' : '再拍一張')),
-            ]),
-          ),
-          if (_reading) const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(minHeight: 3)),
-          for (final n in _notes)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(Icons.info_outline, size: 18, color: AppColors.muted),
-                const SizedBox(width: 6),
-                Expanded(child: Text(n, style: TextStyle(color: AppColors.muted, height: 1.4))),
+                if (_reading) const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(minHeight: 3)),
+                for (final n in _notes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.info_outline, size: 18, color: AppColors.muted),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text(n, style: TextStyle(color: AppColors.muted, height: 1.4))),
+                    ]),
+                  ),
+                for (final c in cats) ...[
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Expanded(child: Text(c, style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
+                    TextButton.icon(
+                        key: Key('menu-photo-cat-$c'),
+                        onPressed: _saving ? null : () => _renameCategory(c),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('改分類')),
+                  ]),
+                  for (final d in _items)
+                    if (d.category == c)
+                      _DraftRow(
+                          key: _rows.putIfAbsent(d, GlobalKey.new),
+                          draft: d,
+                          at: _items.indexOf(d),
+                          menu: _menu,
+                          locked: _saving,
+                          onChanged: () => _tick.value++),
+                ],
               ]),
             ),
-          for (final c in cats) ...[
-            const SizedBox(height: 16),
-            Row(children: [
-              Expanded(child: Text(c, style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
-              TextButton.icon(
-                  key: Key('menu-photo-cat-$c'),
-                  onPressed: _saving ? null : () => _renameCategory(c),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('改分類')),
-            ]),
-            for (final d in _items)
-              if (d.category == c) _row(d),
-          ],
-        ]),
-      ),
-      Material(
-        color: AppColors.cardHigh,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            if (_err case final e?)
-              Padding(padding: const EdgeInsets.only(bottom: 8), child: _error(e))
-            else if (bad > 0 || look > 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                    [if (bad > 0) '$bad 樣還沒填好', if (look > 0) '$look 樣看不太清楚，請對一下'].join('，'),
-                    key: const Key('menu-photo-todo'),
-                    style: TextStyle(color: AppColors.warn, fontWeight: AppFont.label)),
-              ),
-            ReadOnlyGate(
-              label: '加進菜單',
-              child: SizedBox(
-                height: 56,
-                child: FilledButton(
-                    key: const Key('menu-photo-save'),
-                    onPressed: wanted.isEmpty || bad > 0 || _reading || _saving ? null : _save,
-                    child: Text(_saving ? '正在加…' : '加進菜單（${wanted.length} 樣）',
-                        style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
-              ),
-            ),
-          ]),
+          ),
         ),
       ),
+      ValueListenableBuilder<int>(valueListenable: _tick, builder: (_, __, ___) => _bar()),
     ]);
   }
 
-  Widget _row(PosMenuDraft d) {
-    final c = _ctl.putIfAbsent(d, () => _RowCtl(d));
-    final had = _menu != null && menuHasDraft(_menu!, d);
-    final problem = d.on ? d.problem : null;
-    final hint = had ? '菜單本來就有，不會重複加' : problem ?? (d.unsure && d.on ? '看不太清楚，對一下' : d.note);
-    Widget money(Key key, TextEditingController ctl, void Function(int?) set, {String? label}) => SizedBox(
-          width: label == null ? 96 : 92,
-          child: NumberField(
-            key: key,
-            controller: ctl,
-            grouping: false,
-            maxDigits: 5,
-            enabled: d.on && !_saving,
-            selectAllOnFocus: true,
-            decoration: InputDecoration(
-                prefixText: '\$',
-                isDense: true,
-                hintText: '多少',
-                contentPadding: label == null ? null : const EdgeInsets.fromLTRB(16, 7, 10, 7),
-                labelText: label,
-                floatingLabelBehavior: FloatingLabelBehavior.always),
-            onChanged: (v) => setState(() {
-              set(int.tryParse(v.trim()));
-              d.unsure = false;
-            }),
-          ),
-        );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Checkbox(
-              key: Key('menu-photo-on-${d.name}'),
-              value: d.on,
-              onChanged: _saving ? null : (v) => setState(() => d.on = v ?? true)),
-          Expanded(
-            child: TextField(
-              key: Key('menu-photo-name-${_items.indexOf(d)}'),
-              controller: c.name,
-              maxLength: 30,
-              enabled: d.on && !_saving,
-              decoration: const InputDecoration(counterText: '', isDense: true, hintText: '品名'),
-              onChanged: (v) => setState(() {
-                d.name = v;
-                d.unsure = false;
-              }),
-            ),
-          ),
-          if (d.sizes.isEmpty) ...[
-            const SizedBox(width: 8),
-            money(Key('menu-photo-price-${_items.indexOf(d)}'), c.price, (v) => d.price = v),
-          ],
-        ]),
-        if (d.sizes.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(48, 8, 0, 4),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final (i, z) in d.sizes.indexed)
-                money(Key('menu-photo-size-${_items.indexOf(d)}-$i'), c.sizes[i],
-                    (v) => d.sizes = [for (final (j, x) in d.sizes.indexed) j == i ? (x.$1, v) : x],
-                    label: z.$1),
+  /// 最下面：還有幾樣要看（按了直接跳過去）、加進菜單
+  Widget _bar() {
+    final wanted = _wanted;
+    final bad = wanted.where((d) => d.problem != null).length;
+    final look = wanted.where((d) => d.unsure && d.problem == null).length;
+    return Material(
+      color: AppColors.cardHigh,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, bad > 0 || look > 0 ? 4 : 12, 16, 12),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              if (_err case final e?) Padding(padding: const EdgeInsets.fromLTRB(0, 6, 0, 8), child: _error(e)),
+              if (bad > 0 || look > 0)
+                InkWell(
+                  key: const Key('menu-photo-todo'),
+                  onTap: _goFix,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text([if (bad > 0) '$bad 樣還沒填好', if (look > 0) '$look 樣看不太清楚'].join('，'),
+                            style: TextStyle(color: AppColors.warn, fontWeight: AppFont.label)),
+                      ),
+                      Text('去看', style: TextStyle(color: AppColors.primary, fontWeight: AppFont.label)),
+                      Icon(Icons.chevron_right, color: AppColors.primary, size: 20),
+                    ]),
+                  ),
+                ),
+              ReadOnlyGate(
+                label: '加進菜單',
+                child: SizedBox(
+                  height: 56,
+                  child: FilledButton(
+                      key: const Key('menu-photo-save'),
+                      onPressed: wanted.isEmpty || bad > 0 || _reading || _saving ? null : _save,
+                      child: Text(_saving ? '正在加…' : '加進菜單（${wanted.length} 樣）',
+                          style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
+                ),
+              ),
             ]),
           ),
-        if (hint != null && hint.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(48, 4, 0, 4),
-            child: Text(hint,
-                style: TextStyle(
-                    fontSize: AppType.small, color: had ? AppColors.muted : (problem != null || (d.unsure && d.on) ? AppColors.warn : AppColors.muted))),
-          ),
-      ]),
+        ),
+      ),
     );
   }
 
@@ -419,17 +395,151 @@ class _PosMenuPhotoScreenState extends State<PosMenuPhotoScreen> {
       );
 }
 
-/// 一列的輸入框：照片讀出來的字先填好
-class _RowCtl {
-  _RowCtl(PosMenuDraft d)
-      : name = TextEditingController(text: d.name),
-        price = TextEditingController(text: d.price == null ? '' : '${d.price}'),
-        sizes = [for (final z in d.sizes) TextEditingController(text: z.$2 == null ? '' : '${z.$2}')];
-  final TextEditingController name, price;
-  final List<TextEditingController> sizes;
+/// 讀出來的一樣：勾起來才加，品名、價錢可以直接改
+class _DraftRow extends StatefulWidget {
+  const _DraftRow({super.key, required this.draft, required this.at, required this.menu, required this.locked, required this.onChanged});
+  final PosMenuDraft draft;
+  final int at;
+
+  /// 原本的菜單：同一類已經有同名的不會重複加，寫出現在賣多少（改了品名就當成新的）
+  final PosMenu? menu;
+  final bool locked;
+  final VoidCallback onChanged;
+  @override
+  State<_DraftRow> createState() => _DraftRowState();
+}
+
+class _DraftRowState extends State<_DraftRow> {
+  PosMenuDraft get d => widget.draft;
+  late final _name = TextEditingController(text: d.name);
+  late final _price = TextEditingController(text: d.price == null ? '' : '${d.price}');
+  late final _sizes = [for (final z in d.sizes) TextEditingController(text: z.$2 == null ? '' : '${z.$2}')];
+  final _nameFocus = FocusNode();
+  // 數字欄自己管游標（點進去全選），這裡只包一層好找到它
+  final _priceFocus = FocusNode(canRequestFocus: false, skipTraversal: true);
+  late final _sizeFocus = [for (final _ in d.sizes) FocusNode(canRequestFocus: false, skipTraversal: true)];
+
+  @override
   void dispose() {
-    for (final c in [name, price, ...sizes]) {
+    for (final c in [_name, _price, ..._sizes]) {
       c.dispose();
     }
+    for (final f in [_nameFocus, _priceFocus, ..._sizeFocus]) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  /// 游標直接放到還沒填好的那一格
+  void focusProblem() {
+    final n = d.name.trim();
+    if (n.isEmpty || n.runes.length > 30) return _nameFocus.requestFocus();
+    final at = d.sizes.indexWhere((z) => z.$2 == null || z.$2! > 9999);
+    final box = d.sizes.isEmpty ? _priceFocus : (at < 0 ? null : _sizeFocus[at]);
+    box?.descendants.where((f) => f.canRequestFocus).firstOrNull?.requestFocus();
+  }
+
+  void _change(VoidCallback f) {
+    setState(f);
+    widget.onChanged();
+  }
+
+  Widget _money(Key key, TextEditingController c, FocusNode f, void Function(int?) set, {String? label, bool had = false}) => SizedBox(
+        width: label == null ? 96 : 92,
+        child: Focus(
+          focusNode: f,
+          child: NumberField(
+            key: key,
+            controller: c,
+            grouping: false,
+            maxDigits: 5,
+            enabled: d.on && !had && !widget.locked,
+            selectAllOnFocus: true,
+            decoration: InputDecoration(
+                prefixText: '\$',
+                isDense: true,
+                hintText: '多少',
+                contentPadding: label == null ? const EdgeInsets.fromLTRB(14, 12, 10, 12) : const EdgeInsets.fromLTRB(14, 7, 10, 7),
+                labelText: label,
+                floatingLabelBehavior: FloatingLabelBehavior.always),
+            onChanged: (v) => _change(() {
+              set(int.tryParse(v.trim()));
+              d.unsure = false;
+            }),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final had = widget.menu == null ? null : menuItemLike(widget.menu!, d);
+    final problem = d.on && had == null ? d.problem : null;
+    final look = d.on && d.unsure && problem == null && had == null;
+    final note = (d.note ?? '').trim();
+    final hint = had != null
+        ? '菜單本來就有（${ntd(had.price)}），不會重複加'
+        : problem ?? (look ? '看不太清楚，對一下' : (note.isEmpty ? null : '說明：$note'));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Checkbox(
+              key: Key('menu-photo-on-${widget.at}'),
+              semanticLabel: '加 ${d.name}',
+              value: d.on && had == null,
+              onChanged: widget.locked || had != null ? null : (v) => _change(() => d.on = v ?? true)),
+          Expanded(
+            child: TextField(
+              key: Key('menu-photo-name-${widget.at}'),
+              controller: _name,
+              focusNode: _nameFocus,
+              maxLength: 30,
+              enabled: d.on && !widget.locked,
+              decoration: const InputDecoration(
+                  counterText: '', isDense: true, hintText: '品名', contentPadding: EdgeInsets.fromLTRB(14, 12, 10, 12)),
+              onChanged: (v) => _change(() {
+                d.name = v;
+                d.unsure = false;
+              }),
+            ),
+          ),
+          if (d.sizes.isEmpty) ...[
+            const SizedBox(width: 8),
+            _money(Key('menu-photo-price-${widget.at}'), _price, _priceFocus, (v) => d.price = v, had: had != null),
+          ],
+        ]),
+        if (d.sizes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(48, 4, 0, 2),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (i, z) in d.sizes.indexed)
+                _money(Key('menu-photo-size-${widget.at}-$i'), _sizes[i], _sizeFocus[i],
+                    (v) => d.sizes = [for (final (j, x) in d.sizes.indexed) j == i ? (x.$1, v) : x],
+                    label: z.$1,
+                    had: had != null),
+            ]),
+          ),
+        if (hint != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 48),
+            child: Row(children: [
+              Expanded(
+                child: Text(hint,
+                    style: TextStyle(fontSize: AppType.small, color: problem != null || look ? AppColors.warn : AppColors.muted)),
+              ),
+              // 看過了、照片上就是這樣：按一下就不再提醒
+              if (look)
+                TextButton(
+                    key: Key('menu-photo-right-${widget.at}'),
+                    onPressed: () {
+                      // 這顆按完就不見，游標會跳回之前那一格、把畫面拉走：先放掉
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      _change(() => d.unsure = false);
+                    },
+                    child: const Text('沒有錯')),
+            ]),
+          ),
+      ]),
+    );
   }
 }

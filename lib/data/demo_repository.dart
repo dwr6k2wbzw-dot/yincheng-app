@@ -13651,7 +13651,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       d('鐵板麵', '蘑菇鐵板麵', 55, note: '附蛋'), d('鐵板麵', '黑胡椒鐵板麵', 55, note: '附蛋'),
       d('飲料', '古早味紅茶', 20, sizes: const [('中杯', 20), ('大杯', 25)]), d('飲料', '鮮奶茶', 35, sizes: const [('中杯', 35), ('大杯', 45)]),
       d('飲料', '現榨柳橙汁', null, unsure: true),
-    ], notes: '菜單上有寫加蛋 +10、加起司 +10，請到「選項」自己設');
+    ], notes: '有加料（加蛋、加起司 +10），到「選項」設定');
   }
 
   @override
@@ -13673,7 +13673,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         m = _posMenuOf(storeId);
         cat = m.categories.firstWhere((c) => c.id == id);
       }
-      if (menuHasDraft(m, d)) {
+      if (menuItemLike(m, d) != null) {
         skipped.add(d.name.trim());
         continue;
       }

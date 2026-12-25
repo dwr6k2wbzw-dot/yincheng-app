@@ -231,7 +231,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.photo_camera_outlined),
             title: const Text('拍菜單'),
-            subtitle: const Text('品名、價錢、大小杯自己讀出來，對過再加；原本的不會動'),
+            subtitle: const Text('讀出品名、價錢，對過再加；原本的不動'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               final ok = await Navigator.of(context)

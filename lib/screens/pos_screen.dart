@@ -1954,6 +1954,7 @@ class _PosScreenState extends State<PosScreen>
 
   // ---------------- 桌況（ops 0375） ----------------
   bool _backToTables = false; // 從桌況幫某桌點餐：送好了回桌況
+  final _tableChip = GlobalKey(); // 選到的那一桌：桌子多的店，從桌況進來要捲到看得見
 
   /// 點一張桌子：空的直接幫這桌點餐；有人的看單子、再點、收錢、清桌
   Future<void> _openTable(PosTableNow t) async {
@@ -2032,6 +2033,10 @@ class _PosScreenState extends State<PosScreen>
       _backToTables = true;
     });
     _setView(true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _tableChip.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: 0.5);
+    });
   }
 
   /// 桌子換上最新的；都沒有桌子了就不留在桌況那一格
@@ -2536,7 +2541,7 @@ class _PosScreenState extends State<PosScreen>
           const SizedBox(height: 6),
           Text(allOff
                   ? (mgr ? '到菜單把要賣的餐點打開就能點單。' : '請老闆或店長到菜單打開。')
-                  : (mgr ? '選擇菜單範本後即可調整售價。' : '請老闆或店長先設定菜單。'),
+                  : (mgr ? '有菜單就拍下來，沒有就選一份範本再改價錢。' : '請老闆或店長先設定菜單。'),
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted)),
           if (mgr && allOff) ...[
@@ -3372,19 +3377,23 @@ class _PosScreenState extends State<PosScreen>
                   const SizedBox(height: 6),
                   SizedBox(
                     height: 44,
-                    child: ListView(scrollDirection: Axis.horizontal, children: [
-                      for (final t in _tables)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: SelectChip(
-                            key: Key('pos-table-${t.name}'),
-                            large: true,
-                            label: Text(t.name),
-                            selected: _tableId == t.id,
-                            onSelected: (_) => _up(() => _tableId = _tableId == t.id ? null : t.id),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        for (final t in _tables)
+                          Padding(
+                            key: _tableId == t.id ? _tableChip : null,
+                            padding: const EdgeInsets.only(right: 6),
+                            child: SelectChip(
+                              key: Key('pos-table-${t.name}'),
+                              large: true,
+                              label: Text(t.name),
+                              selected: _tableId == t.id,
+                              onSelected: (_) => _up(() => _tableId = _tableId == t.id ? null : t.id),
+                            ),
                           ),
-                        ),
-                    ]),
+                      ]),
+                    ),
                   ),
                 ],
                 if (_editing == null && !_unsure) ...[

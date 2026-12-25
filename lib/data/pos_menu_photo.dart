@@ -74,8 +74,8 @@ int mergeMenuDrafts(List<PosMenuDraft> list, List<PosMenuDraft> more) {
   return n;
 }
 
-/// 菜單裡這一類已經有同名的（資料庫會跳過、不蓋掉原本的）
-bool menuHasDraft(PosMenu menu, PosMenuDraft d) {
+/// 菜單裡這一類已經有的同名餐點（資料庫會跳過、不蓋掉原本的）；沒有回 null
+PosItem? menuItemLike(PosMenu menu, PosMenuDraft d) {
   final cat = menu.categories.where((c) => c.name == d.category.trim()).firstOrNull;
-  return cat != null && menu.items.any((i) => i.active && i.categoryId == cat.id && i.name.trim() == d.name.trim());
+  return cat == null ? null : menu.items.where((i) => i.active && i.categoryId == cat.id && i.name.trim() == d.name.trim()).firstOrNull;
 }

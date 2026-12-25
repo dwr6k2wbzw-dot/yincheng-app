@@ -320,7 +320,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.photo_camera_outlined, color: AppColors.primary),
                 title: const Text('拍菜單，自動建好', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
-                subtitle: const Text('品名、價錢、大小杯自己讀出來，對過再加'),
+                subtitle: const Text('品名、價錢自己讀出來，對過再加'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _fromPhoto,
               ),
