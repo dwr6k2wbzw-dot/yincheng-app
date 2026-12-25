@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-VTeZmv+NI3BGnlkjt9LNI/Lnvkl9bNC0EduPkiVuQL4=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-uYVfWVhZ23gNrlA+IJRc+rLz6g2tIYZnEXQJriKFAzg=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="掌燈平台後台：看所有店家、新加入的店、使用狀況和試用付款狀態。">
@@ -1181,7 +1181,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       '<fieldset class="chips"><legend class="vh">狀態</legend>' + TST.map(function (x) {
         return '<label><input type="radio" name="ts-' + id + '" value="' + x[0] + '"' + (x[0] === st ? ' checked' : '') + '><span>' + x[1] + '</span></label>';
       }).join('') + '</fieldset>' +
-      '<div class="send"><button class="btn primary" type="submit">送出回覆</button><span class="note">店家的小鈴鐺會寫「需求單：<span data-bell>' + tst(st)[2] + '</span>」</span></div>' +
+      '<div class="send"><button class="btn primary" type="submit">送出回覆</button><span class="note">店家的小鈴鐺會寫「' + (t.via === 'assistant' ? '需求單' : '許願單') + '：<span data-bell>' + tst(st)[2] + '</span>」</span></div>' +
       '<p class="paymsg bad" role="alert"></p></form>';
   }
   function tkCard(t) {
@@ -1229,7 +1229,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   async function sendTicket(form) {
     var id = form.getAttribute('data-tk'), t = tdata.find(function (x) { return x.id === id; }), box = form.querySelector('textarea');
     var text = box.value.trim(), st = form.querySelector('input:checked').value, msg = form.querySelector('.paymsg'), btn = form.querySelector('.btn');
-    if (!text && st === t.status) { msg.textContent = t.reply ? '寫幾句，或換一個狀態' : '寫幾句，或選一個狀態'; box.focus(); return; }
+    if ((!text || text === t.reply) && st === t.status) { msg.textContent = t.reply ? '寫幾句，或換一個狀態' : '寫幾句，或選一個狀態'; box.focus(); return; }
     btn.disabled = true; btn.textContent = '送出中…'; msg.textContent = ''; tkSay('');
     // 帶畫面上看到的狀態、回覆時間：別人剛回覆過的不照舊畫面蓋掉
     var r = await sb.rpc('platform_admin_reply', { p_id: id, p_status: st, p_reply: text || null, p_expected_status: t.status, p_expected_replied_at: t.replied_at });
