@@ -2437,7 +2437,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<OwnerState> cancelOwnerOffer(String storeId) async {
+  Future<OwnerState> cancelOwnerOffer(String storeId, String offerId) async {
     _ownerOffer = null;
     return _ownerNow();
   }

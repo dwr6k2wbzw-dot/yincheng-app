@@ -1,4 +1,5 @@
 // 老闆與移交、改店型（ops 0372，只有公版）：資料和畫面上的話都在這裡，好測試。
+import 'cloud_links.dart' show cloudMenuTitle;
 import 'revenue_lines.dart' show storeKindLabel;
 
 DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
@@ -85,9 +86,9 @@ class OwnerInvite {
 /// 還接著原本老闆自己帳號的東西：換人之後要到哪裡換成自己的（[leaving]＝講給要離開的人聽）
 List<String> ownerLinkedLines(List<String> linked) => [
       for (final x in linked)
-        if (const {
-              'cloud': '備份、讀信用的 Google／Dropbox 帳號（⋯ → 信箱與雲端）',
-              'ai': 'App 用的 AI 金鑰（AI 營運長 → App 用我的金鑰）',
+        if ({
+              'cloud': '備份用的 Google／Dropbox 帳號（⋯ → $cloudMenuTitle）',
+              'ai': '店裡存的 AI 金鑰（用的是原本老闆的額度）',
               'line': '店裡的 LINE 官方帳號（⋯ → 設定 → LINE）',
               'openapi': '開放平台的金鑰：你不是老闆之後就失效，要重新產生',
             }[x]

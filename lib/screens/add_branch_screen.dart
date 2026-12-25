@@ -189,10 +189,12 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
             Text('勾的直接抄過去（手續費、外送抽成也一起），沒勾的用店型的預設。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 4, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (k, label) in branchCopyChoices)
-                FilterChip(
+                SelectChip(
                   key: Key('branch-copy-$k'),
+                  large: true,
+                  avatar: Icon(_copy.contains(k) ? Icons.check_box : Icons.check_box_outline_blank, size: 18),
                   label: Text(label),
                   selected: _copy.contains(k),
                   onSelected: _busy

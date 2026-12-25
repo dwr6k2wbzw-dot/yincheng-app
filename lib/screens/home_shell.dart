@@ -148,7 +148,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       } else {
         // 被邀請的店長：點了通知就再問一次（剛剛按過「晚點再說」也問）
         _ownerLater.clear();
-        _state!.loadOwnerInvites();
+        _state!.loadOwnerInvites().then((ok) {
+          if (ok && mounted && _state!.ownerInvites.isEmpty) showMessage(context, '這個邀請已經取消或過期了');
+        });
       }
     } else if (what == 'docs') {
       page = StoreDocsScreen(membership: m);

@@ -285,7 +285,7 @@ class SupabaseRepository implements Repository {
     try {
       return OwnerState.fromRpc(await _db.rpc('owner_state', params: {'p_store': storeId}));
     } on PostgrestException catch (e) {
-      if (e.code == 'PGRST202' || e.code == '42501') return null;
+      if (e.code == 'PGRST202') return null; // 資料庫還沒更新
       rethrow;
     }
   }
@@ -294,8 +294,8 @@ class SupabaseRepository implements Repository {
   Future<OwnerState> offerOwner(String storeId, String userId, {required bool transfer}) async => OwnerState.fromRpc(await _db
       .rpc('owner_offer_create', params: {'p_store': storeId, 'p_user': userId, 'p_kind': transfer ? 'transfer' : 'add'}));
   @override
-  Future<OwnerState> cancelOwnerOffer(String storeId) async =>
-      OwnerState.fromRpc(await _db.rpc('owner_offer_cancel', params: {'p_store': storeId}));
+  Future<OwnerState> cancelOwnerOffer(String storeId, String offerId) async =>
+      OwnerState.fromRpc(await _db.rpc('owner_offer_cancel', params: {'p_store': storeId, 'p_id': offerId}));
   @override
   Future<List<OwnerInvite>> myOwnerInvites() async {
     try {
