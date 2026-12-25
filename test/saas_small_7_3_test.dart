@@ -5,7 +5,11 @@ import 'package:yincheng_ops/data/breakeven_auto.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/month_books.dart';
 import 'package:yincheng_ops/data/payroll.dart';
-import 'package:yincheng_ops/data/repository.dart' show RevenueLine, RevenueLineSet;
+import 'package:yincheng_ops/data/repository.dart' show RevenueLine, RevenueLineSet, friendlyError;
+import 'package:yincheng_ops/data/attendance_models.dart' show PayRate;
+import 'package:yincheng_ops/data/insurance.dart' show pensionSelfMonth;
+import 'package:yincheng_ops/data/push_open.dart';
+import 'package:yincheng_ops/data/store_owner.dart';
 
 final _month = DateTime(2026, 11);
 const _lines = RevenueLineSet([
@@ -89,6 +93,69 @@ void main() {
       expect(b.warnings, ['外送平台收了 \$31,790，抽成還沒填 %，沒有扣']);
       b.summary = _sum(panda: 10000);
       expect(b.warnings, ['外送平台收了 \$10,000，抽成還沒重算，沒有扣']);
+    });
+  });
+
+  group('F-20 日薪的人也扣勞健保、勞退自提（跟資料庫 0372 同一套）', () {
+    final sep = DateTime(2026, 9);
+    test('實發：10 天 16,000，扣勞保 738、健保 458', () {
+      expect(payrollTotal(payType: 'daily', base: 1600, days: 10, extras: const PayExtras(laborIns: 738, healthIns: 458)), 14804);
+      expect(payrollTotal(payType: 'daily', base: 1600, days: 10, insurance: 1196), 14804);
+      expect(payrollTotal(payType: 'daily', base: 1600, days: 10), 16000);
+    });
+    test('自提：填了投保級距才算，月中到職照在職天數', () {
+      PayRate rate(double? insured) => PayRate(id: 'r', effectiveFrom: DateTime(2026), payType: 'daily', amount: 1600, insuredSalary: insured, pensionSelfRate: 6);
+      expect(pensionSelfMonth(sep, rate(29500)), 1770);
+      expect(pensionSelfMonth(sep, rate(null)), isNull);
+      expect(payrollPensionDue('daily', month: 1770, empDays: 15), 885);
+    });
+  });
+
+  group('A-17 改店型：按下去之前講清楚', () {
+    StoreKindPlan plan(Map<String, dynamic> j) => StoreKindPlan.fromRpc({'to': 'other', 'from': 'bar', ...j});
+    test('酒吧 → 早餐店：用過的、改過的照舊，沒用過的換', () {
+      expect(plan({'mode': 'pos', 'swap': ['accounts', 'shifts'], 'cutoff': null, 'keep': [
+        {'what': 'categories', 'why': 'used'}, {'what': 'lines', 'why': 'edited'}, {'what': 'cutoff', 'why': 'used'}]}).lines, [
+        '「訂位」那一格換成「點單」。線上訂位會關掉；訂位的設定和紀錄都留著，改回來還在。',
+        '會計科目、班別換成「早餐店、小吃店」的（還沒用過，直接換）。',
+        '進貨類別、營業日換日時間照舊：已經有紀錄在用，要改到各自的設定頁改。',
+        '收款方式與營收分類照舊：你改過了。',
+        '營收、進貨、員工、班表都不會動。',
+      ]);
+    });
+    test('全新的店：全部換、凌晨 3 點換日；同一類的只換名字', () {
+      expect(plan({'mode': 'pos', 'swap': ['categories', 'lines', 'accounts', 'shifts'], 'cutoff': '03:00'}).lines, contains('營業日改成凌晨 3 點換日。'));
+      expect(plan({'to': 'cafe'}).lines.first, '只換店型，其他都不變。');
+      expect(plan({'to': 'bar', 'from': 'drink', 'mode': 'booking'}).lines.first, startsWith('「點單」那一格換成「訂位」'));
+    });
+    test('資料庫擋下來的話，代碼拿掉', () {
+      expect(friendlyError(Exception('message: STORE_KIND_BLOCKED：還有 1 組之後的訂位，先處理完再改')), '還有 1 組之後的訂位，先處理完再改');
+      expect(friendlyError(Exception('message: OWNER_PENDING：已經有一個在等對方回覆，先取消才能換人')), '已經有一個在等對方回覆，先取消才能換人');
+    });
+  });
+
+  group('F-11 加老闆、移交', () {
+    test('被邀請的人看到的：誰、哪家店、接受之後會怎樣', () {
+      final i = OwnerInvite.listFrom([
+        {'id': 'o1', 'store_id': 's', 'store': '巷口早餐', 'kind': 'transfer', 'from_name': '阿闆', 'expires_at': '2027-01-01T04:00:00+00:00'},
+        {'id': 'o2', 'store_id': 's', 'store': '巷口早餐', 'kind': 'add', 'from_name': '阿闆', 'expires_at': null},
+      ]);
+      expect([for (final x in i) x.title], ['阿闆 想把「巷口早餐」交給你', '阿闆 想加你當「巷口早餐」的老闆']);
+      expect(i.first.after.first, '你變成老闆，阿闆 改成店長。');
+      expect(i.last.after.first, contains('薪資'));
+      expect(OwnerInvite.listFrom(null), isEmpty);
+    });
+    test('狀態：等誰回覆、還接著什麼', () {
+      final s = OwnerState.fromRpc({'holder': 'u1', 'me_holder': true, 'owners': 2, 'stores': 1, 'linked': ['cloud', 'openapi', '新的'],
+        'offer': {'id': 'o', 'kind': 'add', 'to_user': 'u2', 'to_name': '阿長', 'from_name': '阿闆', 'expires_at': '2027-01-01T04:00:00+00:00'}});
+      expect((s.meHolder, s.owners, s.offer?.toName, s.offer?.transfer), (true, 2, '阿長', false));
+      expect(ownerLinkedLines(s.linked), hasLength(2), reason: '不認得的不列');
+    });
+    test('點通知：老闆與移交、開放平台', () {
+      const sid = '00000000-0000-0000-0000-000000000001';
+      expect([for (final t in ['owner', 'openapi']) pushOpenTab(Uri.parse('https://x/?open=$t&sid=$sid'))], ['push:owner', 'push:openapi']);
+      expect(pushOpenStore(Uri.parse('https://x/?open=openapi&sid=$sid')), sid);
+      expect(pushKindInfo['account']?.title, '店的帳號');
     });
   });
 }

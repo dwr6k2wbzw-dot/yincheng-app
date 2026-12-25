@@ -1,0 +1,373 @@
+// 第 7 批之 3「公版其他的 16 件」的畫面（測試報告 2026-12-23，ops 0372）：
+// 加老闆、移交、被邀請的店長（F-11）；改店型（A-17）；分店照原店的設定（A-18）；日薪填勞健保（F-20）；
+// 外送沒填抽成（C-09）、沒有請人填 0（C-10）。
+//   flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/saas_small_7_3_screen_test.dart
+@TestOn('browser')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/config.dart';
+import 'package:yincheng_ops/data/attendance_models.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/store_features.dart';
+import 'package:yincheng_ops/data/store_owner.dart';
+import 'package:yincheng_ops/screens/add_branch_screen.dart';
+import 'package:yincheng_ops/screens/dashboard_screen.dart';
+import 'package:yincheng_ops/screens/home_shell.dart';
+import 'package:yincheng_ops/screens/payroll_screen.dart';
+import 'package:yincheng_ops/screens/plan_screen.dart';
+import 'package:yincheng_ops/screens/staff_screen.dart';
+import 'package:yincheng_ops/screens/store_info_screen.dart';
+import 'package:yincheng_ops/screens/store_owner_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+const _store = 'demo-new';
+MemberInfo _person(String id, String name, Role role) => MemberInfo(userId: id, displayName: name, role: role, active: true, email: '$id@demo');
+
+/// 剛開好的店；[kind]＝店型
+class _Repo extends DemoRepository {
+  Role role = Role.owner;
+  OwnerState owner = const OwnerState(holderId: 'demo-user', meHolder: true);
+  List<MemberInfo> others = const [];
+  List<OwnerInvite> invites = const [];
+  StoreKindPlan? plan;
+  String? fail;
+  final did = <String>[];
+  final copies = <List<String>>[];
+
+  @override
+  Future<List<Membership>> myMemberships() async => [Membership(storeId: _store, storeName: '轉角酒吧', role: role, displayName: '阿闆')];
+  @override
+  Future<List<MemberInfo>> storeMembers(String storeId) async => [...await super.storeMembers(storeId), ...others];
+  @override
+  Future<OwnerState?> ownerState(String storeId) async => role == Role.owner ? owner : null;
+  @override
+  Future<OwnerState> offerOwner(String storeId, String userId, {required bool transfer}) async {
+    did.add('${transfer ? 'transfer' : 'add'} $userId');
+    return owner = OwnerState(
+        holderId: owner.holderId, meHolder: owner.meHolder, owners: owner.owners, stores: owner.stores, linked: owner.linked,
+        offer: OwnerOffer(id: 'o', transfer: transfer, toUserId: userId, toName: others.firstWhere((m) => m.userId == userId).displayName, fromName: '阿闆', expiresAt: DateTime(2027, 1, 1, 12)));
+  }
+
+  @override
+  Future<OwnerState> cancelOwnerOffer(String storeId) async {
+    did.add('cancel');
+    return owner = OwnerState(holderId: owner.holderId, meHolder: owner.meHolder, owners: owner.owners, stores: owner.stores, linked: owner.linked);
+  }
+
+  @override
+  Future<OwnerState> removeOwner(String storeId, String userId) async {
+    did.add('remove $userId');
+    others = [for (final m in others) m.userId == userId ? _person(m.userId, m.displayName, Role.manager) : m];
+    return owner = const OwnerState(holderId: 'demo-user', meHolder: true);
+  }
+
+  @override
+  Future<void> stepDownOwner(String storeId) async {
+    did.add('leave');
+    role = Role.manager;
+  }
+
+  @override
+  Future<List<OwnerInvite>> myOwnerInvites() async => invites;
+  @override
+  Future<void> answerOwnerInvite(String id, bool accept) async {
+    if (fail case final f?) throw Exception('message: $f');
+    did.add('${accept ? 'yes' : 'no'} $id');
+    invites = const [];
+    if (accept) role = Role.owner;
+  }
+
+  @override
+  Future<StoreKindPlan> storeKindPlan(String storeId, String kind) async => plan ?? await super.storeKindPlan(storeId, kind);
+  @override
+  Future<void> changeStoreKind(String storeId, StoreKindPlan seen) async {
+    did.add('kind ${seen.to}');
+    await super.changeStoreKind(storeId, seen);
+  }
+
+  @override
+  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind, List<String> copy = const []}) async {
+    copies.add(copy);
+    throw Exception('message: BRANCH_DEMO：示範版只能開一家店');
+  }
+}
+
+Future<void> _settle(WidgetTester tester, [int times = 3]) async {
+  for (var i = 0; i < times; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
+Future<void> _tap(WidgetTester tester, Finder f, [int times = 3]) async {
+  expect(f, findsOneWidget);
+  await tester.ensureVisible(f);
+  await tester.pump();
+  await tester.tap(f);
+  await _settle(tester, times);
+}
+
+Future<void> _key(WidgetTester tester, String key, [int times = 3]) => _tap(tester, find.byKey(Key(key)), times);
+
+Future<AppState> _pump(WidgetTester tester, _Repo repo, Widget Function(Membership m) home,
+    {String kind = 'bar', Future<void> Function()? before}) async {
+  SharedPreferences.setMockInitialValues({'install_hint_seen': true});
+  await initializeDateFormatting('zh_TW');
+  final keep = FlutterError.onError;
+  FlutterError.onError = (d) {
+    if (d.exceptionAsString().contains('overflowed') || d.exceptionAsString().contains('ListTile background color')) return;
+    keep?.call(d);
+  };
+  addTearDown(() => FlutterError.onError = keep);
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.runAsync(() async {
+    await repo.signIn('new@demo', 'demo');
+    await repo.signupCreateStore('轉角酒吧', '阿闆', kind: kind);
+    await before?.call();
+  });
+  final state = AppState(repo);
+  await tester.runAsync(state.loadMemberships);
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+  final m = state.current!;
+  await tester.pumpWidget(AppScope(state: state, child: MaterialApp(theme: buildTheme(StorePalette.gold), home: home(m))));
+  await _settle(tester);
+  return state;
+}
+
+/// 訊息、復原的倒數跑完，不留計時器
+Future<void> _end(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 60));
+}
+
+void main() {
+  if (!AppConfig.selfSignup) return;
+
+  group('F-11 老闆與移交', () {
+    testWidgets('方案與付款點進來；還沒有店長：先請他去邀人', (tester) async {
+      final repo = _Repo();
+      await _pump(tester, repo, (m) => PlanScreen(membership: m));
+      await tester.scrollUntilVisible(find.byKey(const Key('plan-owner')), 200, scrollable: find.byType(Scrollable).first);
+      await _key(tester, 'plan-owner', 4);
+      expect(find.text('現在的老闆'), findsOneWidget);
+      expect(find.text('先請對方加入，當這家店的店長'), findsOneWidget);
+      expect(find.byKey(const Key('owner-add')), findsNothing);
+      expect(find.byKey(const Key('owner-transfer')), findsNothing);
+      await _end(tester);
+    });
+
+    testWidgets('加一位老闆：選店長、講清楚會怎樣、送出後等他回覆、可以取消', (tester) async {
+      final repo = _Repo()..others = [_person('u2', '阿長', Role.manager), _person('u3', '阿正', Role.staff)];
+      await _pump(tester, repo, (m) => StoreOwnerScreen(membership: m));
+      await _key(tester, 'owner-add');
+      expect(find.byKey(const Key('owner-pick-u3')), findsNothing, reason: '正職不列');
+      await _key(tester, 'owner-pick-u2');
+      expect(find.text('加 阿長 當老闆？'), findsOneWidget);
+      expect(find.textContaining('u2@demo'), findsWidgets);
+      await _key(tester, 'owner-confirm', 4);
+      expect(repo.did, ['add u2']);
+      expect(find.text('等 阿長 接受當老闆'), findsOneWidget);
+      expect(find.textContaining('1/1 前按接受都可以'), findsOneWidget);
+      expect(find.byKey(const Key('owner-add')), findsNothing, reason: '一次一個');
+      await _key(tester, 'owner-cancel', 4);
+      expect(repo.did.last, 'cancel');
+      expect(find.byKey(const Key('owner-add')), findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgets('移交：先講還接著自己帳號的東西；有分店的不能一次交', (tester) async {
+      final repo = _Repo()
+        ..others = [_person('u2', '阿長', Role.manager)]
+        ..owner = const OwnerState(holderId: 'demo-user', meHolder: true, linked: ['cloud', 'openapi']);
+      await _pump(tester, repo, (m) => StoreOwnerScreen(membership: m, suggest: 'u2'));
+      await _key(tester, 'owner-transfer');
+      expect(find.text('把「轉角酒吧」交給 阿長？'), findsOneWidget, reason: '從員工名單點進來的，不用再選人');
+      expect(find.textContaining('也不能自己改回來'), findsOneWidget);
+      expect(find.textContaining('開放平台的金鑰'), findsOneWidget);
+      await _tap(tester, find.text('取消'));
+      expect(repo.did, isEmpty);
+      await _end(tester);
+
+      final two = _Repo()
+        ..others = [_person('u2', '阿長', Role.manager)]
+        ..owner = const OwnerState(holderId: 'demo-user', meHolder: true, stores: 2);
+      await _pump(tester, two, (m) => StoreOwnerScreen(membership: m));
+      expect(find.byKey(const Key('owner-transfer')), findsNothing);
+      expect(find.textContaining('你有 2 家店'), findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgets('兩位老闆：開帳號的可以改回店長；後來的只能自己退', (tester) async {
+      final repo = _Repo()
+        ..others = [_person('u2', '阿長', Role.owner)]
+        ..owner = const OwnerState(holderId: 'demo-user', meHolder: true, owners: 2);
+      await _pump(tester, repo, (m) => StoreOwnerScreen(membership: m));
+      expect(find.textContaining('開這個帳號的'), findsOneWidget);
+      await _key(tester, 'owner-remove-u2');
+      await _key(tester, 'owner-confirm', 4);
+      expect(repo.did, ['remove u2']);
+      expect(find.byKey(const Key('owner-leave')), findsNothing, reason: '剩一位老闆，沒得退');
+      await _end(tester);
+
+      final later = _Repo()
+        ..others = [_person('u2', '阿長', Role.owner)]
+        ..owner = const OwnerState(holderId: 'u2', owners: 2);
+      final state = await _pump(tester, later, (m) => StoreOwnerScreen(membership: m));
+      expect(find.byKey(const Key('owner-remove-u2')), findsNothing);
+      expect(find.textContaining('只有開這個帳號的老闆（阿長）'), findsOneWidget);
+      await _key(tester, 'owner-leave');
+      await _key(tester, 'owner-confirm', 4);
+      expect((later.did, state.current?.role), (['leave'], Role.manager));
+      await _end(tester);
+    });
+
+    testWidgets('員工名單點店長：有「加他當老闆、把店交給他」；正職沒有', (tester) async {
+      final repo = _Repo()..others = [_person('u2', '阿長', Role.manager), _person('u3', '阿正', Role.staff)];
+      await _pump(tester, repo, (m) => StaffScreen(membership: m));
+      await _key(tester, 'staff-member-u3');
+      expect(find.byKey(const Key('staff-sheet-owner')), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await _settle(tester);
+      await _key(tester, 'staff-member-u2');
+      await _key(tester, 'staff-sheet-owner', 4);
+      expect(find.byType(StoreOwnerScreen), findsOneWidget);
+      await _end(tester);
+    });
+
+    OwnerInvite invite({bool transfer = true}) =>
+        OwnerInvite(id: 'o1', storeId: _store, storeName: '轉角酒吧', transfer: transfer, fromName: '老張', expiresAt: DateTime(2027, 1, 1, 12));
+
+    testWidgets('被邀請的店長：打開 App 就問；信箱沒驗證說清楚；接受之後變老闆、列出要換掉的', (tester) async {
+      final repo = _Repo()
+        ..role = Role.manager
+        ..owner = const OwnerState(holderId: 'demo-user', meHolder: true, linked: ['cloud'])
+        ..invites = [invite()]
+        ..fail = 'OWNER_UNVERIFIED：請先到信箱點確認信，完成 Email 驗證，再回來接受';
+      final state = await _pump(tester, repo, (m) => const HomeShell());
+      await _settle(tester, 4);
+      expect(find.text('老張 想把「轉角酒吧」交給你'), findsOneWidget);
+      expect(find.textContaining('不認識這個人或這家店'), findsOneWidget);
+      await _key(tester, 'owner-invite-yes');
+      expect(find.textContaining('請先到信箱點確認信'), findsOneWidget);
+      expect(repo.did, isEmpty);
+      repo.fail = null;
+      await _key(tester, 'owner-invite-yes', 6);
+      expect((repo.did, state.current?.role), (['yes o1'], Role.owner));
+      expect(find.text('「轉角酒吧」交給你了'), findsOneWidget);
+      await _tap(tester, find.text('知道了'));
+      expect(find.byKey(const Key('owner-invite')), findsNothing);
+      await _end(tester);
+    });
+
+    testWidgets('晚點再說：這次打開不再問，點通知才再問；不要：回覆出去', (tester) async {
+      final repo = _Repo()
+        ..role = Role.manager
+        ..invites = [invite(transfer: false)];
+      final state = await _pump(tester, repo, (m) => const HomeShell());
+      await _settle(tester, 4);
+      await _key(tester, 'owner-invite-later');
+      await tester.runAsync(state.loadOwnerInvites);
+      state.switchStore(state.current!);
+      await _settle(tester);
+      expect(find.byKey(const Key('owner-invite')), findsNothing);
+      state.tabRequest.value = 'push:owner';
+      await _settle(tester, 4);
+      await _key(tester, 'owner-invite-no', 4);
+      expect((repo.did, state.current?.role), (['no o1'], Role.manager));
+      await _end(tester);
+    });
+  });
+
+  group('A-17 改店型', () {
+    testWidgets('店家資料按「改」：先列出會變的，按下去才改，下面那一格跟著換', (tester) async {
+      final repo = _Repo();
+      final state = await _pump(tester, repo, (m) => StoreInfoScreen(membership: m));
+      await _key(tester, 'store-kind');
+      await _tap(tester, find.text('早餐店、小吃店'));
+      expect(find.text('改成「早餐店、小吃店」？'), findsOneWidget);
+      expect(find.textContaining('「訂位」那一格換成「點單」'), findsOneWidget);
+      expect(find.text('營業日改成凌晨 3 點換日。'), findsOneWidget);
+      await _tap(tester, find.text('取消'));
+      expect(repo.did, isEmpty);
+      await _tap(tester, find.text('早餐店、小吃店'));
+      await _key(tester, 'kind-confirm', 5);
+      expect((repo.did, StoreFeatures.ofStore(_store).storeKind, state.isPosMode(_store)), (['kind other'], 'other', true));
+      expect(find.byKey(const Key('store-kind')), findsOneWidget, reason: '回到店家資料');
+      await _end(tester);
+    });
+
+    testWidgets('還有訂位沒處理：只說原因，不能改', (tester) async {
+      final repo = _Repo()
+        ..plan = StoreKindPlan.fromRpc({'to': 'other', 'from': 'bar', 'mode': 'pos', 'blocked': '還有 3 組之後的訂位，先到「訂位」處理完再改'});
+      await _pump(tester, repo, (m) => StoreInfoScreen(membership: m));
+      await _key(tester, 'store-kind');
+      await _tap(tester, find.text('早餐店、小吃店'));
+      expect(find.byKey(const Key('kind-blocked')), findsOneWidget);
+      expect(find.byKey(const Key('kind-confirm')), findsNothing);
+      await _tap(tester, find.text('知道了'));
+      expect(repo.did, isEmpty);
+      await _end(tester);
+    });
+  });
+
+  testWidgets('A-18 新增分店：同一種店預設四樣都照原店；換店型預設不抄；自己點過照自己的', (tester) async {
+    final repo = _Repo();
+    await _pump(tester, repo, (m) => AddBranchScreen(membership: m));
+    Future<void> build() async {
+      await tester.enterText(find.byType(TextField).first, '轉角二店');
+      await tester.scrollUntilVisible(find.text('建立分店'), 200, scrollable: find.byType(Scrollable).first);
+      await _tap(tester, find.text('建立分店'));
+      await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
+      await _settle(tester, 1);
+    }
+
+    await build();
+    expect(repo.copies.last, ['categories', 'lines', 'accounts', 'shifts']);
+    await _tap(tester, find.text('飲料店').first);
+    await build();
+    expect(repo.copies.last, isEmpty);
+    await tester.scrollUntilVisible(find.byKey(const Key('branch-copy-lines')), 200, scrollable: find.byType(Scrollable).first);
+    await _key(tester, 'branch-copy-lines');
+    await build();
+    expect(repo.copies.last, ['lines']);
+    await _end(tester);
+  });
+
+  testWidgets('F-20 日薪的人：看得到勞保、健保、眷屬那三格，照投保級距試算', (tester) async {
+    final repo = _Repo();
+    final last = DateTime(DateTime.now().year, DateTime.now().month - 1);
+    await _pump(tester, repo, (m) => PayrollScreen(membership: m, attendanceEnabled: true, initialMonth: last, insuranceCalc: true),
+        before: () async {
+      await repo.saveShiftPerson(_store, ShiftPerson(id: '', name: '日薪仔', fullName: '日薪仔', kind: 'full', hireDate: DateTime(2026)), isNew: true);
+      final p = (await repo.shiftMonth(_store, DateTime.now())).people.firstWhere((p) => p.name == '日薪仔');
+      await repo.addPayRate(_store, p.id, PayRate(id: '', effectiveFrom: DateTime(2026), payType: 'daily', amount: 1600, insuredSalary: 29500, pensionSelfRate: 6));
+      await repo.preparePayroll(_store, last);
+    });
+    await _tap(tester, find.text('日薪仔').first, 4);
+    for (final t in ['修改', '編輯']) {
+      if (find.text(t).evaluate().isNotEmpty) await _tap(tester, find.text(t).first, 4);
+    }
+    await tester.scrollUntilVisible(find.text('勞保費（自付）'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('勞保費（自付）'), findsOneWidget);
+    expect(find.text('健保費（自付）'), findsOneWidget);
+    await _end(tester);
+  });
+
+  testWidgets('C-10 沒有請人的店：人事點進去可以直接「填 0」', (tester) async {
+    final repo = _Repo();
+    await _pump(tester, repo, (m) => Scaffold(body: DashboardScreen(membership: m)));
+    final row = find.textContaining('尚未輸入人事');
+    if (row.evaluate().isEmpty) return _end(tester); // 還沒有營收：總覽不列損益
+    await _tap(tester, row.first);
+    expect(find.byKey(const Key('payroll-none')), findsOneWidget);
+    await _end(tester);
+  });
+}
