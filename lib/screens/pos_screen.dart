@@ -1780,12 +1780,15 @@ class _PosScreenState extends State<PosScreen>
   Future<void> _collect(PosBill bill) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     if (_busy) return;
+    // 「只收第 N 號」進來的：同一桌的別張不要跟著加進來
+    final ids = {for (final o in bill.orders) o.id}, grow = _billOf(bill.orders.first).orders.every((o) => ids.contains(o.id));
+    PosBill fresh(PosBill was) => posBillNow(was, _orders, now: DateTime.now(), grow: grow);
     final r = await showPosCollectSheet(context,
-        bill: _billNow(bill),
+        bill: fresh(bill),
         settings: _settings,
         now: (was) async {
           await autoRefresh();
-          return _billNow(was);
+          return fresh(was);
         },
         collect: (key, method, shares, received) async {
           final x = await _repo.posCollect(key, method, shares, received: received).timeout(_sendWait);
@@ -1799,18 +1802,6 @@ class _PosScreenState extends State<PosScreen>
     if (!mounted) return;
     if (r != null) _sayCollected(r.title, total: r.total, change: r.change, key: r.key, orders: r.orders, part: r.part);
     autoRefresh().ignore();
-  }
-
-  /// 這幾張單現在的樣子（剛收滿的也留著看）；同一桌又加點的一起放進來
-  PosBill _billNow(PosBill was) {
-    final ids = {for (final o in was.orders) o.id};
-    final have = [for (final o in _orders) if (ids.contains(o.id) && o.status != 'cancelled') o];
-    if (have.isEmpty) return was;
-    return PosBill([
-      ...have,
-      for (final o in _orders)
-        if (o.isUnpaid && !ids.contains(o.id) && _billOf(o).orders.any((x) => ids.contains(x.id) || (was.tableId != null && x.tableId == was.tableId))) o,
-    ]);
   }
 
   /// 櫃檯選「分開付」：單子送出去了，接著一個一個收。讀不到就留在「待收款」，等一下再收
@@ -2001,7 +1992,7 @@ class _PosScreenState extends State<PosScreen>
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (final o in t.orders) Padding(padding: const EdgeInsets.only(bottom: 8), child: _orderCard(o, inSheet: true, compact: true, hidePay: pays)),
+                for (final o in t.orders) Padding(padding: const EdgeInsets.only(bottom: 8), child: _orderCard(o, inSheet: true, compact: true, hidePay: pays && bill.orders.any((x) => x.id == o.id))),
               ]),
             ),
           ),

@@ -45,6 +45,20 @@ void main() {
     });
   });
 
+  test('收錢的視窗開著、別台又加點：同一桌的放進來；預訂還沒到的、只收其中一張的不會自己跑進來（Codex P1）', () {
+    final here = _o(1, table: 'A3', total: 85), more = _o(2, table: 'A3', total: 25);
+    final later = _o(3, table: 'A3', total: 70, make: 'todo', come: _now.add(const Duration(hours: 3)));
+    final paid = _o(1, table: 'A3', total: 85, pay: 'paid');
+    List<int> now(List<PosOrder> all, {bool grow = true}) => [for (final o in posBillNow(PosBill([here]), all, now: _now, grow: grow).orders) o.number];
+    expect(now([here, later]), [1]);
+    expect(now([here, later, more]), [1, 2]);
+    expect(now([paid, later, more]), [1, 2], reason: '原本那張剛收滿的留著看');
+    expect(now([here, later, more], grow: false), [1]);
+    expect(now([later, more]), [1], reason: '讀不到原本的：照畫面上的');
+    // 預訂的那張自己開來收：不會拉現在坐著的
+    expect([for (final o in posBillNow(PosBill([later]), [here, later, more], now: _now, grow: true).orders) o.number], [3]);
+  });
+
   group('分開付：這一份要從哪張單收多少', () {
     final a = _o(1, table: 'A3', lines: [_l('a1', '火腿蛋餅', 50), _l('a2', '奶茶', 35)]);
     final b = _o(2, table: 'A3', lines: [_l('b1', '紅茶', 20, qty: 3)]);
@@ -141,6 +155,9 @@ void main() {
       expect(posSatText(posTableBoard(const [t], [soon], _now).single.since!, _now), endsWith(' 來'));
       expect(posTableBoard(const [t], [later, here], _now).single.due, 30);
       expect([for (final b in posBills([later, here], now: _now)) b.due], unorderedEquals([70, 30]));
+      // 快到了、可是那一桌還坐著人：看坐著的那幾張，錢也只收他們的
+      final both = posTableBoard(const [t], [soon, here], _now).single;
+      expect((both.state, both.due, both.orders.length), (PosTableState.toPay, 30, 2));
       expect(state([_o(2, table: 'A3', total: 70, mins: 60, come: _now.add(const Duration(hours: 3)))]), PosTableState.toPay, reason: '提早來、已經出好的照樣算');
       // 前兩天訂、今天來吃完的：從幾點來開始算，不是從訂的那天
       final done = _o(4, table: 'A3', total: 50, status: 'closed', pay: 'paid', mins: 60 * 48, come: _now.subtract(const Duration(minutes: 40)), closed: _now);

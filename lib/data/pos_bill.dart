@@ -169,28 +169,46 @@ double posBillHeight(PosBill b, double s, double w) {
 
 int posSharesSum(Iterable<PosShare> shares) => shares.fold(0, (s, x) => s + x.amount);
 
-/// 預訂內用、還沒到的：半小時以後才來，不算坐在那一桌，也不跟現在坐著的客人一起付（同資料庫 pos_table_clear）
-bool posNotYet(PosOrder o, DateTime now) =>
-    o.isOpen && o.makeStatus != 'served' && o.pickupAt != null && o.pickupAt!.isAfter(now.add(const Duration(minutes: 30)));
+/// 預訂內用、客人還沒到的（時間還沒到、也還沒出好）：不跟現在坐在那一桌的一起付
+bool posNotHere(PosOrder o, DateTime now) => o.isOpen && o.makeStatus != 'served' && o.pickupAt != null && o.pickupAt!.isAfter(now);
 
-/// 還沒收錢的單照「誰一起付」分：內用同一桌的一起，其他的跟追加單一起。昨天留下來的不跟今天的混在一起
+/// 還早：半小時以後才來的，先不佔桌子（同資料庫 pos_table_clear）
+bool posNotYet(PosOrder o, DateTime now) => posNotHere(o, now) && o.pickupAt!.isAfter(now.add(const Duration(minutes: 30)));
+
+/// 誰一起付：一樣的一起收。內用同一桌的一起，其他的跟追加單一起；昨天留下來的、預訂還沒到的各自分開
+String posBillKey(PosOrder o, Map<String, PosOrder> byId, DateTime now) {
+  final old = posIsOld(o, now) ? 'old|' : '';
+  if (o.dine == 'in' && o.tableId != null && !posNotHere(o, now)) return '${old}t|${o.tableId}';
+  var root = o;
+  for (var i = 0; i < 10 && byId[root.parentId] != null; i++) {
+    root = byId[root.parentId]!;
+  }
+  return '${old}o|${root.parentId ?? root.id}';
+}
+
+/// 還沒收錢的單照「誰一起付」分（[posBillKey]）
 List<PosBill> posBills(List<PosOrder> all, {required DateTime now}) {
   final byId = {for (final o in all) o.id: o};
   final out = <String, List<PosOrder>>{};
   for (final o in boardOrders(all, PosBoardTab.unpaid, bizToday())) {
-    final String who;
-    if (o.dine == 'in' && o.tableId != null && !posNotYet(o, now)) {
-      who = 't|${o.tableId}';
-    } else {
-      var root = o;
-      for (var i = 0; i < 10 && byId[root.parentId] != null; i++) {
-        root = byId[root.parentId]!;
-      }
-      who = 'o|${root.parentId ?? root.id}';
-    }
-    (out['${posIsOld(o, now) ? 'old|' : ''}$who'] ??= []).add(o);
+    (out[posBillKey(o, byId, now)] ??= []).add(o);
   }
   return [for (final list in out.values) PosBill(list)];
+}
+
+/// 收錢的視窗開著時，這一筆現在的樣子：原本那幾張（剛收滿的也留著看）；[grow]＝同一桌又加點的一起放進來
+/// （只收其中一張的不要：別張不能自己跑進來）。分組跟 [posBills] 同一條線，不能只看桌號（Codex P1）
+PosBill posBillNow(PosBill was, List<PosOrder> all, {required DateTime now, required bool grow}) {
+  final ids = {for (final o in was.orders) o.id}, byId = {for (final o in all) o.id: o};
+  final have = [for (final o in all) if (ids.contains(o.id) && o.status != 'cancelled') o];
+  if (have.isEmpty) return was;
+  final keys = {for (final o in have) posBillKey(o, byId, now)};
+  return PosBill([
+    ...have,
+    if (grow)
+      for (final o in all)
+        if (o.isUnpaid && !ids.contains(o.id) && keys.contains(posBillKey(o, byId, now))) o,
+  ]);
 }
 
 /// 這張單要跟哪幾張一起收；已經收好的、取消的是 null
@@ -218,19 +236,16 @@ class PosTableNow {
   final PosTable table;
   final PosTableState state;
 
-  /// 這一輪的客人點的（還坐著的）：照先後
+  /// 這一輪的客人點的（還坐著的）、快到了的預訂：照先後
   final List<PosOrder> orders;
-  const PosTableNow(this.table, this.state, this.orders);
+
+  /// 要收的那一筆：現在坐著的一起付（沒有人坐著就是預訂的那張）；null＝都收好了
+  final PosBill? bill;
+  const PosTableNow(this.table, this.state, this.orders, {this.bill});
 
   /// 第一張單什麼時候點的（預訂的是幾點來）：坐多久從這裡算
   DateTime? get since => orders.isEmpty ? null : orders.first.boardTime;
-  int get due => orders.fold(0, (s, o) => s + o.due);
-
-  /// 還沒收錢的那幾張（沒有就是都收好了）
-  PosBill? get bill {
-    final list = [for (final o in orders) if (o.isUnpaid) o];
-    return list.isEmpty ? null : PosBill(list);
-  }
+  int get due => bill?.due ?? 0;
 }
 
 /// 每張桌子現在的樣子，照桌子設定的順序
@@ -243,16 +258,18 @@ List<PosTableNow> posTableBoard(List<PosTable> tables, List<PosOrder> all, DateT
                   (o.isOpen || (o.status == 'closed' && now.difference(o.closedAt ?? o.paidAt ?? o.createdAt) < posTableEatFor)))
                 o
           ]..sort((a, b) => a.boardTime.compareTo(b.boardTime));
-          final state = here.isEmpty
+          // 有人坐著就看坐著的；快到了的預訂只在桌子空著時才算
+          final sit = [for (final o in here) if (!posNotHere(o, now)) o], look = sit.isEmpty ? here : sit;
+          final state = look.isEmpty
               ? PosTableState.empty
-              : here.any((o) => o.status == 'pending')
+              : look.any((o) => o.status == 'pending')
                   ? PosTableState.pending
-                  : here.any((o) => o.isOpen && o.makeStatus != 'served')
+                  : look.any((o) => o.isOpen && o.makeStatus != 'served')
                       ? PosTableState.making
-                      : here.any((o) => o.isUnpaid)
+                      : look.any((o) => o.isUnpaid)
                           ? PosTableState.toPay
                           : PosTableState.eating;
-          return PosTableNow(t, state, here);
+          return PosTableNow(t, state, here, bill: posBills(here, now: now).firstOrNull);
         }()
     ];
 

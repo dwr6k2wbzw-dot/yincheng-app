@@ -214,6 +214,21 @@ void tableBillScreens() {
     await _end(tester);
   });
 
+  testWidgets('只收其中一張、再按分開付：另一張不會自己跑進來', (tester) async {
+    final repo = await _pump(tester);
+    await _tab(tester, 'pos-tab-unpaid');
+    final two = await _order(tester, repo, 2);
+    await _key(tester, 'pos-bill-more-A3');
+    await _tap(tester, find.textContaining('只收第 2 號'));
+    expect(_textOf(tester, 'pos-pay-total'), '應收 \$${two.total}');
+    await _key(tester, 'pos-pay-split');
+    expect(_textOf(tester, 'pos-collect-due'), '應收 \$${two.total}');
+    await _key(tester, 'pos-collect-all');
+    await _key(tester, 'pos-collect-go', 5);
+    expect([(await _order(tester, repo, 2)).isPaid, (await _order(tester, repo, 4)).isPaid], [true, false]);
+    await _end(tester);
+  });
+
   testWidgets('分開付：網路斷在收到之後，再按一次不會收兩次', (tester) async {
     final repo = await _pump(tester);
     await _tab(tester, 'pos-tab-unpaid');
