@@ -886,7 +886,7 @@ class _StoreSwitcher extends StatelessWidget {
     // 公版的老闆：只有一家店也打得開選單，最下面「新增分店」（ops 0189，#48）。範例店不能加
     // 只能看（試用結束、申請刪除，ops 0190）的時候不能加
     final canBranch =
-        AppConfig.selfSignup && m.role == Role.owner && !sample && state.kiosk == null && !state.sub.readOnly;
+        AppConfig.selfSignup && m.role == Role.owner && !sample && state.kiosk == null && !state.sub.readOnly && state.sub.canAddBranch;
     final multi = state.memberships.length > 1 || canBranch; // 店名旁邊有箭頭＝點了有選單
     const nameStyle = TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading);
     final tagStyle = TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label);

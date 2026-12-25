@@ -170,7 +170,7 @@ class _StoreOwnerScreenState extends State<StoreOwnerScreen> {
             : [
                 '他會收到通知和信（${m.email}），7 天內在自己的 App 按接受才算。',
                 '接受之後他跟你一樣，看得到、改得到全部：營收、薪資、員工的權限、方案與付款。',
-                '之後要把他改回店長，只有${s.meHolder ? '你' : ' ${_nameOf(s.holderId)}'}（開這個帳號的老闆）可以按。',
+                '之後要把他改回店長、要新增分店，只有${s.meHolder ? '你' : ' ${_nameOf(s.holderId)}'}（開這個帳號的老闆）可以按。',
               ],
         transfer ? '送出移交' : '送出邀請',
         linked: transfer ? ownerLinkedLines(s.linked) : const [],
