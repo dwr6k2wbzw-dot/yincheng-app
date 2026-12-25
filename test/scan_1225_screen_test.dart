@@ -1,4 +1,5 @@
-// 程式碼檢查（2026-12-25）的畫面：每月 1 號半夜看的月份（第 4 件）、App 開著過了換日（第 5 件）、沒複製到（第 8 件）。
+// 程式碼檢查（2026-12-25）的畫面：每月 1 號半夜看的月份（第 4 件）、App 開著過了換日（第 5 件）、沒複製到（第 8 件）；
+// 訂位停在別天沒有人碰自己回到今天（2026-12-26）。
 // 人名、金額都是示範資料（虛構）。
 //   flutter test --platform chrome test/scan_1225_screen_test.dart
 @TestOn('browser')
@@ -12,6 +13,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/biz_cutoff.dart';
+import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/dashboard_screen.dart';
@@ -23,6 +25,7 @@ import 'package:yincheng_ops/screens/store_ledger_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/copy_button.dart';
 import 'package:yincheng_ops/widgets/follow_biz_day.dart';
+import 'package:yincheng_ops/widgets/format.dart';
 
 Future<void> _settle(WidgetTester tester, [int times = 6]) async {
   for (var i = 0; i < times; i++) {
@@ -249,6 +252,144 @@ void main() {
       expect(_month(last), findsOneWidget);
       await pass(tester, _next(now));
       expect(_month(now), findsOneWidget);
+      await _close(tester);
+    });
+  });
+
+  // 老闆 2026-12-26：小城外的平板停在前一天，新訂位記錯天、當天的客人也沒按到入座 → 選「沒人碰就自己回到今天」
+  group('訂位停在別天、10 分鐘沒有人碰：自己回到今天', () {
+    late DateTime clock;
+    setUp(() {
+      clock = DateTime.now();
+      reservationsIdleClock = () => clock;
+    });
+    tearDown(() {
+      reservationsIdleClock = DateTime.now;
+      shownTab.value = null;
+    });
+    final notice = find.textContaining('10 分鐘沒有人碰');
+    DateTime other(int d) {
+      final t = bizToday();
+      return DateTime(t.year, t.month, t.day + d);
+    }
+
+    Future<void> pass(WidgetTester tester, int minutes) async {
+      clock = clock.add(Duration(minutes: minutes));
+      await tester.pump(const Duration(seconds: 31));
+      await _settle(tester, 2);
+    }
+
+    /// 鎖定手機（或切到別的 App）[minutes] 分鐘再回來
+    Future<void> away(WidgetTester tester, int minutes) async {
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      clock = clock.add(Duration(minutes: minutes));
+      for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await _settle(tester);
+    }
+
+    testWidgets('滿 10 分鐘才回今天，並說原本停在哪一天', (tester) async {
+      await _open(tester, (m) => ReservationsScreen(membership: m));
+      await _tap(tester, find.byTooltip('前一天'));
+      await pass(tester, 9);
+      expect(_day(other(-1)), findsWidgets, reason: '還沒滿 10 分鐘');
+      await pass(tester, 1);
+      expect(_day(other(0)), findsWidgets);
+      expect(_day(other(-1)), findsNothing);
+      expect(notice, findsOneWidget);
+      expect(find.textContaining('原本停在 ${dateText(other(-1))}'), findsOneWidget);
+      await _close(tester);
+    });
+
+    testWidgets('停在之後的日子也一樣', (tester) async {
+      await _open(tester, (m) => ReservationsScreen(membership: m, initialDay: other(5)));
+      expect(_day(other(5)), findsWidgets);
+      await pass(tester, 10);
+      expect(_day(other(0)), findsWidgets);
+      await _close(tester);
+    });
+
+    testWidgets('有人在碰就不動，從最後一次碰開始算', (tester) async {
+      await _open(tester, (m) => ReservationsScreen(membership: m));
+      await _tap(tester, find.byTooltip('前一天'));
+      await pass(tester, 9);
+      await tester.tapAt(const Offset(250, 6000)); // 畫面空白的地方
+      await pass(tester, 9);
+      expect(_day(other(-1)), findsWidgets, reason: '9 分鐘前才碰過');
+      await pass(tester, 1);
+      expect(_day(other(0)), findsWidgets);
+      await _close(tester);
+    });
+
+    testWidgets('上面開著對話框（正在填東西）不動，關掉重新算', (tester) async {
+      await _open(tester, (m) => ReservationsScreen(membership: m));
+      await _tap(tester, find.byTooltip('前一天'));
+      final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+      showDialog<void>(context: nav.context, builder: (_) => const AlertDialog(content: Text('填到一半'))).ignore();
+      await _settle(tester, 2);
+      await pass(tester, 30);
+      expect(find.text('填到一半'), findsOneWidget);
+      expect(_day(other(-1)), findsWidgets, reason: '還在填，不在底下換掉');
+      nav.pop();
+      await _settle(tester, 2);
+      await pass(tester, 9);
+      expect(_day(other(-1)), findsWidgets, reason: '剛關掉');
+      await pass(tester, 1);
+      expect(_day(other(0)), findsWidgets);
+      await _close(tester);
+    });
+
+    testWidgets('手機鎖著超過 10 分鐘，一打開就是今天；一下就回來的不動', (tester) async {
+      await _open(tester, (m) => ReservationsScreen(membership: m));
+      await _tap(tester, find.byTooltip('前一天'));
+      await away(tester, 9);
+      expect(_day(other(-1)), findsWidgets);
+      await pass(tester, 9);
+      expect(_day(other(-1)), findsWidgets, reason: '9 分鐘前才回來看');
+      await away(tester, 10);
+      expect(_day(other(0)), findsWidgets);
+      expect(notice, findsOneWidget);
+      await _close(tester);
+    });
+
+    testWidgets('切到別的分頁很久：在別頁不跳提示，切回訂位才回今天', (tester) async {
+      shownTab.value = '訂位';
+      await _open(tester, (m) => ReservationsScreen(membership: m, embedded: true, labeled: true));
+      await _tap(tester, find.byTooltip('前一天'));
+      Future<void> tab(String t) async {
+        shownTab.value = t;
+        await _settle(tester);
+      }
+
+      await tab('班表');
+      await pass(tester, 9);
+      await tab('訂位');
+      expect(_day(other(-1)), findsWidgets, reason: '一下就回來的不動');
+      await pass(tester, 9);
+      expect(_day(other(-1)), findsWidgets, reason: '9 分鐘前才切回來');
+      await tab('班表');
+      await pass(tester, 30);
+      expect(notice, findsNothing, reason: '在看班表，不用跟他說訂位的事');
+      await tab('訂位');
+      expect(_day(other(0)), findsWidgets);
+      expect(notice, findsOneWidget);
+      await _close(tester);
+    });
+
+    testWidgets('本來就停在今天的，放一整晚換日也不跳提示', (tester) async {
+      await _open(tester, (m) => ReservationsScreen(membership: m), cutoff: 24 * 60);
+      final last = bizToday();
+      expect(_day(last), findsWidgets);
+      await pass(tester, 60);
+      expect(notice, findsNothing);
+      bizCutoffMinutes = 0; // 換日了
+      expect(bizToday().isAfter(last), isTrue);
+      await away(tester, 600);
+      expect(_day(bizToday()), findsWidgets);
+      expect(notice, findsNothing);
       await _close(tester);
     });
   });
