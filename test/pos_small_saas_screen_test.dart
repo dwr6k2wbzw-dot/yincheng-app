@@ -318,6 +318,7 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     await _settle(tester, 4);
     expect([for (final o in await _orders(tester, app)) o.lines.single.name], ['珍珠奶茶']);
+    expect(app.repo.sentKeys, hasLength(2)); // 斷線那次、網路好了那次：裝置拿不掉這張，也不會一直重送
     expect(find.textContaining('離線 2 號先不送'), findsWidgets);
     store.full = false;
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
@@ -325,6 +326,25 @@ void main() {
     await _settle(tester, 8);
     expect([for (final o in await _orders(tester, app)) o.lines.single.name], unorderedEquals(['珍珠奶茶', '紅茶']));
     expect(find.byKey(const Key('pos-wait-strip')), findsNothing);
+    await _end(tester);
+  });
+
+  testWidgets('裝置滿了沒記下來的那張：還在畫面上，之後不會自己送出去', (tester) async {
+    final app = await _pump(tester);
+    final store = _FullStore()..full = true;
+    SharedPreferencesStorePlatform.instance = store;
+    app.repo.down = true;
+    await _addCup(tester, app.menu, '珍珠奶茶');
+    await _key(tester, 'pos-checkout', 6);
+    await _key(tester, 'pos-wait-keep', 3);
+    expect(find.textContaining('這張還在畫面上'), findsWidgets);
+    store.full = false;
+    app.repo.down = false;
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 10)));
+    await tester.pump(const Duration(seconds: 11));
+    await _settle(tester, 4);
+    expect(await _orders(tester, app), isEmpty);
+    expect(app.repo.sentKeys, hasLength(1));
     await _end(tester);
   });
 
