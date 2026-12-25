@@ -56,6 +56,9 @@ void _sheet(Excel excel, String name, List<(String, double)> cols, Iterable<List
   if (foot != null) write(foot, CellStyle(bold: true));
 }
 
+/// 進貨明細會寫進檔案的那幾筆：被日報表取代的、日報表已經有的不算（照總覽）。畫面上寫的筆數也用這個（ZD25-05：原本寫 73 筆、檔案 72 筆）
+List<Purchase> exportedPurchases(PurchaseExport x) => [for (final p in x.rows) if (p.counted) p];
+
 /// 進貨明細（第 6 批 C-14）：一筆一列，新的在上面；第二頁「每月合計」是類別 × 月份，跟損益表同一個數字。
 /// [catName]：類別代碼 → 名稱（照這家店的進貨類別）；[order]：類別的順序
 Uint8List buildPurchasesXlsx(PurchaseExport x, String Function(String code) catName, {List<String> order = const []}) {
@@ -66,7 +69,7 @@ Uint8List buildPurchasesXlsx(PurchaseExport x, String Function(String code) catN
         CashFrom.staff => '${c!.person}先墊${c.repaidOn == null ? '，還沒還' : '，${_ymd(c.repaidOn!)} 還'}',
         final f => f.label,
       };
-  final rows = [...x.rows.where((p) => p.counted)]..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+  final rows = exportedPurchases(x)..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
   _sheet(excel, '進貨', const [
     ('日期', 12), ('類別', 12), ('廠商', 18), ('銷貨單號', 14), ('填表人／請款人', 14), ('金額', 10), ('付款方式', 10), ('現金從哪裡來', 16), //
     ('已核銷', 8), ('有進項發票', 11), ('進項稅額', 10), ('沒單據', 8), ('成本算在', 10),

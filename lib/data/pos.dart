@@ -1440,6 +1440,9 @@ List<PosOrder> posDoneAllTargets(List<PosOrder> list, DateTime now) => [
         if (o.status == 'open' && o.makeStatus != 'served' && (o.pickupAt == null || !o.pickupAt!.isAfter(now))) o
     ];
 
+/// 離來拿還有 1 小時以上（跟客人的狀態頁同一條線）：按「完成」先問一句，客人才不會提早看到「請來取餐」（ZD25-03）
+bool posDoneTooEarly(PosOrder o, DateTime now) => o.pickupAt != null && o.pickupAt!.difference(now) > const Duration(hours: 1);
+
 /// 今天還在做（含等接單）的有幾張：到店家設的上限，掃碼點餐就先停。跟資料庫 app.pos_open_count 同一套（ops 0363）
 int posOpenCount(List<PosOrder> all, DateTime now) {
   final from = posLiveFrom(now), to = posDayStart(now).add(const Duration(days: 1));
