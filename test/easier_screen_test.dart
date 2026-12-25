@@ -143,7 +143,11 @@ void main() {
       await _settle(tester);
       await tester.tap(find.byKey(const Key('sp-del-go')));
       await _settle(tester);
-      await _settle(tester); // 刪完還要重讀清單
+      // 示範版刪完會寫給示範訂位頁（真的非同步），寫完才重讀清單
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+        await _settle(tester);
+      }
       expect(find.byTooltip('刪除'), findsOneWidget, reason: '清單上也少了那一天');
       expect((await left()).single.maxGroups, 5);
       await tester.tap(find.byTooltip('刪除'));
