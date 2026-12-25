@@ -6,7 +6,7 @@ String minTextForSave(String edited) =>
     edited.replaceAll(RegExp(r'[〔【\[［{｛(（「『〈《]\s*金額\s*[〕】\]］}｝)）」』〉》]'), '{amount}');
 
 /// 訂位頁上每家店自己的樣子（ops 0135 booking_profiles；0145 起 logo、封面照可以自己上傳）。
-/// 只有老闆能改；客人看到的是訂位頁讀資料庫的這一份。
+/// 老闆、店長能改（ops 0374）；客人看到的是訂位頁讀資料庫的這一份。
 class BookingProfile {
   static const langsAll = ['zh', 'en', 'ja'];
   static const langNames = {'zh': '中文', 'en': 'English', 'ja': '日本語'};

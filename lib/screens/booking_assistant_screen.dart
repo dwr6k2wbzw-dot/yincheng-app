@@ -5,7 +5,7 @@ import '../data/models.dart';
 import 'assistant_chat_screen.dart';
 import 'booked_impact.dart';
 
-/// 用講的改訂位設定（ops 0147，公版階段 2 第 7 步；只有老闆）。畫面跟排班的共用（assistant_chat_screen.dart）。
+/// 用講的改訂位設定（ops 0147，公版階段 2 第 7 步；老闆、店長，0374）。畫面跟排班的共用（assistant_chat_screen.dart）。
 class BookingAssistantScreen extends StatelessWidget {
   const BookingAssistantScreen({super.key, required this.membership});
   final Membership membership;

@@ -34,7 +34,7 @@ import 'store_doc_detail_screen.dart';
 /// 只有老闆、店長（data/assistant.dart 的 canUseAssistant）；其他成員在資料庫裡照舊只問文件。
 ///
 /// 公版（老闆 2026-12-08「AI 助理只留一個入口」）：原本訂位設定、排班條件裡的「用講的改」收進這裡——
-/// 說要改訂位（只有老闆）、排班設定，回答下面列出改前 → 改後，按「確認套用」才改，右上角「最近的修改」可以整筆改回去；
+/// 說要改訂位、排班設定（老闆、店長），回答下面列出改前 → 改後，按「確認套用」才改，右上角「最近的修改」可以整筆改回去；
 /// 問「怎麼用 App」照說明（help_topics.dart）回答。兩家店照舊：只問資料，訂位設定裡的「用講的改」留著。
 ///
 /// 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版改名「掌櫃客服」，開場四個問題照目前的分頁排，
@@ -140,6 +140,9 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   /// 公版的正職、兼職（ops 0286）：只問 App 怎麼用：不附圖、不改設定、不寫需求單（後台也擋）
   /// 排班那一塊是店長以上才轉去改排班（雲端那邊也會再問 shift_manage_ok；GPT CR-AI-07）
   bool get _shiftOk => widget.membership.inArea('schedule')?.isManager ?? false;
+
+  /// 訂位設定一樣（ops 0374）：雲端那邊也會再問 booking_manage_ok
+  bool get _bookingOk => widget.membership.inArea('reservations')?.isManager ?? false;
   bool get _helpOnly => _settings && supportHelpOnly(widget.membership, saas: widget.saas);
 
   /// 新店前 7 天：開場的問題換成「怎麼開始」（看店的建立時間）
@@ -390,7 +393,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   void _openTickets() => Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PlatformWishesScreen(membership: widget.membership)));
 
-  /// 最近用 AI 改的：訂位（只有老闆）、排班放在一起
+  /// 最近用 AI 改的：訂位、排班放在一起
   Future<void> _openHistory() async {
     final store = widget.membership.storeId;
     await showModalBottomSheet<void>(
@@ -399,7 +402,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       backgroundColor: AppColors.card,
       builder: (_) => AssistHistorySheet(sources: [
         // 掌櫃：用講的改，24 小時內才能在這裡改回去（第 2 階段 B，ops 0271）；兩家店的訂位、排班不限
-        if (_owner)
+        if (_bookingOk)
           AssistHistorySource(
               label: '訂位',
               load: () => _repo.bookingAssistHistory(store),
@@ -509,7 +512,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                   support: _settings,
                   helpOnly: _helpOnly,
                   settingsNote: _settings && !_helpOnly
-                      ? '也能用講的改${_owner ? '訂位、' : ''}排班設定，確認後才套用。'
+                      ? '也能用講的改${_bookingOk ? '訂位、' : ''}排班設定，確認後才套用。'
                       : null,
                   aiLabel: widget.assistant &&
                           widget.membership.role == Role.owner &&

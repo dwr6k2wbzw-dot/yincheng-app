@@ -18,7 +18,7 @@ import '../widgets/unsaved_guard.dart';
 import 'booked_impact.dart';
 
 /// 營業時間與公休（ops 0215，修改清單 #37；ops 0253 起兩家店也有）：設一次，訂位和排班一起用。
-/// 公休跟「訂位設定」的每週公休是同一個；自動排班公休那天不排人。只有老闆能改（訂位設定也只有老闆能改）。
+/// 公休跟「訂位設定」的每週公休是同一個；自動排班公休那天不排人。老闆、店長能改（訂位設定也是；ops 0374）。
 /// 某一天公休（老闆 2026-12-12「設公休那天兩邊一起」）：存在訂位的特殊日期（不開放線上訂位），自動排班那天也不排人。
 class StoreHoursScreen extends StatefulWidget {
   const StoreHoursScreen(
@@ -62,7 +62,12 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
             if (!_closed.contains(d)) '$d ${_byDay[d]}',
       ].join('|');
 
-  bool get _owner => widget.membership.role == Role.owner;
+  /// 從排班條件進來的可能是照「排班」換過身分的（打開排班的正職），所以回 App 狀態找原本那一筆
+  Membership get _mine =>
+      AppScope.of(context).memberships.where((x) => x.storeId == widget.membership.storeId).firstOrNull ?? widget.membership;
+
+  /// 老闆、店長（ops 0374）；「訂位」被老闆關掉的店長不行
+  bool get _canEdit => _mine.inArea('reservations')?.isManager ?? false;
 
   // 某一天公休：今天起半年內的（訂位的特殊日期裡標了公休的）
   List<ReservationSpecialDay>? _days;
@@ -270,13 +275,13 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
               Expanded(
                   child: Text('${dayRunsText([for (final d in run) d.day])}${run.length > 1 ? '・${run.length} 天' : ''}'
                       '${run.first.note != null && run.first.note != '公休' ? '・${run.first.note}' : ''}')),
-              if (_owner)
+              if (_canEdit)
                 TextButton(
                   onPressed: _daysBusy ? null : () => _removeRun(run),
                   child: const Text('不公休了'),
                 ),
             ]),
-        if (_owner) ...[
+        if (_canEdit) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             key: const Key('hours-day-add'),
@@ -573,8 +578,8 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                         : _byDay[d] == null
                             ? AppColors.warn
                             : null)),
-            trailing: _closed.contains(d) || !_owner ? null : const Icon(Icons.chevron_right),
-            onTap: _closed.contains(d) || !_owner || _saving ? null : () => _editDay(d),
+            trailing: _closed.contains(d) || !_canEdit ? null : const Icon(Icons.chevron_right),
+            onTap: _closed.contains(d) || !_canEdit || _saving ? null : () => _editDay(d),
           )),
       ];
 
@@ -582,7 +587,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
   Widget build(BuildContext context) {
     final preview = StoreHours(
         closed: _closed.toList()..sort(), open: _open, close: _close);
-    return UnsavedGuard(dirty: () => _owner && _snap() != _saved, busy: _saving, child: Scaffold(
+    return UnsavedGuard(dirty: () => _canEdit && _snap() != _saved, busy: _saving, child: Scaffold(
       appBar: AppBar(title: settingsTitle('營業時間與公休')),
       body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -597,10 +602,10 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                     color: AppColors.muted,
                     fontSize: AppType.small,
                     height: 1.5)),
-            if (!_owner)
+            if (!_canEdit)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text('只有老闆可以改。',
+                child: Text(_mine.isManager ? '老闆沒有把「訂位」開放給你，這裡只能看。' : '只有老闆、店長可以改。',
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),
               ),
@@ -618,7 +623,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                           key: Key('hours-closed-$d'),
                           label: Text(weekdayName(d)),
                           selected: _closed.contains(d),
-                          onSelected: !_owner || _saving
+                          onSelected: !_canEdit || _saving
                               ? null
                               : (v) => setState(() {
                                     v ? _closed.add(d) : _closed.remove(d);
@@ -643,7 +648,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                           key: Key('hours-mode-${on ? 'days' : 'same'}'),
                           label: Text(label),
                           selected: _varies == on,
-                          onSelected: !_owner || _saving ? null : (_) => _setVaries(on),
+                          onSelected: !_canEdit || _saving ? null : (_) => _setVaries(on),
                         ),
                     ]),
                     const SizedBox(height: 8),
@@ -656,7 +661,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                               style:
                                   const TextStyle(fontSize: AppType.heading)),
                         ),
-                        if (_owner)
+                        if (_canEdit)
                           TextButton(
                             key: const Key('hours-clear'),
                             onPressed: _saving
@@ -668,7 +673,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                     else
                       Text('還沒設定', style: TextStyle(color: AppColors.muted)),
                     if (_hoursErr != null) FieldNote(_hoursErr!),
-                    if (_owner && !_varies) ...[
+                    if (_canEdit && !_varies) ...[
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         key: const Key('hours-set'),
@@ -691,7 +696,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
             const SizedBox(height: 20),
             _daysCard(),
             // 儲存放最下面（老闆 2026-12-12 晚上）；某一天公休改了馬上存，這顆存上面的每週公休、營業時間
-            if (_owner) ...[
+            if (_canEdit) ...[
               const SizedBox(height: 20),
               FilledButton(
                 key: const Key('hours-save'),

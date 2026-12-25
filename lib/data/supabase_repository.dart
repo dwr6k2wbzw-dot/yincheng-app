@@ -3939,7 +3939,7 @@ class SupabaseRepository implements Repository {
       final now = await _db.from('reservation_settings').select('updated_at').eq('store_id', storeId).limit(1);
       if (now.isNotEmpty && now.first['updated_at'] != expectUpdatedAt) throw const StaleWrite('訂位設定剛剛被改過，這次沒有存');
     }
-    throw Exception('message: 只有老闆可以修改訂位設定,');
+    throw Exception('message: 只有老闆、店長可以修改訂位設定,');
   }
 
   @override
@@ -4037,9 +4037,9 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
-    // 老闆才寫得進去（RLS）；寫不進去時 upsert 會丟錯，不會靜靜地沒存到
+    // 老闆、店長才寫得進去（RLS）；寫不進去時 upsert 會丟錯，不會靜靜地沒存到
     final rows = await _db.from('booking_profiles').upsert({'store_id': storeId, ...p.toRow()}, onConflict: 'store_id').select('store_id');
-    if (rows.isEmpty) throw Exception('message: 只有老闆可以修改訂位頁,');
+    if (rows.isEmpty) throw Exception('message: 只有老闆、店長可以修改訂位頁,');
   }
 
   @override
@@ -5046,7 +5046,7 @@ class SupabaseRepository implements Repository {
     if (expectUpdatedAt != null) query = query.eq('updated_at', expectUpdatedAt);
     final r = await query.select('day');
     if (r.isEmpty && expectUpdatedAt != null) throw const StaleWrite('這天的設定已變更，請重新確認');
-    if (r.isEmpty) throw Exception('message: 只有老闆可以刪除特殊日期,');
+    if (r.isEmpty) throw Exception('message: 只有老闆、店長可以刪除特殊日期,');
   }
 
   @override

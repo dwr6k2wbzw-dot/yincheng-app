@@ -19,7 +19,11 @@ class PermSwitchList extends StatelessWidget {
     this.adjustedText = '已調整',
     this.recent = const {},
     this.onRecent,
+    this.role,
   });
+
+  /// 這個人的身分：有的說明照身分多寫一句（店長的「訂位」，ops 0374）
+  final Role? role;
 
   /// 11 塊現在開著還是關著
   final Map<String, bool> values;
@@ -95,7 +99,7 @@ class PermSwitchList extends StatelessWidget {
             const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           ],
         ]),
-        subtitle: Text(two == true ? a.recent! : a.textFor(on, pos: pos),
+        subtitle: Text(two == true ? a.recent! : a.textFor(on, pos: pos, role: role),
             style: TextStyle(fontSize: AppType.small, color: on || two == true ? null : AppColors.muted, height: 1.4)),
       ),
     );

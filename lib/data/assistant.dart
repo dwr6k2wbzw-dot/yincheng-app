@@ -69,7 +69,7 @@ List<String> supportQuestions({String? screen, required bool owner, bool isNew =
     '帳務' => owner ? '這個月人事怎麼算的？' : null,
     '進貨與庫存' => '這個月哪家廠商進貨最多？',
     '點單' => '怎麼打折、招待？',
-    '訂位' => owner ? '這週六包場，不開放線上訂位' : '明天有幾組訂位？',
+    '訂位' => '這週六包場，不開放線上訂位',
     '班表' => '週五週六要 5 個人',
     _ => null,
   };

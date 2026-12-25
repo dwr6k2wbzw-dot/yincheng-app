@@ -9,7 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
-import '../data/saas_words.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_hours.dart';
@@ -454,7 +453,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
               if (changed == true) _reload();
             },
           ),
-        if (widget.membership.role == Role.owner)
+        if (widget.membership.isManager)
           (
             key: const Key('res-settings'),
             icon: Icons.tune,
@@ -659,10 +658,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     /// 這天要先知道的事：暫停、今天先不收、不開放、特殊日期（一直看得到，不收起來）
     final notices = [
       if (!settings.enabled)
-        // 店長、員工看不到「訂位設定」：不叫他去按看不到的按鈕（GPT63D-10）
-        _notice(AppConfig.selfSignup && widget.membership.role != Role.owner
-            ? '線上訂位目前暫停中，要開啟請老闆登入後到訂位設定打開'
-            : sw('線上訂位目前暫停中（老闆可在右上角設定開啟）'))
+        // 正職、兼職看不到「訂位設定」：不叫他去按看不到的按鈕（GPT63D-10）
+        _notice(widget.membership.isManager
+            ? '線上訂位目前暫停中，要開啟請到「訂位設定」打開'
+            : '線上訂位目前暫停中，要開啟請老闆或店長到「訂位設定」打開')
       else if (webOff)
         _notice('今天先不收網路訂位，明天自動恢復',
             key: const Key('res-today-off-on'),
@@ -2422,7 +2421,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       ));
 }
 
-/// 訂位設定（只有老闆）
+/// 訂位設定（老闆、店長；ops 0374）。店名、地址、電話、網址在「店家資料」，只有老闆
 class ReservationSettingsScreen extends StatefulWidget {
   const ReservationSettingsScreen({super.key, required this.membership, required this.settings});
   final Membership membership;
@@ -2432,6 +2431,7 @@ class ReservationSettingsScreen extends StatefulWidget {
 }
 
 class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
+  bool get _owner => widget.membership.role == Role.owner;
   late bool _enabled = widget.settings.enabled;
   // 0054 時段自由增刪（老闆 2026-10-16）
   late final List<String> _slots = [...widget.settings.slots];
@@ -2826,8 +2826,9 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
               value: _enabled,
               onChanged: (v) => setState(() => _enabled = v),
             ),
+            if (!_owner) ...[_hint('關掉或打開，老闆會收到通知。'), const SizedBox(height: 4)],
             // 訂位頁上的店名、地址、電話在「店家資料」改（老闆 2026-12-12：同一件事只在一個地方改）
-            _hint('店名、地址與電話請到「店家資料」修改。'),
+            _hint(_owner ? '店名、地址與電話請到「店家資料」修改。' : '店名、地址與電話由老闆在「店家資料」修改。'),
           ]),
           _section(icon: Icons.schedule, title: '訂位時段', children: [
             Row(children: [
@@ -3016,7 +3017,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                         helperText: '留空則顯示中文')),
               ],
             const SizedBox(height: 8),
-            // 公版階段 2 第 3 步：訂位頁的 logo、封面照、介紹、低消、資訊卡、姊妹店（只有老闆，跟這個畫面一樣）
+            // 公版階段 2 第 3 步：訂位頁的 logo、封面照、介紹、低消、資訊卡、姊妹店（老闆、店長，跟這個畫面一樣）
             _link(
               icon: Icons.palette_outlined,
               title: '訂位頁的樣子',

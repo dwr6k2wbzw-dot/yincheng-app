@@ -44,7 +44,7 @@ void main() {
     expect(() => staff.askAssistant('yc', '營業額', const []), throwsA(isA<DocAskError>()));
   });
 
-  test('公版：說要改訂位、排班設定，列出改前改後；店長不能改訂位；兩家店（沒帶 routes）照舊只回答', () async {
+  test('公版：說要改訂位、排班設定，列出改前改後，店長也可以（ops 0374）；兩家店（沒帶 routes）照舊只回答', () async {
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'x');
     const routes = ['booking', 'shift'];
@@ -59,8 +59,7 @@ void main() {
 
     final mgr = DemoRepository();
     await mgr.signIn('manager@demo', 'x');
-    expect((await mgr.askAssistant('yc', '低消改 700', const [], routes: routes)).proposal, isNull,
-        reason: '訂位設定只有老闆能用講的改');
+    expect((await mgr.askAssistant('yc', '低消改 700', const [], routes: routes)).target, 'booking');
     expect((await mgr.askAssistant('yc', '週五要 5 個人', const [], routes: routes)).target, 'shift');
   });
 

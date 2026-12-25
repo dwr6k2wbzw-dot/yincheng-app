@@ -16,7 +16,7 @@ import '../widgets/perm_switches.dart';
 const roleHints = {
   // 看不看得到大家的薪水：邀請、改身分時下面有開關（ManagerPayrollSwitch，ops 0363），這裡不寫死
   // （測試報告 A-05：原本寫「要老闆打開才看得到」，其實沒動過就是開著的）
-  Role.manager: '營收、進貨、成本率都看得到，可核銷、核准盤點；看不到租金與損益',
+  Role.manager: '營收、進貨、成本率都看得到，可核銷、核准盤點、改訂位設定和營業時間；看不到租金與損益',
   Role.bartender: '進貨、盤點、訂位；看不到營收與成本',
   // 公版以 App 登記為準（沒有日報表），不寫「暫記」（試用報告 2026-12-02）
   // 公版：全店營收、成本率、進貨單價預設只有老闆、店長看得到，老闆可以在員工頁打開（ops 0209，第四份報告 Q09）
@@ -26,12 +26,18 @@ const roleHints = {
   Role.parttime: '看得到訂位（可登記、修改）、庫存（可盤點、管理品項）、班表與交接、提醒（可以寫交接、打勾）；看不到營收、進貨、成本',
 };
 
-/// 早餐店、飲料店（[pos]）沒有訂位，兼職看到的是點單
-String roleHint(Role r, {bool pos = false}) => pos && r == Role.parttime
-    ? '可以點單、收錢、看單，看得到庫存（可盤點、管理品項）、班表與交接、提醒（可以寫交接、打勾）；看不到營收、進貨、成本'
-    : pos && r == Role.staff
-        ? '可以點單、收錢、${roleHints[r]!.replaceFirst('可以', '')}'
-        : roleHints[r]!;
+/// 早餐店、飲料店（[pos]）沒有訂位，兼職看到的是點單，店長能改的只有營業時間
+String roleHint(Role r, {bool pos = false}) {
+  final hint = roleHints[r]!;
+  if (!pos) return hint;
+  return switch (r) {
+    Role.parttime => '可以點單、收錢、看單，看得到庫存（可盤點、管理品項）、班表與交接、提醒（可以寫交接、打勾）；看不到營收、進貨、成本',
+    Role.staff => '可以點單、收錢、${hint.replaceFirst('可以', '')}',
+    Role.manager => hint.replaceFirst('訂位設定和', ''),
+    _ => hint,
+  };
+}
+
 const invitableRoles = [Role.manager, Role.staff, Role.parttime];
 
 /// 目前登入的人在這家店邀得了的身分（[m] 可能是照開關換過身分的，所以回 App 狀態找原本那一筆）

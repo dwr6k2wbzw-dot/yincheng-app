@@ -27,7 +27,7 @@ import '../data/biz_cutoff.dart';
 /// 開店精靈（公版，ops 0155）：新店建好之後，一步一步把線上訂位設好。
 /// 三件事（[onboardingTasks]）：線上訂位（基本資料、訂位網址與時段兩頁）、訂位頁的樣子、邀請同事，最後一頁完成。
 /// 每一步都可以略過、之後從總覽再回來。
-/// 只有老闆會看到（訂位設定、訂位頁本來就只有老闆能改）；隱城、小城外那一份 App 沒有這個畫面。
+/// 只有老闆會看到（第一次開線上訂位只有老闆能做；設好之後店長也能改，ops 0374）；隱城、小城外那一份 App 沒有這個畫面。
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, required this.membership, this.initialStep = 0});
   final Membership membership;

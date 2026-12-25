@@ -82,20 +82,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 要有訂位設定才能打開的；還沒設好 → 帶去開店設定的訂位那一步
+  /// 要有訂位設定才能打開的；還沒設好 → 老闆帶去開店設定的訂位那一步（店長不能設第一次）
   Future<void> _withBooking(
           String key, Widget Function(ReservationSettings rs) page) =>
       _load(
         key,
         () => _repo.reservationSettings(m.storeId),
-        (ReservationSettings? rs) => rs == null
-            ? _push(OnboardingScreen(membership: m, initialStep: 1))
-            : _push(page(rs)),
+        (ReservationSettings? rs) async {
+          if (rs != null) return _push(page(rs));
+          if (_owner) return _push(OnboardingScreen(membership: m, initialStep: 1));
+          showMessage(context, '還沒設定線上訂位，第一次要老闆來設', error: true);
+        },
       );
 
   List<(String, List<_Item>)> _groups() {
     final features = StoreFeatures.ofStore(m.storeId);
     final mgr = m.isManager;
+    final booking = m.inArea('reservations')?.isManager ?? false; // 「訂位」被老闆關掉的店長不能改（ops 0374）
     return [
       (
         '店家',
@@ -108,7 +111,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               AppScope.of(context).isPosMode(m.storeId) ? '店名、地址、電話、抬頭' : '店名、地址、電話、訂位網址、抬頭',
               () => _push(StoreInfoScreen(membership: m))
             ),
-          // 修改清單 #37（ops 0215，只在公版）：營業時間與公休設一次，訂位和排班一起用；店長看得到、只有老闆能改
+          // 修改清單 #37（ops 0215，只在公版）：營業時間與公休設一次，訂位和排班一起用；老闆、店長能改（ops 0374）
           // ops 0253 起兩家店也有（老闆 2026-12-12）
           if (mgr)
             (
@@ -160,7 +163,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       (
         '訂位',
         [
-          if (_owner)
+          if (booking)
             (
               'booking',
               Icons.tune,
@@ -171,7 +174,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   (rs) =>
                       ReservationSettingsScreen(membership: m, settings: rs))
             ),
-          if (_owner)
+          if (booking)
             (
               'bookingPage',
               Icons.palette_outlined,

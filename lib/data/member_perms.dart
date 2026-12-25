@@ -24,8 +24,13 @@ class PermArea {
   /// 早餐店、飲料店（[pos]）「訂位」那一塊管的是點單：字要跟著換，不然老闆以為用不到就關掉，員工就點不了單
   bool _posArea(bool pos) => pos && key == 'reservations';
   String titleFor({bool pos = false}) => _posArea(pos) ? '點單' : title;
-  String textFor(bool open, {bool pos = false}) =>
-      _posArea(pos) ? (open ? '可以點單、收錢、看單' : '看不到點單') : (open ? on : off);
+
+  /// [role]：店長的「訂位」還管訂位設定、營業時間（ops 0374）；寫出來，老闆才知道關掉會一起不能改
+  String textFor(bool open, {bool pos = false, Role? role}) {
+    final base = _posArea(pos) ? (open ? '可以點單、收錢、看單' : '看不到點單') : (open ? on : off);
+    if (key != 'reservations' || role != Role.manager) return base;
+    return '$base，${open ? '也能改' : '也不能改'}${pos ? '' : '訂位設定、'}營業時間';
+  }
 }
 
 const permGroupDaily = '每天的工作';
