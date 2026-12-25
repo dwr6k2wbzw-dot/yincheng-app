@@ -187,7 +187,7 @@
   - 特殊日期一律走 `planSpecialDays`（`lib/data/special_day_plan.dart`）：一次好幾天時，公休、已經不開放的那幾天不動，存下去反而會打開。改特殊日期的地方（營業時間的公休也是）要把 `closedSlots` 原樣帶回去，不帶就會把店家關掉的時段打開。
   - 客人改時間的畫面在 `tool/book/cancel.html` 的 `openMove`，錯誤訊息的翻譯在 `i18n.js` 的 ERR：資料庫改了句子要一起改。改完跑 `node tool/book_check/move_check.cjs`；這支和其他訂位頁的檢查 PR 的 `page-security` 會跑。示範版的規則在 `tool/book_demo/demo.js`（`demo_session_check.cjs`）。
   - 印訂位表 `lib/data/reservation_sheet.dart`：前台公用帳號（`_maskPhone`）不能把整支電話放進網頁。
-- 店長也能改訂位設定（老闆 2026-12-25「開放店長訂位設定的權限」，ops 0374；兩家店和公版，全部在 ops `docs/handover/功能紀錄.md`「店長也能改訂位設定」）：訂位設定、特殊日期、營業時間與公休、訂位頁的樣子、用講的改訂位設定，老闆、店長都能改；店名、地址、電話、訂位網址、公版的中文大標、第一次開線上訂位照舊只有老闆。之後會踩到的：
+- 店長也能改訂位設定（老闆 2026-12-25「開放店長訂位設定的權限」，ops 0374；兩家店和公版，全部在 ops `docs/handover/功能紀錄.md`「店長也能改訂位設定」）：訂位設定、特殊日期、營業時間與公休、訂位頁的樣子、用講的改訂位設定，老闆、店長都能改；店名（訂位頁的中文大標、簡稱也是店名）、地址、電話、訂位網址、第一次開線上訂位照舊只有老闆。之後會踩到的：
   - 能不能改一律問 `membership.inArea('reservations')?.isManager`（「訂位」被老闆關掉的店長不能）。從別的頁面把身分傳進來的（排班條件 → 營業時間）那一份是「排班」那一塊的，正職也可能變店長，要回 `AppState.memberships` 找原本那一筆（`StoreHoursScreen._canEdit`）。
   - `bookingSettingsRow` 多送一個欄位，要一起寫進 ops 的 `app.reservation_settings_guard` 名單，不然店長存不進去。
   - 示範版照正式版擋（`DemoRepository._putResSettings`）。測試 `test/manager_booking_test.dart`、`test/manager_booking_browser.dart`（掛在 `store_hours_screen_test`、`easier_saas_screen_test`）。

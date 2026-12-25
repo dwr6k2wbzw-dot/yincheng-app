@@ -1,7 +1,6 @@
 // 店長也能改訂位設定、特殊日期、營業時間與公休、訂位頁的樣子（老闆 2026-12-25，ops 0374）：規則和說明的字。
 // 兩家店、公版都跑得過；畫面在 manager_booking_browser.dart
 import 'package:flutter_test/flutter_test.dart';
-import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/help_topics.dart';
@@ -44,7 +43,7 @@ void main() {
     await expectLater(staff.saveBookingProfile('yc', const BookingProfile()), _denied('只有老闆、店長'));
   });
 
-  test('訂位頁的樣子：店長改得到；公版的中文大標、簡稱就是店名，店長改不到', () async {
+  test('訂位頁的樣子：店長改得到；中文大標、簡稱就是店名，店長改不到（兩家店、公版一樣）', () async {
     final repo = await _as('manager');
     final p = (await repo.bookingProfile('yc'))!;
     BookingProfile next({Map<String, String>? title, Map<String, String>? shortName}) => BookingProfile(
@@ -52,11 +51,7 @@ void main() {
     await repo.saveBookingProfile('yc', next(title: {...p.title, 'en': 'New'}));
     expect((await repo.bookingProfile('yc'))!.intro['zh'], '新的介紹');
     for (final bad in [next(title: {...p.title, 'zh': '假店名'}), next(shortName: {'zh': '假簡稱'})]) {
-      if (AppConfig.selfSignup) {
-        await expectLater(repo.saveBookingProfile('yc', bad), _denied('店名只有老闆能改'));
-      } else {
-        await repo.saveBookingProfile('yc', bad); // 兩家店的大標不等於店名，就在那一頁改
-      }
+      await expectLater(repo.saveBookingProfile('yc', bad), _denied('店名只有老闆能改'));
     }
   });
 

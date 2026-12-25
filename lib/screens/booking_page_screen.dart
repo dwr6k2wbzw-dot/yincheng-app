@@ -22,7 +22,7 @@ import '../widgets/unsaved_guard.dart';
 const _bookBase = AppConfig.bookBase;
 
 /// 訂位頁的樣子（公版階段 2 第 3 步；資料在 ops 0135 booking_profiles，圖在 0145 booking-assets）：
-/// logo、封面照、大標、介紹、外語地址、低消、資訊卡、姊妹店。老闆、店長能改（ops 0374）；掌燈的中文大標、簡稱（＝店名）只有老闆，在「店家資料」。
+/// logo、封面照、大標、介紹、外語地址、低消、資訊卡、姊妹店。老闆、店長能改（ops 0374）；中文大標、簡稱就是店名，只有老闆。
 class BookingPageScreen extends StatefulWidget {
   const BookingPageScreen(
       {super.key,
@@ -712,8 +712,10 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
     // 掌櫃只有一個店名（老闆 2026-12-15）：中文的大標、簡稱不在這裡改——大標用店名、簡稱在「店家資料」。
     // 以前填過中文大標的照樣看得到，可以清掉改用店名
     final saasZh = AppConfig.selfSignup && zh;
+    // 中文的大標、簡稱就是店名：店長不能改（ops 0374），不放這兩格
+    final owner = widget.membership.role == Role.owner;
     return [
-      if (!saasZh || f.title.text.trim().isNotEmpty)
+      if (owner ? !saasZh || f.title.text.trim().isNotEmpty : !zh)
       TextField(
         controller: f.title,
         maxLength: 40,
@@ -727,7 +729,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       // 簡稱、一句話介紹只出現在另一家店的姊妹店卡片上：只有一家店（沒有可以設的姊妹店、也沒設過）就不顯示
       // （試用報告 2026-12-02：只有一家店的店家用不到這兩欄）
       if (_sisters.isNotEmpty || _sister != null) ...[
-        if (!saasZh)
+        if (owner ? !saasZh : !zh)
         TextField(
             controller: f.shortName,
             maxLength: 40,
@@ -749,7 +751,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       ] else
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text('中文地址與電話請到「店家資料」修改。',
+          child: Text(owner ? '中文地址與電話請到「店家資料」修改。' : '店名、中文地址與電話由老闆在「店家資料」修改。',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         ),

@@ -5624,8 +5624,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 只有老闆、店長可以修改訂位頁,');
-    // 同 ops 0374：公版的中文大標、簡稱就是店名，店長不能改
-    if (_isManager && AppConfig.selfSignup) {
+    // 同 ops 0374：中文大標、簡稱就是店名，店長不能改
+    if (_isManager) {
       final cur = await bookingProfile(storeId) ?? const BookingProfile();
       String zh(Map<String, String> m) => (m['zh'] ?? '').trim();
       if (zh(p.title) != zh(cur.title) || zh(p.shortName) != zh(cur.shortName)) {

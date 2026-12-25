@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
-import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
@@ -140,6 +139,10 @@ void registerManagerBookingTests() {
       final other = _m(Role.manager, id: 'near', name: '另一家店');
       await _pump(tester, 'manager', BookingPageScreen(membership: m, settings: rs), mine: [m, other], repo: repo);
       expect(find.text('照原本設的那家店'), findsOneWidget);
+      // 中文大標、簡稱就是店名：店長看不到那兩格（改了會整頁存不進去）；英文的可以改
+      expect(find.widgetWithText(TextField, '示範酒吧'), findsNothing);
+      expect(find.widgetWithText(TextField, '示範'), findsNothing);
+      expect(find.text('店名、中文地址與電話由老闆在「店家資料」修改。'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, '600').first, '700');
       await tester.pump();
       await tester.ensureVisible(find.widgetWithText(FilledButton, '儲存'));
@@ -147,6 +150,11 @@ void registerManagerBookingTests() {
       await _settle(tester);
       final p = (await tester.runAsync(() => repo.bookingProfile('yc')))!;
       expect((p.minSpend, p.title['zh'], p.shortName['zh'], p.sisterStoreId), (700, '示範酒吧', '示範', 'far'));
+      await tester.pumpWidget(const SizedBox());
+
+      await _pump(tester, 'owner', BookingPageScreen(membership: _m(Role.owner), settings: rs), repo: repo);
+      expect(find.widgetWithText(TextField, '示範酒吧'), findsWidgets, reason: '老闆照舊改得到');
+      expect(find.text('中文地址與電話請到「店家資料」修改。'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
