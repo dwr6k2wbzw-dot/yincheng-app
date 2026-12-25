@@ -13,6 +13,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/attendance_models.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/screens/attendance_manage_screen.dart';
 import 'package:yincheng_ops/screens/reservations_screen.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
