@@ -76,9 +76,15 @@ void main() {
   group('公版', () {
     final now = DateTime.now();
     final next = DateTime(now.year, now.month + 1);
+    // 指休照日曆月；每月 1 號半夜班表一打開還是上個月：先指定看日曆上的這個月
+    void thisMonth(String storeId) {
+      rememberScheduleMonth(storeId, now);
+      addTearDown(() => rememberScheduleMonth(storeId, bizMonth()));
+    }
 
     testWidgets('320 寬的班表圖例可換行，指休仍在卡片內', (tester) async {
       final (repo, ms) = await signIn(tester);
+      thisMonth('yc');
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 4000);
       addTearDown(tester.view.reset);
@@ -97,6 +103,7 @@ void main() {
 
     testWidgets('老闆看這個月：直接有「填下個月指休」的入口，點了到下個月的填指休', (tester) async {
       final (repo, ms) = await signIn(tester);
+      thisMonth('yc');
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
       final tile = find.text('填 ${next.month} 月指休／可以上的日子');
       expect(tile, findsOneWidget);
@@ -116,6 +123,7 @@ void main() {
       final (repo, ms) = await signIn(tester);
       final cafe = ms.singleWhere((m) => m.storeId == 'xc');
       expect(cafe.role, Role.staff);
+      thisMonth('xc');
       final deadline = (await tester.runAsync(() => repo.shiftPlanSetup('xc', DateTime(now.year, now.month))))!.deadline;
       await pump(tester, repo, cafe);
       expect(find.byKey(const Key('schedule-settings-top')), findsNothing);
@@ -141,8 +149,7 @@ void main() {
         await repo.setShiftRequest('yc', 'f0', next, 'on');
         return (await repo.myMemberships()).singleWhere((m) => m.storeId == 'yc');
       }))!;
-      rememberScheduleMonth(m.storeId, now);
-      addTearDown(() => rememberScheduleMonth(m.storeId, bizMonth()));
+      thisMonth(m.storeId);
       await pump(tester, repo, m);
       expect(repo.reads, [next]);
       expect(find.text('兼職有填可上日 1／4 人・查看名單'), findsOneWidget);
@@ -165,8 +172,7 @@ void main() {
     testWidgets('排好與尚未排都有四個設定捷徑，偏好與個人上限分開顯示', (tester) async {
       final (repo, ms) = await signIn(tester);
       final m = ms.singleWhere((m) => m.storeId == 'yc');
-      rememberScheduleMonth('yc', now);
-      addTearDown(() => rememberScheduleMonth('yc', bizMonth()));
+      thisMonth('yc');
       await repo.saveShiftPreferRun('yc', 5);
       await repo.saveShiftRule('yc', const ShiftRule(personId: 'f0', maxConsecutive: 4));
       await pump(tester, repo, m);
@@ -235,12 +241,11 @@ void main() {
 
     testWidgets('打卡卡片：排好的月份直接打開；還沒排的收著、寫裡面有什麼，按了才打開', (tester) async {
       final (repo, ms) = await signIn(tester);
-      rememberScheduleMonth('yc', now);
-      addTearDown(() => rememberScheduleMonth('yc', bizMonth()));
+      thisMonth('yc');
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
       // 跟著班表正在看的月份（實測 1210 #20）：班表一打開是營業日這個月；排好了，卡片在格子下面、一直開著（操作驗收 2026-12-22）
       expect(find.text('出勤管理'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(now)), findsOneWidget);
       await tester.tap(find.byTooltip('下個月'));
       await tester.pumpAndSettle();
       expect(find.text('出勤管理'), findsNothing);

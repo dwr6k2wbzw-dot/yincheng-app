@@ -258,7 +258,7 @@ final repo = DemoRepository();
       expect(find.textContaining('待確認不計入'), findsNothing);
       final after = tester.widget<Text>(find.textContaining('計入工時合計')).textSpan!.toPlainText();
       expect(after, isNot(before));
-      expect(after, contains('計入工時合計 9 小時 28 分'), reason: '330 + 238 分鐘');
+      expect(after, contains('計入工時合計 0 小時 0 分'), reason: '示範的兩個人都漏打下班：確認了也還不算工時，跟原始紀錄一樣');
       await tester.pumpWidget(const SizedBox());
     }, timeout: const Timeout(Duration(seconds: 90)));
   });

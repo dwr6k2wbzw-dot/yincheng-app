@@ -47,7 +47,7 @@ class _Repo extends DemoRepository {
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
-  final now = DateTime.now();
+  final now = bizMonth(); // 班表一打開是營業日這個月（每月 1 號半夜還是上個月）
   final next = DateTime(now.year, now.month + 1);
 
   Future<String> pump(WidgetTester tester, _Repo repo) async {

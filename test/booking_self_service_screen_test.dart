@@ -169,7 +169,7 @@ void main() {
       await tester.tap(find.byKey(const Key('sp-save')));
       await _settle(tester);
       now = await _special(tester, repo, d);
-      expect((now.closed, now.closedSlots.length, now.maxGroups), (true, 0, null));
+      expect((now.closed, now.closedSlots.join(' '), now.maxGroups), (true, '12:00 13:00', null), reason: '原本關的時段留著：之後「不公休了」才回得到原本的樣子');
       await tester.pumpWidget(const SizedBox());
     });
   });

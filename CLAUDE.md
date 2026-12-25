@@ -197,7 +197,7 @@
   - 上傳、匯入這類網頁功能的瀏覽器測試：把 `globalContext['ycPickFile']`／`['ycSaveFile']` 換成假的就能測（`test/saas_small_7_3_screen_test.dart`、`test/books_saas_screen_test.dart`）。
 - 第 8 批「程式碼檢查」（老闆 2026-12-25 選的；ops 0373，全部在 ops `docs/handover/功能紀錄.md`「程式碼檢查要修的 17 件」），之後會踩到的：
   - **測試不要寫死日期**：`.github/workflows/date-check.yml`「日期預演」每月 20 號把時鐘撥到下個月（1 號半夜、1 號中午、月中、最後一天）跑一次 pr-check.yml 的測試，失敗會寄信；手動執行可以指定月份，改到它自己或 `tool/date_check/` 的 PR 也會跑。`tool/date_check/run.py` 只在 CI 用（會把 lib、test 的 `DateTime.now()` 換掉）。原本有兩項寫死 2027/1，整個 1 月 App 都上不了新版。
-  - **瀏覽器測試要列進 pr-check.yml**（`check` 或 `screens` 那幾行；日期預演也照那幾行跑）：沒列的沒有人會跑到，`test/screen_tests_listed_test.dart` 會擋。2026-12-25 發現 48 支沒列，其中 9 支早就過時了、一支會卡住。
+  - **瀏覽器測試要列進 pr-check.yml**（`check` 或 `screens` 那幾行；日期預演也照那幾行跑）：沒列的沒有人會跑到，`test/screen_tests_listed_test.dart` 會擋。2026-12-25 發現 48 支沒列，其中 9 支早就過時了、一支會卡住。測試沒過時，PR 上的註記會寫是哪一項、為什麼（`tool/test_fail_notes.py`，那幾行測試要帶 `--file-reporter json:tN.json`）。指休照日曆月、班表一打開是營業月：每月 1 號半夜兩個不同月，測試用 `rememberScheduleMonth` 先指定月份。
   - 畫面一打開看哪個月，一律 `bizMonth()`（營業日的月份），不要用日曆月：每月 1 號半夜還在上個月最後一天的班。
   - 停在「今天」「這個月」的畫面用 `FollowBizDay`（`lib/widgets/follow_biz_day.dart`）：App 開著過了換日，自己換到新的一天；`onBizDayChanged` 裡先看是不是停在原本的今天／這個月，自己切走的不要動。測試換 `followBizDayClock`。
   - 複製一律走 `copyText`／`copyAndTell`（`lib/widgets/copy_text.dart`）或 `CopyButton`：手機不讓複製的時候會說，並把內容攤開來。不要直接用 `Clipboard.setData` 再寫「已複製」。
