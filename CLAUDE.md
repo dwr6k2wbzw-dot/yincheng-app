@@ -186,6 +186,15 @@
   - 特殊日期一律走 `planSpecialDays`（`lib/data/special_day_plan.dart`）：一次好幾天時，公休、已經不開放的那幾天不動，存下去反而會打開。改特殊日期的地方（營業時間的公休也是）要把 `closedSlots` 原樣帶回去，不帶就會把店家關掉的時段打開。
   - 客人改時間的畫面在 `tool/book/cancel.html` 的 `openMove`，錯誤訊息的翻譯在 `i18n.js` 的 ERR：資料庫改了句子要一起改。改完跑 `node tool/book_check/move_check.cjs`；這支和其他訂位頁的檢查 PR 的 `page-security` 會跑。示範版的規則在 `tool/book_demo/demo.js`（`demo_session_check.cjs`）。
   - 印訂位表 `lib/data/reservation_sheet.dart`：前台公用帳號（`_maskPhone`）不能把整支電話放進網頁。
+- 第 7 批（老闆 2026-12-25 選的，測試報告剩下的 52 件；ops 0369～0372，全部在 ops `docs/handover/功能紀錄.md`「小毛病一次修好」「點單剩下的 10 件」「公版其他的 16 件」），之後會踩到的：
+  - 電話一律走 `phoneParts`／`phoneDigitsOf`（`lib/data/reservation_models.dart`），跟資料庫 `app.phone_key` 同一套；顯示用 `phoneLabel`、撥號用 `phoneTelUrl`。
+  - 點單：改單的價錢 `posKeepPrices` 跟資料庫 `app.pos_keep_prices` 同一套；套餐拆給各台做的 `posPieces`（點完之後菜單才改的，分不出是誰的選項兩邊都寫，不能漏）；換範本帶的 `posMenuSeen` 跟 `app.pos_menu_seen` 同一份。
+  - 斷網先記著的單（`lib/data/pos_wait.dart`，存在 `pos_wait_<店>`）：「送過了」存得下來才送；不要了、放回去改，都要先問資料庫這個代號成立了沒（`posVoidKey`）。
+  - 看有沒有線上訂位不要只看訂位設定在不在：改成點單的店設定還在、`retired_at` 有值。一律用 `AppState.isPosMode`。
+  - 老闆可能不只一位（`lib/data/store_owner.dart`）：方案、付款、刪店看「開這個帳號的老闆」（`OwnerState.meHolder`）。打開 App 就跳的問題（`HomeShell._askOwnerInvite`）要等條款看完（`AppState.termsAsked`）。
+  - 日薪扣不扣勞健保一律問 `insuredPayType()`（公版扣、兩家店不扣），不要自己寫 `payType != 'daily'`。
+  - 讀 Excel 一律用 `readXlsxCells`（`lib/services/reservation_xlsx.dart`，底下是 `xlsx_cells.dart`）：別的系統匯出的檔案路徑、樣式常常怪怪的，直接給套件會丟英文錯誤。
+  - 上傳、匯入這類網頁功能的瀏覽器測試：把 `globalContext['ycPickFile']`／`['ycSaveFile']` 換成假的就能測（`test/saas_small_7_3_screen_test.dart`、`test/books_saas_screen_test.dart`）。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）
