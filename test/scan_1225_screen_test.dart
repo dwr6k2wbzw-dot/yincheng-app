@@ -5,6 +5,7 @@
 @TestOn('browser')
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -319,6 +320,24 @@ void main() {
       await tester.tapAt(const Offset(250, 6000)); // 畫面空白的地方
       await pass(tester, 9);
       expect(_day(other(-1)), findsWidgets, reason: '9 分鐘前才碰過');
+      await pass(tester, 1);
+      expect(_day(other(0)), findsWidgets);
+      await _close(tester);
+    });
+
+    testWidgets('電腦：滑鼠動一下、捲一下也算有人在用', (tester) async {
+      await _open(tester, (m) => ReservationsScreen(membership: m));
+      await _tap(tester, find.byTooltip('前一天'));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(250, 6000));
+      await pass(tester, 9);
+      await mouse.moveTo(const Offset(250, 6050));
+      await pass(tester, 9);
+      expect(_day(other(-1)), findsWidgets, reason: '9 分鐘前滑鼠才動過');
+      tester.binding.handlePointerEvent(const PointerScrollEvent(position: Offset(250, 6050), scrollDelta: Offset(0, 40)));
+      await pass(tester, 9);
+      expect(_day(other(-1)), findsWidgets, reason: '9 分鐘前才捲過');
       await pass(tester, 1);
       expect(_day(other(0)), findsWidgets);
       await _close(tester);
