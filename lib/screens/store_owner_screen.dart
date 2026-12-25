@@ -180,7 +180,7 @@ class _StoreOwnerScreenState extends State<StoreOwnerScreen> {
   }
 
   Future<void> _cancel(OwnerOffer o) async {
-    await _run(() => _repo.cancelOwnerOffer(_store), o.transfer ? '取消移交了，店還是你的' : '取消邀請了');
+    await _run(() => _repo.cancelOwnerOffer(_store, o.id), o.transfer ? '取消移交了，店還是你的' : '取消邀請了');
   }
 
   Future<void> _remove(MemberInfo m) async {

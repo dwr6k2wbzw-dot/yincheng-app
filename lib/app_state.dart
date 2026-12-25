@@ -260,19 +260,21 @@ class AppState extends ChangeNotifier {
 
   /// 有人想加我當老闆、把店交給我（ops 0372；只有公版的店長會有）：主畫面打開時問一次
   List<OwnerInvite> ownerInvites = const [];
-  Future<void> loadOwnerInvites() async {
-    if (!AppConfig.selfSignup || !memberships.any((m) => m.role == Role.manager)) return;
+  /// 回有沒有問到（連不上＝false）
+  Future<bool> loadOwnerInvites() async {
+    if (!AppConfig.selfSignup || !memberships.any((m) => m.role == Role.manager)) return false;
     final uid = repo.currentUserId;
     final List<OwnerInvite> v;
     try {
       v = await repo.myOwnerInvites();
     } catch (_) {
-      return; // 連不上：下次打開再問
+      return false; // 連不上：下次打開再問
     }
-    if (uid == null || repo.currentUserId != uid) return;
-    if (v.isEmpty && ownerInvites.isEmpty) return;
+    if (uid == null || repo.currentUserId != uid) return false;
+    if (v.isEmpty && ownerInvites.isEmpty) return true;
     ownerInvites = v;
     notifyListeners();
+    return true;
   }
 
   /// 公版的試用與帳號狀態（ops 0188）：目前這家店的。兩家店一律 none（不顯示）

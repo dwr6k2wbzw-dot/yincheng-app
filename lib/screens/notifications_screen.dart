@@ -92,7 +92,7 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
       builder: (_) => NotificationsScreen(membership: widget.membership),
     ));
     if (action == 'schedule') widget.onOpenSchedule?.call();
-    if (action != null && action.startsWith('ledger') && mounted) AppScope.of(context).tabRequest.value = 'push:$action';
+    if (action != null && (action == 'owner' || action.startsWith('ledger')) && mounted) AppScope.of(context).tabRequest.value = 'push:$action';
     _refresh();
   }
 
@@ -233,8 +233,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         await Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => AttendanceInboxScreen(membership: widget.membership, overtime: n.title.startsWith('加班'))));
       case 'account':
-        // 店的帳號（ops 0372）：金鑰快到期 → 開放平台；加老闆、移交有人回覆 → 老闆與移交
+        // 店的帳號（ops 0372）：金鑰快到期 → 開放平台；加老闆、移交有人回覆 → 老闆與移交；
+        // 店長看到的是別人邀他接手：回主畫面再問一次（按過「晚點再說」也問）
         final m = widget.membership;
+        if (m.role != Role.owner) {
+          Navigator.of(context).pop('owner');
+          return;
+        }
         await Navigator.of(context).push(MaterialPageRoute(
             builder: (c) => n.title.startsWith('開放平台')
                 ? OpenApiScreen(membership: m, client: AppScope.of(c).openApiFor(m))

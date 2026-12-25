@@ -263,7 +263,8 @@ abstract class Repository {
   /// 老闆與移交（ops 0372，公版）。資料庫還沒更新、不是老闆＝null
   Future<OwnerState?> ownerState(String storeId);
   Future<OwnerState> offerOwner(String storeId, String userId, {required bool transfer});
-  Future<OwnerState> cancelOwnerOffer(String storeId);
+  /// [offerId]＝畫面上看到的那一張；別台剛取消、又送了新的，就說有結果了、不動新的
+  Future<OwnerState> cancelOwnerOffer(String storeId, String offerId);
 
   /// 有人想加我當老闆、把店交給我（哪一家店都算）；讀不到＝空的
   Future<List<OwnerInvite>> myOwnerInvites();

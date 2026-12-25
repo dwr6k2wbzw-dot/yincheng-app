@@ -51,6 +51,7 @@ class _Repo extends DemoRepository {
   StoreKindPlan? plan;
   bool readOnly = false; // 試用到期
   List<TermsDoc> terms = const []; // 還沒同意的條款
+  List<AppNotification>? bell; // 鈴鐺裡的通知
   String? fail;
   final did = <String>[];
   final copies = <List<String>>[];
@@ -75,13 +76,15 @@ class _Repo extends DemoRepository {
   }
 
   @override
+  Future<NotificationFeed> notifications(String storeId) async => bell == null ? await super.notifications(storeId) : NotificationFeed(bell!, null);
+  @override
   Future<List<TermsDoc>> termsPending() async => terms;
   @override
   Future<List<TermsDoc>> termsAccept(List<TermsDoc> docs) async => terms = const [];
   @override
-  Future<OwnerState> cancelOwnerOffer(String storeId) async {
+  Future<OwnerState> cancelOwnerOffer(String storeId, String offerId) async {
     if (fail case final f?) throw Exception('message: $f');
-    did.add('cancel');
+    did.add('cancel $offerId');
     return owner = OwnerState(holderId: owner.holderId, meHolder: owner.meHolder, owners: owner.owners, stores: owner.stores, linked: owner.linked);
   }
 
@@ -202,7 +205,7 @@ void main() {
       expect(find.textContaining('1/1 前按接受都可以'), findsOneWidget);
       expect(find.byKey(const Key('owner-add')), findsNothing, reason: '一次一個');
       await _key(tester, 'owner-cancel', 4);
-      expect(repo.did.last, 'cancel');
+      expect(repo.did.last, 'cancel o');
       expect(find.byKey(const Key('owner-add')), findsOneWidget);
       await _end(tester);
     });
@@ -320,6 +323,27 @@ void main() {
       await tester.runAsync(() => state.acceptTerms(state.termsPending));
       await _settle(tester, 4);
       expect(find.byKey(const Key('owner-invite')), findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgets('按了「晚點再說」：鈴鐺裡點那一則再問一次；已經取消的說清楚，不會打開老闆才能看的頁（Codex P2）', (tester) async {
+      final repo = _Repo()
+        ..role = Role.manager
+        ..invites = [invite()]
+        ..bell = [AppNotification(id: 1, kind: 'account', title: '老張 想把店交給你', body: '「轉角酒吧」', actorName: '老張', createdAt: DateTime.now())];
+      await _pump(tester, repo, (m) => const HomeShell(), size: _phone);
+      await _settle(tester, 4);
+      await _key(tester, 'owner-invite-later');
+      await _tap(tester, find.byTooltip('通知'), 4);
+      await _tap(tester, find.textContaining('老張 想把店交給你'), 5);
+      expect(find.byType(StoreOwnerScreen), findsNothing);
+      expect(find.byKey(const Key('owner-invite')), findsOneWidget);
+      await _key(tester, 'owner-invite-later');
+      repo.invites = const [];
+      await _tap(tester, find.byTooltip('通知'), 4);
+      await _tap(tester, find.textContaining('老張 想把店交給你'), 5);
+      expect(find.byKey(const Key('owner-invite')), findsNothing);
+      expect(find.text('這個邀請已經取消或過期了'), findsOneWidget);
       await _end(tester);
     });
 
