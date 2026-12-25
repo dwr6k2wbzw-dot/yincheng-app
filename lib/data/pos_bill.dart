@@ -197,18 +197,32 @@ List<PosBill> posBills(List<PosOrder> all, {required DateTime now}) {
 }
 
 /// 收錢的視窗開著時，這一筆現在的樣子：原本那幾張（剛收滿的也留著看）；[grow]＝同一桌又加點的一起放進來
-/// （只收其中一張的不要：別張不能自己跑進來）。分組跟 [posBills] 同一條線，不能只看桌號（Codex P1）
+/// （只收其中一張的不要：別張不能自己跑進來）。分組跟 [posBills] 同一條線，不能只看桌號（Codex P1）。
+/// 一個人付的錢橫跨兩張、有一張剛好收滿的：那張也找回來，才看得到他一共付多少、退得回整份（Codex P2）
 PosBill posBillNow(PosBill was, List<PosOrder> all, {required DateTime now, required bool grow}) {
   final ids = {for (final o in was.orders) o.id}, byId = {for (final o in all) o.id: o};
   final have = [for (final o in all) if (ids.contains(o.id) && o.status != 'cancelled') o];
   if (have.isEmpty) return was;
   final keys = {for (final o in have) posBillKey(o, byId, now)};
-  return PosBill([
+  final list = [
     ...have,
     if (grow)
       for (final o in all)
         if (o.isUnpaid && !ids.contains(o.id) && keys.contains(posBillKey(o, byId, now))) o,
-  ]);
+  ];
+  for (var i = 0; i < list.length; i++) {
+    for (final t in list[i].takes) {
+      list.addAll([
+        for (final o in all)
+          if ((o.isUnpaid || o.isPaid) && !list.contains(o) && o.takes.any((x) => x.key == t.key)) o
+      ]);
+    }
+  }
+  return PosBill(list
+    ..sort((a, b) {
+      final t = a.createdAt.compareTo(b.createdAt);
+      return t != 0 ? t : a.number.compareTo(b.number);
+    }));
 }
 
 /// 這張單要跟哪幾張一起收；已經收好的、取消的是 null

@@ -59,6 +59,21 @@ void main() {
     expect([for (final o in posBillNow(PosBill([later]), [here, later, more], now: _now, grow: true).orders) o.number], [3]);
   });
 
+  test('一個人付的錢橫跨兩張、第一張剛好收滿：關掉再打開還看得到完整那一份（Codex P2）', () {
+    PosTake take(String k, int a) => PosTake(key: k, method: 'cash', amount: a, at: _now);
+    final full = _o(1, table: 'A3', total: 100, pay: 'paid', takes: [take('k1', 100)]);
+    final half = _o(2, table: 'A3', total: 100, takes: [take('k1', 20)]);
+    final other = _o(3, table: 'A3', total: 60, pay: 'paid', takes: [take('k9', 60)]); // 別人早就付完的：不關這一筆的事
+    final all = [full, half, other];
+    final again = posBills(all, now: _now).single;
+    expect([for (final o in again.orders) o.number], [2], reason: '待收款只剩第 2 張');
+    final open = posBillNow(again, all, now: _now, grow: true);
+    expect([for (final o in open.orders) o.number], [1, 2]);
+    expect((open.total, open.taken, open.due), (200, 120, 80));
+    expect([for (final p in open.payers) (p.amount, p.orders.join(','))], [(120, 'o1,o2')]);
+    expect([for (final s in open.rest) (s.order.number, s.amount)], [(2, 80)], reason: '收滿的那張不會再收');
+  });
+
   group('分開付：這一份要從哪張單收多少', () {
     final a = _o(1, table: 'A3', lines: [_l('a1', '火腿蛋餅', 50), _l('a2', '奶茶', 35)]);
     final b = _o(2, table: 'A3', lines: [_l('b1', '紅茶', 20, qty: 3)]);
@@ -214,6 +229,22 @@ void main() {
       expect((await r.posCollect('key-2', 'cash', bill.rest)).already, isTrue, reason: '別台收好了');
       await r.posCollectUndo('key-1', [for (final o in bill.orders) o.id]);
       expect([for (final o in await orders(r)) o.payStatus], ['unpaid', 'unpaid']);
+    });
+
+    test('一份錢付了兩張：只說得出其中一張，也是整份一起退（Codex P2）', () async {
+      final r = await shop();
+      await r.savePosTable(s, name: 'A3');
+      final t = (await r.posTables(s)).single, m = await r.posMenu(s);
+      final item = m.items.firstWhere((i) => m.groupsOf(i).every((g) => !g.mustAsk) && !m.sizesOf(i).isNotEmpty);
+      for (final k in ['a', 'b']) {
+        await r.posCheckout(s, clientKey: k, dine: 'in', tableId: t.id, lines: [PosDraftLine(itemId: item.id, name: item.name, unitPrice: item.price)]);
+      }
+      final bill = posBills(await orders(r), now: DateTime.now()).single;
+      await r.posCollect('k1', 'cash', bill.spread(item.price + 5));
+      final left = (await orders(r)).firstWhere((o) => o.isUnpaid);
+      expect(left.taken, 5);
+      await r.posCollectUndo('k1', [left.id]);
+      expect([for (final o in await orders(r)) (o.payStatus, o.taken)], [('unpaid', 0), ('unpaid', 0)]);
     });
 
     test('收到一半的單：不能改、不能取消；退回去就可以', () async {

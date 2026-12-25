@@ -13615,13 +13615,18 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> posCollectUndo(String key, List<String> orderIds) async {
     _roGuard();
-    for (final id in orderIds) {
-      final (store, i) = _posFind(id);
-      final o = _posOrdersBy[store]![i];
-      if (!o.takes.any((t) => t.key == key)) continue;
+    if (orderIds.isEmpty) throw Exception('message: POS_PAY：資料格式不對，請重新整理,');
+    // 同一份錢付了好幾張的一起退、有一張退不了就都不退；退過款的跳過（同資料庫）
+    final mine = [
+      for (final o in _posOrdersBy[_posFind(orderIds.first).$1]!)
+        if ((o.isUnpaid || o.isPaid) && o.takes.any((t) => t.key == key)) o
+    ];
+    final late = mine.where((o) => o.isPaid && DateTime.now().difference(o.paidAt ?? DateTime.now()) > const Duration(minutes: 2)).firstOrNull;
+    if (late != null) throw Exception('message: POS_STATE：第 ${late.number} 號收好超過 2 分鐘，不能直接復原。收錯了請找老闆或店長退款,');
+    for (final o in mine) {
       final rest = [for (final t in o.takes) if (t.key != key) t];
-      if (o.isPaid) await posUndoPay(id);
-      _posPut(id, (o) => _posCopy(o, takes: rest));
+      if (o.isPaid) await posUndoPay(o.id);
+      _posPut(o.id, (o) => _posCopy(o, takes: rest));
     }
   }
 
