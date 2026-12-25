@@ -1423,8 +1423,9 @@ abstract class Repository {
   /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
   /// 回 true＝已經有人取消、退款過了，這次沒做事
   Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid});
-  /// 等接單的不接（ops 0371；可以一次好幾張）：別台剛接了、客人自己取消了的不動。回真的不接的那幾張
-  Future<List<String>> posRejectOrders(String storeId, List<String> orderIds, String reason);
+  /// 等接單的不接（ops 0371；可以一次好幾張）：別台剛接了、剛改過單、客人自己取消了的不動（[seen]＝打開時看到的那幾張，
+  /// 帶每張的版本）。回真的不接的那幾張
+  Future<List<String>> posRejectOrders(String storeId, List<PosOrder> seen, String reason);
   /// 退款（ops 0368；老闆、店長）：[items] 選幾樣幾份，null＝剩下的全部退（整張）。[from] null＝照原本付的方式退、cash＝拿現金退。
   /// [seenRefunded]＝畫面上看到已經退了多少：別台剛退過就不退；同一個 [requestId] 重送不會退兩次
   Future<PosRefundResult> posRefundOrder(String orderId,

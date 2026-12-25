@@ -423,6 +423,21 @@ void main() {
     await _end(tester);
   });
 
+  testWidgets('選不接的原因時，別台把那張單改了時間：不退掉，請他看最新的（Codex P1）', (tester) async {
+    final app = await _pump(tester, prefs: _qr(1));
+    await _board(tester);
+    await _key(tester, 'pos-reject-1', 3);
+    final o = (await _orders(tester, app)).single;
+    await tester.runAsync(() => app.repo.posOrderInfo(o, dine: 'out', guestName: '客人0', pickupAt: DateTime.now().add(const Duration(minutes: 50))));
+    await _key(tester, 'pos-reject-賣完了', 4);
+    expect(find.textContaining('剛剛有人處理或改過'), findsOneWidget);
+    expect((await _orders(tester, app)).single.status, 'pending');
+    await _key(tester, 'pos-reject-1', 3);
+    await _key(tester, 'pos-reject-賣完了', 4);
+    expect((await _orders(tester, app)).single.status, 'cancelled');
+    await _end(tester);
+  });
+
   testWidgets('電話訂餐：選好幾點，再選哪一天；號碼前面寫「預」', (tester) async {
     final app = await _pump(tester);
     await _addCup(tester, app.menu, '紅茶');
