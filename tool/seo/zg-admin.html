@@ -1179,7 +1179,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       '<fieldset class="chips"><legend class="vh">狀態</legend>' + TST.map(function (x) {
         return '<label><input type="radio" name="ts-' + id + '" value="' + x[0] + '"' + (x[0] === st ? ' checked' : '') + '><span>' + x[1] + '</span></label>';
       }).join('') + '</fieldset>' +
-      '<div class="send"><button class="btn primary" type="submit">送出回覆</button><span class="note">店家的小鈴鐺會寫「需求單：<span data-bell>' + tst(st)[2] + '</span>」</span></div>' +
+      '<div class="send"><button class="btn primary" type="submit">送出回覆</button><span class="note">店家的小鈴鐺會寫「' + (t.via === 'assistant' ? '需求單' : '許願單') + '：<span data-bell>' + tst(st)[2] + '</span>」</span></div>' +
       '<p class="paymsg bad" role="alert"></p></form>';
   }
   function tkCard(t) {
@@ -1227,7 +1227,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   async function sendTicket(form) {
     var id = form.getAttribute('data-tk'), t = tdata.find(function (x) { return x.id === id; }), box = form.querySelector('textarea');
     var text = box.value.trim(), st = form.querySelector('input:checked').value, msg = form.querySelector('.paymsg'), btn = form.querySelector('.btn');
-    if (!text && st === t.status) { msg.textContent = t.reply ? '寫幾句，或換一個狀態' : '寫幾句，或選一個狀態'; box.focus(); return; }
+    if ((!text || text === t.reply) && st === t.status) { msg.textContent = t.reply ? '寫幾句，或換一個狀態' : '寫幾句，或選一個狀態'; box.focus(); return; }
     btn.disabled = true; btn.textContent = '送出中…'; msg.textContent = ''; tkSay('');
     // 帶畫面上看到的狀態、回覆時間：別人剛回覆過的不照舊畫面蓋掉
     var r = await sb.rpc('platform_admin_reply', { p_id: id, p_status: st, p_reply: text || null, p_expected_status: t.status, p_expected_replied_at: t.replied_at });

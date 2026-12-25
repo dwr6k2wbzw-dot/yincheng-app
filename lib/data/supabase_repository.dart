@@ -4368,7 +4368,7 @@ class SupabaseRepository implements Repository {
         .select(select)
         .eq('store_id', storeId)
         .order('created_at', ascending: false)
-        .limit(200);
+        .limit(1000); // 一個月最多 20 張，夠放 4 年；只讀 200 張的話，平台回覆更早的那張，點通知會找不到（Codex P2）
     List<Map<String, dynamic>> rows;
     try {
       // 需求單（掌櫃客服第 3 輪）多三欄；資料庫還沒更新時退回舊的欄位
