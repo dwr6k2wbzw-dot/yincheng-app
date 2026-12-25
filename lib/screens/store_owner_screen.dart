@@ -249,7 +249,7 @@ class _StoreOwnerScreenState extends State<StoreOwnerScreen> {
               alignment: Alignment.centerLeft,
               child: TextButton(
                 key: const Key('owner-leave'),
-                style: TextButton.styleFrom(foregroundColor: AppColors.bad),
+                style: TextButton.styleFrom(foregroundColor: AppColors.bad, padding: EdgeInsets.zero),
                 onPressed: _busy ? null : _stepDown,
                 child: const Text('不當老闆了…'),
               ),
@@ -321,7 +321,8 @@ class _StoreOwnerScreenState extends State<StoreOwnerScreen> {
               ? '頂讓、換人經營用。只有開這個帳號的老闆（${_nameOf(s.holderId)}）可以按；你自己不做了，按上面的「不當老闆了」。'
               : s.stores > 1
                   ? '頂讓、換人經營用。你有 ${s.stores} 家店，方案和付款是一起算的，要一家一家交：先到每一家店把他加成老闆，再到每一家店按「不當老闆了」。'
-                  : '頂讓、換人經營用。他變成老闆，你改成店長；資料、員工、方案和到期日都照舊，之後由他付款。',
+                  : '頂讓、換人經營用。他變成老闆，你改成店長；資料、員工、方案和到期日都照舊，之後由他付款。'
+                      '${_owners.length > 1 ? '要交給現在的另一位老闆，按上面的「不當老闆了」就好。' : ''}',
           none || !s.meHolder || s.stores > 1
               ? null
               : OutlinedButton(key: const Key('owner-transfer'), onPressed: _busy ? null : () => _offer(transfer: true), child: const Text('把店交給別人'))),
