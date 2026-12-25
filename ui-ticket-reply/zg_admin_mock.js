@@ -1,4 +1,4 @@
-// 只給預覽用：平台後台「店家」「掌燈商圈」兩頁的假資料（不連任何資料庫）。店名、Email、數字全部是虛構的。
+// 只給預覽用：平台後台「店家」「需求單」「掌燈商圈」三頁的假資料（不連任何資料庫）。店名、Email、數字全部是虛構的。
 (function () {
   var now = Date.now(), h = 3600e3, d = 24 * h;
   function iso(ms) { return new Date(ms).toISOString(); }
@@ -96,7 +96,28 @@
       staff: { full: (s.members.staff || 0) + (s.members.manager || 0), part: s.members.parttime || 0, shifts_month: s.usage.shift_entries ? Math.round(s.usage.shift_entries.n * 0.5) : 0, punches_month: s.usage.attendance ? Math.round(s.usage.attendance.n * 0.4) : 0, punch_people: s.usage.attendance ? (s.members.staff || 0) + (s.members.parttime || 0) : 0 },
       ai: { used: Math.round(s._a * 4.2), limit: 600, own_ai: s.id === 's-north' } };
   }
-  // 給自動檢查看：按「開通」「這是我自己的店」時送了什麼
+  // ---- 需求單（platform_admin_wishes／platform_admin_reply，0159、0267）----
+  function ticket(id, shop, author, ago, kind, screen, title, body, status, reply, replyAgo) {
+    return { id: id, store_id: 's-' + shop, store_name: (shopOf('s-' + shop) || { name: shop }).name, author_name: author, title: title, body: body, kind: kind, screen: screen, via: 'assistant',
+      created_at: iso(now - ago * h), status: status || 'new', reply: reply || null, replied_at: reply ? iso(now - replyAgo * h) : null };
+  }
+  var tickets = [
+    ticket('t1', 'river', '阿哲', 3, 'feature', '訂位', '候位的客人想要先留電話', '週末下午常常客滿，客人在門口等。希望可以先登記電話，有位子了傳簡訊給他。\n\n現在都用紙本記，常常漏掉。'),
+    ticket('t2', 'north', '小琪', 74, 'bug', '班表', '班表存成圖片，名字比較長的被切掉', '「存成圖片」傳到群組之後，四個字的名字只看得到三個字。手機是 Android。'),
+    ticket('t3', 'kapok', '林店長', 120, 'feature', '進貨與庫存', '盤點可以掃條碼', '酒瓶上都有條碼，盤點的時候掃一下就跳到那一項，比較快。', 'planned', '收到，排進下個月，做好會再通知你。', 96),
+    ticket('t4', 'coast', '海哥', 200, 'feature', '營收', '每天收店想看一張今天的總結', '收店的時候想要一張圖，營收、來客、賣最好的，直接傳給家人看。', 'new', '收到了，我們看一下再回你。', 180),
+    ticket('t5', 'beef1', '王老闆', 400, 'bug', '總覽', '手機字體放大之後，總覽的數字疊在一起', '我爸的手機字體開很大，營收那一塊的數字疊到旁邊。', 'done', '修好了，App 關掉再打開就看得到。', 350)
+  ];
+  function replyTicket(p) {
+    window.zgAdminCalls.push(p);
+    var t = tickets.filter(function (x) { return x.id === p.p_id; })[0];
+    if (t.status !== p.p_expected_status || t.replied_at !== p.p_expected_replied_at) return Promise.resolve({ data: null, error: { code: '40001', message: 'WISH_STALE：別人剛回覆過這則許願單，請重新整理' } });
+    t.status = p.p_status;
+    if (p.p_reply) { t.reply = p.p_reply; t.replied_at = iso(Date.now()); }
+    return ok(null);
+  }
+
+  // 給自動檢查看：按「開通」「這是我自己的店」、回覆需求單時送了什麼
   window.zgAdminCalls = [];
   var ownOrgs = []; // 標過「這是我自己的店」的老闆帳號（0341）
   function activateShop(p) {
@@ -121,6 +142,8 @@
         var og = shopOf(p.p_store).org_id; ownOrgs = ownOrgs.filter(function (x) { return x !== og; }); if (p.p_own) ownOrgs.push(og);
         return ok(p.p_own);
       }
+      case 'platform_admin_wishes': return ok(JSON.parse(JSON.stringify(tickets.filter(function (t) { return !p.p_status || t.status === p.p_status; }))));
+      case 'platform_admin_reply': return replyTicket(p);
       case 'community_admin_status': return ok({ enabled: true, rules_version: '2026-12-v2', pilots: stores.filter(function (s) { return s.pilot; }) });
       case 'community_admin_reports': return ok(JSON.parse(JSON.stringify(p.p_status === 'closed' ? closed : open)));
       case 'community_admin_post_photos': {
@@ -166,7 +189,7 @@
   window.supabase = { createClient: function () {
     return { rpc: rpc, auth: {
       getSession: function () { return Promise.resolve({ data: { session: { user: { email: 'admin@demo.tw' } } } }); },
-      signInWithPassword: function () { return Promise.resolve({ data: {}, error: null }); },
+      signInWithPassword: function () { return Promise.resolve({ data: {}, error: window.__signinError || null }); }, // __signinError：檢查用，換成登入失敗
       signOut: function () { return Promise.resolve({}); } } };
   } };
 })();

@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-OJHykPuDYTikodBHT9WeBkVZlbGbqjV929PiPfHghoQ=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; font-src &#x27;self&#x27; data:; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-E41K9DjuDvV4oZXHC0nD1cH2r7lYS1i2Ud+c79sTrtE=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; font-src &#x27;self&#x27; data:; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0A0A09">
@@ -714,15 +714,12 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         // 店家只有一顆「完成」（＝餐點好了，叫號螢幕同時叫號），不是客人已經拿走：先叫他來拿，
         // 半小時後才謝謝光臨、不再更新（GPT CR-POS-18：原本一按完成就寫「已取餐」、停止更新）
         step = 2;
-        // 先訂的：半小時從「做好」和「來拿的時間」晚的那個算（ZD25-03：提早做好，隔天來拿前就寫謝謝光臨）
-        var ago = o.ready_at ? Date.now() - Math.max(new Date(o.ready_at).getTime(), o.pickup_at ? new Date(o.pickup_at).getTime() : 0) : 0;
+        var ago = o.ready_at ? Date.now() - new Date(o.ready_at).getTime() : 0;
         if (o.ready_at === null) {
           // 沒有做好的時間＝不是店家按的「完成」（收好錢就算完成、換日自動完成；ops 0363）：不能說做好了，請他等叫號
           step = -1; final = Date.now() - new Date(o.created_at).getTime() > 3 * 3600e3;
           st = final ? '謝謝光臨' : '店家收到了'; sub = final ? '' : (o.table ? '做好會送到你的桌子。' : '做好會叫你的號碼，請留意店員叫號。');
         }
-        // 店家提早做好、離來拿還久：不叫他現在來（ZD25-03）
-        else if (far) { step = -1; st = '店家準備好了'; sub = dayText(new Date(o.pickup_at)) + ' ' + hhmm(new Date(o.pickup_at)) + ' 來拿就好。'; }
         else if (ago > 30 * 60e3) { st = '餐點已完成，謝謝光臨'; final = o.pay_status !== 'unpaid'; }
         else { st = o.table ? '做好了，馬上送到你的桌子' : '做好了，請到櫃檯取餐'; sub = '已經拿到餐點的話，這一頁可以關掉了。'; }
       }
