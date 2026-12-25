@@ -19,7 +19,6 @@ import 'package:yincheng_ops/screens/dashboard_screen.dart';
 import 'package:yincheng_ops/screens/purchases_screen.dart';
 import 'package:yincheng_ops/screens/revenue_lines_screen.dart';
 import 'package:yincheng_ops/screens/revenue_screen.dart';
-import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/common.dart' show SelectChip;
 
@@ -216,7 +215,7 @@ void main() {
     });
 
     testWidgets('本月損益切「未稅」：帳務記的營業稅不再扣一次，寫出來', (tester) async {
-      final month = taipeiMonth();
+      final month = bizMonth(); // 總覽看的是營業日的月份
       await _open(tester, 'bar', Scaffold(body: DashboardScreen(membership: _owner)), before: (repo) async {
         final s = await repo.revenueLines(_store);
         await repo.saveRevenueEntry(

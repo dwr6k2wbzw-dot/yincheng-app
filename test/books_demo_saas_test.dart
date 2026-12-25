@@ -113,7 +113,9 @@ void main() {
     expect(await filesSalesTax(repo, 'yc'), isFalse);
     await repo.saveSalesTaxMode('yc', SalesTaxMode.general);
     expect(await filesSalesTax(repo, 'yc'), isTrue);
-    final p = TaxPeriod.of(now.year, bizToday()).firstOrNull ?? TaxPeriod.current(bizToday());
+    // 用上個月那一期：示範資料一定有（原本用這一期，1/1 剛開始還沒有進貨，那天就會失敗）
+    final last = DateTime(bizToday().year, bizToday().month - 1);
+    final p = TaxPeriod(last.year, last.month.isOdd ? last.month : last.month - 1);
     final before = await loadTaxPeriod(repo, 'yc', '示範酒吧', p);
     final sums = await repo.monthlySummaries('yc', [p.from, p.second]);
     expect(before.totals.sales, closeTo(sums.fold<double>(0, (t, s) => t + s.revenue), 0.01));

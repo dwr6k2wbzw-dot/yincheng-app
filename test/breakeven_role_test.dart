@@ -17,7 +17,6 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/screens/dashboard_screen.dart';
-import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/theme.dart';
 
 /// 「資料庫」那邊的身分：[demoteTo] 設了，就把老闆那家店的身分換掉（模擬老闆在別台裝置降權）
@@ -247,12 +246,15 @@ void main() {
     expect(find.text('營業額目標 480,000'), findsOneWidget);
     expect(_gap, findsOneWidget);
     // 右上角固定是較上月同期，距目標在金額下面（老闆 2026-12-06 21:06「右上角那個保留」）
-    final mom = tester.getTopLeft(find.textContaining('較上月同星期'));
-    final gap = tester.getTopLeft(_gap);
-    final title = tester.getTopLeft(find.text('本月營收'));
-    expect((mom.dy - title.dy).abs() < 12, isTrue, reason: '較上月同星期跟「本月營收」同一列');
-    expect(mom.dx > title.dx + 100, isTrue, reason: '較上月同星期在右上角');
-    expect(gap.dy > mom.dy + 30, isTrue, reason: '距目標在金額下面');
+    // （1 號還沒有這個月的營收，沒有得比，右上角是空的）
+    if (bizToday().day > 1) {
+      final mom = tester.getTopLeft(find.textContaining('較上月同星期'));
+      final gap = tester.getTopLeft(_gap);
+      final title = tester.getTopLeft(find.text('本月營收'));
+      expect((mom.dy - title.dy).abs() < 12, isTrue, reason: '較上月同星期跟「本月營收」同一列');
+      expect(mom.dx > title.dx + 100, isTrue, reason: '較上月同星期在右上角');
+      expect(gap.dy > mom.dy + 30, isTrue, reason: '距目標在金額下面');
+    }
     expect(find.text('打平・營業額目標'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
     await tester.tap(find.byKey(const Key('breakeven-edit')));
@@ -478,7 +480,7 @@ void main() {
     final repo = _Repo();
     final state = await _open(tester, confirmed: true, repo: repo);
     final id = state.current!.storeId;
-    final month = taipeiMonth();
+    final month = bizMonth(); // 總覽看的是營業日的月份
     await repo.saveExpenseItem(id, month,
         ExpenseItem(id: '', name: '開幕活動', category: 'misc', amount: 5000), isNew: true);
     // 兩家店的其他支出明細在「帳務」分頁（老闆 2026-12-08）：帳務用同一套程式只畫支出明細

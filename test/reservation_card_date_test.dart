@@ -181,7 +181,12 @@ class _GatedRepo extends DemoRepository {
     }
     final all = await super.reservations(storeId, bizToday(), bizToday());
     if (from == DateTime(2026, 12, 5)) {
-      return [all[0].copyWith(party: 2, status: 'confirmed', time: '20:00'), all[1].copyWith(party: 3, status: 'confirmed', time: '20:30')];
+      // 日期放很久以後：晚上 8 點以後跑檢查，「下一組」也還是沒到的 20:00
+      final d = DateTime(2099, 12, 5);
+      return [
+        all[0].copyWith(date: d, party: 2, status: 'confirmed', time: '20:00'),
+        all[1].copyWith(date: d, party: 3, status: 'confirmed', time: '20:30'),
+      ];
     }
     return const [];
   }

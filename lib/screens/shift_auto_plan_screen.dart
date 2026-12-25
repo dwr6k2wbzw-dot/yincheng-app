@@ -12,21 +12,7 @@ Future<void> _copyShiftReminder(BuildContext context, Membership membership, Dat
   // 不列出員工名單，也不請已過截止日的同事再進 App 填。
   final text = '${membership.storeName} 要排 ${month.year} 年 ${month.month} 月班表了，'
       '還沒回覆的同事，請告訴店長想休或可以上班的日期，謝謝！';
-  try {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (context.mounted) showMessage(context, '已複製提醒文字');
-  } catch (_) {
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(
-        scrollable: true,
-        title: const Text('請長按複製'),
-        content: SelectableText(text),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('關閉'))],
-      ),
-    );
-  }
+  await copyAndTell(context, text, '已複製提醒文字');
 }
 
 /// 指休卡片與草稿共用。送到整個工作群組，同月次數和綁定狀態仍由伺服器檢查。

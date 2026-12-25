@@ -17,6 +17,7 @@ import 'package:yincheng_ops/data/schedule_month_memory.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/common.dart' show SectionCard;
+import 'package:yincheng_ops/widgets/follow_biz_day.dart' show isMonthOf;
 
 Future<(DemoRepository, Membership)> _owner(WidgetTester tester) async {
   final repo = DemoRepository();
@@ -145,7 +146,10 @@ void main() {
     double top(Finder f) => tester.getTopLeft(f.first).dy;
     final grid = find.text('正職');
     expect(top(find.text('打卡・薪資')), greaterThan(top(grid)));
-    expect(top(find.textContaining('月指休／可以上的日子')), greaterThan(top(grid)));
+    // 每月 1 號半夜（日曆換月了、還沒換日）沒有這張卡：指休的截止日照日曆日算
+    if (isMonthOf(bizMonth(), DateTime.now())) {
+      expect(top(find.textContaining('月指休／可以上的日子')), greaterThan(top(grid)));
+    }
     // 圖例緊跟著格子，在那幾張卡前面
     expect(top(find.text('兼職時段')), lessThan(top(find.text('打卡・薪資'))));
     // 卡片攤開，不用再點一下才看到按鈕

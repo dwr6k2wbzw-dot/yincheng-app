@@ -690,17 +690,6 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           ..filer = '阿凱',
       ];
   @override
-  Future<List<String>> failedSlipFiles(String storeId) async => [];
-  @override
-  Future<String> saveVendorSlip(String storeId, VendorSlip slip) async {
-    _roGuard();
-    return slip.id.isEmpty ? 'v-new' : slip.id;
-  }
-  @override
-  Future<void> deleteVendorSlip(String slipId) async {
-    _roGuard();}
-
-  @override
   Future<List<String>> excelVendorNames(String storeId) async => _fresh ? [] : [
     '示範酒商A',
     '示範酒商B',

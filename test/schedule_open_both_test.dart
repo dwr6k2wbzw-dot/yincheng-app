@@ -12,6 +12,7 @@ import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/attendance_models.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/schedule_month_memory.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/screens/shift_plan_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -65,6 +66,9 @@ void main() {
     testWidgets('看這個月：直接有「填下個月指休」的入口，點了到下個月的填指休', (tester) async {
       final (repo, ms) = await signIn(tester);
       final m = ms.firstWhere((m) => m.role == Role.owner);
+      // 指休照日曆月；每月 1 號半夜班表一打開還是上個月，先指定看這個月
+      rememberScheduleMonth(m.storeId, now);
+      addTearDown(() => rememberScheduleMonth(m.storeId, bizMonth()));
       await pump(tester, repo, ScheduleScreen(membership: m));
       final tile = find.text('填 ${next.month} 月指休／可以上的日子');
       expect(tile, findsOneWidget);

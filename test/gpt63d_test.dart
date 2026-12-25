@@ -23,14 +23,15 @@ void main() {
 
   group('#03 班表記住看到哪個月', () {
     test('30 分鐘內回來照舊停在記住的月份，太久就回到本月', () {
-      final t = DateTime(2026, 12, 14, 22);
-      rememberScheduleMonth('store-x', DateTime(2027, 1, 18), now: t);
-      expect(scheduleStartMonth('store-x', now: t.add(const Duration(minutes: 5))), DateTime(2027, 1));
-      expect(scheduleStartMonth('store-x', now: t.add(const Duration(minutes: 31))), isNot(DateTime(2027, 1)));
+      // 用「下個月」，不寫死月份：原本寫 2027 年 1 月，到了那個月就等於「本月」，整個月都會失敗（程式碼檢查 2026-12-25）
+      final t = DateTime(2026, 12, 14, 22), next = DateTime(bizMonth().year, bizMonth().month + 1);
+      rememberScheduleMonth('store-x', DateTime(next.year, next.month, 18), now: t);
+      expect(scheduleStartMonth('store-x', now: t.add(const Duration(minutes: 5))), next);
+      expect(scheduleStartMonth('store-x', now: t.add(const Duration(minutes: 31))), bizMonth());
     });
     test('別家店不受影響', () {
-      rememberScheduleMonth('store-a', DateTime(2027, 3), now: DateTime(2026, 12, 14));
-      expect(scheduleStartMonth('store-b', now: DateTime(2026, 12, 14)), isNot(DateTime(2027, 3)));
+      rememberScheduleMonth('store-a', DateTime(bizMonth().year, bizMonth().month + 3), now: DateTime(2026, 12, 14));
+      expect(scheduleStartMonth('store-b', now: DateTime(2026, 12, 14)), bizMonth());
     });
   });
 

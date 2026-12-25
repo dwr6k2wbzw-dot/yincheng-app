@@ -1,0 +1,67 @@
+# 日期預演（程式碼檢查 2026-12-25 第 1 件）：把時鐘撥到下個月，把 PR 檢查的測試先跑一次。
+# 起因：有測試把日期寫死，到了 2027 年 1 月整個月都會失敗，App 一整個月上不了新版。
+# 每個月 20 號跑；失敗時 GitHub 會寄信，還有十天可以改。只看測試，不發佈、不會送回 repo。
+# 改到這支或 tool/date_check/ 的 PR 也會跑（多跑幾個跨年、閏年的日子）。
+name: 日期預演
+on:
+  schedule:
+    - cron: "17 18 19 * *" # 台北每月 20 號 02:17
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "要預演的月份（YYYY-MM；空白＝下個月）"
+        default: ""
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/date-check.yml", "tool/date_check/**"]
+permissions:
+  contents: read
+concurrency:
+  group: date-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dates:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.d.outputs.list }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: d
+        env:
+          MONTH: ${{ inputs.month }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            list='["2027-01-01T00:30:00+08:00","2027-01-01T12:00:00+08:00","2027-01-02T14:00:00+08:00","2027-01-18T20:00:00+08:00","2027-01-31T23:30:00+08:00","2027-03-01T00:30:00+08:00","2027-04-01T12:00:00+08:00","2027-12-31T23:50:00+08:00","2028-02-29T20:00:00+08:00"]'
+          else
+            list=$(python3 tool/date_check/run.py --dates "$MONTH")
+          fi
+          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
+  rehearse:
+    needs: dates
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        when: ${{ fromJSON(needs.dates.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: "3.50.4" # 跟 pr-check.yml 同一版，一起升級
+          cache: true
+      - name: 前置處理（同 pr-check.yml）
+        run: |
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . ; fi
+          rm -f test/widget_test.dart
+          python3 tool/patch_index.py
+          flutter pub get
+      - name: 撥時鐘、跑測試
+        env:
+          WHEN: ${{ matrix.when }}
+        run: python3 tool/date_check/run.py "$WHEN"

@@ -129,6 +129,7 @@ void main() {
       expect(find.byType(HomeShell), findsNothing);
       expect(repo.isSignedIn, isFalse);
       await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 40)); // 開 App 之後過幾秒才做的事（看有沒有新版…）
     }, timeout: const Timeout(Duration(seconds: 90)));
 
     testWidgets('密鑰錯／嘗試太多次：顯示原因、不自動重試', (tester) async {
@@ -211,7 +212,7 @@ void reviewTests() {
       await tester.runAsync(() => pending.signIn('unverified-staff@x', 'x'));
       await tester.pumpWidget(_wrap(pending, AttendanceCard(key: UniqueKey(), membership: m, data: _emptyMonth, codeTimes: const {})));
       await tester.pumpAndSettle();
-      expect(find.textContaining('還在等老闆確認'), findsOneWidget);
+      expect(find.textContaining('你的帳號還在等確認'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '員工資料'), findsNothing, reason: '員工沒有員工資料入口');
       await tester.pumpWidget(const SizedBox());
     }, timeout: const Timeout(Duration(seconds: 90)));
@@ -219,6 +220,7 @@ void reviewTests() {
     testWidgets('原始紀錄審核成功後，出勤分頁的合計跟著更新', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(1200, 2000);
+      tester.view.devicePixelRatio = 1; // 整份清單都畫得到，不用捲
       addTearDown(tester.view.reset);
 final repo = DemoRepository();
       await tester.runAsync(() => repo.signIn('owner@x', 'x'));
@@ -238,7 +240,9 @@ final repo = DemoRepository();
 
       await tester.tap(find.text('原始紀錄'));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('余曉雯（小魚）・上班'));
+      await tester.tap(find.text('近 7 天')); // 一打開是「這週」：那一筆在上週的日子會找不到
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('余曉雯・上班'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '確認'));
       await tester.pumpAndSettle();
@@ -254,7 +258,7 @@ final repo = DemoRepository();
       expect(find.textContaining('待確認不計入'), findsNothing);
       final after = tester.widget<Text>(find.textContaining('計入工時合計')).textSpan!.toPlainText();
       expect(after, isNot(before));
-      expect(after, contains('計入工時合計 9 小時 28 分'), reason: '330 + 238 分鐘');
+      expect(after, contains('計入工時合計 0 小時 0 分'), reason: '示範的兩個人都漏打下班：確認了也還不算工時，跟原始紀錄一樣');
       await tester.pumpWidget(const SizedBox());
     }, timeout: const Timeout(Duration(seconds: 90)));
   });

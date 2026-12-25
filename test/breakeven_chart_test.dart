@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/widgets/breakeven_chart.dart';
 
@@ -44,10 +45,12 @@ void main() {
     expect(separateMarker(const Offset(0, 50), const Offset(40, 20), 300), const Offset(40, 20));
   });
 
-  test('總覽預設月份用台北時間：台北 12/1 凌晨（UTC 還是 11/30）就是 12 月', () {
-    expect(taipeiMonth(DateTime.utc(2026, 11, 30, 16, 30)), DateTime(2026, 12));
-    expect(taipeiMonth(DateTime.utc(2026, 11, 30, 15, 59)), DateTime(2026, 11));
-    expect(taipeiMonth(DateTime.utc(2026, 12, 31, 16, 0)), DateTime(2027, 1));
+  // 程式碼檢查 2026-12-25 第 4 件：原本半夜 12 點就換成新的月份，營業額 0 元，跟營收、班表看的月份不一樣
+  test('總覽預設月份照營業日：台北 12/1 凌晨還是 11 月，換日以後才是 12 月（不管手機時區）', () {
+    expect(bizMonth(toTaipei(DateTime.utc(2026, 11, 30, 16, 30))), DateTime(2026, 11)); // 12/1 00:30
+    expect(bizMonth(toTaipei(DateTime.utc(2026, 11, 30, 21, 59))), DateTime(2026, 11)); // 12/1 05:59
+    expect(bizMonth(toTaipei(DateTime.utc(2026, 11, 30, 22))), DateTime(2026, 12)); // 12/1 06:00
+    expect(bizMonth(toTaipei(DateTime.utc(2026, 12, 31, 22))), DateTime(2027, 1)); // 1/1 06:00
   });
 
   test('月份過完了沒：用台北的日期判斷（11/30 晚上在台北還沒過完，12/1 就過完了）', () {

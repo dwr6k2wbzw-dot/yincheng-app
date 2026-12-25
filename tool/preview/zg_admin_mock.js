@@ -166,7 +166,7 @@
   window.supabase = { createClient: function () {
     return { rpc: rpc, auth: {
       getSession: function () { return Promise.resolve({ data: { session: { user: { email: 'admin@demo.tw' } } } }); },
-      signInWithPassword: function () { return Promise.resolve({ data: {}, error: null }); },
+      signInWithPassword: function () { return Promise.resolve({ data: {}, error: window.__signinError || null }); }, // __signinError：檢查用，換成登入失敗
       signOut: function () { return Promise.resolve({}); } } };
   } };
 })();

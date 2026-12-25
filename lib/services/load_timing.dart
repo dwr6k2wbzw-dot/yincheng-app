@@ -5,19 +5,8 @@ import 'dart:js_interop';
 @JS('ycMark')
 external void _ycMark(JSString name);
 
-@JS('ycLoadReport')
-external JSString _ycLoadReport();
-
 void markLoad(String name) {
   try {
     _ycMark(name.toJS);
   } catch (_) {}
-}
-
-String loadReport() {
-  try {
-    return _ycLoadReport().toDart;
-  } catch (_) {
-    return '讀不到載入紀錄';
-  }
 }

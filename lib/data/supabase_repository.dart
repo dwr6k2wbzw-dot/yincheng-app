@@ -3295,50 +3295,6 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<String> saveVendorSlip(String storeId, VendorSlip s) async {
-    final id = await _db.rpc('save_vendor_slip', params: {
-      'p_id': s.id.isEmpty ? null : s.id,
-      'p_store': storeId,
-      'p_vendor': s.vendor,
-      'p_slip_no': s.slipNo,
-      'p_date': _day.format(s.date),
-      'p_total': s.total,
-      'p_note': s.note ?? '',
-      'p_status': s.status,
-      if (s.periodMonth != null) 'p_period': _day.format(s.periodMonth!),
-      'p_lines': [
-        for (final l in s.lines)
-          {
-            'item_code': l.itemCode ?? '',
-            'item_name': l.itemName,
-            'qty': l.qty,
-            'unit': l.unit ?? '',
-            'unit_price': l.unitPrice,
-            'amount': l.amount,
-          }
-      ],
-    });
-    return id as String;
-  }
-
-  @override
-  Future<void> deleteVendorSlip(String slipId) async {
-    final rows = await _db.from('vendor_slips').delete().eq('id', slipId).select('id');
-    if (rows.isEmpty) throw Exception('message: 沒有權限刪除這張單據,');
-  }
-
-  @override
-  Future<List<String>> failedSlipFiles(String storeId) async {
-    final rows = await _db
-        .from('vendor_slip_files')
-        .select('file_name')
-        .eq('store_id', storeId)
-        .eq('status', 'failed')
-        .order('processed_at', ascending: true);
-    return rows.map((r) => r['file_name'] as String).toList();
-  }
-
-  @override
   Future<String> savePurchaseWithItems({
     String? purchaseId,
     required NewPurchase purchase,

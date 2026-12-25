@@ -37,6 +37,19 @@ class _Repo extends DemoRepository {
   }
 }
 
+/// 改一個設定（「開放打卡」2026-12-12 起只在「開始使用」那一頁）
+Future<void> _change(WidgetTester tester) async {
+  final f = find.text('補登店長都能核准');
+  await tester.scrollUntilVisible(f, 200,
+      scrollable: find
+          .descendant(
+              of: find.byType(AttendanceSettingsScreen),
+              matching: find.byType(Scrollable))
+          .first);
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+}
+
 /// 儲存鈕在清單最下面，先捲到看得到再按
 Future<void> _tapSave(WidgetTester tester) async {
   final list = find
@@ -137,27 +150,16 @@ void main() {
 
     await tester.tap(find.text('打開設定'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('開放打卡'));
-    await tester.pumpAndSettle();
-    final dialog = find.text('關掉');
-    if (dialog.evaluate().isNotEmpty) {
-      await tester.tap(dialog);
-      await tester.pumpAndSettle();
-    }
+    await _change(tester);
     await _tapSave(tester);
     await tester.pumpAndSettle();
-    final dialog2 = find.text('關掉');
-    if (dialog2.evaluate().isNotEmpty) {
-      await tester.tap(dialog2);
-      await tester.pumpAndSettle();
-    }
     expect(repo.saves, 1);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(repo.loads, greaterThan(before), reason: '從選單進去存好，回到班表頁卡片要重新讀開關狀態');
   });
 
-  testWidgets('存檔途中按返回離開 → 不會出錯，卡片照樣收到通知', (tester) async {
+  testWidgets('存檔途中按返回 → 等存好才能離開，卡片照樣收到通知', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
@@ -171,27 +173,20 @@ void main() {
 
     await tester.tap(find.text('打開設定'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('開放打卡'));
-    await tester.pumpAndSettle();
+    await _change(tester);
     repo.hold = Completer<void>();
     await _tapSave(tester);
     await tester.pump();
-    final dialog = find.text('關掉');
-    if (dialog.evaluate().isNotEmpty) {
-      await tester.tap(dialog);
-      await tester.pump();
-    }
     expect(repo.saves, 1);
     final loadsBefore = repo.loads;
-    // 還在存，老闆先按返回
+    // 還在存，老闆先按返回：存檔中不能離開（UnsavedGuard 的 busy）；轉圈圈不會停，不能等畫面靜止
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AttendanceSettingsScreen), findsOneWidget);
     repo.hold!.complete();
-    // 頁面已經關掉、畫面沒有動畫，pumpAndSettle 不會往前推時間；手動推過示範資料的 300ms 等待
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull,
-        reason: '離開後存檔才完成，不能對已關掉的頁面 setState');
+    expect(tester.takeException(), isNull);
     expect(repo.loads, greaterThan(loadsBefore), reason: '存好的通知照發，卡片要重新讀');
   });
 }

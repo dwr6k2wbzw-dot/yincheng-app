@@ -189,6 +189,33 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok((await text(q, '.stcard')).includes('試用中'), '明細讀不到，狀態照樣看得到'); await q.context().close();
   }
 
+  console.log('登入失敗照原因說（程式碼檢查 2026-12-25）');
+  {
+    const p = await open('');
+    await p.click('#signout');
+    await p.waitForSelector('#signinForm', { state: 'visible' });
+    await p.fill('#email', 'admin@demo.tw');
+    // 每一種照登入元件（supabase-js 2）真的回來的樣子
+    const cases = [
+      [{ name: 'AuthApiError', status: 400, code: 'invalid_credentials', message: 'Invalid login credentials' }, 'Email 或密碼不對', '密碼打錯'],
+      [{ name: 'AuthApiError', status: 400, message: 'Invalid login credentials' }, 'Email 或密碼不對', '密碼打錯（舊的伺服器沒給代碼）'],
+      [{ name: 'AuthApiError', status: 400, code: 'email_not_confirmed', message: 'Email not confirmed' }, '這個 Email 還沒驗證', 'Email 沒驗證'],
+      [{ name: 'AuthApiError', status: 429, code: 'over_request_rate_limit', message: 'Request rate limit reached' }, '試太多次了，請等幾分鐘再試', '試太多次'],
+      [{ name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' }, '連不上，請檢查網路再試一次', '沒有網路'],
+      [{ name: 'AuthRetryableFetchError', status: 503, message: '{}' }, '連不上，請檢查網路再試一次', '伺服器暫時不通'],
+      [{ name: 'AuthApiError', status: 400, code: 'captcha_failed', message: 'captcha protection: request disallowed' }, '登入前的機器人驗證擋下來了，這一頁還不支援', '機器人驗證'],
+      [{ name: 'AuthApiError', status: 500, code: 'unexpected_failure', message: 'Database error' }, '登入沒成功，請再試一次', '其他原因不亂猜是密碼'],
+    ];
+    for (const [error, want, name] of cases) {
+      await p.evaluate((e) => { window.__signinError = e; }, error);
+      await p.fill('#password', 'x');
+      await p.click('#signinBtn');
+      await p.waitForFunction(() => document.getElementById('signinNote').textContent !== '');
+      ok((await text(p, '#signinNote')) === want, name, await text(p, '#signinNote'));
+    }
+    ok(p.errs.length === 0, '沒有程式錯誤', p.errs);
+  }
+
   console.log('極端資料：很長的店名、程式碼、大數字、沒有店家');
   {
     const bad = `shops.forEach(function(s,i){ if(i%2){ s.name='很長很長的店名 '+'一二三四五六七八九十'.repeat(3)+' SuperLongUnbreakableEnglishNameWithoutSpaces'; s.owners=['an.extremely.long.email.address.for.testing.purposes@subdomain.example-company.com']; } for(var k in s.usage) s.usage[k].n*=211; s.actions_7d*=977; });

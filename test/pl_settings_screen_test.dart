@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/store_features.dart';
 import 'package:yincheng_ops/screens/pl_settings_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -45,6 +46,13 @@ Future<DemoRepository> _open(WidgetTester tester, String storeId,
   tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+  // 新版 Flutter 的提醒：卡片有底色，裡面那一列按下去的水波紋會被蓋住；只有除錯時才會跳，不影響這裡要看的
+  final old = FlutterError.onError;
+  FlutterError.onError = (d) {
+    if (d.exceptionAsString().contains('ink splashes may be invisible')) return;
+    old?.call(d);
+  };
+  addTearDown(() => FlutterError.onError = old);
   final repo = given ?? DemoRepository();
   final m = Membership(
       storeId: storeId, storeName: '示範小館', role: Role.owner, displayName: '示範');
@@ -89,19 +97,24 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('手續費率填錯在畫面上說明；填對存起來', (tester) async {
-    final repo = await _open(tester, 'demo-new');
+  testWidgets('手續費率填錯在畫面上說明；填對、選從哪個月開始才存', (tester) async {
+    // 這一格只有照日報表的店才在這頁；公版在「收款方式與營收分類」（老闆 2026-12-12）
+    StoreFeatures.remember('yc', '隱城', null);
+    final repo = await _open(tester, 'yc');
+    final before = await repo.cardFeeRate('yc');
     final rate = find.widgetWithText(TextField, '刷卡手續費率');
+    await tester.scrollUntilVisible(rate, 300, scrollable: find.byType(Scrollable).first);
     await tester.enterText(rate, 'abc');
     await tester.tap(find.widgetWithText(FilledButton, '儲存'));
     await tester.pumpAndSettle();
     expect(find.textContaining('手續費率請填 0～100'), findsOneWidget);
     await tester.enterText(rate, '1.91');
-    await tester.enterText(find.widgetWithText(TextField, '損益表抬頭'), '一店');
     await tester.tap(find.widgetWithText(FilledButton, '儲存'));
     await tester.pumpAndSettle();
-    expect(await repo.cardFeeRate('demo-new'), closeTo(0.0191, 1e-9));
-    expect(await repo.plTitle('demo-new'), '一店');
+    expect(await repo.cardFeeRate('yc'), before, reason: '還沒選從哪個月開始（ops 0288），先不存');
+    await tester.tap(find.byKey(const Key('from-this-month')));
+    await tester.pumpAndSettle();
+    expect(await repo.cardFeeRate('yc'), closeTo(0.0191, 1e-9));
   });
 
   testWidgets('新增每月固定支出：送出中連按不會重複新增', (tester) async {
