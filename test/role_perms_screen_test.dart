@@ -31,6 +31,13 @@ class _Repo extends DemoRepository {
   final custom = <Perms>[];
   final defaults = <(Role, Perms, bool, Perms?)>[];
   final perms = <Perms?>[];
+  final reissued = <String>[];
+
+  @override
+  Future<String> reissueInvite(String inviteId) {
+    reissued.add(inviteId);
+    return super.reissueInvite(inviteId);
+  }
 
   @override
   Future<List<RoleDefault>?> roleDefaults(String storeId) async {
@@ -507,22 +514,41 @@ void main() {
       expect(_text(tester, _k('perm-status')), contains('照「店長」的預設'));
     });
 
-    testWidgets('重發邀請碼：單獨調過的照原本那張；照預設的就照預設', (tester) async {
+    testWidgets('重發邀請碼：同一張換一組碼，開關照原本那張（ops 0377 invite_reissue）', (tester) async {
       final repo = _Repo();
+      late String old;
       await tester.runAsync(() async {
         await repo.signIn('owner@x', 'x');
         await repo.setRoleDefault('yc', Role.parttime, const {'docs': false}, everyone: true);
         final base = (await repo.roleDefaults('yc'))!.first.base;
         await repo.createStaffInvite(['yc'], Role.parttime, '調過的', perms: {...base, 'docs': true, 'revenue': true});
+        old = (await repo.openInvites('yc')).first.id;
       });
       repo.invited.clear();
       await _pump(tester, repo, StaffScreen(membership: _me(Role.owner)), size: const Size(1200, 3000));
       await _tap(tester, find.text('重發').first);
       await _tap(tester, find.widgetWithText(FilledButton, '重發'));
-      final p = repo.invited.single.$4!;
-      expect((p['docs'], p['revenue'], p['stock']), (true, true, true), reason: '這家店的預設關著文件庫，他是打開的，不能掉');
+      expect(repo.reissued, [old]);
+      expect(repo.invited, isEmpty, reason: '不再自己產生新的、再取消舊的');
       await _tap(tester, find.text('完成'));
-      expect((await tester.runAsync(() => repo.openInvites('yc')))!.first.perms, {'revenue': true});
+      final now = (await tester.runAsync(() => repo.openInvites('yc')))!.where((i) => i.displayName == '調過的').single;
+      expect(now.id, isNot(old));
+      expect(now.perms, {'revenue': true}, reason: '這家店的預設關著文件庫，他是打開的，不能掉');
+    });
+
+    testWidgets('店長重發自己發的：老闆改過預設、選「只有以後新增的」，那張照原本，不會多給（Codex #558）', (tester) async {
+      final repo = _Repo();
+      await tester.runAsync(() async {
+        await repo.signIn('manager@x', 'x');
+        await repo.createStaffInvite(['yc'], Role.parttime, '店長邀的');
+        await repo.signIn('owner@x', 'x');
+        await repo.setRoleDefault('yc', Role.parttime, const {'revenue': true}, everyone: false);
+      });
+      await _pump(tester, repo, StaffScreen(membership: _me(Role.manager)), role: Role.manager, size: const Size(1200, 3000));
+      await _tap(tester, find.text('重發').first);
+      await _tap(tester, find.widgetWithText(FilledButton, '重發'));
+      final i = (await tester.runAsync(() => repo.openInvites('yc')))!.where((i) => i.displayName == '店長邀的').single;
+      expect(i.perms['revenue'] ?? false, isFalse, reason: '他原本看不到營收');
     });
   });
 }

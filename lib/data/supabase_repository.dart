@@ -482,6 +482,9 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> revokeInvite(String inviteId) => _db.rpc('revoke_invite', params: {'p_id': inviteId});
   @override
+  Future<String> reissueInvite(String inviteId) async =>
+      await _afterUpdate(() async => await _db.rpc('invite_reissue', params: {'p_id': inviteId}) as String);
+  @override
   Future<void> updateMember(String storeId, String userId, {Role? role, bool? active}) async {
     final rows = await _db
         .from('store_members')

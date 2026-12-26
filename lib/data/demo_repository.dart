@@ -2718,6 +2718,30 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     return _demoInvites.removeWhere((i) => i.id == inviteId);
   }
   @override
+  Future<String> reissueInvite(String inviteId) async {
+    _roGuard();
+    final i = _demoInvites.where((x) => x.id == inviteId && !x.kiosk).firstOrNull;
+    if (i == null) throw Exception('message: 這張邀請已經用掉或取消了，請重新整理,');
+    if ((_isStaff || _email.contains('manager')) && i.invitedBy != currentUserId) {
+      throw Exception('message: 只有老闆，或發出這組邀請碼的店長可以重發,');
+    }
+    final code = await createInvite(const [], i.role, i.displayName);
+    final n = _demoInvites.first;
+    _demoInvites[0] = MemberInvite(
+        id: n.id,
+        displayName: i.displayName,
+        role: i.role,
+        createdAt: n.createdAt,
+        expiresAt: n.expiresAt,
+        invitedBy: currentUserId,
+        shiftMode: i.shiftMode,
+        shiftPersonId: i.shiftPersonId,
+        label: i.label,
+        perms: i.perms);
+    await revokeInvite(inviteId);
+    return code;
+  }
+  @override
   Future<void> updateMember(
     String storeId,
     String userId, {

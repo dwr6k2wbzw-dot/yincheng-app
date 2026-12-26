@@ -616,13 +616,10 @@ class _StaffScreenState extends State<StaffScreen> {
     return d == null ? roleHint(r, pos: pos) : permStateLine({...d.base, if (payroll != null) 'payroll': payroll}, pos: pos);
   }
 
-  /// 這張邀請 11 塊的樣子；讀不到預設＝null
-  Perms? _inviteState(MemberInvite i) => switch (_defaultOf(i.role)) { final d? => {...d.builtin, ...i.perms}, _ => null };
-
-  /// 老闆替他單獨調過的那幾塊（跟這個身分的預設比）
+  /// 這張邀請跟這個身分的預設不一樣的那幾塊（讀不到預設＝不寫）
   Perms _inviteAdjusted(MemberInvite i) {
-    final now = _inviteState(i);
-    return now == null || i.kiosk ? const {} : permDiff(now, _defaultOf(i.role)!.base);
+    final d = _defaultOf(i.role);
+    return d == null || i.kiosk ? const {} : permDiff({...d.builtin, ...i.perms}, d.base);
   }
 
   Future<void> _openRoleDefaults() async {
@@ -683,42 +680,17 @@ class _StaffScreenState extends State<StaffScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final repo = AppScope.of(context).repo;
-    final now = _inviteState(i);
     final String code;
     try {
-      // 加入後班表怎麼辦照原本那張（ops 0204）；舊的邀請沒有這個設定，照舊
-      // 自訂成員（有稱呼）：稱呼和開關照原本那張帶過去，不會變成一般兼職（Codex 2026-12-16）
-      code = i.label != null
-          ? await repo.createCustomInvite([widget.membership.storeId], i.displayName, i.label!, i.perms,
-              mode: i.shiftMode ?? 'none', personId: i.shiftPersonId)
-          : i.shiftMode == null
-              ? await repo.createInvite([widget.membership.storeId], i.role, i.displayName)
-              : await repo.createStaffInvite([widget.membership.storeId], i.role, i.displayName,
-                  mode: i.shiftMode!,
-                  personId: i.shiftPersonId,
-                  // 老闆替他單獨調過的照樣帶過去；沒調過的照現在的預設（ops 0377）
-                  perms: _isOwner && _inviteAdjusted(i).isNotEmpty ? now : null,
-                  // 讀不到預設：至少把選好的「看得到大家的薪水」帶過去（ops 0363）
-                  managerPayroll: now == null && i.role == Role.manager ? i.perms['payroll'] : null);
+      code = await AppScope.of(context).repo.reissueInvite(i.id);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
-    }
-    // 先有新的再作廢舊的：作廢失敗時，對方手上的舊碼還能用，不會兩組都不能用
-    String? revokeErr;
-    try {
-      await repo.revokeInvite(i.id);
-    } catch (e) {
-      revokeErr = friendlyError(e);
     }
     if (!mounted) return;
     _reload();
     await showInviteCodeDialog(context,
         code: code, name: i.displayName, storeNames: widget.membership.storeName, role: i.role, roleText: i.label);
-    if (revokeErr != null && mounted) {
-      showMessage(context, '新的邀請碼產生了，但舊的沒作廢成功（$revokeErr），請在清單上按「×」取消舊的', error: true);
-    }
   }
 
   Future<void> _revoke(MemberInvite i) async {

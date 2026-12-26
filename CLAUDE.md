@@ -222,6 +222,7 @@
   - 開關的型別是 `Perms`＝`Map<String, bool?>`（`lib/data/member_perms.dart`）：true 開、false 關、**null 只看昨天和今天**。`perms[k] ?? false` 會把 null 和沒設過混在一起；要整份 11 塊的樣子用 `permsState`，比兩份差在哪用 `permDiff`，按一個開關用 `permToggle`（連動的一起改）。
   - 有沒有單獨調過看 `MemberInfo.adjusted`（跟這家店的預設比），不要看 `perms.isNotEmpty`：照著預設的人 `perms` 也會有東西。
   - 身分選項＋開關是 `RolePicker`／`RolePick`（`lib/widgets/role_picker.dart`），新增員工、邀請共用；最下面固定的那一條是 `RolePermsBar`。提示要放在那一條上面：`showMessage(above:)`。
+  - 重發邀請碼走 `reissueInvite`（資料庫一次換好，開關照原本那張），不要改回自己產生新的、再取消舊的：新的會帶現在的預設，可能默默多給。
   - `roleDefaults` 回 null＝資料庫還沒 0377：沒有開關、照原本的一句話，公版邀請店長照舊問看不看得到大家的薪水（`ManagerPayrollSwitch`）。
   - `perms` 有東西的人，下方分頁走 `home_shell.dart` 的 `_customTabs`。改了預設會一次影響整個身分，所以照預設的兼職（沒有稱呼）分頁先後要跟原本一樣；店長只關了薪資，帳務分頁還在（月結廠商要他核對）。`test/saas_nav_test.dart` 有檢查。
   - 規則有兩份：資料庫 `app.perms_rebase`、`app.role_builtin`，App `permsRebase`、`permsState`（示範版用），改一邊要改另一邊；LINE 會跟著變的那兩句在 `roleDefaultEffects`。

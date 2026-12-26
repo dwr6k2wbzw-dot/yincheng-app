@@ -386,7 +386,8 @@ void main() {
       await _pump(tester, repo, (m) => StaffScreen(membership: m), size: const Size(1200, 3000));
       await _tap(tester, find.text('重發').first);
       await _tap(tester, find.widgetWithText(FilledButton, '重發'), 6);
-      expect(repo.invited, [(Role.manager, false), (Role.manager, false)]);
+      final i = (await tester.runAsync(() => repo.openInvites('yc')))!.where((i) => i.displayName == '小陳').single;
+      expect(i.perms, {'payroll': false}, reason: '同一張換一組碼，選好的照舊');
     });
   });
 

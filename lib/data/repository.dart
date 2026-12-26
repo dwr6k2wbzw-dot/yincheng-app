@@ -320,6 +320,10 @@ abstract class Repository {
       {String mode = 'none', String? personId});
   Future<List<MemberInvite>> openInvites(String storeId);
   Future<void> revokeInvite(String inviteId);
+
+  /// 重發邀請碼（ops 0377）：同一張邀請換一組新的碼，舊的馬上不能用；開關、稱呼、班表上的誰都照原本那張。
+  /// 只有老闆，或發出這張的店長可以
+  Future<String> reissueInvite(String inviteId);
   Future<void> updateMember(String storeId, String userId, {Role? role, bool? active});
 
   /// 改身分（ops 0363，只有老闆）：改成店長時 [payroll]「看得到大家的薪水」一起存好，中間不會有一段時間看得到。
