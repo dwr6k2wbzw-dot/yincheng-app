@@ -233,7 +233,6 @@ class _InviteScreenState extends State<InviteScreen> {
   @override
   Widget build(BuildContext context) {
     final role = _pick.role;
-    final name = _name.text.trim();
     final draft = _owner && !_pick.custom && !_manyStores ? _pick.draft : null;
     return Scaffold(
       appBar: AppBar(title: const Text('邀請成員')),
@@ -285,7 +284,7 @@ class _InviteScreenState extends State<InviteScreen> {
         RolePermsBar(
           key: _bar,
           role: role,
-          title: '只有${name.isEmpty ? '他' : '「$name」'}這樣，其他${roleLabel(role)}不變',
+          title: '只有他這樣，其他${roleLabel(role)}不變',
           diff: draft?.changed(role) ?? const {},
           onReset: () => setState(() => draft!.reset(role)),
           onDefault: () async {

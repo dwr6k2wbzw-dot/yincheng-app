@@ -43,10 +43,19 @@ class ExportCenterScreen extends StatefulWidget {
 class _ExportCenterScreenState extends State<ExportCenterScreen> {
   String? _busy; // 正在匯出哪一項
   bool _filesTax = false; // 這家店要自己申報營業稅（一般營業人）
+  bool? _seesPay; // 看不看得到大家的薪資：員工名冊裡有沒有薪水（GPT 驗收 RP26-09）；null＝還沒問到
+  bool _payAsked = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_payAsked && _m.sees('staff')) {
+      _payAsked = true;
+      final ask = _m.sees('payroll') ? AppScope.of(context).repo.payrollAccess(_m.storeId) : Future.value(false);
+      ask.then((v) {
+        if (mounted) setState(() => _seesPay = v);
+      }, onError: (_) {});
+    }
     if (!_owner || _filesTax) return;
     filesSalesTax(AppScope.of(context).repo, _m.storeId).then((v) {
       if (mounted && v) setState(() => _filesTax = true);
@@ -450,7 +459,11 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
                         download: true, onTap: () => _run('shift', _exportShifts)),
                   if (_m.sees('staff'))
                     row('staff', Icons.badge_outlined, '員工名冊',
-                        '姓名、到職日、計薪方式與薪資（身分證、銀行帳號不匯出）',
+                        switch (_seesPay) {
+                          true => '姓名、到職日、電話、計薪方式與薪資（身分證、銀行帳號不匯出）',
+                          false => '姓名、到職日、電話，不含薪資（身分證、銀行帳號也不匯出）',
+                          null => '姓名、到職日、電話',
+                        },
                         onTap: () => _open(StaffImportScreen(
                             storeId: _m.storeId, storeName: _m.storeName))),
                 ],

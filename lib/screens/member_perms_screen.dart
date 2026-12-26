@@ -92,7 +92,8 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
   }
 
   /// 只送他原本存的加上這次動到的：別台剛改過這個身分的預設，其他幾塊照新的，不會被這裡蓋回去
-  void _set(String k, Perms next) {
+  void _set(String k, bool? v) {
+    final next = permSet(_state, k, v);
     final other = k == 'accounts' ? 'revenue' : 'accounts';
     final otherWas = _state[other] == true, on = next[k] == true;
     final a = permArea(k)!;
@@ -102,13 +103,8 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
         label: _label,
         busy: k,
         want: want,
-        okText: '已儲存：$_name${on ? a.on : next[k] == null ? a.recent! : a.off}${permLinkedNote(k, on, otherWas: otherWas)}');
+        okText: '已儲存：$_name${v == null ? a.recent! : a.textFor(v, pos: posStoreOf(context), role: _m.role)}${permLinkedNote(k, on, otherWas: otherWas)}');
   }
-
-  void _toggle(String k, bool on) => _set(k, permToggle(_m.role, _state, k, on));
-
-  /// 正職的營收、進貨關著時：只看昨天和今天，或完全不給看（ops 0364，測試報告 A-06）
-  void _recent(String k, bool recent) => _set(k, permChooseRecent(_state, k, recent));
 
   String get _name => _m.displayName.isEmpty ? '他' : _m.displayName;
 
@@ -217,8 +213,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
                 state: _state,
                 adjusted: adjusted,
                 busyKey: _saving,
-                onChanged: _editable ? _toggle : null,
-                onRecent: _editable ? _recent : null,
+                onChanged: _editable ? _set : null,
               ),
             ),
           if (_editable && adjusted.isNotEmpty) ...[

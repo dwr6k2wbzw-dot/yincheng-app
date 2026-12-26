@@ -112,7 +112,13 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
     super.dispose();
   }
 
-  bool _dirty() => _done == null && (_name.text.trim().isNotEmpty || _pick.role != Role.parttime || _pick.touched);
+  /// 只是點別的身分看看、或開關已經存成預設，沒有東西會不見：直接離開（GPT 驗收 RP26-06）
+  bool _dirty() => _done == null && (_name.text.trim().isNotEmpty || _pick.touched);
+  bool _setDefault = false; // 這次有設過預設：那一份已經存好了
+
+  /// 替他另外調了什麼（自訂身分整組都是他自己的，不用比）
+  Perms get _adjusted => _owner && !_pick.custom ? _pick.draft?.changed(_pick.role) ?? const {} : const {};
+  String get _onlyHim => '只有他這樣，其他${roleLabel(_pick.role)}不變';
 
   Future<void> _create() async {
     if (_busy) return;
@@ -213,8 +219,6 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
 
   Widget _form() {
     final role = _pick.role;
-    final name = _name.text.trim();
-    final draft = _owner && !_pick.custom ? _pick.draft : null;
     void changed() => setState(() {});
     return Column(children: [
       Expanded(
@@ -249,13 +253,13 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       RolePermsBar(
         key: _bar,
         role: role,
-        title: '只有${name.isEmpty ? '他' : '「$name」'}這樣，其他${roleLabel(role)}不變',
-        diff: draft?.changed(role) ?? const {},
-        onReset: () => setState(() => draft!.reset(role)),
+        title: _onlyHim,
+        diff: _adjusted,
+        onReset: () => setState(() => _pick.draft!.reset(role)),
         onDefault: () async {
-          await saveRoleDefault(context,
-              store: widget.current, draft: draft!, role: role, onReload: _loadDefaults, bar: _bar);
-          if (mounted) changed();
+          final saved = await saveRoleDefault(context,
+              store: widget.current, draft: _pick.draft!, role: role, onReload: _loadDefaults, bar: _bar);
+          if (mounted) setState(() => _setDefault |= saved);
         },
         primary: ReadOnlyGate(
           label: '新增員工',
@@ -289,6 +293,9 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
             if (_pick.custom) '$noAutoShiftLabel（自動排班不排他）',
           ].join('・'),
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      if (_adjusted.isNotEmpty)
+        Text('$_onlyHim：${permSummary(_adjusted, pos: posStoreOf(context))}',
+            key: const Key('staff-add-adjusted'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
       if (r.pin != null) ...[
         _section('打卡密碼'),
         SectionCard(
@@ -384,6 +391,10 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         child: page,
       );
     }
-    return UnsavedGuard(dirty: _dirty, busy: _busy, child: page);
+    return UnsavedGuard(
+        dirty: _dirty,
+        busy: _busy,
+        ask: () => ('還沒新增這位員工，要離開嗎？', '剛剛填的不會留下來。${_setDefault ? '已經設好的預設會留著。' : ''}'),
+        child: page);
   }
 }

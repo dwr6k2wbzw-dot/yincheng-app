@@ -307,8 +307,9 @@ abstract class Repository {
   Future<List<RoleDefault>?> roleDefaults(String storeId);
 
   /// 改一個身分的預設（只有老闆）：[perms] 沒給的那幾塊不動；[everyone]＝現在這個身分的人、還沒加入的邀請一起改
-  /// （單獨調過的那幾塊不動）；[expect]＝打開畫面時看到的，中間被別台改過就丟 [StaleWrite]。回傳新的預設（11 塊）
-  Future<Perms> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect});
+  /// （單獨調過的那幾塊不動）；[expect]＝打開畫面時看到的，中間被別台改過就丟 [StaleWrite]。
+  /// 回傳新的預設（11 塊），和營收、帳務沒有跟著變的人
+  Future<SavedRoleDefault> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect});
 
   /// 調一位成員的權限開關（ops 0275，只有老闆）：[perms] 給 11 塊裡要調的，沒給的＝這個身分原本的樣子；
   /// null＝恢復成這家店這個身分的預設（ops 0377）；[label] 稱呼（例如「會計」），null＝不用稱呼。回傳 11 塊現在開著還是關著

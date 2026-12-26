@@ -29,9 +29,14 @@ class PermArea {
   bool _posArea(bool pos) => pos && key == 'reservations';
   String titleFor({bool pos = false}) => _posArea(pos) ? '點單' : title;
 
-  /// [role]：店長的「訂位」還管訂位設定、營業時間（ops 0374）；寫出來，老闆才知道關掉會一起不能改
+  /// [role]：店長的「訂位」還管訂位設定、營業時間（ops 0374），「進貨與成本」還管月結廠商，公版還有零用金、員工先墊的錢（ops 0366）；
+  /// 寫出來，老闆才知道關掉會一起不能看（原本只關「帳務」，以為零用金也看不到了；GPT 驗收 RP26-04）
   String textFor(bool open, {bool pos = false, Role? role}) {
     final base = _posArea(pos) ? (open ? '可以點單、收錢、看單' : '看不到點單') : (open ? on : off);
+    if (key == 'purchases' && role == Role.manager) {
+      const cash = AppConfig.selfSignup ? '、零用金、員工先墊的錢' : '';
+      return open ? '可以記進貨、核對月結廠商，看得到進貨和成本率$cash' : '完全看不到進貨和成本，也不能記進貨；月結廠商$cash也看不到';
+    }
     if (key != 'reservations' || role != Role.manager) return base;
     return '$base，${open ? '也能改' : '也不能改'}${pos ? '' : '訂位設定、'}營業時間';
   }
@@ -55,7 +60,7 @@ const permAreas = <PermArea>[
   PermArea('purchases', permGroupMoney, Role.staff, Role.parttime, '進貨與成本', '可以記進貨，看得到進貨和成本率', '完全看不到進貨和成本，也不能記進貨',
       recent: '可以記進貨，只看得到昨天和今天的'),
   PermArea('payroll', permGroupMoney, Role.manager, Role.staff, '薪資', '看得到、可以算別人的薪資', '只看得到自己的薪資單'),
-  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '支出、待匯款都看得到、可以改（營收會一起打開）。損益要「進貨與成本」也打開才看得到', '看不到支出、待匯款、損益'),
+  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '其他支出、待匯款都看得到、可以改（營收會一起打開）。要看損益，「進貨與成本」也要全部看得到', '看不到其他支出、待匯款、損益'),
 ];
 
 /// 一起動的開關：損益要用到營收，所以打開帳務＝營收也打開，關掉營收＝帳務也關掉
@@ -132,15 +137,8 @@ Perms permDiff(Perms now, Perms base) => {
         if (now[a.key] != base[a.key]) a.key: now[a.key],
     };
 
-/// 按一個開關之後 11 塊的樣子：連動的一起改；公版正職的營收、進貨關掉先變「只看昨天和今天」，要完全不給看再選
-Perms permToggle(Role role, Perms state, String key, bool on, {bool saas = AppConfig.selfSignup}) => {
-      ...state,
-      for (final e in permLinked(key, on).entries)
-        e.key: e.value ? true : (permHasRecent(role, e.key, saas: saas) ? null : false),
-    };
-
-/// 選「只看昨天和今天」（[recent]）或「完全不給看」
-Perms permChooseRecent(Perms state, String key, bool recent) => {...state, key: recent ? null : false};
+/// 按一個開關之後 11 塊的樣子：true 開、false 關、null 只看昨天和今天（[permHasRecent] 的那幾塊才選得到）；連動的一起改
+Perms permSet(Perms state, String key, bool? v) => {...state, ...permLinked(key, v == true), key: v};
 
 List<String> _titles(Perms p, bool? v, {required bool pos}) => [
       for (final a in permAreas)

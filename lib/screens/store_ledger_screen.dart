@@ -112,7 +112,12 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
     return vendorCheckMember(_m, app.memberships, seesMoney: (m) => app.canSeeMoney(m, area: 'purchases'));
   }
   /// 看不看得到進貨：看不到的人讀回來是空的，原本寫「12 月沒有月結的進貨」，其實有（A-12）
-  bool get _seesBuys => AppScope.of(context).memberships.where((m) => m.storeId == _sid).firstOrNull?.sees('purchases') ?? true;
+  /// 只看得到昨天和今天的也算看不到：整月的讀回來是空的（GPT 驗收 RP26-08）
+  bool get _seesBuys {
+    final app = AppScope.of(context), raw = app.memberships.where((m) => m.storeId == _sid).firstOrNull;
+    final m = raw?.inArea('purchases');
+    return raw == null || m != null && raw.sees('purchases') && app.canSeeMoney(m, area: 'purchases');
+  }
   String get _access => '$_sid/${_m.role.name}/${_pm?.role.name}/${_checkMember?.role.name}';
   String? _loadingAccess;
   int _generation = 0;

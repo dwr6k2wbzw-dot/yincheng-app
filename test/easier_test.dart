@@ -155,7 +155,7 @@ void main() {
     test('沒調過＝只看昨天和今天；選完全不給看要留得住（哪幾塊有分在 role_perms_test）', () {
       final s = permsState(Role.staff, const {}, staffMoney: false, saas: true);
       expect((s['revenue'], s['purchases']), (null, null));
-      expect(permDiff(permChooseRecent(s, 'revenue', false), s), {'revenue': false});
+      expect(permDiff(permSet(s, 'revenue', false), s), {'revenue': false});
       expect(permsState(Role.staff, const {}, staffMoney: true, saas: true)['revenue'], isTrue);
       expect(permsState(Role.parttime, const {}, staffMoney: false, saas: true)['revenue'], isFalse);
     });

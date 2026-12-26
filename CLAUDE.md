@@ -219,14 +219,16 @@
   - 拍菜單的檢查規則在 `PosMenuDraft.problem`，跟 `pos_menu_import` 一樣；測試、截圖用 `menuPhotoPicker` 換掉選照片。
   - 示範版看 8 張桌子每一種樣子：`?auto=1&as=new@demo&store=巷口早餐&kind=other&tables=1`。測試 `test/pos_bill_test.dart`、`test/pos_menu_photo_test.dart`，畫面在 `test/pos_table_bill_browser.dart`（掛在 `pos_money_saas_screen_test.dart`）、`test/pos_menu_photo_browser.dart`（掛在 `pos_small_saas_screen_test.dart`）。
 - 每個身分的預設權限、新增員工時單獨設定（老闆 2026-12-26；ops 0377，兩家店和公版，全部在 ops `docs/handover/功能紀錄.md`「每個身分的預設權限」）：新增員工、邀請他用 App 選了身分，下面直接是 11 個開關，從這家店這個身分的預設開始；可以只替他調，也可以按「設為○○的預設」。員工頁最上面一列「各身分的預設權限」（`RolePermsScreen`）取代原本兩顆全店開關（正職看得到營收、店長看得到薪資，同一份資料）。之後會踩到的：
-  - 開關的型別是 `Perms`＝`Map<String, bool?>`（`lib/data/member_perms.dart`）：true 開、false 關、**null 只看昨天和今天**。`perms[k] ?? false` 會把 null 和沒設過混在一起；要整份 11 塊的樣子用 `permsState`，比兩份差在哪用 `permDiff`，按一個開關用 `permToggle`（連動的一起改）。
+  - 開關的型別是 `Perms`＝`Map<String, bool?>`（`lib/data/member_perms.dart`）：true 開、false 關、**null 只看昨天和今天**。`perms[k] ?? false` 會把 null 和沒設過混在一起；要整份 11 塊的樣子用 `permsState`，比兩份差在哪用 `permDiff`，按一個開關用 `permSet`（連動的一起改）。公版正職的營收、進貨畫面上是三選一（`permHasRecent`），其他都是開關。
+  - **營收、帳務是一對**：預設不能「帳務開、營收關」（`permLinked`；資料庫 `role_perm_set` 也擋）。一起改的時候，有人其中一個單獨調過，他這兩項都維持原樣（`permPairKept`＝資料庫 `app.perms_pair_kept`），`setRoleDefault` 回的 `kept` 就是這幾位，存完要講。
+  - 看不看得到「全部」的營收、進貨一律問 `AppState.canSeeMoney(那一塊的身分, area:)`，不要只問 `sees()`：只看昨天和今天的 `sees()` 也是 true，但整月的讀回來是空的，拿去算損益會以為賺很多。帳務開、薪資沒開的人：`MonthBooks.payrollMissing`，寫「沒有扣人事」，不能說「尚未輸入」、也不能點進去填。
   - 有沒有單獨調過看 `MemberInfo.adjusted`（跟這家店的預設比），不要看 `perms.isNotEmpty`：照著預設的人 `perms` 也會有東西。
   - 身分選項＋開關是 `RolePicker`／`RolePick`（`lib/widgets/role_picker.dart`），新增員工、邀請共用；最下面固定的那一條是 `RolePermsBar`。提示要放在那一條上面：`showMessage(above:)`。
   - 重發邀請碼走 `reissueInvite`（資料庫一次換好，開關照原本那張），不要改回自己產生新的、再取消舊的：新的會帶現在的預設，可能默默多給。
   - `roleDefaults` 回 null＝資料庫還沒 0377：沒有開關、照原本的一句話，公版邀請店長照舊問看不看得到大家的薪水（`ManagerPayrollSwitch`）。
   - `perms` 有東西的人，下方分頁走 `home_shell.dart` 的 `_customTabs`。改了預設會一次影響整個身分，所以照預設的兼職（沒有稱呼）分頁先後要跟原本一樣；店長只關了薪資，帳務分頁還在（月結廠商要他核對）。`test/saas_nav_test.dart` 有檢查。
   - 規則有兩份：資料庫 `app.perms_rebase`、`app.role_builtin`，App `permsRebase`、`permsState`（示範版用），改一邊要改另一邊；LINE 會跟著變的那兩句在 `roleDefaultEffects`。
-  - 示範版也照開關擋（`DemoRepository._can(哪一塊, 店)`）：要驗開關有沒有用，老闆改完不要重新整理，登出後用 `manager@demo.tw`／`staff@demo.tw`／`part@demo.tw`（兼職，照預設）登入。**示範版新增會分身分的資料，用 `_can` 判斷，不要只看 `_isStaff`**。
+  - 示範版也照開關擋（`DemoRepository._can(哪一塊, 店)`），身分照成員名單上現在的（`_acctRole`；老闆在名單上改身分，他再登入就是新的）：要驗開關有沒有用，老闆改完不要重新整理，登出後用 `manager@demo.tw`／`staff@demo.tw`／`part@demo.tw`（兼職，照預設）登入。**示範版新增會分身分的資料，用 `_can` 判斷，不要只看 `_isStaff`**。
   - 測試 `test/role_perms_test.dart`、`test/role_perms_screen_test.dart`（瀏覽器），兩種建置都要跑。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 

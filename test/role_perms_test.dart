@@ -56,20 +56,27 @@ void main() {
 
   group('按一個開關之後', () {
     final staff = permsState(Role.staff, const {}, staffMoney: true, saas: true);
-    test('公版正職關掉營收：先變只看昨天和今天，帳務一起關；完全不給看要另外選', () {
-      final on = permToggle(Role.staff, staff, 'accounts', true, saas: true);
+    test('打開帳務，營收一起打開；營收選「只看昨天和今天」或「完全不給看」，帳務一起關', () {
+      final on = permSet({...staff, 'revenue': null}, 'accounts', true);
       expect((on['accounts'], on['revenue']), (true, true));
-      final off = permToggle(Role.staff, on, 'revenue', false, saas: true);
-      expect((off['revenue'], off['accounts'], off['purchases']), (null, false, true));
-      expect(permChooseRecent(off, 'revenue', false)['revenue'], isFalse);
-      expect(permChooseRecent({...off, 'revenue': false}, 'revenue', true)['revenue'], isNull);
+      for (final v in [null, false]) {
+        final off = permSet(on, 'revenue', v);
+        expect((off['revenue'], off['accounts'], off['purchases']), (v, false, true), reason: '$v');
+      }
+      expect(permSet(on, 'accounts', false)['revenue'], isTrue, reason: '關帳務不用關營收');
+      expect(permSet(on, 'purchases', null)['accounts'], isTrue);
       expect(staff['revenue'], isTrue, reason: '原本那一份不能被改到');
     });
 
-    test('兩家店：關掉就是完全看不到', () {
-      final s = permsState(Role.staff, const {}, saas: false);
-      expect(permToggle(Role.staff, s, 'revenue', false, saas: false)['revenue'], isFalse);
-      expect(permToggle(Role.parttime, permsState(Role.parttime, const {}), 'stock', false, saas: true)['stock'], isFalse);
+    test('店長的「進貨與成本」還管月結廠商、零用金、員工先墊的錢：寫出來，關帳務的時候才知道這些還看得到（GPT RP26-04）', () {
+      final p = permArea('purchases')!, a = permArea('accounts')!;
+      final cash = saas ? contains('零用金、員工先墊的錢') : isNot(contains('零用金')); // 兩家店照日報表，沒有這兩樣
+      for (final on in [true, false]) {
+        expect(p.textFor(on, role: Role.manager), allOf(contains('月結廠商'), cash), reason: '$on');
+        expect(p.textFor(on, role: Role.staff), isNot(contains('零用金')), reason: '正職打開也看不到那兩樣');
+      }
+      expect(a.textFor(false, role: Role.manager), '看不到其他支出、待匯款、損益', reason: '跟畫面上「其他支出」同一個名字');
+      expect(a.textFor(true, role: Role.staff), contains('「進貨與成本」也要全部看得到'), reason: '只看兩天的算不出損益');
     });
 
     test('跟預設差在哪、一句話講完', () {
@@ -96,7 +103,7 @@ void main() {
   group('草稿：每個身分各調各的，從這家店的預設開始', () {
     RoleDefault def(Role r, {Perms change = const {}, bool isSet = false, int people = 2, bool managerPayroll = true}) {
       final b = permsState(r, const {}, managerPayroll: managerPayroll, staffMoney: false, saas: true);
-      return RoleDefault(role: r, base: {...b, ...change}, builtin: b, isSet: isSet, people: people);
+      return RoleDefault(role: r, base: {...b, ...change}, builtin: b, isSet: isSet, people: people, invites: 1);
     }
 
     test('讀資料庫的一列', () {
@@ -106,8 +113,9 @@ void main() {
         'builtin': {'revenue': null, 'stock': true, 'payroll': false},
         'is_set': true,
         'people': 4,
+        'invites': 2,
       });
-      expect((d.role, d.isSet, d.people), (Role.staff, true, 4));
+      expect((d.role, d.isSet, d.people, d.invites), (Role.staff, true, 4, 2));
       expect(d.base, {'revenue': null, 'stock': false, 'payroll': false});
       expect(d.builtin['stock'], isTrue);
     });
@@ -116,20 +124,22 @@ void main() {
       final d = RolePermsDraft([def(Role.parttime, change: const {'docs': false}, isSet: true), def(Role.staff)], saas: true);
       expect(d.changed(Role.parttime), isEmpty);
       expect(d.now(Role.parttime)['docs'], isFalse, reason: '從這家店的預設開始，不是最原本的');
-      d.toggle(Role.parttime, 'revenue', true);
-      d.toggle(Role.staff, 'stock', false);
+      d.set(Role.parttime, 'revenue', true);
+      d.set(Role.staff, 'stock', false);
       expect(d.changed(Role.parttime), {'revenue': true});
       expect(d.changed(Role.staff), {'stock': false});
       expect(d.touched, isTrue);
       final same = RolePermsDraft([def(Role.parttime)], saas: true)
-        ..toggle(Role.parttime, 'stock', false)
-        ..toggle(Role.parttime, 'stock', true);
+        ..set(Role.parttime, 'stock', false)
+        ..set(Role.parttime, 'stock', true);
       expect(same.touched, isFalse, reason: '按了又按回來＝沒有調');
       d.reset(Role.parttime);
       expect(d.changed(Role.parttime), isEmpty);
       expect(d.changed(Role.staff), {'stock': false});
-      d.chooseRecent(Role.staff, 'revenue', false);
+      d.set(Role.staff, 'revenue', false);
       expect(d.changed(Role.staff), {'stock': false, 'revenue': false});
+      d.set(Role.staff, 'revenue', null);
+      expect(d.changed(Role.staff), {'stock': false}, reason: '這家店的預設就是只看昨天和今天');
     });
 
     test('公版邀請店長：老闆還沒設過店長的預設，薪資從關開始（報告 A-05）；設過就照他設的', () {
@@ -148,13 +158,45 @@ void main() {
 
     test('存成預設之後換成新的一份：剛剛調的變成預設，其他身分調的還在', () {
       final d = RolePermsDraft([def(Role.parttime), def(Role.staff)], saas: true);
-      d.toggle(Role.parttime, 'revenue', true);
-      d.toggle(Role.staff, 'stock', false);
+      d.set(Role.parttime, 'revenue', true);
+      d.set(Role.staff, 'stock', false);
       d.saved(Role.parttime, d.now(Role.parttime));
+      expect((d.defaultOf(Role.parttime)!.people, d.defaultOf(Role.parttime)!.invites), (2, 1), reason: '再改一次，確認視窗照樣寫得出有幾位');
       expect(d.changed(Role.parttime), isEmpty);
       expect(d.now(Role.parttime)['revenue'], isTrue);
       expect(d.defaultOf(Role.parttime)!.isSet, isTrue);
       expect(d.changed(Role.staff), {'stock': false});
+    });
+  });
+
+  group('改預設、一起改：營收、帳務一個單獨調過，另一個不會自己變（跟資料庫 app.perms_rebase 同一套，GPT RP26-05）', () {
+    final builtin = permsState(Role.staff, const {}, staffMoney: false, saas: true);
+    Perms go(Perms mine, Perms from, Perms to, {bool follow = true}) => permsRebase(mine,
+        follow: follow, oldBase: {...builtin, ...from}, newBase: {...builtin, ...to}, oldBuiltin: builtin, newBuiltin: builtin);
+    bool kept(Perms mine, Perms from, Perms to, {bool follow = true}) =>
+        permPairKept({...builtin, ...mine}, follow: follow, oldBase: {...builtin, ...from}, newBase: {...builtin, ...to});
+
+    test('沒調過的一起變', () {
+      const to = {'revenue': true, 'accounts': true};
+      expect(go(const {}, const {}, to), to);
+      expect(kept(const {}, const {}, to), isFalse);
+    });
+
+    test('營收單獨關掉：預設打開帳務，他的營收、帳務都維持原樣，其他照樣跟著變', () {
+      const mine = {'revenue': false}, to = {'revenue': true, 'accounts': true, 'schedule': true};
+      expect(go(mine, const {}, to), {'revenue': false, 'schedule': true});
+      expect(kept(mine, const {}, to), isTrue);
+      expect(kept(mine, const {}, const {'stock': false}), isFalse, reason: '這次沒動到營收、帳務，不用講');
+    });
+
+    test('帳務單獨打開：預設把營收關掉，他的營收留著，不然沒有地方看損益', () {
+      const mine = {'revenue': true, 'accounts': true};
+      expect(go(mine, const {'revenue': true}, const {'revenue': null}), mine);
+      expect(kept(mine, const {'revenue': true}, const {'revenue': null}), isTrue);
+    });
+
+    test('只有以後新增的：本來就不動，不算沒跟著變', () {
+      expect(kept(const {'revenue': false}, const {}, const {'revenue': true, 'accounts': true}, follow: false), isFalse);
     });
   });
 
@@ -206,9 +248,9 @@ void main() {
       final repo = await signIn('owner@demo');
       final acctBefore = (await who(repo, 'u-acct')).state;
       final before = await def(repo, Role.parttime);
-      final base = await repo.setRoleDefault('yc', Role.parttime, {...before.base, 'revenue': true, 'stock': false},
+      final saved = await repo.setRoleDefault('yc', Role.parttime, {...before.base, 'revenue': true, 'stock': false},
           everyone: true, expect: before.base);
-      expect((base['revenue'], base['stock']), (true, false));
+      expect((saved.base['revenue'], saved.base['stock'], saved.kept.isEmpty), (true, false, true));
       final now = await def(repo, Role.parttime);
       expect((now.isSet, now.base['revenue'], now.builtin['revenue']), (true, true, false));
       var m = await who(repo, 'u9');
@@ -241,6 +283,31 @@ void main() {
       expect((await repo.openInvites('yc')).first.perms, {'purchases': true});
     });
 
+    test('還沒加入的有幾位算得出來（自訂身分不算）；營收單獨關掉的，帳務沒有跟著打開，回得出是誰', () async {
+      final repo = await signIn('owner@demo');
+      expect((await repo.roleDefaults('yc'))!.map((d) => d.invites), [0, 0, 0]);
+      await repo.staffCreate(fullName: '等加入的甲', kind: 'part', stores: ['yc'], role: Role.parttime);
+      await repo.staffCreate(
+          fullName: '等加入的乙', kind: 'part', stores: ['yc'], role: Role.parttime, perms: {...(await def(repo, Role.parttime)).base, 'docs': false});
+      await repo.createCustomInvite(['yc'], '等加入的會計', '會計', const {'revenue': true});
+      expect((await repo.roleDefaults('yc'))!.map((d) => (d.role, d.invites)), [(Role.parttime, 2), (Role.staff, 0), (Role.manager, 0)]);
+
+      await repo.setMemberPerms('yc', 'u3', const {'revenue': false}, expect: const {});
+      final staff = await def(repo, Role.staff);
+      final saved = await repo.setRoleDefault('yc', Role.staff, {...staff.base, 'revenue': true, 'accounts': true},
+          everyone: true, expect: staff.base);
+      expect(saved.kept, ['張哲瑋'], reason: '用班表上的名字，不是帳號的');
+      final u3 = await who(repo, 'u3');
+      expect((u3.state!['revenue'], u3.state!['accounts']), (false, false));
+    });
+
+    test('新增員工的邀請：加入後就是剛剛建的那一位，不會再多一個人（GPT RP26-07）', () async {
+      final repo = await signIn('owner@demo');
+      final r = await repo.staffCreate(fullName: '栗子', kind: 'part', stores: ['yc'], role: Role.parttime);
+      final i = (await repo.openInvites('yc')).first;
+      expect((i.shiftMode, i.shiftPersonId), ('person', r.people['yc']));
+    });
+
     test('改身分＝換成新身分的預設', () async {
       final repo = await signIn('owner@demo');
       await repo.setRoleDefault('yc', Role.parttime, const {'docs': false}, everyone: true);
@@ -256,6 +323,8 @@ void main() {
       await expectLater(repo.setRoleDefault('yc', Role.owner, const {'revenue': false}, everyone: true), throwsException);
       await expectLater(repo.setRoleDefault('yc', Role.parttime, const {'revenue': null}, everyone: true), throwsException,
           reason: '「只看昨天和今天」只有正職的營收、進貨有');
+      await expectLater(repo.setRoleDefault('yc', Role.parttime, const {'accounts': true}, everyone: true), throwsException,
+          reason: '帳務開、營收關：畫面上會一起動，硬送也不收');
       await repo.setRoleDefault('yc', Role.parttime, const {'docs': false}, everyone: true);
       await expectLater(repo.setRoleDefault('yc', Role.parttime, const {'stock': false}, everyone: true, expect: d.base),
           throwsA(isA<StaleWrite>()));
@@ -323,6 +392,36 @@ void main() {
       }
     });
 
+    test('在名單上改了身分，他登出再登入就是新的（GPT RP26-03：原本只看 Email，降成兼職的店長照樣看得到營收和月薪）', () async {
+      await repo.setMemberRole('yc', 'u2', Role.parttime);
+      await repo.setMemberRole('yc', 'u3', Role.manager);
+      var m = await login('manager');
+      expect((m.role, m.sees('revenue'), m.sees('staff'), m.sees('accounts')), (Role.parttime, false, false, false));
+      expect(await repo.payrollAccess('yc'), isFalse);
+      expect((await repo.staffDirectory('yc')).length, 1, reason: '只看得到自己');
+      expect((await repo.monthlySummary('yc', last)).revenue, 0);
+      await expectLater(repo.setMemberRole('yc', 'u3', Role.staff), throwsException, reason: '降職的人不能再改別人');
+      m = await login('staff');
+      expect((m.role, m.sees('staff'), m.inArea('schedule')!.isManager), (Role.manager, true, true));
+      expect((await repo.staffDirectory('yc')).length, greaterThan(3));
+      await expectLater(repo.setMemberRole('yc', 'u2', Role.manager), throwsException, reason: '升店長還不是老闆');
+      await expectLater(repo.setRoleDefault('yc', Role.staff, const {'stock': false}, everyone: true), throwsException);
+    });
+
+    test('零用金、員工先墊的錢照「進貨與成本」：店長關掉就看不到；只開帳務的正職也看不到（同資料庫）', () async {
+      if (!saas) return;
+      await login('manager');
+      expect(await repo.pettyCash('yc'), isNotNull);
+      await login('owner');
+      await setDefault(Role.manager, {'purchases': false});
+      await setDefault(Role.staff, {'accounts': true, 'revenue': true, 'purchases': true});
+      for (final who in ['manager', 'staff']) {
+        await login(who);
+        await expectLater(repo.pettyCash('yc'), throwsException, reason: who);
+        await expectLater(repo.staffAdvances('yc'), throwsException, reason: who);
+      }
+    });
+
     test('正職：關掉庫存、打開排班和薪資', () async {
       await setDefault(Role.staff, {'stock': false, 'schedule': true, 'payroll': true});
       final m = await login('staff');
@@ -384,6 +483,19 @@ void main() {
       expect((m.summaryOnly, m.counted.length, m.total, m.summaryMissing), (true, 0, whole.total, whole.missingNames.isNotEmpty));
     });
 
+    test('待匯款的勞健保：員工代扣的合計，店長登入也不會少算他自己那一份（Codex #558）', () async {
+      if (!saas) return;
+      await repo.preparePayroll('yc', last);
+      Future<double> ins() async => (await repo.payablesMonth('yc', last)).firstWhere((x) => x.key == 'ins').amount;
+      final owner = await ins();
+      final mine = (await repo.payrollMonth('yc', last)).firstWhere((r) => r.personId == 'p1');
+      expect(mine.insurance + mine.extras.laborIns + mine.extras.healthIns, greaterThan(0), reason: '店長自己有代扣，才測得到');
+      await setDefault(Role.manager, {'accounts': true});
+      await login('manager');
+      expect((await repo.payrollMonth('yc', last)).firstWhere((r) => r.personId == 'p1').hidden, isTrue, reason: '明細照樣遮住他自己的');
+      expect(await ins(), owner);
+    });
+
     test('只開薪資、沒開員工資料的正職：算薪水照樣用得到大家的薪率（Codex #558）', () async {
       final whole = await repo.payrollEstimate('yc', last);
       await setDefault(Role.staff, {'payroll': true});
@@ -393,7 +505,7 @@ void main() {
     });
 
     test('帳務只開在這家店：另一家店的支出寫不進去（Codex #558）', () async {
-      await setDefault(Role.staff, {'accounts': true});
+      await setDefault(Role.staff, {'accounts': true, 'revenue': true});
       await login('staff');
       final x = ExpenseItem(id: 'n1', name: '電費', category: 'misc', amount: 10);
       await repo.saveExpenseItem('yc', last, x, isNew: true);

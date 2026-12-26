@@ -49,6 +49,13 @@ class MonthBooks {
   List<MonthlySummary?> prev = const [];
   /// 薪資預估（ops 0129）：人事基底沒手動填時自動用（發布了＝實際應發）；讀不到＝null
   PayrollEstimate? payrollEst;
+
+  /// 薪資沒有開放給這個人看（老闆開了「帳務」、沒開「薪資」）：讀不到是因為沒權限，不是還沒填。
+  /// 損益少扣這一塊，要講清楚；也不讓他點進去填，填了會蓋掉老闆那邊自動算的（GPT 驗收 RP26-08 查到的）
+  bool payrollHidden = false;
+  /// 人事沒有扣到、而且是因為看不到薪資（老闆手動填了人事金額的，照樣扣得到）
+  bool get payrollMissing => payrollBase == null && payrollHidden;
+  static const payrollHiddenNote = '沒有扣人事：薪資沒有開放給你看，實際賺的會比較少';
   /// 勞健保・勞退公司負擔（公版）：帳務權限能看合計，沒有薪資權限時不帶個人資料。
   EmployerInsMonth? employerIns;
   /// 算進人事、但不是老闆記的那幾筆（勞健保公司負擔）：本月損益、匯出、打平都當人事明細，不在其他支出清單裡、不能點
@@ -157,7 +164,7 @@ class MonthBooks {
   /// 還缺什麼（匯出、年度報表最下面的提醒）
   List<String> get warnings => [
         if (rentBase == null && rentFromExpenses == 0) '尚未輸入租金',
-        if (payrollBase == null) '尚未輸入人事',
+        if (payrollBase == null) payrollMissing ? payrollHiddenNote : '尚未輸入人事',
         if (payrollAutoNote != null) '人事預估不完整：$payrollAutoNote',
         if (summary != null)
           if (deliveryNotDeducted(summary!) case final x?) '外送平台收了 ${ntd(x.amount)}，抽成${x.rateSet ? '還沒重算' : '還沒填 %'}，沒有扣',
@@ -207,6 +214,9 @@ class MonthBooks {
 /// 損益的租金沒填就沿用最近填的（公版一直都有；隱城跟待匯款一起，小城外不用）
 bool carriesRent(String storeId) => AppConfig.selfSignup || StoreFeatures.ofStore(storeId).payableExtras;
 
+/// 資料庫說沒有權限（不是斷線、也不是還沒有資料）
+bool isDenied(Object e) => RegExp(r'code: 42501[,)]').hasMatch('$e');
+
 /// 只有「這個身分看不到」「資料庫還沒有這個功能」當作沒有；其他的（斷線、逾時、資料庫忙）照樣往上丟，不然報表少了一塊沒有人知道
 T? _noneIfDenied<T>(Object e) =>
     RegExp(r'code: (?:42501|42883|42P01|42703|PGRST202|PGRST204|PGRST205)[,)]').hasMatch('$e') ? null : throw e;
@@ -232,10 +242,14 @@ Future<List<MonthBooks>> loadMonthBooks(Repository repo, String storeId, List<Da
   if (AppConfig.selfSignup && settings == null) throw Exception('message: 讀不到每個月的刷卡費率和課稅方式，請再試一次,');
   final out = <MonthBooks>[];
   for (final (i, m) in months.indexed) {
+    var payrollHidden = false;
     final r = await Future.wait<dynamic>([
       repo.fixedCosts(storeId, m),
       repo.expenseItems(storeId, m),
-      repo.payrollEstimate(storeId, m).then<PayrollEstimate?>((v) => v, onError: (Object e) => _noneIfDenied<PayrollEstimate>(e)),
+      repo.payrollEstimate(storeId, m).then<PayrollEstimate?>((v) => v, onError: (Object e) {
+        payrollHidden = isDenied(e);
+        return _noneIfDenied<PayrollEstimate>(e);
+      }),
       if (carriesRent(storeId)) repo.latestRent(storeId, m) else Future<(double, DateTime)?>.value(null),
       if (AppConfig.selfSignup) repo.employerInsMonth(storeId, m),
     ]);
@@ -255,6 +269,7 @@ Future<List<MonthBooks>> loadMonthBooks(Repository repo, String storeId, List<Da
       ..fixed = r[0] as FixedCosts
       ..items = r[1] as List<ExpenseItem>
       ..payrollEst = r[2] as PayrollEstimate?
+      ..payrollHidden = payrollHidden
       ..employerIns = AppConfig.selfSignup ? r[4] as EmployerInsMonth? : null
       ..carryRent(r[3] as (double, DateTime)?));
     onProgress?.call(i + 1);

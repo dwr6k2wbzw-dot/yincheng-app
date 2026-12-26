@@ -13,12 +13,15 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/data/staff_add.dart';
+import 'package:yincheng_ops/screens/export_center_screen.dart';
+import 'package:yincheng_ops/screens/home_shell.dart';
 import 'package:yincheng_ops/screens/member_perms_screen.dart';
 import 'package:yincheng_ops/screens/members_screen.dart';
 import 'package:yincheng_ops/screens/role_perms_screen.dart';
 import 'package:yincheng_ops/screens/staff_add_screen.dart';
 import 'package:yincheng_ops/screens/staff_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/common.dart';
 
 const saas = AppConfig.selfSignup;
 
@@ -48,7 +51,7 @@ class _Repo extends DemoRepository {
   }
 
   @override
-  Future<Perms> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect}) async {
+  Future<SavedRoleDefault> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect}) async {
     if (saveError case final e?) throw e;
     defaults.add((role, perms, everyone, expect));
     return super.setRoleDefault(storeId, role, perms, everyone: everyone, expect: expect);
@@ -136,6 +139,10 @@ Future<void> _tap(WidgetTester tester, Finder f, [int times = 6]) async {
 
 Finder _k(String k) => find.byKey(Key(k));
 SwitchListTile _sw(WidgetTester tester, String key) => tester.widget<SwitchListTile>(_k('perm-switch-$key'));
+
+/// 公版正職的營收、進貨是三選一：現在選的是哪一個（all 全部、recent 只看昨天和今天、none 完全不給看）
+String _choice(WidgetTester tester, String key) =>
+    ['all', 'recent', 'none'].singleWhere((v) => tester.widget<SelectChip>(_k('perm-$v-$key')).selected);
 String _text(WidgetTester tester, Finder f) => tester
     .widgetList<Text>(find.descendant(of: f, matching: find.byType(Text), matchRoot: true))
     .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
@@ -166,8 +173,12 @@ void main() {
 
       await _tap(tester, _k('staff-add-role-staff'));
       expect(_sw(tester, 'docs').value, isTrue, reason: '正職照正職的預設');
-      expect(_sw(tester, 'revenue').value, !saas);
-      if (saas) expect(find.text('只看昨天和今天'), findsNWidgets(2));
+      if (!saas) return expect(_sw(tester, 'revenue').value, isTrue);
+      // 公版正職的營收、進貨有三種：直接三選一，不用看灰色開關猜（GPT 驗收 RP26-10）
+      for (final k in ['revenue', 'purchases']) {
+        expect(_k('perm-switch-$k'), findsNothing);
+        expect(_choice(tester, k), 'recent');
+      }
     });
 
     testWidgets('只替他調：標出來、下面寫只有他；換身分再回來還在；按恢復就沒了；照畫面上的送出', (tester) async {
@@ -177,7 +188,7 @@ void main() {
       await _tap(tester, _k('perm-switch-revenue'));
       await _tap(tester, _k('perm-switch-stock'));
       expect(_text(tester, _k('perm-adjusted-revenue')), '跟預設不同');
-      expect(_text(tester, _bar), allOf(contains('只有「小美」這樣，其他兼職不變'), contains('多開：營收；關掉：庫存')));
+      expect(_text(tester, _bar), allOf(contains('只有他這樣，其他兼職不變'), contains('多開：營收；關掉：庫存')));
       await _tap(tester, _k('staff-add-role-staff'));
       expect(_bar, findsNothing);
       await _tap(tester, _k('staff-add-role-parttime'));
@@ -197,6 +208,17 @@ void main() {
       final i = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
       expect(i.perms, {'purchases': true});
       expect(find.text('新增好了'), findsOneWidget);
+      expect(_text(tester, _k('staff-add-adjusted')), '只有他這樣，其他兼職不變：多開：進貨與成本', reason: '存好了再看一次替他調了什麼（RP26-07）');
+      expect((i.shiftMode, i.shiftPersonId != null), ('person', true), reason: '加入後就是剛建的這一位');
+    });
+
+    testWidgets('照預設新增：結果頁不用多寫權限', (tester) async {
+      final repo = _Repo();
+      await _pump(tester, repo, StaffAddScreen(current: _me(Role.owner), takenNames: const ['別人']));
+      await tester.enterText(_k('staff-add-name'), '小美');
+      await _tap(tester, _k('staff-add-go'), 12);
+      expect(find.text('新增好了'), findsOneWidget);
+      expect(_k('staff-add-adjusted'), findsNothing);
     });
 
     testWidgets('設為兼職的預設：先確認，寫清楚哪家店、改了什麼、現在的人一起改', (tester) async {
@@ -247,6 +269,55 @@ void main() {
       final u3 = (await tester.runAsync(() => repo.storeMembers('yc')))!.firstWhere((m) => m.userId == 'u3');
       expect(u3.state!['stock'], isTrue);
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('設為預設：邀請了還沒加入的也寫出來，一起改或不動都照選的（RP26-02）', (tester) async {
+      final repo = _Repo();
+      await tester.runAsync(() async {
+        await repo.signIn('owner@x', 'x');
+        await repo.createStaffInvite(['yc'], Role.parttime, '等加入的');
+        await repo.createCustomInvite(['yc'], '等加入的會計', '會計', const {'revenue': true});
+      });
+      Future<bool?> revenue() async =>
+          (await tester.runAsync(() => repo.openInvites('yc')))!.firstWhere((i) => i.displayName == '等加入的').perms['revenue'];
+      await _pump(tester, repo, StaffAddScreen(current: _me(Role.owner), takenNames: const ['別人']));
+      await _tap(tester, _k('perm-switch-revenue'));
+      await _tap(tester, _k('role-perm-default'));
+      final dialog = _k('role-default-dialog');
+      expect(_text(tester, dialog), allOf(contains('邀請了還沒加入的 1 位也一起改'), contains('邀請了還沒加入的 1 位維持原本的')),
+          reason: '沒有在職的兼職也要問；自訂身分的不算');
+      await _tap(tester, _k('role-default-new-only'));
+      await _tap(tester, _k('role-default-save'));
+      expect(await revenue(), isNull, reason: '選只有以後新增的：發出去的那張不動');
+      await tester.pump(const Duration(seconds: 5));
+
+      repo.debugAddMember(MemberInfo(userId: 'u9', displayName: '工讀生', role: Role.parttime, active: true, email: 'p@demo'));
+      await _pump(tester, repo, StaffAddScreen(key: UniqueKey(), current: _me(Role.owner), takenNames: const ['別人']));
+      await _tap(tester, _k('perm-switch-purchases'));
+      await _tap(tester, _k('role-perm-default'));
+      expect(_text(tester, dialog), contains('現在的 1 位兼職、邀請了還沒加入的 1 位也一起改'));
+      await _tap(tester, _k('role-default-save'));
+      expect(find.text('已設為兼職的預設，現在的 1 位兼職、邀請了還沒加入的 1 位也改好了'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('一起改，但有人的營收是單獨關掉的：帳務沒有跟著打開，存完講是哪一位（RP26-05）', (tester) async {
+      final repo = _Repo();
+      await tester.runAsync(() async {
+        await repo.signIn('owner@x', 'x');
+        await repo.setMemberPerms('yc', 'u3', const {'revenue': false});
+      });
+      await _pump(tester, repo, StaffAddScreen(current: _me(Role.owner), takenNames: const ['別人']));
+      await _tap(tester, _k('staff-add-role-staff'));
+      await _tap(tester, _k('perm-switch-accounts'));
+      await _tap(tester, _k('role-perm-default'));
+      await _tap(tester, _k('role-default-save'));
+      expect(_text(tester, _k('role-default-kept')), allOf(contains('已設為正職的預設'), contains('張哲瑋'), contains('維持原樣')));
+      final u3 = (await tester.runAsync(() => repo.storeMembers('yc')))!.firstWhere((m) => m.userId == 'u3');
+      expect((u3.state!['revenue'], u3.state!['accounts']), (false, false));
+      await _tap(tester, find.text('知道了'));
+      expect(_k('role-default-kept'), findsNothing);
+      expect(_bar, findsNothing);
     });
 
     testWidgets('別台剛改過預設：不存，換成最新的', (tester) async {
@@ -350,14 +421,38 @@ void main() {
       await _tap(tester, find.byType(BackButton));
       expect(find.byType(StaffAddScreen), findsNothing, reason: '沒動過就直接離開');
       await _tap(tester, find.text('打開'));
+      await _tap(tester, _k('staff-add-role-staff'));
+      await _tap(tester, find.byType(BackButton));
+      expect(find.byType(StaffAddScreen), findsNothing, reason: '只是點別的身分看看，沒有東西會不見');
+      await _tap(tester, find.text('打開'));
       await _tap(tester, _k('perm-switch-stock'));
       await _tap(tester, find.byType(BackButton));
-      expect(find.text('還沒儲存，要離開嗎？'), findsOneWidget);
+      expect(find.text('還沒新增這位員工，要離開嗎？'), findsOneWidget);
+      expect(find.textContaining('預設會留著'), findsNothing);
+      await _tap(tester, _k('unsaved-stay'));
+
+      // 設成預設就存好了：沒填名字就直接離開，不說「還沒儲存」（RP26-06）
+      await _tap(tester, _k('role-perm-default'));
+      await _tap(tester, _k('role-default-save'));
+      await tester.pump(const Duration(seconds: 5));
+      await _tap(tester, find.byType(BackButton));
+      expect(find.byType(StaffAddScreen), findsNothing);
+
+      // 填了名字：問的是這位員工，並說預設已經存好
+      await _tap(tester, find.text('打開'));
+      await tester.enterText(_k('staff-add-name'), '小美');
+      await _tap(tester, _k('perm-switch-docs'));
+      await _tap(tester, _k('role-perm-default'));
+      await _tap(tester, _k('role-default-save'));
+      await tester.pump(const Duration(seconds: 5));
+      await _tap(tester, find.byType(BackButton));
+      expect(find.text('還沒新增這位員工，要離開嗎？'), findsOneWidget);
+      expect(find.textContaining('已經設好的預設會留著'), findsOneWidget);
     });
   });
 
-  group('公版：正職的營收、進貨關著分兩種', () {
-    testWidgets('關掉先是只看昨天和今天，再選完全不給看', (tester) async {
+  group('公版：正職的營收、進貨三選一', () {
+    testWidgets('全部、只看昨天和今天、完全不給看：選哪個就是哪個，帳務跟著營收', (tester) async {
       if (!saas) return;
       final repo = _Repo();
       await tester.runAsync(() async {
@@ -366,18 +461,21 @@ void main() {
       });
       await _pump(tester, repo, StaffAddScreen(current: _me(Role.owner), takenNames: const ['別人']));
       await _tap(tester, _k('staff-add-role-staff'));
-      expect(_k('perm-recent-revenue'), findsNothing);
-      await _tap(tester, _k('perm-switch-revenue'));
+      expect(_choice(tester, 'revenue'), 'all');
+      await _tap(tester, _k('perm-recent-revenue'));
       expect(_text(tester, _bar), contains('只看昨天和今天：營收'));
+      await _tap(tester, _k('perm-switch-accounts'));
+      expect(_choice(tester, 'revenue'), 'all', reason: '帳務要用到營收，一起打開');
       await _tap(tester, _k('perm-none-revenue'));
       expect(_text(tester, _bar), contains('關掉：營收'));
+      expect(_sw(tester, 'accounts').value, isFalse);
       await tester.enterText(_k('staff-add-name'), '小美');
       await _tap(tester, _k('staff-add-go'), 12);
       expect(repo.created.single.$3!['revenue'], isFalse);
       // 設成預設時講清楚 LINE 群組跟著變
       await _pump(tester, repo, StaffAddScreen(key: UniqueKey(), current: _me(Role.owner), takenNames: const ['別人']));
       await _tap(tester, _k('staff-add-role-staff'));
-      await _tap(tester, _k('perm-switch-purchases'));
+      await _tap(tester, _k('perm-recent-purchases'));
       await _tap(tester, _k('role-perm-default'));
       expect(_text(tester, _k('role-default-dialog')), contains('LINE 群組裡就問不到營業額、進貨了'));
     });
@@ -404,7 +502,7 @@ void main() {
       await tester.enterText(find.byType(TextField).first, '小陳');
       await _tap(tester, _k('invite-role-staff'));
       await _tap(tester, _k('perm-switch-schedule'));
-      expect(_text(tester, _bar), contains('只有「小陳」這樣，其他正職不變'));
+      expect(_text(tester, _bar), contains('只有他這樣，其他正職不變'));
       await _tap(tester, find.text('範例二店'));
       expect(_k('perm-switch-stock'), findsNothing);
       expect(find.textContaining('每家店照自己的預設'), findsOneWidget);
@@ -580,6 +678,84 @@ void main() {
       await _tap(tester, find.widgetWithText(FilledButton, '重發'));
       final i = (await tester.runAsync(() => repo.openInvites('yc')))!.where((i) => i.displayName == '店長邀的').single;
       expect(i.perms['revenue'] ?? false, isFalse, reason: '他原本看不到營收');
+    });
+  });
+
+  testWidgets('匯出資料的員工名冊：看不到薪資的店長，不寫有薪資（檔案裡那幾欄是空的；GPT 驗收 RP26-09）', (tester) async {
+    for (final (open, want) in [(true, contains('計薪方式與薪資')), (false, allOf(contains('不含薪資'), isNot(contains('計薪方式'))))]) {
+      final repo = _Repo();
+      await tester.runAsync(() async {
+        await repo.signIn('owner@x', 'x');
+        await repo.setRoleDefault('yc', Role.manager, {'payroll': open}, everyone: true);
+      });
+      await _pump(tester, repo, ExportCenterScreen(key: UniqueKey(), membership: _me(Role.manager)), role: Role.manager);
+      final sub = _text(tester, find.ancestor(of: find.text('員工名冊'), matching: find.byType(ListTile)));
+      expect(sub, allOf(want, contains('電話')), reason: '$open');
+    }
+  });
+
+  // 開關打開一半的人看損益：少扣一塊的數字不能放出來，或要寫清楚少了什麼（GPT 驗收 RP26-08）
+  group('老闆改了開關，換他登入看損益', () {
+    /// 老闆改 [role] 的預設、一起改，換 [who] 登入，打開主畫面
+    Future<_Repo> home(WidgetTester tester, Role role, Perms change, String who) async {
+      await tester.pumpWidget(const SizedBox());
+      // 測試字型比內建中文字型高一點，班表、時間軸的小格子會多 1～3px；這裡不管（同 saas_nav_test）
+      final old = FlutterError.onError;
+      FlutterError.onError = (d) => d.exceptionAsString().contains('overflowed') ? null : old?.call(d);
+      addTearDown(() => FlutterError.onError = old);
+      tester.view.physicalSize = const Size(390, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _Repo();
+      await tester.runAsync(() async {
+        await repo.signIn('owner@demo.tw', 'x');
+        await repo.setRoleDefault('yc', role, change, everyone: true);
+        await repo.signOut();
+        await repo.signIn('$who@demo.tw', 'x');
+      });
+      final state = AppState(repo);
+      await tester.runAsync(state.loadMemberships);
+      await tester.pumpWidget(AppScope(
+          state: state, child: MaterialApp(theme: buildTheme(StorePalette.gold), home: const HomeShell(saasNav: saas))));
+      await _settle(tester, 20);
+      return repo;
+    }
+
+    Future<void> tab(WidgetTester tester, String label) async {
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+      await _settle(tester, 20);
+    }
+
+    testWidgets('正職開了帳務、進貨只看昨天和今天：不放損益、年度報表、月結廠商（讀回來沒有進貨，會以為賺很多）', (tester) async {
+      if (!saas) return; // 兩家店的正職沒有「只看昨天和今天」
+      await home(tester, Role.staff, const {'revenue': true, 'accounts': true, 'purchases': null}, 'staff');
+      expect(find.textContaining('月損益'), findsNothing);
+      expect(find.text('進貨成本率'), findsNothing);
+      await tab(tester, '帳務');
+      expect(_k('ledger-payables'), findsOneWidget, reason: '帳務照樣打得開');
+      expect(_k('ledger-report'), findsNothing);
+      expect(_k('ledger-vendor'), findsNothing);
+
+      await home(tester, Role.staff, const {'revenue': true, 'accounts': true, 'purchases': true}, 'staff');
+      expect(find.textContaining('月損益'), findsOneWidget);
+      expect(find.text('進貨成本率'), findsOneWidget);
+      await tab(tester, '帳務');
+      expect(_k('ledger-report'), findsOneWidget);
+      expect(_k('ledger-vendor'), findsOneWidget);
+    });
+
+    testWidgets('店長開了帳務、薪資沒開：損益寫明沒有扣人事，不說「尚未輸入」，也不能點進去填（填了會蓋掉老闆自動算的）', (tester) async {
+      await home(tester, Role.manager, const {'accounts': true, 'payroll': false}, 'manager');
+      expect(find.textContaining('月損益'), findsOneWidget);
+      expect(_text(tester, _k('pl-payroll-hidden')), '沒有扣人事：薪資沒有開放給你看，實際賺的會比較少');
+      expect(find.textContaining('尚未輸入人事'), findsNothing);
+      expect(find.text('看不到薪資'), findsOneWidget);
+      await _tap(tester, find.text('看不到薪資'));
+      expect(find.byType(AlertDialog), findsNothing);
+      await tab(tester, '帳務');
+      await _tap(tester, _k('ledger-report'), 40);
+      expect(find.text('重試'), findsNothing, reason: '打得開，不是一頁錯誤');
+      expect(find.textContaining('薪資沒有開放給你看'), findsWidgets);
     });
   });
 }

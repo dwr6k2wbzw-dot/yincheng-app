@@ -106,8 +106,7 @@ class _RolePermsScreenState extends State<RolePermsScreen> {
                 state: draft.now(_role),
                 adjusted: diff.keys.toSet(),
                 adjustedText: '還沒儲存',
-                onChanged: (k, on) => setState(() => draft.toggle(_role, k, on)),
-                onRecent: (k, recent) => setState(() => draft.chooseRecent(_role, k, recent)),
+                onChanged: (k, v) => setState(() => draft.set(_role, k, v)),
               ),
             ),
             if (permDiff(draft.now(_role), d.builtin).isNotEmpty) ...[

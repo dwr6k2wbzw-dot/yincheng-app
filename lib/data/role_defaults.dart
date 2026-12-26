@@ -8,7 +8,8 @@ import 'models.dart';
 const defaultRoles = [Role.parttime, Role.staff, Role.manager];
 
 class RoleDefault {
-  const RoleDefault({required this.role, required this.base, required this.builtin, this.isSet = false, this.people = 0});
+  const RoleDefault(
+      {required this.role, required this.base, required this.builtin, this.isSet = false, this.people = 0, this.invites = 0});
   final Role role;
 
   /// 這家店現在的預設、老闆沒設過的話原本的樣子（都是 11 塊）
@@ -20,13 +21,20 @@ class RoleDefault {
   /// 改的話會一起變的有幾個人（在職；不算自訂身分、打卡平板）
   final int people;
 
+  /// 邀請了還沒加入的有幾位：一起改的話，他們的邀請也會跟著變（GPT 驗收 RP26-02）
+  final int invites;
+
   factory RoleDefault.fromRow(Map<String, dynamic> r) => RoleDefault(
       role: roleFrom(r['role'] as String),
       base: parsePerms(r['base']),
       builtin: parsePerms(r['builtin']),
       isSet: r['is_set'] == true,
-      people: (r['people'] as num?)?.toInt() ?? 0);
+      people: (r['people'] as num?)?.toInt() ?? 0,
+      invites: (r['invites'] as num?)?.toInt() ?? 0);
 }
+
+/// 存好的預設：[base] 新的 11 塊；[kept]＝營收、帳務有一個單獨調過，這兩項沒有跟著變的人（名字）
+typedef SavedRoleDefault = ({Perms base, List<String> kept});
 
 /// 新增員工、邀請、「各身分的預設權限」共用的草稿：每個身分各調各的，從這家店的預設開始
 class RolePermsDraft {
@@ -57,8 +65,7 @@ class RolePermsDraft {
   /// 有老闆調過、還沒存成預設的（離開前要先問）
   bool get touched => _now.entries.any((e) => permDiff(e.value, _defaults[e.key]!.base).isNotEmpty);
 
-  void toggle(Role r, String key, bool on) => _now[r] = permToggle(r, now(r), key, on, saas: saas);
-  void chooseRecent(Role r, String key, bool recent) => _now[r] = permChooseRecent(now(r), key, recent);
+  void set(Role r, String key, bool? v) => _now[r] = permSet(now(r), key, v);
 
   /// 恢復成預設；[to] 給了就換成那個樣子（例如一開始的樣子）
   void reset(Role r, [Perms? to]) => _now[r] = to ?? _defaults[r]!.base;
@@ -66,7 +73,7 @@ class RolePermsDraft {
   /// 剛存成預設：畫面上的就是新的預設
   void saved(Role r, Perms base) {
     final d = _defaults[r]!;
-    _defaults[r] = RoleDefault(role: r, base: base, builtin: d.builtin, isSet: true, people: d.people);
+    _defaults[r] = RoleDefault(role: r, base: base, builtin: d.builtin, isSet: true, people: d.people, invites: d.invites);
     _now.remove(r);
   }
 }
@@ -88,13 +95,23 @@ List<String> roleDefaultEffects(Role role, Perms before, Perms after, {bool saas
   return const [];
 }
 
+/// 營收、帳務一起動（[permLinked]）：其中一個單獨調過、另一個照新的預設變，會變成「看得到帳務、看不到營收」
+/// → true，這個人的這兩項都維持原樣（同資料庫 app.perms_pair_kept）。[state]＝他 11 塊現在的樣子
+bool permPairKept(Perms state, {required bool follow, required Perms oldBase, required Perms newBase}) {
+  bool? next(String k) => state[k] == oldBase[k] ? newBase[k] : state[k];
+  final accounts = next('accounts'), revenue = next('revenue');
+  return follow && accounts == true && revenue != true && (accounts != state['accounts'] || revenue != state['revenue']);
+}
+
 /// 預設動了之後，一個人存的開關要變成什麼（示範版用；跟資料庫 app.perms_rebase 同一套）。
 /// [follow]＝跟著走：跟舊的預設一樣的那幾塊換成新的；其他維持他原本看得到的樣子，單獨調過的原樣留著
 Perms permsRebase(Perms perms,
     {required bool follow, required Perms oldBase, required Perms newBase, required Perms oldBuiltin, required Perms newBuiltin}) {
   final out = <String, bool?>{};
-  for (final MapEntry(key: k, value: v) in {...oldBuiltin, ...perms}.entries) {
-    final f = follow && v == oldBase[k];
+  final state = {...oldBuiltin, ...perms};
+  final kept = permPairKept(state, follow: follow, oldBase: oldBase, newBase: newBase);
+  for (final MapEntry(key: k, value: v) in state.entries) {
+    final f = follow && v == oldBase[k] && !(kept && (k == 'revenue' || k == 'accounts'));
     final next = f ? newBase[k] : v;
     if (next != newBuiltin[k] || (!f && perms.containsKey(k))) out[k] = next;
   }

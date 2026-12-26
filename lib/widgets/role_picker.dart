@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -36,8 +35,8 @@ class RolePick {
   Perms get customState => _customState ?? customBase;
   bool get touched => custom || (draft?.touched ?? false);
 
-  void customToggle(String key, bool on) {
-    _customState = permToggle(Role.parttime, customState, key, on);
+  void customToggle(String key, bool? v) {
+    _customState = permSet(customState, key, v);
     preset = null;
   }
 
@@ -163,7 +162,7 @@ class RolePicker extends StatelessWidget {
           onLabelChanged: () {
             if (pick.labelErr != null) _do(() => pick.labelErr = null);
           },
-          onToggle: (k, on) => _do(() => pick.customToggle(k, on)),
+          onToggle: (k, v) => _do(() => pick.customToggle(k, v)),
           onPreset: (name, p) => _do(() => pick.applyPreset(name, p)),
           onReset: () => _do(pick.customReset),
         ),
@@ -174,8 +173,7 @@ class RolePicker extends StatelessWidget {
           state: draft.now(pick.role),
           adjusted: draft.changed(pick.role).keys.toSet(),
           adjustedText: '跟預設不同',
-          onChanged: enabled ? (k, on) => _do(() => draft.toggle(pick.role, k, on)) : null,
-          onRecent: enabled ? (k, recent) => _do(() => draft.chooseRecent(pick.role, k, recent)) : null,
+          onChanged: enabled ? (k, v) => _do(() => draft.set(pick.role, k, v)) : null,
         )
       else if (switches && pick.error != null)
         Padding(
@@ -207,7 +205,7 @@ class RolePermsBar extends StatelessWidget {
   const RolePermsBar({super.key, required this.primary, this.title, this.diff = const {}, this.onReset, this.onDefault, this.role});
   final Widget primary;
 
-  /// 差在哪的上面那一行，例如「只有小美這樣，其他兼職不變」
+  /// 差在哪的上面那一行，例如「只有他這樣，其他兼職不變」
   final String? title;
   final Perms diff;
   final VoidCallback? onReset;
@@ -276,8 +274,8 @@ class RolePermsBar extends StatelessWidget {
 }
 
 /// 存成這個身分的預設：先確認哪家店、改了什麼、現在的人要不要一起改。存好 [draft] 就換成新的預設；
-/// 別台剛改過、老闆要看最新的，叫 [onReload]。[bar]＝畫面最下面那一條：提示放在它上面，不蓋住主按鈕
-Future<void> saveRoleDefault(BuildContext context,
+/// 別台剛改過、老闆要看最新的，叫 [onReload]。[bar]＝畫面最下面那一條：提示放在它上面，不蓋住主按鈕。回傳存好了沒
+Future<bool> saveRoleDefault(BuildContext context,
     {required Membership store,
     required RolePermsDraft draft,
     required Role role,
@@ -287,31 +285,54 @@ Future<void> saveRoleDefault(BuildContext context,
   final d = draft.defaultOf(role)!;
   final now = draft.now(role);
   final name = roleLabel(role);
+  // 一起改會動到誰：現在的人，還有邀請了還沒加入的（原本沒寫，發出去的邀請就默默跟著變了；GPT 驗收 RP26-02）
+  final who = [
+    if (d.people > 0) '現在的 ${d.people} 位$name',
+    if (d.invites > 0) '邀請了還沒加入的 ${d.invites} 位',
+  ].join('、');
   final everyone = await showDialog<bool>(
     context: context,
-    builder: (c) => _RoleDefaultDialog(store: store.storeName, name: name, people: d.people, lines: [
+    builder: (c) => _RoleDefaultDialog(store: store.storeName, name: name, who: who, lines: [
       ...permSummary(draft.changed(role), pos: posStoreOf(context)).split('；'),
       ...roleDefaultEffects(role, d.base, now),
     ]),
   );
-  if (everyone == null || !context.mounted) return;
+  if (everyone == null || !context.mounted) return false;
   try {
-    draft.saved(role, await state.repo.setRoleDefault(store.storeId, role, now, everyone: everyone, expect: d.base));
+    final saved = await state.repo.setRoleDefault(store.storeId, role, now, everyone: everyone, expect: d.base);
+    draft.saved(role, saved.base);
     if (role == Role.staff) await state.loadStaffMoney(); // 正職看不看得到營收：別頁的說明照這個寫
-    if (context.mounted) {
-      showMessage(context, '已設為$name的預設${everyone && d.people > 0 ? '，現在的 ${d.people} 位也改好了' : ''}', above: bar);
+    if (!context.mounted) return true;
+    if (saved.kept.isEmpty) {
+      showMessage(context, '已設為$name的預設${everyone && who.isNotEmpty ? '，$who也改好了' : ''}', above: bar);
+      return true;
     }
+    // 營收、帳務要一起看：一個單獨調過的人，另一個沒有跟著變，要講是誰（GPT 驗收 RP26-05）
+    final names = '${saved.kept.take(5).join('、')}${saved.kept.length > 5 ? ' 等 ${saved.kept.length} 位' : ''}';
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('role-default-kept'),
+        title: Text('已設為$name的預設'),
+        content: Text('$names的「營收」或「帳務」是單獨調過的，這兩項維持原樣，其他都改好了。\n\n要改的話，到員工名單點他的名字。',
+            style: const TextStyle(height: 1.5)),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+      ),
+    );
+    return true;
   } on StaleWrite catch (e) {
     if (context.mounted && await showStaleDialog(context, e)) await onReload();
   } catch (e) {
     if (context.mounted) showMessage(context, friendlyError(e), error: true, above: bar);
   }
+  return false;
 }
 
 class _RoleDefaultDialog extends StatefulWidget {
-  const _RoleDefaultDialog({required this.store, required this.name, required this.people, required this.lines});
-  final String store, name;
-  final int people;
+  const _RoleDefaultDialog({required this.store, required this.name, required this.who, required this.lines});
+
+  /// [who]＝一起改會動到誰（現在的幾位、還沒加入的幾位）；空的＝沒有人，不用問
+  final String store, name, who;
 
   /// 改了什麼、跟著變的別的地方
   final List<String> lines;
@@ -348,10 +369,10 @@ class _RoleDefaultDialogState extends State<_RoleDefaultDialog> {
                   Expanded(child: Text(l, style: const TextStyle(fontWeight: AppFont.label, height: 1.4))),
                 ]),
               ),
-            if (widget.people > 0) ...[
+            if (widget.who.isNotEmpty) ...[
               const SizedBox(height: 8),
-              _choice('role-default-everyone', true, '現在的 ${widget.people} 位${widget.name}也一起改', '單獨調過的項目不動'),
-              _choice('role-default-new-only', false, '只有以後新增的', '現在的 ${widget.people} 位維持原本看得到的'),
+              _choice('role-default-everyone', true, '${widget.who}也一起改', '單獨調過的項目不動'),
+              _choice('role-default-new-only', false, '只有以後新增的', '${widget.who}維持原本的'),
             ],
           ]),
         ),

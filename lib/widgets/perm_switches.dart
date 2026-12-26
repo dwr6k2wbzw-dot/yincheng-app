@@ -16,12 +16,11 @@ class PermSwitchList extends StatelessWidget {
     required this.state,
     this.adjusted = const {},
     this.onChanged,
-    this.onRecent,
     this.busyKey,
     this.adjustedText = '已調整',
   });
 
-  /// 誰的開關：關著時分不分兩種（公版正職的營收、進貨）、有的說明照身分多寫一句（店長的「訂位」，ops 0374）
+  /// 誰的開關：公版正職的營收、進貨是三選一；有的說明照身分多寫一句（店長的「訂位」，ops 0374）
   final Role role;
 
   /// 11 塊現在的樣子（null＝只看昨天和今天）
@@ -29,10 +28,8 @@ class PermSwitchList extends StatelessWidget {
 
   /// 跟預設不一樣的那幾塊
   final Set<String> adjusted;
-  final void Function(String key, bool on)? onChanged;
-
-  /// 選「只看昨天和今天」（true）或「完全不給看」（false）
-  final void Function(String key, bool recent)? onRecent;
+  /// 按了：true 開、false 關、null 只看昨天和今天
+  final void Function(String key, bool? v)? onChanged;
 
   /// 正在存的那一塊（轉圈、先不能再按）
   final String? busyKey;
@@ -66,20 +63,12 @@ class PermSwitchList extends StatelessWidget {
   }
 
   Widget _tile(PermArea a, bool pos) {
-    final on = state[a.key] == true;
+    final v = state[a.key], on = v == true;
+    final recent = state.containsKey(a.key) && v == null; // 只看昨天和今天
     final changed = adjusted.contains(a.key);
     final busy = busyKey == a.key;
-    // 關著時分兩種的：true＝只看昨天和今天、false＝完全不給看；不分的是 null
-    final two = on || !(permHasRecent(role, a.key) || state.containsKey(a.key) && state[a.key] == null)
-        ? null
-        : state[a.key] == null;
-    final tile = MergeSemantics(
-      child: SwitchListTile(
-        key: Key('perm-switch-${a.key}'),
-        contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
-        value: on,
-        onChanged: onChanged == null || busyKey != null ? null : (v) => onChanged!(a.key, v),
-        title: Row(children: [
+    final locked = onChanged == null || busyKey != null;
+    final title = Row(children: [
           Flexible(child: Text(a.titleFor(pos: pos), style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.label))),
           if (changed) ...[
             const SizedBox(width: 8),
@@ -97,27 +86,38 @@ class PermSwitchList extends StatelessWidget {
             const SizedBox(width: 8),
             const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           ],
-        ]),
-        subtitle: Text(two == true ? a.recent! : a.textFor(on, pos: pos, role: role),
-            style: TextStyle(fontSize: AppType.small, color: on || two == true ? null : AppColors.muted, height: 1.4)),
-      ),
-    );
-    if (two == null || onRecent == null) return tile;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      tile,
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (v, text) in const [(true, '只看昨天和今天'), (false, '完全不給看')])
+        ]);
+    final text = Text(recent ? a.recent! : a.textFor(on, pos: pos, role: role),
+        style: TextStyle(fontSize: AppType.small, color: on || recent ? null : AppColors.muted, height: 1.4));
+    if (!recent && !permHasRecent(role, a.key)) {
+      return MergeSemantics(
+        child: SwitchListTile(
+          key: Key('perm-switch-${a.key}'),
+          contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
+          value: on,
+          onChanged: locked ? null : (x) => onChanged!(a.key, x),
+          title: title,
+          subtitle: text,
+        ),
+      );
+    }
+    // 三種的直接三選一：原本關著的開關下面再分兩種，灰色的看不出他還看不看得到（GPT 驗收 RP26-10）
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        MergeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, const SizedBox(height: 2), text])),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (x, k, t) in const [(true, 'all', '全部'), (null, 'recent', '只看昨天和今天'), (false, 'none', '完全不給看')])
             SelectChip(
-              key: Key('perm-${v ? 'recent' : 'none'}-${a.key}'),
-              label: Text(text),
-              selected: two == v,
-              onSelected: busyKey != null ? null : (_) => two == v ? null : onRecent!(a.key, v),
+              key: Key('perm-$k-${a.key}'),
+              label: Text(t),
+              selected: v == x,
+              onSelected: locked ? null : (_) => v == x ? null : onChanged!(a.key, x),
             ),
         ]),
-      ),
-    ]);
+      ]),
+    );
   }
 }
 
@@ -148,7 +148,7 @@ class CustomPermsEditor extends StatelessWidget {
   final String? preset;
   final String? labelErr;
   final VoidCallback onLabelChanged;
-  final void Function(String key, bool on) onToggle;
+  final void Function(String key, bool? v) onToggle;
   final void Function(String name, Map<String, bool> perms) onPreset;
   final VoidCallback onReset;
 
@@ -171,7 +171,7 @@ class CustomPermsEditor extends StatelessWidget {
             decoration: InputDecoration(
                 labelText: '稱呼（名單上顯示，例如：會計）', prefixIcon: const Icon(Icons.sell_outlined), errorText: labelErr),
           ),
-          Text('常用的組合，點一下就套好，還可以自己改：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          Text('先選一個範本，再改需要的項目。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (name, p) in customPresetsFor(pos: posStoreOf(context)))
@@ -188,9 +188,6 @@ class CustomPermsEditor extends StatelessWidget {
               onSelected: (_) => onReset(),
             ),
           ]),
-          const SizedBox(height: 4),
-          Text('開關從兼職能看的開始；打開＝多給，關掉＝不讓他看。標「跟兼職不同」的是你調過的。',
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           PermSwitchList(
             role: Role.parttime,
             state: state,

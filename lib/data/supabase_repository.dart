@@ -415,15 +415,16 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<Perms> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect}) async {
+  Future<SavedRoleDefault> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect}) async {
     try {
-      return parsePerms(await _afterUpdate(() => _db.rpc('role_perm_set', params: {
+      final r = await _afterUpdate(() => _db.rpc('role_perm_set', params: {
             'p_store': storeId,
             'p_role': role.name,
             'p_perms': perms,
             'p_everyone': everyone,
             'p_expect': expect,
-          })));
+          }));
+      return (base: parsePerms(r), kept: [if (r is Map && r['_kept'] is List) for (final n in r['_kept'] as List) '$n']);
     } catch (e) {
       throw staleWriteOf(e) ?? e;
     }

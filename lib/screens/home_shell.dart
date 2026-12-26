@@ -730,6 +730,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         NavigationDestination(icon: Icon(icon), selectedIcon: Icon(icon), label: label);
     Membership? area(String k) => m.sees(k) ? m.inArea(k) : null;
     final rev = area('revenue'), pur = area('purchases'), stock = area('stock');
+    // 進貨只看得到昨天和今天的，也不能放損益、成本率：讀回來的整月進貨是空的，會以為賺很多（A-12、GPT 驗收 RP26-08）
+    final costs = pur != null && AppScope.of(context).canSeeMoney(pur, area: 'purchases');
     // 店長只關了薪資：帳務分頁照樣在，月結廠商要他核對（資料庫 app.vendor_check_access 同一套）
     final acct = area('accounts') ?? area('payroll') ?? (m.isManager && pur != null ? m.inArea('accounts') : null);
     // 照這家店的預設走的兼職（沒有稱呼）：分頁先後跟原本一樣，老闆改一個開關不會整排換位置（ops 0377）
@@ -755,9 +757,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               membership: rev,
               // 帳務打開（那一塊是老闆）＝看得到本月損益；訂位關掉＝總覽也不放訂位卡片（Codex 2026-12-16）
               // 進貨被關掉就讀不到進貨，損益會少算成本：不放損益（GPT CR-AC-19／DB-14）
-              showProfit: area('accounts')?.role == Role.owner && pur != null,
+              showProfit: area('accounts')?.role == Role.owner && costs,
               showReservations: m.sees('reservations'),
-              showCosts: pur != null),
+              showCosts: costs),
           dest(Icons.home_outlined, '總覽'),
         )
       else if (area('handover') case final h? when widget.saasNav || !part) // 兩家店的兼職：交接從右上角進

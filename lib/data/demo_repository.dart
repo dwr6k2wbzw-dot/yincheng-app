@@ -481,25 +481,35 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   final _counts = <StockCount>[];
   final _lines = <String, Map<String, double>>{};
 
-  bool get _isStaff => !_signedUpHere && _email.contains('staff');
-  bool get _isManager =>
-      !_isStaff && !_signedUpHere && _email.contains('manager'); // 示範店長＝班表上的阿凱（p1），看不到自己那列
+  /// 登入的是哪個示範帳號（看 Email）：正職＝阿哲、店長＝班表上的阿凱（p1），看不到自己那列、兼職＝[_isPart]
+  bool get _staffAcct => !_signedUpHere && _email.contains('staff');
+  bool get _managerAcct => !_staffAcct && !_signedUpHere && _email.contains('manager');
+
+  /// 這個示範帳號現在的身分，照成員名單：老闆在名單上改了，他登出再登入就是新的
+  /// （原本只看 Email，降成兼職的店長照樣看得到營收和月薪；GPT 驗收 RP26-03）。老闆、新帳號、打卡平板＝null
+  Role? get _acctRole => _isPart
+      ? Role.parttime
+      : _staffAcct || _managerAcct
+          ? _demoMembers.where((m) => m.userId == _myUid).firstOrNull?.role ?? (_managerAcct ? Role.manager : Role.staff)
+          : null;
+
+  /// 正職以下（兼職也算：看得到的更少，老闆另外打開的那幾塊照 [_can]）
+  bool get _isStaff => _acctRole != null && _acctRole != Role.owner && _acctRole != Role.manager;
+  bool get _isManager => _acctRole == Role.manager;
   /// 照「這家店的身分」判斷（同 myMemberships）：範例咖啡館（xc）裡示範帳號一律是正職、打卡用帳號是兼職。
   /// 試用報告 2026-12-04：在範例咖啡館當正職，班表頁卻有「員工資料」「薪資」、看得到全店名冊（正式版看的是那家店的身分）
-  bool _staffAt(String storeId) => _isStaff || _isKiosk || _isPart || (storeId == 'xc' && !_isNew);
+  bool _staffAt(String storeId) => _isStaff || _isKiosk || (storeId == 'xc' && !_isNew);
   bool get _isKiosk =>
       !_signedUpHere && _email.contains('kiosk'); // 示範打卡用帳號（兼職權限）：帳號含 kiosk（含 xc＝小城外）
   /// 示範兼職＝班表上的小魚（p0）：照這家店兼職的預設權限（像剛加入的人；打卡用帳號不跟著預設走，看不出來）
-  bool get _isPart => !_isStaff && !_isManager && !_isKiosk && !_signedUpHere && _email.contains('part');
+  bool get _isPart => !_staffAcct && !_managerAcct && !_isKiosk && !_signedUpHere && _email.contains('part');
 
   /// 登入的人在這家店調過的開關（老闆在「各身分的預設權限」「成員權限」改的）。範例酒吧才有得調
   Perms _permsAt(String storeId) => storeId != 'yc'
       ? const {}
       : _isPart
           ? _roleTemplate(storeId, Role.parttime)
-          : _isStaff || _isManager
-              ? _demoMembers.where((m) => m.userId == _myUid).firstOrNull?.perms ?? const {}
-              : const {};
+          : _demoMembers.where((m) => m.userId == _myUid).firstOrNull?.perms ?? const {};
 
   /// 這一塊開著沒有：身分原本的＋調過的（同資料庫 app.has_role 照開關換身分）。
   /// 原本只看身分：老闆改了開關、登出換店長或正職登入，看到的還是舊的，驗不出開關有沒有用（GPT 驗收前補上 2026-12-26）
@@ -525,8 +535,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 署名跟著登入的身分（三份報告 2026-12-04：用店長登入寫交接、盤點，都署名「示範老闆」）
     if (_isKiosk) return '打卡平板';
     if (_isPart) return '示範兼職';
-    if (_isStaff) return '示範員工';
-    if (_isManager) return '示範店長';
+    if (_staffAcct) return '示範員工';
+    if (_managerAcct) return '示範店長';
     return '示範老闆';
   }
 
@@ -650,10 +660,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   String? get currentUserId => _signedIn ? _myUid : null;
   /// 登入的帳號（掌櫃全 10 情境重測 P0 #2、P2 #5：原本店長、正職登入也當成老闆的帳號，
   /// 員工頁把老闆標成「（你）」、正職的打卡和薪資單抓到老闆那一位）。跟 _demoMembers 同一份
-  String get _myUid => _isKiosk ? 'demo-kiosk' : _isPart ? 'demo-part' : _isManager ? 'u2' : _isStaff ? 'u3' : 'demo-user';
+  String get _myUid => _isKiosk ? 'demo-kiosk' : _isPart ? 'demo-part' : _managerAcct ? 'u2' : _staffAcct ? 'u3' : 'demo-user';
   /// 登入的人在範例店班表上是誰：老闆＝阿明（f0）、店長＝阿凱（p1）、正職＝阿哲（f2）。
   /// 跟正式版一樣，打卡、我的薪資單、自己的員工資料都只看這一位（ops payroll_my_slips、attendance_me 綁 auth.uid()）
-  String get _mePid => _isPart ? 'p0' : _isManager ? 'p1' : _isStaff ? 'f2' : 'f0';
+  String get _mePid => _isPart ? 'p0' : _managerAcct ? 'p1' : _staffAcct ? 'f2' : 'f0';
   String get _meShort => switch (_mePid) { 'p0' => '小魚', 'p1' => '阿凱', 'f2' => '阿哲', _ => '阿明' };
   @override
   String? get currentUserEmail => _email;
@@ -2445,7 +2455,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   OwnerOffer? _ownerOffer;
   Future<OwnerState> _ownerNow() async => OwnerState(
       holderId: currentUserId, meHolder: true, owners: 1, stores: (await myMemberships()).length, linked: const ['cloud'], offer: _ownerOffer);
-  bool get _demoOwner => !_isStaff && !_email.contains('manager');
+  bool get _demoOwner => !_isStaff && !_isManager;
   @override
   Future<OwnerState?> ownerState(String storeId) async => _demoOwner ? await _ownerNow() : null;
   @override
@@ -2537,7 +2547,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   /// 邀請上記的開關（同資料庫 0363 app.invite_payroll_set、0377 app.invite_perms_set）：
   /// 這家店這個身分的預設，加上老闆替這個人另外調的
   Perms _invitePerms(String storeId, Role role, bool? payroll, Perms? perms) {
-    final owner = !_isStaff && !_email.contains('manager');
+    final owner = !_isStaff && !_isManager;
     if (payroll != null) {
       if (role != Role.manager) throw Exception('message: 「看得到大家的薪水」只有邀請店長時才能選,');
       if (!owner) throw Exception('message: 店長看不看得到薪資，只有老闆能決定,');
@@ -2558,6 +2568,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   /// 跟著身分的預設走的人：自訂身分（兼職＋稱呼）、打卡平板不算
   bool _followsRole(MemberInfo m) => !m.kiosk && !(m.role == Role.parttime && m.label != null);
+  bool _inviteFollows(MemberInvite i) => !i.kiosk && !(i.role == Role.parttime && i.label != null);
 
   void _permsCheck(Role role, Perms perms) {
     if (perms.entries.any((e) => e.value == null && !permHasRecent(role, e.key, saas: true))) {
@@ -2575,19 +2586,21 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             base: _roleBase(storeId, r),
             builtin: _roleBuiltin(storeId, r),
             isSet: _rolePerms.containsKey((storeId, r)),
-            people: _demoMembers.where((m) => m.role == r && m.active && _followsRole(m)).length),
+            people: _demoMembers.where((m) => m.role == r && m.active && _followsRole(m)).length,
+            invites: _demoInvites.where((i) => i.role == r && _inviteFollows(i)).length),
     ];
   }
 
   @override
-  Future<Perms> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect}) async {
+  Future<SavedRoleDefault> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect}) async {
     _roGuard();
-    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以改身分的預設權限,');
+    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以改身分的預設權限,');
     if (!defaultRoles.contains(role)) throw Exception('message: 只有店長、正職、兼職可以設預設權限,');
     _permsCheck(role, perms);
     final oldBase = _roleBase(storeId, role), oldBuiltin = _roleBuiltin(storeId, role);
     if (expect != null && !mapEquals(expect, oldBase)) throw const StaleWrite('這個身分的預設剛剛在別的地方改過了，請重新整理再改');
     final newBase = {...oldBase, ...perms};
+    if (newBase['accounts'] == true && newBase['revenue'] != true) throw Exception('message: 打開「帳務」要一起打開「營收」，看損益要用到,');
     // 原本就有的全店開關寫在原本的地方，兩邊是同一份
     if (role == Role.manager && newBase['payroll'] != oldBuiltin['payroll']) {
       _attSettings[storeId] = (await attendanceSettings(storeId)).copyWith(managerPayroll: newBase['payroll'] == true);
@@ -2596,17 +2609,23 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     final newBuiltin = _roleBuiltin(storeId, role);
     _rolePerms[(storeId, role)] = permDiff(newBase, newBuiltin);
-    Perms rebase(Perms p, bool follow) => permsRebase(p,
-        follow: everyone && follow, oldBase: oldBase, newBase: newBase, oldBuiltin: oldBuiltin, newBuiltin: newBuiltin);
-    for (final (i, m) in _demoMembers.indexed) {
-      if (m.role == role) _demoMembers[i] = m.withPerms(rebase(m.perms, _followsRole(m)), m.label);
+    final kept = <String>[]; // 營收、帳務沒有跟著變的人
+    Perms rebase(Perms p, bool follow, String name) {
+      if (permPairKept({...oldBuiltin, ...p}, follow: everyone && follow, oldBase: oldBase, newBase: newBase)) kept.add(name);
+      return permsRebase(p,
+          follow: everyone && follow, oldBase: oldBase, newBase: newBase, oldBuiltin: oldBuiltin, newBuiltin: newBuiltin);
     }
-    for (final (i, v) in _demoInvites.indexed) {
-      if (v.role == role) {
-        _demoInvites[i] = v.withPerms(rebase(v.perms, !v.kiosk && !(v.role == Role.parttime && v.label != null)));
+
+    final names = {for (final p in (await shiftMonth(storeId, bizMonth())).people) if (p.userId != null) p.userId!: p.label};
+    for (final (i, m) in _demoMembers.indexed) {
+      if (m.role == role) {
+        _demoMembers[i] = m.withPerms(rebase(m.perms, _followsRole(m), names[m.userId] ?? m.displayName), m.label);
       }
     }
-    return newBase;
+    for (final (i, v) in _demoInvites.indexed) {
+      if (v.role == role) _demoInvites[i] = v.withPerms(rebase(v.perms, _inviteFollows(v), v.displayName));
+    }
+    return (base: newBase, kept: kept);
   }
 
   bool _managerPayrollOf(String storeId) => _attSettings[storeId]?.managerPayroll ?? storeId != 'demo-new'; // 新開的店預設關（ops 0363）
@@ -2657,8 +2676,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         if (thePin != null) _pins[id] = thePin;
       }
     }
-    final code =
-        role == null ? null : await createStaffInvite(all, role, full, managerPayroll: managerPayroll, perms: perms);
+    // 加入後就是剛剛建的那一位（同正式版 staff_create；原本名單上寫「加入後新增到班表」，像會多一個人；GPT 驗收 RP26-07）
+    final code = role == null
+        ? null
+        : await createStaffInvite(all, role, full,
+            mode: all.length == 1 ? 'person' : 'new', personId: all.length == 1 ? people[all.first] : null, managerPayroll: managerPayroll, perms: perms);
     return StaffCreateResult(people: people, pin: thePin, code: code);
   }
 
@@ -2684,7 +2706,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Perms? perms, {String? label, Perms? expect}) async {
     _roGuard();
-    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以調整成員的權限,');
+    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以調整成員的權限,');
     final i = _demoMembers.indexWhere((m) => m.userId == userId);
     if (i < 0) throw Exception('message: 找不到這位成員，請重新整理,');
     final m = _demoMembers[i];
@@ -2706,7 +2728,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<String> createCustomInvite(List<String> storeIds, String name, String label, Perms perms,
       {String mode = 'none', String? personId}) async {
     _roGuard();
-    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以邀請自訂成員,');
+    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以邀請自訂成員,');
     final lbl = label.trim();
     if (lbl.isEmpty || lbl.length > 12) throw Exception('message: 請填這位成員的稱呼（例如「會計」，最多 12 個字）,');
     _permsCheck(Role.parttime, perms);
@@ -2743,7 +2765,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     final i = _demoInvites.where((x) => x.id == inviteId && !x.kiosk).firstOrNull;
     if (i == null) throw Exception('message: 這張邀請已經用掉或取消了，請重新整理,');
-    if ((_isStaff || _email.contains('manager')) && i.invitedBy != currentUserId) {
+    if ((_isStaff || _isManager) && i.invitedBy != currentUserId) {
       throw Exception('message: 只有老闆，或發出這組邀請碼的店長可以重發,');
     }
     final code = await createInvite(const [], i.role, i.displayName);
@@ -2789,7 +2811,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> setMemberRole(String storeId, String userId, Role role, {bool? payroll, Role? expect}) async {
     _roGuard();
-    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以修改成員的身分,');
+    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以修改成員的身分,');
     final m = _demoMembers.where((m) => m.userId == userId).firstOrNull;
     if (m == null) throw Exception('message: 找不到這位成員，請重新整理,');
     if (expect != null && m.role != expect) throw Exception('message: 這位成員的身分剛剛被改過，請重新整理,');
@@ -2884,7 +2906,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             role: _roleAt('yc'),
             displayName: '示範',
             perms: _permsAt('yc'),
-            label: _isStaff || _isManager ? _demoMembers.where((m) => m.userId == _myUid).firstOrNull?.label : null,
+            label: _demoMembers.where((m) => m.userId == _myUid).firstOrNull?.label,
           ),
           Membership(
             storeId: 'xc',
@@ -3678,9 +3700,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   void booksWritable() => _roGuard();
   @override
-  bool booksOwner(String storeId) => !_isStaff && !_isManager || _can('accounts', storeId);
+  bool booksOwner(String storeId) => _roleAt(storeId) == Role.owner;
   @override
-  bool booksManager(String storeId) => !_isStaff || _can('accounts', storeId);
+  bool booksManager(String storeId, [String? area]) =>
+      const {Role.owner, Role.manager}.contains(_roleAt(storeId)) && (area == null || _can(area, storeId));
+  @override
+  bool booksCan(String storeId, String area) => _can(area, storeId);
   @override
   String booksMe(String storeId) => _isManager ? '示範店長' : '示範老闆';
   @override
@@ -6592,7 +6617,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     return DateTime(t.year, t.month, t.day - 1);
   }
   /// 正職、兼職的營收沒打開：總覽的合計看不到（兩家店的正職本來就看得到，0020）
-  bool _revenueHidden(String storeId) => (_isStaff || _isPart) && !_can('revenue', storeId);
+  bool _revenueHidden(String storeId) => _isStaff && !_can('revenue', storeId);
   bool _revenueSeen(String storeId, RevenueEntry e) => !_moneyLimited(storeId, 'revenue') || !e.bizDate.isBefore(_recentDay);
   /// 進貨：開關關著時只看得到最近 2 天新增的、或進貨日期是昨天以後的
   bool _purchaseSeen(Purchase p, String storeId) {
@@ -10004,14 +10029,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final m = await shiftMonth(storeId, DateTime.now());
     return [
       for (final p in m.people)
-        if (!_isStaff && !_isPart || p.id == _mePid || _can('attendance', storeId))
+        if (!_isStaff || p.id == _mePid || _can('attendance', storeId))
           PinStatus(
             personId: p.id,
             name: p.label,
             active: p.active,
             hasPin: _pins.containsKey(p.id),
             // 示範：_mePid 是登入的這個人；店長不能設自己的；員工本人只有還沒設的時候能自己設
-            canSet: (_isStaff || _isPart) && !_can('attendance', storeId)
+            canSet: _isStaff && !_can('attendance', storeId)
                 ? !_pins.containsKey(p.id)
                 : !(_isManager && p.id == _mePid),
             mine: p.id == _mePid,
@@ -10390,7 +10415,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   /// 店長自己那一列（原本拿第一列＝老闆阿明；掌櫃全 10 情境重測 P0 #2）
   String? _paySelf(String k) => _isManager ? _mePid : null;
   void _payNeedManager() {
-    if ((_isStaff || _isManager) && !_can('payroll')) throw Exception('message: 只有老闆、店長能看薪資,');
+    if ((_isStaff || _isManager) && !_can('payroll')) throw Exception('message: 只有老闆、店長能看薪資, code: 42501,');
   }
 
   int _payRevision = 0;
@@ -11868,7 +11893,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (AppConfig.selfSignup && (_employerInsAuto[storeId] ?? true)) {
       final er = (await employerInsMonth(storeId, m))?.total ?? 0;
       var ee = 0.0;
-      for (final r in _payMonthOf(storeId, m)) { // 只算合計，看不到薪資的人也要繳對（同資料庫）
+      // 只算合計：看不到薪資的人、店長自己那一份都要算進來（同資料庫；Codex #558）
+      for (final r in _payRows[_payKey(storeId, m)]?.values ?? const <PayrollRow>[]) {
         ee += r.insurance + r.extras.laborIns + r.extras.healthIns + r.extras.dependentsIns;
       }
       // 公司負擔是 0（例如時薪都沒填級距）但薪資單有代扣員工的：還是要繳（Codex P2）
@@ -12070,14 +12096,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     ];
   }
 
-  /// 這家店的身分（同 myMemberships）：打卡帳號＝兼職、範例咖啡館與 staff 帳號＝正職、manager 帳號＝店長、其他＝老闆
+  /// 這家店的身分（同 myMemberships）：打卡、兼職帳號＝兼職；範例咖啡館其他人一律正職；範例酒吧照成員名單，不在名單上的＝老闆
   Role _roleAt(String storeId) => _isKiosk || _isPart
       ? Role.parttime
-      : _staffAt(storeId)
+      : storeId == 'xc' && !_isNew
           ? Role.staff
-          : _isManager
-              ? Role.manager
-              : Role.owner;
+          : _acctRole ?? Role.owner;
 
   /// 誰看得到這份文件：照正式版資料庫的規則（ops 0176 app.doc_roles）。
   /// 三份報告 2026-12-04：範例咖啡館的正職打得開「只有老闆」的店面租約（原本只分店長／其他，正職被當成老闆）
@@ -12407,7 +12431,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 示範版不連 AI：附圖回一句說明；說要回報、想要功能就寫一張示範需求單（照他打的字），其餘照舊用認得的問法回答
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     // 公版（ops 0286）：正職、兼職只能問 App 怎麼用（不查資料、不代改、不開需求單、不能附圖）；兩家店照舊不開放
-    if (_isStaff || _isKiosk || _isPart || (AppConfig.selfSignup && _staffAt(storeId))) {
+    if (_isStaff || _isKiosk || (AppConfig.selfSignup && _staffAt(storeId))) {
       if (!AppConfig.selfSignup) throw DocAskError('AI 助理只開放老闆、店長使用');
       if (images.isNotEmpty) throw DocAskError('附照片、截圖只有老闆、店長能用；請直接打字問我 App 怎麼用。');
       final w = question.replaceAll(RegExp(r'[？?。！!，,\s]+'), ' ').trim();
