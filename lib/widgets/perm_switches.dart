@@ -5,35 +5,31 @@ import '../data/models.dart';
 import '../theme.dart';
 import 'common.dart';
 
-/// 一個人的權限開關（ops 0275，老闆 2026-12-16「操作及解讀容易跟方便」）：
+/// 一排權限開關（ops 0275，老闆 2026-12-16「操作及解讀容易跟方便」；一個人的、一個身分的預設都用這個）：
 /// 分三組（每天的工作／排班與員工／錢），每個開關下面一句話講「現在這樣他能做什麼」；
-/// 跟身分預設不一樣的那幾個標「已調整」，一眼看出動過哪裡。
+/// 跟預設不一樣的那幾個標出來，一眼看出動過哪裡。
 /// [onChanged] 是 null＝只能看（店長、老闆自己、停權的人）。
 class PermSwitchList extends StatelessWidget {
   const PermSwitchList({
     super.key,
-    required this.values,
-    required this.adjusted,
+    required this.role,
+    required this.state,
+    this.adjusted = const {},
     this.onChanged,
+    this.onRecent,
     this.busyKey,
     this.adjustedText = '已調整',
-    this.recent = const {},
-    this.onRecent,
-    this.role,
   });
 
-  /// 這個人的身分：有的說明照身分多寫一句（店長的「訂位」，ops 0374）
-  final Role? role;
+  /// 誰的開關：關著時分不分兩種（公版正職的營收、進貨）、有的說明照身分多寫一句（店長的「訂位」，ops 0374）
+  final Role role;
 
-  /// 11 塊現在開著還是關著
-  final Map<String, bool> values;
+  /// 11 塊現在的樣子（null＝只看昨天和今天）
+  final Perms state;
 
   /// 跟預設不一樣的那幾塊
   final Set<String> adjusted;
   final void Function(String key, bool on)? onChanged;
-
-  /// 關著時分兩種的那幾塊（正職的營收、進貨）→ 現在是不是「只看昨天和今天」（false＝完全不給看）
-  final Map<String, bool> recent;
 
   /// 選「只看昨天和今天」（true）或「完全不給看」（false）
   final void Function(String key, bool recent)? onRecent;
@@ -70,10 +66,13 @@ class PermSwitchList extends StatelessWidget {
   }
 
   Widget _tile(PermArea a, bool pos) {
-    final on = values[a.key] ?? false;
+    final on = state[a.key] == true;
     final changed = adjusted.contains(a.key);
     final busy = busyKey == a.key;
-    final two = on ? null : recent[a.key];
+    // 關著時分兩種的：true＝只看昨天和今天、false＝完全不給看；不分的是 null
+    final two = on || !(permHasRecent(role, a.key) || state.containsKey(a.key) && state[a.key] == null)
+        ? null
+        : state[a.key] == null;
     final tile = MergeSemantics(
       child: SwitchListTile(
         key: Key('perm-switch-${a.key}'),
@@ -122,14 +121,14 @@ class PermSwitchList extends StatelessWidget {
   }
 }
 
-/// 自訂成員的設定區塊（員工頁的「新增員工」和「邀請他用 App」共用）：稱呼、快速範本、開關。
-/// 狀態放在外面那一頁；這裡只負責畫、把按了什麼傳回去。
+/// 自訂成員的設定區塊：稱呼、快速範本、開關。狀態放在外面（RolePick）；這裡只負責畫、把按了什麼傳回去。
 class CustomPermsEditor extends StatelessWidget {
   const CustomPermsEditor({
     super.key,
     required this.keyPrefix,
     required this.label,
-    required this.perms,
+    required this.state,
+    required this.base,
     required this.preset,
     required this.onLabelChanged,
     required this.onToggle,
@@ -142,8 +141,8 @@ class CustomPermsEditor extends StatelessWidget {
   final String keyPrefix;
   final TextEditingController label;
 
-  /// 跟兼職預設不一樣的那幾塊
-  final Map<String, bool> perms;
+  /// 他 11 塊現在的樣子、這家店兼職的預設
+  final Perms state, base;
 
   /// 點了哪個快速範本（畫面標示用）
   final String? preset;
@@ -154,7 +153,9 @@ class CustomPermsEditor extends StatelessWidget {
   final VoidCallback onReset;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final diff = permDiff(state, base);
+    return Container(
         key: Key('$keyPrefix-custom-section'),
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
         decoration: BoxDecoration(
@@ -183,7 +184,7 @@ class CustomPermsEditor extends StatelessWidget {
             SelectChip(
               key: Key('$keyPrefix-preset-reset'),
               label: const Text('跟兼職一樣'),
-              selected: perms.isEmpty && preset == null,
+              selected: diff.isEmpty && preset == null,
               onSelected: (_) => onReset(),
             ),
           ]),
@@ -191,14 +192,16 @@ class CustomPermsEditor extends StatelessWidget {
           Text('開關從兼職能看的開始；打開＝多給，關掉＝不讓他看。標「跟兼職不同」的是你調過的。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           PermSwitchList(
-            values: permsEffective(Role.parttime, perms),
-            adjusted: perms.keys.toSet(),
+            role: Role.parttime,
+            state: state,
+            adjusted: diff.keys.toSet(),
             adjustedText: '跟兼職不同',
             onChanged: onToggle,
           ),
           const SizedBox(height: 12),
         ]),
       );
+  }
 }
 
 /// 邀請店長、把人改成店長時的「看得到大家的薪水」：老闆當場決定，預設關

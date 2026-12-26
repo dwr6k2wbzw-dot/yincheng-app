@@ -218,6 +218,14 @@
   - 資料庫還沒 0375（單子沒有 `takes` 欄，`canCollect` 是 false）：一張一張收、分開付用原本的 `showPosSplitSheet`；斷網時也用它。
   - 拍菜單的檢查規則在 `PosMenuDraft.problem`，跟 `pos_menu_import` 一樣；測試、截圖用 `menuPhotoPicker` 換掉選照片。
   - 示範版看 8 張桌子每一種樣子：`?auto=1&as=new@demo&store=巷口早餐&kind=other&tables=1`。測試 `test/pos_bill_test.dart`、`test/pos_menu_photo_test.dart`，畫面在 `test/pos_table_bill_browser.dart`（掛在 `pos_money_saas_screen_test.dart`）、`test/pos_menu_photo_browser.dart`（掛在 `pos_small_saas_screen_test.dart`）。
+- 每個身分的預設權限、新增員工時單獨設定（老闆 2026-12-26；ops 0377，兩家店和公版，全部在 ops `docs/handover/功能紀錄.md`「每個身分的預設權限」）：新增員工、邀請他用 App 選了身分，下面直接是 11 個開關，從這家店這個身分的預設開始；可以只替他調，也可以按「設為○○的預設」。員工頁最上面一列「各身分的預設權限」（`RolePermsScreen`）取代原本兩顆全店開關（正職看得到營收、店長看得到薪資，同一份資料）。之後會踩到的：
+  - 開關的型別是 `Perms`＝`Map<String, bool?>`（`lib/data/member_perms.dart`）：true 開、false 關、**null 只看昨天和今天**。`perms[k] ?? false` 會把 null 和沒設過混在一起；要整份 11 塊的樣子用 `permsState`，比兩份差在哪用 `permDiff`，按一個開關用 `permToggle`（連動的一起改）。
+  - 有沒有單獨調過看 `MemberInfo.adjusted`（跟這家店的預設比），不要看 `perms.isNotEmpty`：照著預設的人 `perms` 也會有東西。
+  - 身分選項＋開關是 `RolePicker`／`RolePick`（`lib/widgets/role_picker.dart`），新增員工、邀請共用；最下面固定的那一條是 `RolePermsBar`。提示要放在那一條上面：`showMessage(above:)`。
+  - `roleDefaults` 回 null＝資料庫還沒 0377：沒有開關、照原本的一句話，公版邀請店長照舊問看不看得到大家的薪水（`ManagerPayrollSwitch`）。
+  - `perms` 有東西的人，下方分頁走 `home_shell.dart` 的 `_customTabs`。改了預設會一次影響整個身分，所以照預設的兼職（沒有稱呼）分頁先後要跟原本一樣；店長只關了薪資，帳務分頁還在（月結廠商要他核對）。`test/saas_nav_test.dart` 有檢查。
+  - 規則有兩份：資料庫 `app.perms_rebase`、`app.role_builtin`，App `permsRebase`、`permsState`（示範版用），改一邊要改另一邊；LINE 會跟著變的那兩句在 `roleDefaultEffects`。
+  - 測試 `test/role_perms_test.dart`、`test/role_perms_screen_test.dart`（瀏覽器），兩種建置都要跑。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

@@ -730,7 +730,21 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         NavigationDestination(icon: Icon(icon), selectedIcon: Icon(icon), label: label);
     Membership? area(String k) => m.sees(k) ? m.inArea(k) : null;
     final rev = area('revenue'), pur = area('purchases'), stock = area('stock');
-    final acct = area('accounts') ?? area('payroll');
+    // 店長只關了薪資：帳務分頁照樣在，月結廠商要他核對（資料庫 app.vendor_check_access 同一套）
+    final acct = area('accounts') ?? area('payroll') ?? (m.isManager && pur != null ? m.inArea('accounts') : null);
+    // 照這家店的預設走的兼職（沒有稱呼）：分頁先後跟原本一樣，老闆改一個開關不會整排換位置（ops 0377）
+    final part = m.isPartTime && m.label == null;
+    final schedule = [
+      if (hasSchedule)
+        (
+          ScheduleScreen(
+              key: ValueKey('sc-${m.storeId}'),
+              membership: m.inArea('schedule') ?? m,
+              attendanceMembership: m.inArea('attendance') ?? m),
+          dest(Icons.calendar_month_outlined, '班表'),
+        ),
+    ];
+    final scheduleFirst = widget.saasNav && part && pur == null; // 公版的兼職：班表在庫存前面
     final tabs = <(Widget, NavigationDestination)>[
       if (kiosk != null && kiosk.storeId == m.storeId)
         (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
@@ -746,7 +760,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               showCosts: pur != null),
           dest(Icons.home_outlined, '總覽'),
         )
-      else if (area('handover') case final h?)
+      else if (area('handover') case final h? when widget.saasNav || !part) // 兩家店的兼職：交接從右上角進
         (
           HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: h, embedded: true),
           dest(Icons.checklist_outlined, '交接'),
@@ -775,6 +789,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               key: ValueKey('led-${m.storeId}'), membership: acct, payroll: area('payroll'), splitPayroll: true),
           dest(Icons.account_balance_wallet_outlined, '帳務'),
         ),
+      if (scheduleFirst) ...schedule,
       if (pur != null)
         (
           LedgerScreen(
@@ -786,14 +801,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         )
       else if (stock != null)
         (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: stock), dest(Icons.inventory_2_outlined, '庫存')),
-      if (hasSchedule)
-        (
-          ScheduleScreen(
-              key: ValueKey('sc-${m.storeId}'),
-              membership: m.inArea('schedule') ?? m,
-              attendanceMembership: m.inArea('attendance') ?? m),
-          dest(Icons.calendar_month_outlined, '班表'),
-        ),
+      if (!scheduleFirst) ...schedule,
     ];
     // 下面的分頁至少要兩個：開得太少時補一頁說明
     while (tabs.length < 2) {

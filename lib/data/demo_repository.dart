@@ -2491,12 +2491,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
   @override
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
-      {String mode = 'new', String? personId, bool? managerPayroll}) async {
+      {String mode = 'new', String? personId, bool? managerPayroll, Perms? perms}) async {
     _roGuard();
     if (mode == 'person' && (personId == null || storeIds.length != 1)) {
       throw Exception('message: 對到班表上已經有的人，一次只能邀一家店,');
     }
-    final perms = _invitePayroll(storeIds, role, managerPayroll);
+    final stored = _invitePerms(storeIds.first, role, managerPayroll, perms);
     final code = await createInvite(storeIds, role, name);
     // 示範版沒有人真的用碼加入：只記在等待加入的那一張上，畫面看得到會怎麼對應
     final i = _demoInvites.first;
@@ -2509,16 +2509,83 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         invitedBy: currentUserId,
         shiftMode: mode,
         shiftPersonId: personId,
-        perms: perms);
+        perms: stored);
     return code;
   }
 
-  /// 邀請店長時選的「看得到大家的薪水」（同資料庫 0363 app.invite_payroll_set）：跟這家店的預設一樣就不另外記
-  Map<String, bool> _invitePayroll(List<String> storeIds, Role role, bool? on) {
-    if (on == null) return const {};
-    if (role != Role.manager) throw Exception('message: 「看得到大家的薪水」只有邀請店長時才能選,');
-    if (_isStaff || _email.contains('manager')) throw Exception('message: 店長看不看得到薪資，只有老闆能決定,');
-    return permsNormalize(role, {'payroll': on}, managerPayroll: _managerPayrollOf(storeIds.first));
+  /// 邀請上記的開關（同資料庫 0363 app.invite_payroll_set、0377 app.invite_perms_set）：
+  /// 這家店這個身分的預設，加上老闆替這個人另外調的
+  Perms _invitePerms(String storeId, Role role, bool? payroll, Perms? perms) {
+    final owner = !_isStaff && !_email.contains('manager');
+    if (payroll != null) {
+      if (role != Role.manager) throw Exception('message: 「看得到大家的薪水」只有邀請店長時才能選,');
+      if (!owner) throw Exception('message: 店長看不看得到薪資，只有老闆能決定,');
+    }
+    if (perms != null) {
+      if (!owner) throw Exception('message: 只有老闆可以調整權限,');
+      _permsCheck(role, perms);
+    }
+    return permDiff({..._roleBase(storeId, role), if (payroll != null) 'payroll': payroll, ...?perms}, _roleBuiltin(storeId, role));
+  }
+
+  // 0377：老闆設的身分預設，只記跟原本不一樣的（同資料庫 app.role_perms）；有列＝設過
+  final Map<(String, Role), Perms> _rolePerms = {};
+  Perms _roleBuiltin(String storeId, Role role) => permsState(role, const {},
+      staffMoney: _staffMoneyOk(storeId), managerPayroll: _managerPayrollOf(storeId));
+  Perms _roleTemplate(String storeId, Role role) => _rolePerms[(storeId, role)] ?? const {};
+  Perms _roleBase(String storeId, Role role) => {..._roleBuiltin(storeId, role), ..._roleTemplate(storeId, role)};
+
+  /// 跟著身分的預設走的人：自訂身分（兼職＋稱呼）、打卡平板不算
+  bool _followsRole(MemberInfo m) => !m.kiosk && !(m.role == Role.parttime && m.label != null);
+
+  void _permsCheck(Role role, Perms perms) {
+    if (perms.entries.any((e) => e.value == null && !permHasRecent(role, e.key, saas: true))) {
+      throw Exception('message: 「只看昨天和今天」只有正職的營收、進貨才能選,');
+    }
+  }
+
+  @override
+  Future<List<RoleDefault>?> roleDefaults(String storeId) async {
+    if (_isStaff) throw Exception('message: 只有這家店的老闆或店長可以看身分的預設權限,');
+    return [
+      for (final r in defaultRoles)
+        RoleDefault(
+            role: r,
+            base: _roleBase(storeId, r),
+            builtin: _roleBuiltin(storeId, r),
+            isSet: _rolePerms.containsKey((storeId, r)),
+            people: _demoMembers.where((m) => m.role == r && m.active && _followsRole(m)).length),
+    ];
+  }
+
+  @override
+  Future<Perms> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect}) async {
+    _roGuard();
+    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以改身分的預設權限,');
+    if (!defaultRoles.contains(role)) throw Exception('message: 只有店長、正職、兼職可以設預設權限,');
+    _permsCheck(role, perms);
+    final oldBase = _roleBase(storeId, role), oldBuiltin = _roleBuiltin(storeId, role);
+    if (expect != null && !mapEquals(expect, oldBase)) throw const StaleWrite('這個身分的預設剛剛在別的地方改過了，請重新整理再改');
+    final newBase = {...oldBase, ...perms};
+    // 原本就有的全店開關寫在原本的地方，兩邊是同一份
+    if (role == Role.manager && newBase['payroll'] != oldBuiltin['payroll']) {
+      _attSettings[storeId] = (await attendanceSettings(storeId)).copyWith(managerPayroll: newBase['payroll'] == true);
+    } else if (role == Role.staff && AppConfig.selfSignup) {
+      _staffMoney[storeId] = newBase['revenue'] == true && newBase['purchases'] == true;
+    }
+    final newBuiltin = _roleBuiltin(storeId, role);
+    _rolePerms[(storeId, role)] = permDiff(newBase, newBuiltin);
+    Perms rebase(Perms p, bool follow) => permsRebase(p,
+        follow: everyone && follow, oldBase: oldBase, newBase: newBase, oldBuiltin: oldBuiltin, newBuiltin: newBuiltin);
+    for (final (i, m) in _demoMembers.indexed) {
+      if (m.role == role) _demoMembers[i] = m.withPerms(rebase(m.perms, _followsRole(m)), m.label);
+    }
+    for (final (i, v) in _demoInvites.indexed) {
+      if (v.role == role) {
+        _demoInvites[i] = v.withPerms(rebase(v.perms, !v.kiosk && !(v.role == Role.parttime && v.label != null)));
+      }
+    }
+    return newBase;
   }
 
   bool _managerPayrollOf(String storeId) => _attSettings[storeId]?.managerPayroll ?? storeId != 'demo-new'; // 新開的店預設關（ops 0363）
@@ -2531,10 +2598,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       List<String> support = const [],
       Role? role,
       bool pin = true,
-      bool? managerPayroll}) async {
+      bool? managerPayroll,
+      Perms? perms}) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 只有老闆或店長可以新增員工,');
-    if (role != null) _invitePayroll(stores.isEmpty ? support : stores, role, managerPayroll); // 不能選的先擋，不建人
+    if (role != null) _invitePerms([...stores, ...support].first, role, managerPayroll, perms); // 不能選的先擋，不建人
     final full = fullName.trim();
     if (full.isEmpty) throw Exception('message: 請填名字,');
     final all = [...stores, ...support.where((s) => !stores.contains(s))];
@@ -2568,11 +2636,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         if (thePin != null) _pins[id] = thePin;
       }
     }
-    final code = role == null
-        ? null
-        : managerPayroll == null
-            ? await createInvite(all, role, full)
-            : await createStaffInvite(all, role, full, managerPayroll: managerPayroll);
+    final code =
+        role == null ? null : await createStaffInvite(all, role, full, managerPayroll: managerPayroll, perms: perms);
     return StaffCreateResult(people: people, pin: thePin, code: code);
   }
 
@@ -2589,12 +2654,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<List<MemberInfo>> storeMembers(String storeId) async => [
-        for (final m in _demoMembers) m.withPerms(m.perms, permsEffective(m.role, m.perms, staffMoney: _staffMoneyOk(storeId), managerPayroll: _managerPayrollOf(storeId)), m.label),
+        for (final m in _demoMembers)
+          m.withPerms(m.perms, m.label,
+              state: m.role == Role.owner ? permsState(m.role, const {}) : {..._roleBuiltin(storeId, m.role), ...m.perms},
+              base: _roleBase(storeId, m.role)),
       ];
 
   @override
-  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms,
-      {String? label, Map<String, bool>? expect}) async {
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Perms? perms, {String? label, Perms? expect}) async {
     _roGuard();
     if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以調整成員的權限,');
     final i = _demoMembers.indexWhere((m) => m.userId == userId);
@@ -2606,21 +2673,25 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (m.role == Role.owner) throw Exception('message: 老闆的權限不能調整,');
     final lbl = (label ?? '').trim();
     if (lbl.length > 12) throw Exception('message: 稱呼最多 12 個字,');
-    final p = permsNormalize(m.role, perms, staffMoney: _staffMoneyOk(storeId), managerPayroll: _managerPayrollOf(storeId));
-    final eff = permsEffective(m.role, p, staffMoney: _staffMoneyOk(storeId), managerPayroll: _managerPayrollOf(storeId));
-    _demoMembers[i] = m.withPerms(p, eff, lbl.isEmpty ? null : lbl);
-    return SavedMemberPerms(eff, p);
+    if (perms != null) _permsCheck(m.role, perms);
+    final builtin = _roleBuiltin(storeId, m.role);
+    final p = perms == null ? _roleTemplate(storeId, m.role) : permDiff({...builtin, ...perms}, builtin);
+    final state = {...builtin, ...p};
+    _demoMembers[i] = m.withPerms(p, lbl.isEmpty ? null : lbl, state: state);
+    return SavedMemberPerms({for (final e in state.entries) e.key: e.value == true}, p, state);
   }
 
   @override
-  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
+  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Perms perms,
       {String mode = 'none', String? personId}) async {
     _roGuard();
     if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以邀請自訂成員,');
     final lbl = label.trim();
     if (lbl.isEmpty || lbl.length > 12) throw Exception('message: 請填這位成員的稱呼（例如「會計」，最多 12 個字）,');
+    _permsCheck(Role.parttime, perms);
     final code = await createStaffInvite(storeIds, Role.parttime, name, mode: mode, personId: personId);
     final i = _demoInvites.first;
+    final builtin = _roleBuiltin(storeIds.first, Role.parttime);
     _demoInvites[0] = MemberInvite(
         id: i.id,
         displayName: i.displayName,
@@ -2631,7 +2702,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         shiftMode: i.shiftMode,
         shiftPersonId: i.shiftPersonId,
         label: lbl,
-        perms: Map.of(perms));
+        perms: permDiff({...builtin, ...perms}, builtin));
     return code;
   }
 
@@ -2664,7 +2735,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       role: role ?? m.role,
       active: active ?? m.active,
       email: m.email,
-      perms: changed || role == Role.owner ? const {} : m.perms,
+      // 0377：換成這家店新身分的預設
+      perms: changed ? (role == Role.owner ? const {} : _roleTemplate(storeId, role)) : m.perms,
       label: changed ? null : m.label,
     );
   }
@@ -6560,13 +6632,6 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<bool> staffMoneyVisible(String storeId) async => _staffMoneyOk(storeId);
-  @override
-  Future<void> setStaffMoneyVisible(String storeId, bool on) async {
-    _roGuard();
-    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以設定正職看不看得到營收,');
-    if (!AppConfig.selfSignup) throw Exception('message: 這家店的正職照舊看得到營收,');
-    _staffMoney[storeId] = on;
-  }
 
   // 手機推播（0212）：示範版不會真的送通知，畫面寫清楚就好
   @override

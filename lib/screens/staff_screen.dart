@@ -23,6 +23,7 @@ import '../widgets/scroll_hides_fab.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen, canViewStaffRate;
 import 'member_perms_screen.dart';
 import 'members_screen.dart';
+import 'role_perms_screen.dart';
 import 'staff_import_screen.dart';
 import 'store_owner_screen.dart';
 import '../widgets/read_only.dart';
@@ -67,8 +68,7 @@ class _StaffScreenState extends State<StaffScreen> {
   List<StaffEntry>? _staff; // 員工資料（看不到就是 null）
   Map<String, PinStatus>? _pins;
   Set<String>? _exempt;
-  AttendanceSettings? _settings; // 公版：店長看得到薪資（老闆）
-  bool _savingPayroll = false;
+  List<RoleDefault>? _roleDefaults; // 每個身分的預設權限（ops 0377；讀不到就是 null）
   bool _loading = true;
   Object? _error;
   List<ShiftAccountCandidate> _accounts = const [];
@@ -250,9 +250,7 @@ class _StaffScreenState extends State<StaffScreen> {
       final ratesF = AppConfig.selfSignup
           ? repo.storePayRates(store).then<Map<String, List<PayRate>>>((v) => v, onError: (_) => <String, List<PayRate>>{})
           : Future.value(const <String, List<PayRate>>{});
-      final settingsF = _isOwner
-          ? repo.attendanceSettings(store).then<AttendanceSettings?>((v) => v, onError: (_) => null)
-          : Future<AttendanceSettings?>.value(null);
+      final defaultsF = repo.roleDefaults(store).then<List<RoleDefault>?>((v) => v, onError: (_) => null);
       final r = await Future.wait<dynamic>([
         repo.shiftMonth(store, DateTime.now()),
         repo.storeMembers(store),
@@ -265,7 +263,7 @@ class _StaffScreenState extends State<StaffScreen> {
       final todo = _canLeave && (staff?.any((s) => s.leaveDate != null) ?? false)
           ? await repo.staffLeaveTodo(store).then<List<StaffLeaveTodo>?>((v) => v, onError: (_) => null)
           : null;
-      final settings = await settingsF;
+      final defaults = await defaultsF;
       final rates = await ratesF;
       if (!mounted) return;
       setState(() {
@@ -277,7 +275,7 @@ class _StaffScreenState extends State<StaffScreen> {
         _leaveTodo = {for (final t in todo ?? const <StaffLeaveTodo>[]) t.personId: t};
         _pins = pins == null ? null : {for (final x in pins) x.personId: x};
         _exempt = exempt;
-        _settings = settings;
+        _roleDefaults = defaults;
         _error = null;
         _loading = false;
       });
@@ -610,36 +608,27 @@ class _StaffScreenState extends State<StaffScreen> {
     await _loadAll();
   }
 
-  bool _savingMoney = false;
-  Future<void> _setStaffMoney(bool on) async {
-    setState(() => _savingMoney = true);
-    final state = AppScope.of(context);
-    try {
-      await state.repo.setStaffMoneyVisible(widget.membership.storeId, on);
-      await state.loadStaffMoney();
-      if (!mounted) return;
-      showMessage(context, on ? '正職看得到全店營收和進貨成本了' : '全店營收和進貨成本改成只有老闆、店長看得到');
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _savingMoney = false);
-    }
+  RoleDefault? _defaultOf(Role r) => _roleDefaults?.where((d) => d.role == r).firstOrNull;
+
+  /// 選身分時寫在下面的一句話：照這家店的預設看得到什麼；[payroll]＝旁邊另外有開關決定的「薪資」
+  String _roleLine(Role r, {bool? payroll}) {
+    final d = _defaultOf(r), pos = posStoreOf(context);
+    return d == null ? roleHint(r, pos: pos) : permStateLine({...d.base, if (payroll != null) 'payroll': payroll}, pos: pos);
   }
 
-  Future<void> _setManagerPayroll(AttendanceSettings before, bool on) async {
-    setState(() => _savingPayroll = true);
-    try {
-      await AppScope.of(context)
-          .repo
-          .saveAttendanceSettings(widget.membership.storeId, before.copyWith(managerPayroll: on).changesFrom(before));
-      if (!mounted) return;
-      showMessage(context, on ? '店長看得到別人的薪資了' : '薪資改成只有老闆看得到');
-      _reload();
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _savingPayroll = false);
-    }
+  /// 這張邀請 11 塊的樣子；讀不到預設＝null
+  Perms? _inviteState(MemberInvite i) => switch (_defaultOf(i.role)) { final d? => {...d.builtin, ...i.perms}, _ => null };
+
+  /// 老闆替他單獨調過的那幾塊（跟這個身分的預設比）
+  Perms _inviteAdjusted(MemberInvite i) {
+    final now = _inviteState(i);
+    return now == null || i.kiosk ? const {} : permDiff(now, _defaultOf(i.role)!.base);
+  }
+
+  Future<void> _openRoleDefaults() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => RolePermsScreen(membership: widget.membership)));
+    if (mounted) await _loadAll(); // 名單上「照預設」「多開哪些」跟著變
   }
 
   /// 他加入後班表怎麼辦（ops 0204）
@@ -654,6 +643,7 @@ class _StaffScreenState extends State<StaffScreen> {
     // 公版：邀請碼不能重看，忘了或過期就重發一組（老闆 2026-12-03 選）；打卡用帳號的碼在「打卡開始使用」重新產生
     final reissue = canRevoke && !i.kiosk;
     final when = i.expired ? '已過期' : '${DateFormat('M/d').format(i.expiresAt)} 前有效';
+    final adjusted = _inviteAdjusted(i);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: SectionCard(
@@ -665,6 +655,7 @@ class _StaffScreenState extends State<StaffScreen> {
             [
               i.kiosk ? '$when・到「打卡開始使用」重新產生' : when,
               if (_inviteShiftText(i) case final t?) t,
+              if (adjusted.isNotEmpty) permSummary(adjusted, pos: posStoreOf(context)),
             ].join('・'),
             style: TextStyle(color: i.expired ? AppColors.bad : AppColors.muted, fontSize: AppType.small),
           ),
@@ -693,6 +684,7 @@ class _StaffScreenState extends State<StaffScreen> {
     );
     if (ok != true || !mounted) return;
     final repo = AppScope.of(context).repo;
+    final now = _inviteState(i);
     final String code;
     try {
       // 加入後班表怎麼辦照原本那張（ops 0204）；舊的邀請沒有這個設定，照舊
@@ -705,8 +697,10 @@ class _StaffScreenState extends State<StaffScreen> {
               : await repo.createStaffInvite([widget.membership.storeId], i.role, i.displayName,
                   mode: i.shiftMode!,
                   personId: i.shiftPersonId,
-                  // 原本那張選好的「看得到大家的薪水」照樣帶過去（ops 0363）
-                  managerPayroll: i.role == Role.manager ? i.perms['payroll'] : null);
+                  // 老闆替他單獨調過的照樣帶過去；沒調過的照現在的預設（ops 0377）
+                  perms: _isOwner && _inviteAdjusted(i).isNotEmpty ? now : null,
+                  // 讀不到預設：至少把選好的「看得到大家的薪水」帶過去（ops 0363）
+                  managerPayroll: now == null && i.role == Role.manager ? i.perms['payroll'] : null);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
@@ -823,7 +817,10 @@ class _StaffScreenState extends State<StaffScreen> {
     final repo = AppScope.of(context).repo;
     final storeId = widget.membership.storeId;
     // 公版：改成店長時當場決定看不看得到大家的薪水，預設關（測試報告 A-05）；本來就是店長的顯示現在的樣子
+    // 老闆設過店長的預設就從那個開始（ops 0377）
+    final mgr = _defaultOf(Role.manager);
     final seesPay = m.role == Role.manager && (m.effective?['payroll'] ?? false);
+    final startPay = m.role == Role.manager ? seesPay : (mgr?.isSet ?? false) && mgr!.base['payroll'] == true;
     final askPay = AppConfig.selfSignup && m.effective != null;
     final result = await showModalBottomSheet<(Role?, bool?, bool?)>(
       context: context,
@@ -831,7 +828,7 @@ class _StaffScreenState extends State<StaffScreen> {
       isScrollControlled: true,
       builder: (c) {
         var role = m.role;
-        var payroll = seesPay;
+        var payroll = startPay;
         return StatefulBuilder(
           builder: (c, setSheet) => SafeArea(
             // 可以捲：小手機、字調大時按鈕才按得到
@@ -848,7 +845,8 @@ class _StaffScreenState extends State<StaffScreen> {
                       groupValue: role,
                       onChanged: (v) => setSheet(() => role = v!),
                       title: Text(roleLabel(r)),
-                      subtitle: Text(roleHint(r, pos: posStoreOf(context)), style: const TextStyle(fontSize: AppType.small)),
+                      subtitle: Text(_roleLine(r, payroll: askPay && r == Role.manager ? payroll : null),
+                          style: const TextStyle(fontSize: AppType.small)),
                       contentPadding: EdgeInsets.zero,
                     ),
                     if (askPay && r == Role.manager && role == Role.manager)
@@ -1131,8 +1129,9 @@ class _StaffScreenState extends State<StaffScreen> {
   (String, bool) _permLine(MemberInfo m) {
     if (m.role == Role.owner) return ('全部都看得到', false);
     if (m.kiosk) return ('店裡打卡平板，只能打卡', false);
-    if (m.perms.isEmpty) return ('權限照「${roleLabel(m.role)}」預設', false);
-    return (permSummary(m.perms, pos: posStoreOf(context)), true);
+    final adjusted = m.adjustedPerms;
+    if (adjusted.isEmpty) return ('權限照「${roleLabel(m.role)}」預設', false);
+    return (permSummary(adjusted, pos: posStoreOf(context)), true);
   }
 
   Widget _textChip(String text, Role r, {bool muted = false}) => Container(
@@ -1198,36 +1197,25 @@ class _StaffScreenState extends State<StaffScreen> {
     }
   }
 
-  /// 全店的預設開關（沒調過開關的人照這裡；ops 0209、0139）
-  List<Widget> _storeSwitches() {
-    final settings = _settings;
-    // 正職看不看得到營收：只有公版的店能調（資料庫 0209；兩家店的正職一律看得到）
-    final money = AppConfig.selfSignup && _isOwner;
-    final payroll = settings != null && settings.canEdit;
-    return [
-      if (money || payroll) _header('全店的預設（沒調過開關的人照這裡）'),
-      if (money) ...[
-        SwitchListTile(
-          key: const Key('staff-money-switch'),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          value: AppScope.of(context).staffMoney,
-          onChanged: _savingMoney ? null : _setStaffMoney,
-          title: const Text('正職看得到營收和進貨成本'),
-          subtitle: const Text('開著＝正職看得到全店營收、成本率、進貨單價，LINE 群組裡也問得到營業額；關掉＝正職照樣能記日結、記進貨，只看得到昨天和今天的',
-              style: TextStyle(fontSize: AppType.small)),
+  /// 每個身分的預設權限（ops 0377，只有老闆）。原本名單下面的「正職看得到營收和進貨成本」「店長看得到薪資」
+  /// 兩顆全店開關都在裡面（ops 0209、0139）
+  Widget _roleDefaultsTile() => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: SectionCard(
+          padding: EdgeInsets.zero,
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              key: const Key('staff-role-defaults'),
+              leading: const Icon(Icons.tune),
+              title: const Text('各身分的預設權限'),
+              subtitle: const Text('兼職、正職、店長各看得到什麼', style: TextStyle(fontSize: AppType.small)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openRoleDefaults,
+            ),
+          ),
         ),
-      ],
-      if (payroll)
-        SwitchListTile(
-          key: const Key('staff-payroll-switch'),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          value: settings.managerPayroll,
-          onChanged: _savingPayroll ? null : (v) => _setManagerPayroll(settings, v),
-          title: const Text('店長看得到薪資'),
-          subtitle: const Text('開著＝店長能看、能算別人的薪資（看不到自己的）；關掉＝只有老闆', style: TextStyle(fontSize: AppType.small)),
-        ),
-    ];
-  }
+      );
 
   Widget _header(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
@@ -1704,7 +1692,6 @@ class _StaffScreenState extends State<StaffScreen> {
     final offCount = off.people.length + off.members.length;
     final active = shown.where((p) => p.active).toList();
     final firstStaff = AppConfig.selfSignup && shown.isEmpty && !_loading && _error == null && widget.membership.isManager;
-    final switches = _storeSwitches();
     final noAccount = active.where((p) => p.userId == null || !p.userVerified).length;
     final noFull = active.where((p) => p.fullName == null).length;
     final storeName = widget.membership.storeName;
@@ -1793,6 +1780,7 @@ class _StaffScreenState extends State<StaffScreen> {
                           ]),
                         ),
                       ),
+                    if (_isOwner && _roleDefaults != null) _roleDefaultsTile(),
                     _header('$storeName成員（${shown.length + accountsOnly.length}）'),
                     if (!firstStaff && shown.isEmpty && accountsOnly.isEmpty)
                       Padding(
@@ -1823,15 +1811,7 @@ class _StaffScreenState extends State<StaffScreen> {
                       _header('等待加入（邀請碼還沒被使用）'),
                       for (final i in _invites) _inviteTile(i, canRevoke: _isOwner || i.invitedBy == _me),
                     ],
-                    if (firstStaff) ...[
-                      if (switches.isNotEmpty)
-                        ExpansionTile(
-                          key: const Key('staff-defaults'),
-                          title: const Text('員工權限'),
-                          children: switches,
-                        ),
-                    ] else ...[
-                      ...switches,
+                    if (!firstStaff) ...[
                       const SizedBox(height: 12),
                       Text(
                         '有人離職：點他選「離職」，他就會從名單拿掉，App 帳號一起停權；以前的班表、打卡、薪資都留著，舊班表上照樣有他的名字。'

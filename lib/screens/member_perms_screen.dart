@@ -9,7 +9,7 @@ import '../widgets/perm_switches.dart';
 import '../widgets/read_only.dart';
 
 /// 一個成員的權限頁（ops 0275，老闆 2026-12-16）：
-/// 上面是他是誰、現在照不照身分預設；下面 11 個開關分三組，一按就存（真正擋的是資料庫）。
+/// 上面是他是誰、現在照不照這家店這個身分的預設（ops 0377）；下面 11 個開關分三組，一按就存（真正擋的是資料庫）。
 /// 只有老闆能調；店長打開只能看；老闆自己、打卡平板不用調。
 /// 回傳 'member'＝要改身分、停權、重設密碼（員工頁接手），true＝有改過（員工頁重讀）
 class MemberPermsScreen extends StatefulWidget {
@@ -31,12 +31,13 @@ class MemberPermsScreen extends StatefulWidget {
 }
 
 class _MemberPermsScreenState extends State<MemberPermsScreen> {
-  late Map<String, bool> _perms = widget.member.perms;
-  /// 資料庫現在存的開關（打開時讀到的、之後是自己送出去的）：存檔時帶去比，被別台改過就不存（GPT CR-DB-04）
-  late Map<String, bool> _sent = widget.member.perms;
+  /// 資料庫現在存的開關（打開時讀到的、之後是存好回來的）：存檔時帶去比，被別台改過就不存（GPT CR-DB-04）
+  late Perms _stored = widget.member.perms;
+
+  /// 11 塊現在的樣子、這家店他這個身分的預設
+  late Perms _state = widget.member.state ?? permsState(_m.role, _m.perms, staffMoney: _staffMoney);
+  late final Perms _base = widget.member.base ?? permsState(_m.role, const {}, staffMoney: _staffMoney);
   late String? _label = widget.member.label;
-  late Map<String, bool> _effective =
-      widget.member.effective ?? permsEffective(widget.member.role, widget.member.perms, staffMoney: _staffMoney);
   String? _saving; // 正在存哪一塊（'label'、'reset' 或某一塊的 key）
   bool _changed = false;
 
@@ -55,25 +56,22 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
   /// 能不能調：看的人是老闆、對象不是老闆、不是打卡平板、沒被停權
   bool get _editable => _viewerIsOwner && !_isOwnerTarget && !_m.kiosk && _m.active;
 
-  Future<void> _save(Map<String, bool> next, {String? label, required String busy, String? okText, String? hidden}) async {
+  /// [next] null＝恢復成這家店這個身分的預設
+  Future<void> _save(Perms? next, {String? label, required String busy, String? okText}) async {
     final repo = AppScope.of(context).repo;
     setState(() => _saving = busy);
     try {
-      final eff = await repo.setMemberPerms(widget.viewer.storeId, _m.userId, next, label: label, expect: _sent);
-      _sent = eff is SavedMemberPerms ? eff.stored : next;
+      final saved = await repo.setMemberPerms(widget.viewer.storeId, _m.userId, next, label: label, expect: _stored);
       if (!mounted) return;
       setState(() {
-        _perms = _sent;
-        if (eff.isNotEmpty) _effective = eff;
+        if (saved is SavedMemberPerms) {
+          _stored = saved.stored;
+          _state = saved.state ?? {..._state, ...?next};
+        }
         _label = label;
         _changed = true;
       });
-      // 資料庫還沒更新（0364 之前）會把「完全不給看」當成沒調過：照實說，不要寫已儲存
-      if (hidden != null && _sent[hidden] != false) {
-        showMessage(context, '系統正在更新，請過幾分鐘再試一次', error: true);
-      } else if (okText != null) {
-        showMessage(context, okText);
-      }
+      if (okText != null) showMessage(context, okText);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -81,24 +79,22 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
     }
   }
 
-  /// [hide]：正職的營收、進貨關著時，連昨天、今天的也不給看（ops 0364，測試報告 A-06）
-  void _toggle(String k, bool on, {bool hide = false}) {
-    final next = Map<String, bool>.of(_perms);
+  /// 只送他原本存的加上這次動到的：別台剛改過這個身分的預設，其他幾塊照新的，不會被這裡蓋回去
+  void _set(String k, Perms next) {
     final other = k == 'accounts' ? 'revenue' : 'accounts';
-    final otherWas = _effective[other] ?? false;
-    // 全店預設可能已改變，讓資料庫依當下預設處理，不能把已保存值的反面視為預設。
-    next.addAll(permLinked(k, on));
-    // 開關關掉＝回到「只看昨天和今天」（不存東西）；要完全不給看，另外選
-    final recent = !on && !hide && permHasRecent(_m.role, k, staffMoney: _staffMoney);
-    if (recent) next.remove(k);
+    final otherWas = _state[other] == true, on = next[k] == true;
     final a = permArea(k)!;
     // 依「現在這樣他能做什麼」講結果，不講技術名詞
-    _save(next,
+    _save({..._stored, ...permDiff(next, _state)},
         label: _label,
         busy: k,
-        hidden: hide ? k : null,
-        okText: '已儲存：$_name${on ? a.on : recent ? a.recent! : a.off}${permLinkedNote(k, on, otherWas: otherWas)}');
+        okText: '已儲存：$_name${on ? a.on : next[k] == null ? a.recent! : a.off}${permLinkedNote(k, on, otherWas: otherWas)}');
   }
+
+  void _toggle(String k, bool on) => _set(k, permToggle(_m.role, _state, k, on));
+
+  /// 正職的營收、進貨關著時：只看昨天和今天，或完全不給看（ops 0364，測試報告 A-06）
+  void _recent(String k, bool recent) => _set(k, permChooseRecent(_state, k, recent));
 
   String get _name => _m.displayName.isEmpty ? '他' : _m.displayName;
 
@@ -106,8 +102,8 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('全部恢復成身分預設？'),
-        content: Text('「$_name」的開關會回到「${roleLabel(_m.role)}」原本能看、能做的樣子。稱呼會保留。'),
+        title: Text('全部恢復成${roleLabel(_m.role)}的預設？'),
+        content: Text('「$_name」的開關會回到「${roleLabel(_m.role)}」的預設。稱呼會保留。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('恢復')),
@@ -115,7 +111,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    await _save(const {}, label: _label, busy: 'reset', okText: '已恢復成${roleLabel(_m.role)}的預設');
+    await _save(null, label: _label, busy: 'reset', okText: '已恢復成${roleLabel(_m.role)}的預設');
   }
 
   Future<void> _editLabel() async {
@@ -145,12 +141,12 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
     if (result == null || !mounted) return;
     final next = result.isEmpty ? null : result;
     if (next == _label) return;
-    await _save(_perms, label: next, busy: 'label', okText: next == null ? '已拿掉稱呼' : '稱呼改成「$next」');
+    await _save(_stored, label: next, busy: 'label', okText: next == null ? '已拿掉稱呼' : '稱呼改成「$next」');
   }
 
   @override
   Widget build(BuildContext context) {
-    final adjusted = _perms.keys.toSet();
+    final adjusted = _isOwnerTarget ? const <String>{} : permDiff(_state, _base).keys.toSet();
     final roleText = _label ?? roleLabel(_m.role);
     return PopScope(
       canPop: false,
@@ -204,22 +200,17 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
               label: '權限開關',
               child: PermSwitchList(
                 role: _m.role,
-                values: _isOwnerTarget ? {for (final a in permAreas) a.key: true} : _effective,
+                state: _state,
                 adjusted: adjusted,
                 busyKey: _saving,
                 onChanged: _editable ? _toggle : null,
-                recent: {
-                  if (!_isOwnerTarget)
-                    for (final a in permAreas)
-                      if (permHasRecent(_m.role, a.key, staffMoney: _staffMoney)) a.key: !_perms.containsKey(a.key),
-                },
-                onRecent: _editable ? (k, recent) => _toggle(k, false, hide: !recent) : null,
+                onRecent: _editable ? _recent : null,
               ),
             ),
           if (_editable && adjusted.isNotEmpty) ...[
             const SizedBox(height: 16),
             ReadOnlyGate(
-              label: '全部恢復成身分預設',
+              label: '全部恢復成預設',
               child: OutlinedButton.icon(
                 key: const Key('perm-reset'),
                 icon: const Icon(Icons.restart_alt, size: 18),
@@ -239,7 +230,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
             if (_m.active)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text('改身分會重設權限。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                child: Text('改身分會換成那個身分的預設權限。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ),
           ],
           const SizedBox(height: 16),

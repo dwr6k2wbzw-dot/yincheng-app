@@ -13,6 +13,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/community.dart';
 import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/member_perms.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/open_api.dart';
 import 'package:yincheng_ops/screens/community_screen.dart';
@@ -29,12 +30,14 @@ import 'package:yincheng_ops/theme.dart';
 
 /// 只有一家店、身分照 [role]（示範帳號沒有兼職可以登入）
 class _Repo extends DemoRepository {
-  _Repo(this.role);
+  _Repo(this.role, {this.perms = const {}, this.label});
   final Role role;
+  final Perms perms;
+  final String? label;
   @override
   Future<List<Membership>> myMemberships() async => [
         Membership(
-            storeId: 'yc', storeName: '隱城', role: role, displayName: '示範')
+            storeId: 'yc', storeName: '隱城', role: role, displayName: '示範', perms: perms, label: label)
       ];
 }
 
@@ -52,7 +55,8 @@ class _ApiState extends AppState {
 }
 
 Future<AppState> _pump(WidgetTester tester, Role role,
-    {bool saas = true, bool withApi = false}) async {
+    {bool saas = true, bool withApi = false, Perms perms = const {}, String? label}) async {
+  await tester.pumpWidget(const SizedBox()); // 同一支測試換人看：前一個人停在哪一頁不要帶過來
   SharedPreferences.setMockInitialValues({});
   // 測試字型比內建中文字型高一點，時間軸、班表的小格子會多 1～3px；那是字型的關係，這裡不管（只看分頁怎麼排）
   final old = FlutterError.onError;
@@ -64,7 +68,7 @@ Future<AppState> _pump(WidgetTester tester, Role role,
   tester.view.physicalSize = const Size(390 * 3, 844 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  final repo = withApi ? _ApiRepo(role) : _Repo(role);
+  final repo = withApi ? _ApiRepo(role) : _Repo(role, perms: perms, label: label);
   await tester.runAsync(() => repo.signIn('owner@demo', 'demo'));
   final state = withApi ? _ApiState(repo) : AppState(repo);
   await tester.runAsync(state.loadMemberships);
@@ -145,6 +149,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(_selected(tester), 2);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('老闆改了身分的預設（ops 0377）：照預設的兼職、店長，分頁先後跟原本一樣，不會因為一個開關整排換位置', (tester) async {
+    await _pump(tester, Role.parttime, perms: const {'docs': false});
+    expect(_tabs(tester), ['交接', '訂位', '班表', '庫存'], reason: '掌燈的兼職');
+    await _pump(tester, Role.parttime, perms: const {'stock': false});
+    expect(_tabs(tester), ['交接', '訂位', '班表']);
+    await _pump(tester, Role.parttime, saas: false, perms: const {'docs': false});
+    expect(_tabs(tester), ['訂位', '庫存', '班表'], reason: '兩家店的兼職一打開是訂位，交接從右上角進');
+    await _pump(tester, Role.parttime, saas: false, perms: const {'revenue': true});
+    expect(_tabs(tester), ['總覽', '訂位', '營收', '庫存', '班表']);
+    // 多開進貨：跟正職、店長同一種排法
+    await _pump(tester, Role.parttime, perms: const {'purchases': true});
+    expect(_tabs(tester), ['交接', '訂位', '進貨與庫存', '班表']);
+    // 自訂身分照舊
+    await _pump(tester, Role.parttime, saas: false, perms: const {'docs': false}, label: '外場');
+    expect(_tabs(tester), ['交接', '訂位', '庫存', '班表']);
+  });
+
+  testWidgets('店長只關了薪資：帳務分頁還在，月結廠商照樣要他核對，薪資那張只寫由老闆處理', (tester) async {
+    for (final saas in [true, false]) {
+      await _pump(tester, Role.manager, saas: saas, perms: const {'payroll': false});
+      expect(_tabs(tester), ['總覽', '訂位', '營收', '帳務', '進貨與庫存', '班表']);
+      await _tapTab(tester, '帳務');
+      expect(find.byKey(const Key('ledger-vendor')), findsOneWidget);
+      expect(find.text('這家店的薪資由老闆處理'), findsOneWidget);
+      expect(find.byKey(const Key('ledger-open-payroll')), findsNothing);
+      // 進貨也關掉：沒有東西可以看，就不放
+      await _pump(tester, Role.manager, saas: saas, perms: const {'payroll': false, 'purchases': false});
+      expect(_tabs(tester), isNot(contains('帳務')));
+    }
   });
 
   testWidgets('點「月結廠商請重新核對」的通知（ops 0342）：切到帳務那個月，已經在帳務也會換月份', (tester) async {

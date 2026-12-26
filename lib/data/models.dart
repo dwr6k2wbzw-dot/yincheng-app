@@ -46,8 +46,8 @@ class Membership {
   final Role role;
   final String displayName;
 
-  /// 老闆調過的權限開關（ops 0275）：只記跟身分預設不一樣的那幾塊；空的＝照身分（兩家店原本的樣子）
-  final Map<String, bool> perms;
+  /// 權限開關（ops 0275）：只記跟身分原本不一樣的那幾塊；空的＝照身分（兩家店原本的樣子）
+  final Perms perms;
 
   /// 自訂成員的稱呼（例如「會計」）；沒有就照身分
   final String? label;
@@ -83,15 +83,13 @@ class Membership {
   }
 }
 
-/// 看得到全店營收、成本率、進貨單價（ops 0209，第四份報告 Q09）：老闆、店長一律；正職要這家店的開關打開。
-/// 兩家店（不是公版）的開關一律算打開。老闆替這個人單獨打開營收或進貨（ops 0275）也算，
-/// 只在打開的那一塊算（[area] 是 null＝營收或進貨有一個打開就算；跟資料庫 my_money_store_ids、money_ok 一樣）
-bool canSeeMoneyFor(Membership m, {required bool staffMoney, required bool saas, String? area}) =>
-    m.isManager ||
-    (m.role == Role.staff &&
-        (!saas ||
-            staffMoney ||
-            (area == null ? (m.perms['revenue'] == true || m.perms['purchases'] == true) : m.perms[area] == true)));
+/// 看得到全店營收、成本率、進貨單價（ops 0209，第四份報告 Q09）：老闆、店長一律；正職照他自己的開關（ops 0275；
+/// 0377 起可以單獨設成只看昨天和今天），沒有就照這家店的開關（兩家店一律算打開）。
+/// [area] 是 null＝營收或進貨有一個看得到就算；跟資料庫 my_money_store_ids、money_ok 一樣
+bool canSeeMoneyFor(Membership m, {required bool staffMoney, required bool saas, String? area}) {
+  bool ok(String a) => m.perms.containsKey(a) ? m.perms[a] == true : (!saas || staffMoney);
+  return m.isManager || (m.role == Role.staff && (area == null ? ok('revenue') || ok('purchases') : ok(area)));
+}
 
 class MonthlySummary {
   final DateTime month;
@@ -1311,9 +1309,16 @@ class MemberInfo {
   final String email;
 
   /// 權限開關（ops 0275 member_perm_list；舊的 store_member_list 沒有＝照身分）：
-  /// [perms] 老闆調過的那幾塊、[effective] 11 塊現在實際開著還是關著（null＝資料庫還沒更新）
-  final Map<String, bool> perms;
+  /// [perms] 存在資料庫的那幾塊、[effective] 11 塊現在實際開著還是關著（null＝資料庫還沒更新）
+  final Perms perms;
   final Map<String, bool>? effective;
+
+  /// 11 塊現在的樣子、這家店他這個身分的預設（ops 0377；null＝資料庫還沒更新）
+  final Perms? state, base;
+
+  /// 跟預設不一樣的那幾塊＝老闆替他單獨調過的
+  Perms get adjustedPerms => state == null || base == null ? perms : permDiff(state!, base!);
+  Set<String> get adjusted => adjustedPerms.keys.toSet();
   final String? label;
   final bool kiosk; // 店裡打卡平板的公用帳號：只能打卡，不調權限
   MemberInfo(
@@ -1324,6 +1329,8 @@ class MemberInfo {
       required this.email,
       this.perms = const {},
       this.effective,
+      this.state,
+      this.base,
       this.label,
       this.kiosk = false});
   factory MemberInfo.fromRow(Map<String, dynamic> r) => MemberInfo(
@@ -1333,7 +1340,9 @@ class MemberInfo {
         active: r['active'] as bool? ?? true,
         email: r['email'] as String? ?? '',
         perms: parsePerms(r['perms']),
-        effective: r.containsKey('effective') ? parsePerms(r['effective']) : null,
+        effective: r['effective'] is Map ? {for (final e in parsePerms(r['effective']).entries) e.key: e.value == true} : null,
+        state: r['state'] is Map ? parsePerms(r['state']) : null,
+        base: r['base'] is Map ? parsePerms(r['base']) : null,
         label: r['label'] as String?,
         kiosk: r['kiosk'] == true,
       );
@@ -1341,14 +1350,16 @@ class MemberInfo {
   /// 名單上顯示的身分：自訂成員顯示稱呼（例如「會計」）
   String get roleText => label ?? roleLabel(role);
 
-  MemberInfo withPerms(Map<String, bool> p, Map<String, bool>? eff, String? lbl) => MemberInfo(
+  MemberInfo withPerms(Perms p, String? lbl, {Perms? state, Perms? base}) => MemberInfo(
       userId: userId,
       displayName: displayName,
       role: role,
       active: active,
       email: email,
       perms: p,
-      effective: eff ?? effective,
+      effective: state == null ? effective : {for (final e in state.entries) e.key: e.value == true},
+      state: state ?? this.state,
+      base: base ?? this.base,
       label: lbl,
       kiosk: kiosk);
 }
@@ -1369,8 +1380,8 @@ class MemberInvite {
   /// 自訂成員的邀請（ops 0275）：稱呼，例如「會計」
   final String? label;
 
-  /// 自訂成員的邀請（ops 0275）：調過的開關；重發時照樣帶過去
-  final Map<String, bool> perms;
+  /// 這張邀請的開關（ops 0275；0377 起一般身分的也有）：跟身分原本不一樣的那幾塊；重發時照樣帶過去
+  final Perms perms;
   MemberInvite(
       {required this.id,
       required this.displayName,
@@ -1384,6 +1395,18 @@ class MemberInvite {
       this.label,
       this.perms = const {}});
   bool get expired => expiresAt.isBefore(DateTime.now());
+  MemberInvite withPerms(Perms p) => MemberInvite(
+      id: id,
+      displayName: displayName,
+      role: role,
+      createdAt: createdAt,
+      expiresAt: expiresAt,
+      invitedBy: invitedBy,
+      kiosk: kiosk,
+      shiftMode: shiftMode,
+      shiftPersonId: shiftPersonId,
+      label: label,
+      perms: p);
   factory MemberInvite.fromRow(Map<String, dynamic> r) => MemberInvite(
         id: r['id'] as String,
         displayName: r['display_name'] as String? ?? '',
@@ -1395,10 +1418,7 @@ class MemberInvite {
         shiftMode: r['shift_mode'] as String?,
         shiftPersonId: r['shift_person_id'] as String?,
         label: r['label'] as String?,
-        perms: {
-          for (final e in ((r['perms'] as Map?) ?? const {}).entries)
-            if (e.value is bool) e.key as String: e.value as bool
-        });
+        perms: parsePerms(r['perms']));
 }
 
 /// 廠商銷貨單（小城外：掃描單據整理；只是明細參考，不影響成本率）

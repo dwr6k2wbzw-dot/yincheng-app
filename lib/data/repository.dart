@@ -18,6 +18,7 @@ import 'line_bind.dart';
 import 'models.dart';
 import 'month_lock.dart';
 import 'push_open.dart' show PushPref;
+import 'role_defaults.dart';
 import 'staff_add.dart';
 import 'schedule_publish.dart';
 import 'store_hours.dart';
@@ -60,6 +61,7 @@ export 'employer_ins.dart';
 export 'guest_deposit.dart';
 export 'cloud_links.dart';
 export 'platform_wish.dart';
+export 'role_defaults.dart';
 export 'reservation_models.dart';
 export 'revenue_import.dart';
 export 'shift_planner.dart';
@@ -284,8 +286,9 @@ abstract class Repository {
   /// 邀請時一起決定班表（ops 0204，修改清單 #30）：mode＝new 加入後新增到班表（預設）／person 對到班表上
   /// 已經有、還沒對應帳號的 [personId]（只能一家店）／none 不排班。用碼加入就自動對應、直接生效
   /// [managerPayroll]：邀請店長時老闆選的「看得到大家的薪水」（ops 0363，只有老闆能帶）；null＝照這家店的預設
+  /// [perms]：老闆替這個人單獨調的開關（ops 0377，只有老闆能帶）；沒給的那幾塊、null＝照這家店這個身分的預設
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
-      {String mode = 'new', String? personId, bool? managerPayroll});
+      {String mode = 'new', String? personId, bool? managerPayroll, Perms? perms});
 
   /// 新增員工一次搞定（ops 0252）：每家店建立一個人（排班／只來支援）、連成同一個人、
   /// 產生一組各店通用的打卡密碼（pin: true）、要 App 帳號（role 有給）就產生邀請碼（他加入自動對上）
@@ -296,17 +299,24 @@ abstract class Repository {
       List<String> support = const [],
       Role? role,
       bool pin = true,
-      bool? managerPayroll});
+      bool? managerPayroll,
+      Perms? perms});
   Future<List<MemberInfo>> storeMembers(String storeId);
 
-  /// 調一位成員的權限開關（ops 0275，只有老闆）：[perms] 給 11 塊裡要調的（跟身分預設一樣的會被拿掉），
-  /// 空的＝全部恢復成身分預設；[label] 稱呼（例如「會計」），null＝不用稱呼。回傳 11 塊現在開著還是關著
-  /// [expect]＝打開畫面時讀到的開關（資料庫只存跟預設不一樣的）；中間被別台改過就不存（ops 0304，GPT CR-DB-04）
-  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms,
-      {String? label, Map<String, bool>? expect});
+  /// 每個身分的預設權限（ops 0377，老闆、店長看得到）：兼職、正職、店長。null＝資料庫還沒更新
+  Future<List<RoleDefault>?> roleDefaults(String storeId);
+
+  /// 改一個身分的預設（只有老闆）：[perms] 沒給的那幾塊不動；[everyone]＝現在這個身分的人、還沒加入的邀請一起改
+  /// （單獨調過的那幾塊不動）；[expect]＝打開畫面時看到的，中間被別台改過就丟 [StaleWrite]。回傳新的預設（11 塊）
+  Future<Perms> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect});
+
+  /// 調一位成員的權限開關（ops 0275，只有老闆）：[perms] 給 11 塊裡要調的，沒給的＝這個身分原本的樣子；
+  /// null＝恢復成這家店這個身分的預設（ops 0377）；[label] 稱呼（例如「會計」），null＝不用稱呼。回傳 11 塊現在開著還是關著
+  /// [expect]＝打開畫面時讀到的開關（資料庫只存跟原本不一樣的）；中間被別台改過就不存（ops 0304，GPT CR-DB-04）
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Perms? perms, {String? label, Perms? expect});
 
   /// 自訂成員的邀請碼（ops 0275，只有老闆）：身分是兼職，看得到什麼照 [perms]；[label] 必填（最多 12 個字）
-  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
+  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Perms perms,
       {String mode = 'none', String? personId});
   Future<List<MemberInvite>> openInvites(String storeId);
   Future<void> revokeInvite(String inviteId);
@@ -919,10 +929,8 @@ abstract class Repository {
   /// 清除（透過這個帳號綁的群組一起拿掉）
   Future<void> clearStoreLine(String storeId);
   /// 正職看不看得到全店營收、進貨成本率、進貨單價（ops 0209，第四份報告 Q09）：兩家店一律 true；
-  /// 公版的店預設 false，老闆可以打開。資料庫還沒更新時回 true（照舊）
+  /// 公版的店預設 false，老闆把正職的預設改成營收、進貨都看得到就是 true（[setRoleDefault]）。資料庫還沒更新時回 true（照舊）
   Future<bool> staffMoneyVisible(String storeId);
-  /// 只有老闆、只有公版的店
-  Future<void> setStaffMoneyVisible(String storeId, bool on);
 
   /// 營業時間與公休（ops 0215，公版）：同店成員都看得到；null＝資料庫還沒有 0215（畫面不顯示）
   Future<StoreHours?> storeHours(String storeId);
