@@ -24,6 +24,9 @@ class RolePick {
   String? preset;
   Perms? _customState;
 
+  /// 從之前那張邀請開始的是哪個身分（[startFrom]）
+  Role? _from;
+
   /// 每個身分的開關，從這家店的預設開始調；null＝還沒讀到、讀不到、資料庫還沒更新（照預設新增）
   RolePermsDraft? draft;
   Object? error;
@@ -56,7 +59,7 @@ class RolePick {
 
   /// 重新邀請還沒加入的人：從之前那張的身分、開關開始，不會默默換回預設、多給他（GPT 複驗 RP26B）
   void startFrom(MemberInvite old) {
-    role = old.role;
+    role = _from = old.role;
     custom = old.label != null;
     final d = draft?.defaultOf(old.role);
     if (custom) label.text = old.label!;
@@ -129,7 +132,11 @@ class RolePicker extends StatelessWidget {
     final pos = posStoreOf(context);
     final d = pick.draft?.defaultOf(pick.role);
     if (d == null) return roleHint(pick.role, pos: pos);
-    if (_owner && !manyStores) return '先照這家店${roleLabel(pick.role)}的預設，直接按開關可以只替他調。';
+    if (_owner && !manyStores) {
+      return pick._from == pick.role && pick.draft!.changed(pick.role).isNotEmpty
+          ? '先照之前那張邀請，直接按開關可以再調。'
+          : '先照這家店${roleLabel(pick.role)}的預設，直接按開關可以只替他調。';
+    }
     return '打卡、看自己的班表和薪資單；${permStateLine(d.base, pos: pos)}${_owner ? '' : '。這是老闆設的，只有老闆能調'}';
   }
 

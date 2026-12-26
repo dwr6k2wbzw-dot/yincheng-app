@@ -117,11 +117,11 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   Future<_File?> _ledgerFile() async {
     final repo = AppScope.of(context).repo, sid = _m.storeId, now = bizMonth();
     final all = [for (var i = 23; i >= 0; i--) DateTime(now.year, now.month - i)];
-    final vendors = _vendors ? await repo.vendorContacts(sid) : const <VendorContact>[];
+    final vendors = _vendors ? await repo.vendorContacts(sid) : null; // null＝看不到，沒有那一頁
     final petty = _vendors ? await repo.pettyCash(sid, from: all.first) : null;
     if (!_owner) {
-      if (vendors.isEmpty && !(petty?.used ?? false)) return null;
-      return _File(ledgerXlsxName(_m.storeName), buildLedgerXlsx(vendors: vendors, petty: petty), '${vendors.length} 家廠商');
+      if ((vendors?.isEmpty ?? true) && !(petty?.used ?? false)) return null;
+      return _File(ledgerXlsxName(_m.storeName), buildLedgerXlsx(vendors: vendors, petty: petty), '${vendors?.length ?? 0} 家廠商');
     }
     final r = await Future.wait<dynamic>([repo.firstBooksMonth(sid), repo.recurringExpenseItems(sid), repo.plAccounts(sid)]);
     // 還沒開始用的月份不列（每月固定支出沒寫從哪個月開始的，會往前列到很久以前）
@@ -135,7 +135,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     }
     // 待匯款自己看 24 個月：手動加的款項可能比第一筆營收、進貨還早（Codex P2）
     final payables = await repo.payablesExport(sid, all.first, now);
-    if (months.isEmpty && payables.isEmpty && vendors.isEmpty && !(petty?.used ?? false)) return null;
+    if (months.isEmpty && payables.isEmpty && (vendors?.isEmpty ?? true) && !(petty?.used ?? false)) return null;
     return _File(
         ledgerXlsxName(_m.storeName),
         buildLedgerXlsx(

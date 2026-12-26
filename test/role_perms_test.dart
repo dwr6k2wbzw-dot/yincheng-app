@@ -612,11 +612,16 @@ void main() {
     test('關掉營收、進貨的店長問小燈：不會照樣說出數字', () async {
       await setDefault(Role.manager, {'revenue': false, 'purchases': false, 'reservations': false});
       await login('manager');
-      for (final q in ['本月營業額多少', '這個月賺多少', '成本率多少', '明天幾組訂位']) {
-        final a = (await repo.askAssistant('yc', q, const [])).answer;
-        expect(a, contains('看不到'), reason: q);
-        expect(a, isNot(matches(RegExp(r'\d,\d{3}|\d+ ?[組元%]'))), reason: '$q → $a');
+      // help：掌燈的小燈帶著說明書，原本先照說明回成怎麼操作（GPT 複驗第三輪）
+      for (final help in [null, '說明']) {
+        for (final q in ['本月營業額多少', '這個月賺多少', '成本率多少', '明天幾組訂位']) {
+          final a = (await repo.askAssistant('yc', q, const [], help: help)).answer;
+          expect(a, contains('看不到'), reason: '$q（$help）');
+          expect(a, isNot(matches(RegExp(r'\d,\d{3}|\d+ ?[組元%]'))), reason: '$q → $a');
+        }
       }
+      // 沒關掉的、問怎麼用的，照舊照說明回答
+      expect((await repo.askAssistant('yc', '怎麼邀請同事加入', const [], help: '說明')).answer, isNot(contains('看不到')));
       // 報價單看得到（文件庫），上次實際進貨多少不說
       expect((await repo.askAssistant('yc', '報價哪家的 gin 便宜', const [])).answer, allOf(contains('990'), isNot(contains('1,080'))));
     });

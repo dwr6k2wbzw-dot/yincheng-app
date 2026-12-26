@@ -215,7 +215,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'staff',
                 Icons.badge_outlined,
                 '員工',
-                '新增員工、App 帳號、打卡密碼、時薪月薪',
+                '新增員工、App 帳號、打卡密碼${_owner ? '、薪資、權限' : ''}', // 店長不一定看得到薪資，權限只有老闆能調
                 () => _push(StaffScreen(membership: m.inArea('staff')!))
               ),
             if (may('schedule') && features.schedule)

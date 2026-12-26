@@ -5,7 +5,9 @@ library;
 
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
 
+import 'package:excel/excel.dart' show Excel;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -545,6 +547,10 @@ void main() {
       expect(find.byType(InviteScreen), findsOneWidget);
       expect(find.textContaining('之前那組馬上不能用'), findsOneWidget);
       expect(tester.widget<ChoiceChip>(_k('invite-role-staff')).selected, isTrue, reason: '從之前那張的身分開始，不是班表上的兼職');
+      expect(find.textContaining('先照之前那張邀請'), findsOneWidget);
+      await _tap(tester, _k('invite-role-manager'));
+      expect(find.textContaining('先照這家店店長的預設'), findsOneWidget, reason: '換一個身分就是照預設');
+      await _tap(tester, _k('invite-role-staff'));
       expect((_sw(tester, 'payroll').value, _sw(tester, 'stock').value), (true, false), reason: '之前替他調的還在，不會默默換回預設');
       await _tap(tester, _k('perm-switch-payroll'));
       await _tap(tester, find.text('產生邀請碼'));
@@ -610,10 +616,12 @@ void main() {
 
   group('匯出資料：看得到什麼就匯出什麼（GPT 複驗 RP26B）', () {
     final files = <String>[];
+    late Uint8List bytesOf;
     setUp(() {
       files.clear();
       JSPromise<JSString> save(JSUint8Array bytes, JSString name, JSString mime) {
         files.add(name.toDart);
+        bytesOf = bytes.toDart;
         return Future<JSString>.value('downloaded'.toJS).toJS;
       }
 
@@ -646,6 +654,7 @@ void main() {
       await _tap(tester, find.text('支出、待匯款'), 40);
       expect(files, hasLength(1));
       expect(find.textContaining('匯出失敗'), findsNothing);
+      expect(Excel.decodeBytes(bytesOf).tables.keys, ['支出', '待匯款'], reason: '看不到的廠商資料不留一頁空的');
     });
 
     testWidgets('「進貨與成本」關掉的店長：沒有廠商資料，品項那一份不寫進貨單價；全部打包沒有讀取失敗', (tester) async {
@@ -679,6 +688,7 @@ void main() {
             membership: Membership(storeId: 'yc', storeName: '範例店', role: Role.manager, displayName: '示範', perms: perms)),
         role: Role.manager);
     await open(const {});
+    expect(find.text('新增員工、App 帳號、打卡密碼'), findsOneWidget, reason: '不寫薪資：店長不一定看得到');
     for (final t in rows.values.expand((x) => x)) {
       expect(find.text(t), findsOneWidget, reason: '都沒關：$t');
     }

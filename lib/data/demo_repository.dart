@@ -12297,6 +12297,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @visibleForTesting
   DateTime Function() assistantToday = bizToday;
 
+  static const _shutOut = '你看不到';
+
   /// 照這家店自己的資料回答（不認得的問法回 null）
   Future<DocAnswer?> _ownAssistant(String storeId, String q) async {
     DocSource data(String t) => DocSource(kind: 'data', title: t);
@@ -12307,7 +12309,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 沒開給他看的那一塊不回數字（正式版的小燈用他自己的身分查，讀不到）
     DocAnswer? shut(Map<String, String> areas) {
       final no = [for (final e in areas.entries) if (!_can(e.key, storeId)) e.value];
-      return no.isEmpty ? null : DocAnswer('你看不到${no.join('、')}，這一題沒辦法回答。要看的話，請老闆打開權限。', const []);
+      return no.isEmpty ? null : DocAnswer('$_shutOut${no.join('、')}，這一題沒辦法回答。要看的話，請老闆打開權限。', const []);
     }
     // 重測 12/10：問「這個月賺多少」「誰工時最高」原本回營業額、這週班表
     if (has(['賺多少', '淨利', '賺錢', '利潤', '損益', '賺了'])) {
@@ -12558,15 +12560,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         }
       }
     }
-    // 公版：問「怎麼用 App」照說明回答（示範版只認得常見問題的問法）
-    if (help != null) {
+    final q = question.toLowerCase();
+    // 範例酒吧也照範例資料算（三份報告 2026-12-04：12 月問「這個月」卻回 11 月的固定答案）
+    final own = await _ownAssistant(storeId, q);
+    // 公版：問「怎麼用 App」照說明回答（示範版只認得常見問題的問法）。沒開給他看的那一塊先講明看不到，不要回成怎麼操作（GPT 複驗第三輪）
+    if (help != null && !(own?.answer.startsWith(_shutOut) ?? false)) {
       final w = question.replaceAll(RegExp(r'[？?。！!，,\s]+'), ' ').trim();
       final f = w.isEmpty ? null : searchFaq(w, community: AppConfig.selfSignup).firstOrNull;
       if (f != null) return DocAnswer(f.$2, const [], demoLabel: '示範版・照說明回答');
     }
-    final q = question.toLowerCase();
-    // 範例酒吧也照範例資料算（三份報告 2026-12-04：12 月問「這個月」卻回 11 月的固定答案）
-    final own = await _ownAssistant(storeId, q);
     if (own != null) {
       return DocAnswer(own.answer, own.sources,
           demoLabel: isSampleStore(storeId) ? '示範版・照範例資料算' : '示範版・照這家店登記的資料算');
