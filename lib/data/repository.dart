@@ -9,6 +9,7 @@ import 'attendance_setup.dart';
 import 'kiosk_pair.dart';
 import 'change_request_models.dart';
 import 'booking_profile.dart';
+import 'home_icon_settings.dart';
 import 'pos.dart';
 import 'pos_menu_photo.dart';
 import 'pos_preset.dart';
@@ -804,6 +805,10 @@ abstract class Repository {
   // 訂位頁的樣子（ops 0135／0145；老闆、店長能改，0374）
   /// 這家店的訂位頁資料；還沒建立過＝null
   Future<BookingProfile?> bookingProfile(String storeId);
+
+  Uint8List? localBookingAsset(String? path);
+  Future<HomeIconSettings> homeIconSettings(String storeId);
+  Future<HomeIconSettings> saveHomeIcon(String storeId, {String? logoUrl, String? background, required String? version});
   // 開店精靈（ops 0155，公版）：新店建第一份訂位設定、看開店設定做到哪
   Future<OnboardingStatus> onboardingStatus(String storeId);
   /// 建好回訂位網址代號；這家店已經有訂位設定、代號有人用了、格式不對都會丟錯（訊息開頭 ONBOARD_…）

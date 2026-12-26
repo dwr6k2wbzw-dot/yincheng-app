@@ -168,19 +168,22 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   Future<void> _toggle(PayableItem it, bool paid) async {
     if (_busy.contains(it.key)) return;
-    setState(() {
-      _busy.add(it.key);
-      _items = [
-        for (final i in _items!)
-          if (i.key == it.key)
-            i.copyWith(paid: paid, paidAmount: it.amount)
-          else
-            i,
-      ];
-    });
+    final month = _month, sid = _sid, loadId = _loadId;
+    setState(() => _busy.add(it.key));
     try {
-      final month = _month;
-      await _repo.payableMark(_sid, month, it.key, paid, seen: it);
+      // 列入待匯後仍可能改班。核對完才顯示已匯，取消或核對失敗都不動原本實付紀錄。
+      if (paid && it.kind == 'salary') {
+        bool current() => loadId == _loadId && sid == _sid && month == _month && _seesPayroll;
+        if (!await confirmSalaryListing(context, widget.membership, month, isCurrent: current, markPaid: it)) return;
+        if (!mounted || !current()) return;
+      }
+      setState(() {
+        _items = [
+          for (final i in _items!)
+            if (i.key == it.key) i.copyWith(paid: paid, paidAmount: it.amount) else i,
+        ];
+      });
+      await _repo.payableMark(sid, month, it.key, paid, seen: it);
       // 取消已付時若原單有變動，該筆要先移回待確認，不能直接用舊版再勾。
       if (mounted && _month == month &&
           (it.checkVersion != null || (_items?.every((i) => i.settled) ?? false))) {
@@ -438,29 +441,12 @@ class _PayablesScreenState extends State<PayablesScreen> {
   Future<void> _setSalary(bool on) async {
     // 一開始就固定是哪個月：問的時候切了月份，也只會校對按下去那個月（GPT CR-AC-17）
     final month = _month, sid = _sid;
-    // 薪資還是草稿就打開：先問一句（第二輪實測 8）
-    if (on) {
-      if (!_seesPayroll || !_busy.add('confirm-salary')) return;
-      final loadId = _loadId;
-      bool current() => loadId == _loadId && sid == _sid && month == _month && _seesPayroll;
-      try {
-        String? status;
-        try {
-          status = (await _repo.payrollReport(sid, month)).status;
-        } catch (_) {
-          if (mounted && current()) showMessage(context, '薪資狀態讀取失敗，請重試', error: true);
-          return;
-        }
-        if (!mounted || !current()) return;
-        final w = salaryConfirmWarning(status, month.month);
-        if (w != null && !await askSalaryConfirm(context, w)) return;
-        if (!mounted || !current()) return;
-      } finally {
-        _busy.remove('confirm-salary');
-      }
-    }
-    if (month != _month || sid != _sid) return;
+    if (!_seesPayroll || !_busy.add('confirm-salary')) return;
+    final loadId = _loadId;
+    bool current() => loadId == _loadId && sid == _sid && month == _month && _seesPayroll;
     try {
+      if (on && !await confirmSalaryListing(context, widget.membership, month, isCurrent: current)) return;
+      if (!mounted || !current()) return;
       await _repo.setPayableConfirm(sid, month, 'salary', on);
       if (!mounted) return;
       showMessage(context, on ? '${month.month} 月已帶進待匯款' : '${month.month} 月已拿出待匯款', top: true);
@@ -470,6 +456,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
       final stale = staleWriteOf(e);
       showMessage(context, stale?.message ?? friendlyError(e), error: true);
       if (stale != null) await _load();
+    } finally {
+      _busy.remove('confirm-salary');
     }
   }
 

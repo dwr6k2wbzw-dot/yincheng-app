@@ -9,6 +9,7 @@ import 'data/pending_invite.dart';
 import 'data/invite_link.dart' show normalizeInviteCode;
 import 'data/models.dart';
 import 'data/push_open.dart';
+import 'data/home_icon_settings.dart';
 import 'data/repository.dart';
 import 'data/store_owner.dart';
 import 'data/subscription.dart';
@@ -16,6 +17,7 @@ import 'data/community.dart';
 import 'data/open_api.dart';
 import 'data/pos.dart' show posFullKey;
 import 'services/load_timing.dart';
+import 'services/home_icon.dart';
 import 'services/push.dart' show listenPushOpen;
 import 'services/url_clean.dart' show dropPushOpenParams;
 import 'data/biz_cutoff.dart';
@@ -38,6 +40,7 @@ class AppState extends ChangeNotifier {
   final Repository repo;
 
   /// 點手機通知打開（網址 ?open=schedule&sid=…，修改清單 #56、ops 0212）：讀到店家清單就切到那家店的班表
+  String? _homeStore = AppConfig.selfSignup ? Uri.base.queryParameters['homeStore'] : null;
   String? _pushOpen = AppConfig.selfSignup ? pushOpenStore(Uri.base) : null;
   String _pushOpenTab = pushOpenTab(Uri.base);
 
@@ -71,6 +74,10 @@ class AppState extends ChangeNotifier {
   /// 目前這家店；換店時營業日的換日時間跟著換（ops 0273）
   Membership? get current => _current;
   set current(Membership? m) {
+    // 登出、權限移除或此店已不存在時，立即清掉上一次安裝的名稱與圖示。
+    if (m == null && _current != null) {
+      syncHomeIcon(repo, null).ignore();
+    }
     _current = m;
     setBizCutoff(m == null ? null : bizCutoffOf(m.storeId));
   }
@@ -390,7 +397,9 @@ class AppState extends ChangeNotifier {
       try {
         lastId = (await SharedPreferences.getInstance()).getString('last_store_id');
       } catch (_) {}
-      current = cached.where((m) => m.storeId == lastId).firstOrNull ?? cached.first;
+      current = initialMembership(cached, shortcut: _homeStore, last: lastId);
+      // 快取可能還沒有新店，保留捷徑到正式清單回來。通知與手動切店優先。
+      if (current?.storeId == _homeStore || _pushOpen != null) _homeStore = null;
       markLoad('用上次的店家清單');
       _applyPushOpen();
       notifyListeners();
@@ -399,6 +408,10 @@ class AppState extends ChangeNotifier {
         final fresh = await repo.myMemberships();
         if (seq == _roleSeq) {
           _applyRoles(fresh);
+          if (_homeStore != null) {
+            current = initialMembership(fresh, shortcut: _homeStore, last: current?.storeId);
+            _homeStore = null;
+          }
           markLoad('讀到帳號與店家');
           _applyPushOpen();
           notifyListeners();
@@ -429,8 +442,8 @@ class AppState extends ChangeNotifier {
       try {
         lastId = (await SharedPreferences.getInstance()).getString('last_store_id');
       } catch (_) {}
-      current = memberships.where((m) => m.storeId == lastId).firstOrNull ??
-          (memberships.isNotEmpty ? memberships.first : null);
+      current = initialMembership(memberships, shortcut: _homeStore, last: lastId);
+      _homeStore = null;
       _applyPushOpen();
     } catch (e) {
       error = friendlyError(e);
@@ -505,6 +518,7 @@ class AppState extends ChangeNotifier {
     final keep = fresh.where((m) => m.storeId == current?.storeId).firstOrNull;
     // 老闆在別台調了這個人的權限開關或稱呼（身分沒變）也要換，分頁才會跟著開關走（Codex 2026-12-16）
     if (keep == null ||
+        keep.storeName != current?.storeName ||
         keep.role != current?.role ||
         keep.label != current?.label ||
         !mapEquals(keep.perms, current?.perms)) {
@@ -575,6 +589,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> switchStore(Membership m) async {
+    _homeStore = null;
     current = m;
     sub = SubscriptionStatus.none;
     community = CommunityStatus.hidden;
@@ -594,6 +609,7 @@ class AppState extends ChangeNotifier {
   }
 
   void clear() {
+    _homeStore = null;
     memberships = [];
     rolesConfirmed = false;
     _roleSeq++;

@@ -469,18 +469,15 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
 
   bool _confirming = false;
 
-  Future<void> _setSalary(DateTime month, bool on, {String? payrollStatus}) async {
-    if (_confirming) return;
-    final sid = _sid;
-    if (on) {
-      final w = salaryConfirmWarning(payrollStatus, month.month);
-      if (w != null && !await askSalaryConfirm(context, w)) return;
-      if (!mounted) return;
-    }
-    if (_sid != sid || month != _month) return;
+  Future<void> _setSalary(_LedgerData d, bool on) async {
+    final pm = _pm, month = d.month, generation = _generation;
+    bool current() => generation == _generation && month == _month && d.access == _access;
+    if (_confirming || pm == null || pm.storeId != _sid || !current()) return;
     setState(() => _confirming = true);
     try {
-      await _repo.setPayableConfirm(_sid, month, 'salary', on);
+      if (on && !await confirmSalaryListing(context, pm, month, isCurrent: current)) return;
+      if (!mounted || !current()) return;
+      await _repo.setPayableConfirm(pm.storeId, month, 'salary', on);
       if (!mounted) return;
       showMessage(context, on ? '${month.month} 月薪資已列入待匯款' : '${month.month} 月薪資已移出待匯款', top: true);
     } catch (e) {
@@ -812,7 +809,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
       key: const Key('ledger-confirm-salary'),
       contentPadding: EdgeInsets.zero,
       value: on,
-      onChanged: _confirming || d.month != _month ? null : (v) => _setSalary(d.month, v, payrollStatus: d.payroll?.status),
+      onChanged: _confirming || d.month != _month ? null : (v) => _setSalary(d, v),
       title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(salaryListingHint(on),
           style: TextStyle(color: on ? AppColors.good : AppColors.muted, fontSize: AppType.small)),

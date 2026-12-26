@@ -19,7 +19,10 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/payables.dart';
 import 'package:yincheng_ops/data/payroll.dart';
+import 'package:yincheng_ops/screens/payables_screen.dart';
+import 'package:yincheng_ops/screens/store_ledger_screen.dart';
 import 'package:yincheng_ops/screens/payroll_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/format.dart';
@@ -161,6 +164,64 @@ class _ReviewRepo extends _ScheduleRepo {
   }
 }
 
+/// 只記錄是否列入待匯，原有手動調整和扣項不能在核對時被寫回。
+class _ListingRepo extends _ReviewRepo {
+  double? manual;
+  bool offline = false;
+  bool publishedMonth = false;
+  bool noDraft = false, emptyEstimate = false, newStaff = false, listed = false;
+  double cashPaid = 0;
+  final marks = <(String, bool, double?)>[];
+  final writes = <(String, DateTime, String, bool)>[];
+  double get gross => (manual ?? 52.5) * 200 - 449;
+
+  @override
+  Future<PayrollReport> payrollReport(String storeId, DateTime month) async =>
+      noDraft ? const PayrollReport() : PayrollReport(status: publishedMonth ? 'published' : 'draft', people: 1, total: gross, complete: true);
+
+  @override
+  Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month) async => [
+    PayrollRow(personId: 'qa-a', name: '甲', payType: 'hourly', baseAmount: 200, updatedAtRaw: entryVersion,
+        editable: true, autoHours: 52.5, hoursOverride: manual, hours: manual ?? 52.5,
+        scheduleBased: true, gross: gross, deduction: 449, extras: PayExtras(cashPaid: cashPaid)),
+  ];
+
+  @override
+  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async {
+    if (offline) throw StateError('無法讀取主班表');
+    if (emptyEstimate) return const PayrollEstimate([]);
+    return PayrollEstimate([
+      // 結束的月份 hours 可能沿用舊草稿，只能用 schedHours 比。
+      PayrollEstimateRow(personId: 'qa-a', name: '甲', payType: 'hourly', rate: 200,
+          basis: 'payroll', hours: 52.5, schedHours: scheduled),
+      if (newStaff) const PayrollEstimateRow(personId: 'qa-b', name: '甲', payType: 'hourly', rate: 220, schedHours: 8),
+    ]);
+  }
+
+  @override
+  Future<List<Purchase>> billPurchases(String storeId, DateTime month) async => const [];
+
+  @override
+  Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async => [
+    if (listed) PayableItem(key: 'pay:qa-a', kind: 'salary', name: '甲', amount: gross - cashPaid,
+        dueDate: DateTime(month.year, month.month + 1, 5)),
+  ];
+
+  @override
+  Future<void> payableMark(String storeId, DateTime month, String key, bool paid, {PayableItem? seen}) async {
+    marks.add((key, paid, seen?.amount));
+  }
+
+  @override
+  Future<Set<String>> payableConfirms(String storeId, DateTime month) async =>
+      {if (listed || (writes.isNotEmpty && writes.last.$4)) 'salary'};
+
+  @override
+  Future<void> setPayableConfirm(String storeId, DateTime month, String kind, bool on) async {
+    writes.add((storeId, month, kind, on));
+  }
+}
+
 void registerPayrollScheduleScreenTests() {
   group('薪資依班表帶入（手機）', () {
     const action = '照班表自動帶入薪資';
@@ -198,6 +259,149 @@ void registerPayrollScheduleScreenTests() {
       await tester.pumpAndSettle();
       expect(find.text(note), findsNothing);
       expect(repo.calls, isEmpty);
+    });
+
+    const toggle = Key('payable-confirm-salary');
+    final payables = PayablesScreen(membership: owner, openSalary: true, initialMonth: month);
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    for (final ledger in [false, true]) {
+      testWidgets('${ledger ? "帳務" : "待匯款"}開關重讀主班表，取消不列入、不更新草稿', (tester) async {
+        final repo = _ListingRepo()..scheduled = 52.5;
+        await show(tester, repo, ledger ? Scaffold(body: StoreLedgerScreen(membership: owner)) : payables);
+        repo.scheduled = 51.5;
+        await tap(tester, find.byKey(ledger ? const Key('ledger-confirm-salary') : toggle));
+        expect(find.textContaining('甲　班表帶入 52.5 → 主班表 51.5 小時'), findsOneWidget);
+        expect(find.textContaining(r'實發 $10,051 → 預計 $9,851'), findsOneWidget);
+        expect(find.text(r'實發預計減少 $200'), findsOneWidget);
+        expect(find.byKey(const Key('salary-confirm-go')), findsNothing);
+        await tap(tester, find.widgetWithText(TextButton, '取消'));
+        expect(repo.writes, isEmpty);
+        expect(repo.calls, isEmpty);
+        expect(repo.published, 0);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('明確保留手動工時，再次確認才列入指定店月，移出時不必重帶', (tester) async {
+      final repo = _ListingRepo()..manual = 50;
+      await show(tester, repo, payables);
+      await tap(tester, find.byKey(toggle));
+      expect(find.textContaining('保留手動調整的 50 小時'), findsOneWidget);
+      expect(find.textContaining(r'實發 $9,551 → 預計 $9,551'), findsOneWidget);
+      await tap(tester, find.text('保留目前草稿，繼續確認'));
+      expect(find.textContaining('已選擇保留目前草稿'), findsOneWidget);
+      expect(repo.writes, isEmpty);
+      await tap(tester, find.byKey(const Key('salary-confirm-go')));
+      expect(repo.writes, [(owner.storeId, month, 'salary', true)]);
+      repo.offline = true;
+      await tap(tester, find.byKey(toggle));
+      expect(repo.writes.last, (owner.storeId, month, 'salary', false));
+      expect(repo.calls, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('沒有薪資草稿不能預先開啟待匯，空預估也不能當作沒有變動', (tester) async {
+      final repo = _ListingRepo()..noDraft = true;
+      await show(tester, repo, payables);
+      await tap(tester, find.byKey(toggle));
+      expect(find.byKey(const Key('salary-confirm-go')), findsNothing);
+      expect(find.textContaining('請先到「薪資」建立並核對草稿'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      repo..noDraft = false..emptyEstimate = true;
+      await tap(tester, find.byKey(toggle));
+      expect(find.textContaining('暫時無法核對主班表與薪資'), findsOneWidget);
+      expect(repo.writes, isEmpty);
+    });
+
+    testWidgets('同名新員工有薪率且已排班，但草稿漏列也要提醒', (tester) async {
+      final repo = _ListingRepo()..scheduled = 52.5..newStaff = true;
+      await show(tester, repo, payables);
+      await tap(tester, find.byKey(toggle));
+      expect(find.textContaining(r'甲　尚未帶入薪資草稿，時薪 $220，主班表 8 小時'), findsOneWidget);
+      expect(find.textContaining('更新後預計實發'), findsNothing);
+      await tap(tester, find.widgetWithText(TextButton, '取消'));
+      expect(repo.writes, isEmpty);
+    });
+
+    testWidgets('列入後又改班，勾已匯先核對，確認期間領現變了就停止', (tester) async {
+      final repo = _ListingRepo()..listed = true..cashPaid = 100..scheduled = 51.5;
+      await show(tester, repo, payables);
+      final check = find.byKey(const Key('payable-check-pay:qa-a'));
+      await tap(tester, check);
+      expect(find.textContaining('甲　班表帶入 52.5 → 主班表 51.5 小時'), findsOneWidget);
+      await tap(tester, find.widgetWithText(TextButton, '取消'));
+      expect(tester.widget<Checkbox>(check).value, isFalse);
+      await tap(tester, check);
+      await tap(tester, find.text('保留目前草稿，繼續確認'));
+      expect(find.textContaining(r'實際匯給甲 $9,951'), findsOneWidget);
+      repo.cashPaid = 200;
+      await tap(tester, find.text('確認已匯款'));
+      expect(find.textContaining('薪資草稿已變動'), findsOneWidget);
+      expect(repo.marks, isEmpty);
+      expect(repo.calls, isEmpty);
+      expect(tester.widget<Checkbox>(check).value, isFalse);
+    });
+
+    testWidgets('列入後改班，確實匯款時仍以看到的入帳金額核銷', (tester) async {
+      final repo = _ListingRepo()..listed = true..cashPaid = 100..scheduled = 51.5;
+      await show(tester, repo, payables);
+      await tap(tester, find.byKey(const Key('payable-check-pay:qa-a')));
+      await tap(tester, find.text('保留目前草稿，繼續確認'));
+      await tap(tester, find.text('確認已匯款'));
+      expect(repo.marks, [('pay:qa-a', true, 9951.0)]);
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('待匯確認期間才改班，先攔下舊草稿', (tester) async {
+      final repo = _ListingRepo()..scheduled = 52.5;
+      await show(tester, repo, payables);
+      await tap(tester, find.byKey(toggle));
+      expect(find.text('薪資還沒定案'), findsOneWidget);
+      repo.scheduled = 51.5;
+      await tap(tester, find.byKey(const Key('salary-confirm-go')));
+      expect(find.textContaining('班表或薪資剛有變動'), findsOneWidget);
+      expect(repo.writes, isEmpty);
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('讀不到主班表不能略過草稿檢查，已發布薪資仍可列入', (tester) async {
+      final repo = _ListingRepo()..offline = true;
+      await show(tester, repo, payables);
+      await tap(tester, find.byKey(toggle));
+      expect(find.textContaining('暫時無法核對主班表與薪資'), findsOneWidget);
+      expect(repo.writes, isEmpty);
+      repo.publishedMonth = true;
+      await tap(tester, find.byKey(toggle));
+      expect(repo.writes, [(owner.storeId, month, 'salary', true)]);
+      expect(repo.calls, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('匯出草稿前重新檢查工時與扣款，確認期間薪資又變動就停止', (tester) async {
+      final repo = _ListingRepo()..scheduled = 52.5;
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      repo.scheduled = 51.5;
+      final export = find.text('匯出薪資表');
+      await reveal(tester, export);
+      await tap(tester, export);
+      expect(find.textContaining('甲　班表帶入 52.5 → 主班表 51.5 小時'), findsOneWidget);
+      expect(find.textContaining(r'實發 $10,051 → 預計 $9,851'), findsOneWidget);
+      repo.entryVersion = 'v2';
+      await tap(tester, find.text('保留目前草稿並匯出'));
+      expect(find.textContaining('薪資草稿已變動'), findsOneWidget);
+      expect(repo.writes, isEmpty);
+      expect(repo.calls, isEmpty);
+      expect(repo.published, 0);
     });
 
     testWidgets('開薪資後又改班，發布重新讀取主班表，可查看差異並取消', (tester) async {

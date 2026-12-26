@@ -18,6 +18,7 @@ import 'attendance_setup.dart';
 import 'billing_day.dart' show billingPayDay;
 import 'booking_import.dart';
 import 'booking_profile.dart';
+import 'home_icon_settings.dart';
 import 'comp_leave.dart';
 import 'help_topics.dart' show searchFaq;
 import 'insurance.dart' show insuredPayType, calcInsurance, calcEmployerInsurance, pensionSelfMonth;
@@ -2346,6 +2347,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         await prefs.remove(k);
       }
     } catch (_) {}
+    // 示範新店會重用同一個 id，不能帶回上一家店的圖片或底色。
+    _homeIcons.remove(_demoNewStoreId);
+    _demoProfiles.remove(_demoNewStoreId);
+    demoBookingAssets.removeWhere((path, _) => _assetStores[path] == _demoNewStoreId);
+    _assetStores.removeWhere((_, id) => id == _demoNewStoreId);
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
     _newStoreAt = DateTime.now();
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
@@ -5573,6 +5579,30 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   // 訂位頁的樣子（示範）：上傳的圖只留在這支手機的記憶體
   final Map<String, BookingProfile> _demoProfiles = {};
   final Map<String, Uint8List> demoBookingAssets = {};
+  final _homeIcons = <String, HomeIconSettings>{};
+  final _assetStores = <String, String>{};
+  int _iconRevision = 0;
+  int _assetSerial = 0;
+
+  @override
+  Uint8List? localBookingAsset(String? path) => demoBookingAssets[path];
+
+  @override
+  Future<HomeIconSettings> homeIconSettings(String storeId) async => _homeIcons[storeId] ?? const HomeIconSettings();
+
+  @override
+  Future<HomeIconSettings> saveHomeIcon(String storeId, {String? logoUrl, String? background, required String? version}) async {
+    _roGuard();
+    if (_staffAt(storeId)) throw Exception('message: 只有老闆、店長可以修改桌面圖示,');
+    if (_homeIcons[storeId]?.version != version) throw const StaleWrite('桌面圖示剛被改過，請重新打開再試');
+    if (logoUrl != null && (_assetStores[logoUrl] != storeId || !logoUrl.contains('/logo-'))) {
+      throw Exception('message: 找不到這家店的圖示,');
+    }
+    return _homeIcons[storeId] = HomeIconSettings(
+      logoUrl: logoUrl, background: background, version: (++_iconRevision).toString(),
+    );
+  }
+
   @override
   Future<BookingProfile?> bookingProfile(String storeId) async =>
       _demoProfiles[storeId] ?? _defaultProfileOf(storeId);
@@ -6849,15 +6879,20 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           : contentType == 'image/webp'
           ? 'webp'
           : 'jpg',
+      salt: ++_assetSerial, // 同一毫秒連選兩張圖也不會重名
     );
     demoBookingAssets[path] = bytes;
+    _assetStores[path] = storeId;
     return path;
   }
 
   @override
   Future<void> deleteBookingAsset(String path) async {
     _roGuard();
+    if (_homeIcons.values.any((v) => v.logoUrl == path) ||
+        _demoProfiles.values.any((p) => p.logoUrl == path || p.heroUrl == path)) return;
     demoBookingAssets.remove(path);
+    _assetStores.remove(path);
   }
   // 訂位搬家（ops 0148）：照資料庫的規則簡單模擬
   final _demoImports = <String, List<ImportBatch>>{};

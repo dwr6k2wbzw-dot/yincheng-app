@@ -78,6 +78,20 @@ void main() {
     }
   });
 
+  test('店家已有圖片或選過先用店名，還沒設訂位時精靈和新手待辦都不勾訂位頁', () {
+    for (final s in [
+      OnboardingStatus.fromJson({'booking': false, 'page': true}),
+      const OnboardingStatus().withPageDone(),
+    ]) {
+      expect(s.taskDone, [false, false, false]);
+      expect(s.done, 0);
+      expect(todos(s: s).singleWhere((t) => t.id == 'page').done, isFalse);
+    }
+    const ready = OnboardingStatus(booking: true, page: true);
+    expect(ready.done, 2);
+    expect(todos(s: ready).singleWhere((t) => t.id == 'page').done, isTrue);
+  });
+
   test('做完的打勾；略過的不算在進度裡，做完的就不算略過', () {
     final l = todos(
       s: const OnboardingStatus(
