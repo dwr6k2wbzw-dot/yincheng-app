@@ -238,6 +238,14 @@ Perms permsState(Role role, Perms perms,
                     : (permHasRecent(role, a.key, saas: saas) ? null : false),
     };
 
+/// 資料庫還沒 0377（沒有回 11 塊的樣子）：用「開著還是關著」（[effective]）和存著的開關拼出來
+Perms permsFromEffective(Role role, Map<String, bool> effective, Perms stored, {bool saas = AppConfig.selfSignup}) => {
+      for (final a in permAreas)
+        a.key: effective[a.key] == true
+            ? true
+            : (!stored.containsKey(a.key) && permHasRecent(role, a.key, saas: saas) ? null : false),
+    };
+
 /// 11 塊實際開著還是關著（只看昨天和今天算關著）
 Map<String, bool> permsEffective(Role role, Perms perms, {bool staffMoney = true, bool managerPayroll = true}) =>
     _onOff(permsState(role, perms, staffMoney: staffMoney, managerPayroll: managerPayroll));

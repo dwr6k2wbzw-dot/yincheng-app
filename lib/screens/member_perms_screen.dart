@@ -34,9 +34,16 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
   /// 資料庫現在存的開關（打開時讀到的、之後是存好回來的）：存檔時帶去比，被別台改過就不存（GPT CR-DB-04）
   late Perms _stored = widget.member.perms;
 
-  /// 11 塊現在的樣子、這家店他這個身分的預設
-  late Perms _state = widget.member.state ?? permsState(_m.role, _m.perms, staffMoney: _staffMoney);
-  late final Perms _base = widget.member.base ?? permsState(_m.role, const {}, staffMoney: _staffMoney);
+  /// 11 塊現在的樣子、這家店他這個身分的預設（資料庫還沒 0377 的，照開著還是關著拼出來）
+  late Perms _state = widget.member.state ??
+      (_m.effective == null
+          ? permsState(_m.role, _m.perms, staffMoney: _staffMoney)
+          : permsFromEffective(_m.role, _m.effective!, _m.perms));
+  late final Perms _base = widget.member.base ??
+      permsState(_m.role, const {},
+          staffMoney: _staffMoney,
+          // 沒調過薪資的店長，現在看不看得到就是這家店的設定
+          managerPayroll: _m.perms.containsKey('payroll') || (_m.effective?['payroll'] ?? true));
   late String? _label = widget.member.label;
   String? _saving; // 正在存哪一塊（'label'、'reset' 或某一塊的 key）
   bool _changed = false;
@@ -66,7 +73,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
       setState(() {
         if (saved is SavedMemberPerms) {
           _stored = saved.stored;
-          _state = saved.state ?? {..._state, ...?next};
+          _state = saved.state ?? permsFromEffective(_m.role, saved, saved.stored);
         }
         _label = label;
         _changed = true;
