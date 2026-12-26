@@ -78,6 +78,7 @@ extension PayrollSnapshotReview on PayrollSnapshot {
             e.exempt,
             e.missingRate,
             e.gross,
+            e.extras.cashPaid,
             e.autoHours,
             e.autoDays,
             e.hoursOverride,
@@ -88,20 +89,26 @@ extension PayrollSnapshotReview on PayrollSnapshot {
   // 看過差異、打開確認框後若再改班或調薪，也須讓使用者重新確認。
   Map<String, Record> get _reviewInputs => {
         'settings': (settings.otMode, settings.otRate, plan?.updatedAtRaw),
-        for (final e in estimate?.counted ?? const <PayrollEstimateRow>[])
-          'shift-${e.personId}': (
-            e.payType,
-            e.rate,
-            e.schedHours,
-            e.schedDays,
-            e.schedPaidDays,
-            e.untimed,
-            e.schedLsa?.toJson().toString(),
-            e.days,
-            e.payType == 'monthly' ? (e.lsaExtra, e.leave.sick, e.leave.personal) : null,
-            pensions[e.personId]
-          ),
+        for (final e in estimate?.rows ?? const <PayrollEstimateRow>[])
+          if (!e.hidden && e.basis != 'exempt')
+            'shift-${e.personId}': (
+              e.basis,
+              e.payType,
+              e.rate,
+              e.schedHours,
+              e.schedDays,
+              e.schedPaidDays,
+              e.untimed,
+              e.schedLsa?.toJson().toString(),
+              e.days,
+              e.payType == 'monthly' ? (e.lsaExtra, e.leave.sick, e.leave.personal) : null,
+              pensions[e.personId]
+            ),
       };
+
+  // 舊版資料庫或連線異常可能回空陣列，不能解讀成班表完全相同。
+  bool get missingEstimate =>
+      estimate == null || (estimate!.rows.isEmpty && rows.any((r) => !r.hidden && !r.exempt && !r.missingRate));
 
   /// 首次核對時允許班表有變動，讓使用者看差異。看完再變就不能沿用這次的決定。
   String? reviewError(PayrollSnapshot shown, {required bool afterConfirm}) {
@@ -115,7 +122,7 @@ extension PayrollSnapshotReview on PayrollSnapshot {
         !mapEquals(_entryVersions, shown._entryVersions)) {
       return '薪資草稿已變動，請重新確認。';
     }
-    if (!report.published && estimate == null) return '暫時無法核對主班表與薪資，請稍後重試。';
+    if (!report.published && missingEstimate) return '暫時無法核對主班表與薪資，請稍後重試。';
     if (afterConfirm && !mapEquals(_reviewInputs, shown._reviewInputs)) {
       return '班表或薪資剛有變動，請重新核對後再確認。';
     }

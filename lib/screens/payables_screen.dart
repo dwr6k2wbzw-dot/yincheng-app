@@ -168,19 +168,22 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   Future<void> _toggle(PayableItem it, bool paid) async {
     if (_busy.contains(it.key)) return;
-    setState(() {
-      _busy.add(it.key);
-      _items = [
-        for (final i in _items!)
-          if (i.key == it.key)
-            i.copyWith(paid: paid, paidAmount: it.amount)
-          else
-            i,
-      ];
-    });
+    final month = _month, sid = _sid, loadId = _loadId;
+    setState(() => _busy.add(it.key));
     try {
-      final month = _month;
-      await _repo.payableMark(_sid, month, it.key, paid, seen: it);
+      // 列入待匯後仍可能改班。核對完才顯示已匯，取消或核對失敗都不動原本實付紀錄。
+      if (paid && it.kind == 'salary') {
+        bool current() => loadId == _loadId && sid == _sid && month == _month && _seesPayroll;
+        if (!await confirmSalaryListing(context, widget.membership, month, isCurrent: current, markPaid: it)) return;
+        if (!mounted || !current()) return;
+      }
+      setState(() {
+        _items = [
+          for (final i in _items!)
+            if (i.key == it.key) i.copyWith(paid: paid, paidAmount: it.amount) else i,
+        ];
+      });
+      await _repo.payableMark(sid, month, it.key, paid, seen: it);
       // 取消已付時若原單有變動，該筆要先移回待確認，不能直接用舊版再勾。
       if (mounted && _month == month &&
           (it.checkVersion != null || (_items?.every((i) => i.settled) ?? false))) {

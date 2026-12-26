@@ -17,6 +17,7 @@ import 'data/community.dart';
 import 'data/open_api.dart';
 import 'data/pos.dart' show posFullKey;
 import 'services/load_timing.dart';
+import 'services/home_icon.dart';
 import 'services/push.dart' show listenPushOpen;
 import 'services/url_clean.dart' show dropPushOpenParams;
 import 'data/biz_cutoff.dart';
@@ -73,6 +74,10 @@ class AppState extends ChangeNotifier {
   /// 目前這家店；換店時營業日的換日時間跟著換（ops 0273）
   Membership? get current => _current;
   set current(Membership? m) {
+    // 登出、權限移除或此店已不存在時，立即清掉上一次安裝的名稱與圖示。
+    if (m == null && _current != null) {
+      syncHomeIcon(repo, null).ignore();
+    }
     _current = m;
     setBizCutoff(m == null ? null : bizCutoffOf(m.storeId));
   }
@@ -513,6 +518,7 @@ class AppState extends ChangeNotifier {
     final keep = fresh.where((m) => m.storeId == current?.storeId).firstOrNull;
     // 老闆在別台調了這個人的權限開關或稱呼（身分沒變）也要換，分頁才會跟著開關走（Codex 2026-12-16）
     if (keep == null ||
+        keep.storeName != current?.storeName ||
         keep.role != current?.role ||
         keep.label != current?.label ||
         !mapEquals(keep.perms, current?.perms)) {

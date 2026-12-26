@@ -12,11 +12,12 @@ import 'package:yincheng_ops/data/models.dart';
 class _Repo extends DemoRepository {
   Map<String, bool> perms = const {};
   String? label;
+  String name = '晨光咖啡';
   @override
   bool get isSignedIn => true;
   @override
   Future<List<Membership>> myMemberships() async => [
-        Membership(storeId: 's1', storeName: '晨光咖啡', role: Role.parttime, displayName: '小林', perms: perms, label: label),
+        Membership(storeId: 's1', storeName: name, role: Role.parttime, displayName: '小林', perms: perms, label: label),
       ];
 }
 
@@ -38,6 +39,16 @@ void main() {
     repo.perms = const {};
     expect(await state.refreshRoles(), isTrue);
     expect(state.current!.perms, isEmpty);
+  });
+
+  test('別台改店名，重新確認後用新名字安裝桌面圖示', () async {
+    final repo = _Repo();
+    final state = AppState(repo);
+    await state.refreshRoles();
+    repo.name = '晨光二店';
+    await state.refreshRoles();
+    expect(state.current!.storeName, '晨光二店');
+    expect(state.current!.storeId, 's1');
   });
 
   test('什麼都沒變：current 不換（避免整個畫面重建）', () async {

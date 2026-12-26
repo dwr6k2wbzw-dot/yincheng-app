@@ -77,6 +77,21 @@ void main() {
     expect(parts.additional, 1804);
     expect(parts.deductions, 449);
   });
+  test('舊草稿沒有自動帶入值，仍比對時數、日數並保留手動 0', () {
+    const rows = [
+      PayrollRow(personId: 'a', name: '甲', payType: 'hourly', baseAmount: 200, hours: 0, gross: 0),
+      PayrollRow(personId: 'b', name: '乙', payType: 'daily', baseAmount: 1500, days: 0, daysOverride: 0, gross: 0),
+    ];
+    const current = PayrollEstimate([
+      PayrollEstimateRow(personId: 'a', name: '甲', payType: 'hourly', rate: 200, schedHours: 8),
+      PayrollEstimateRow(personId: 'b', name: '乙', payType: 'daily', rate: 1500, schedDays: 2),
+    ]);
+    final changes = payrollScheduleChanges(rows, current);
+    expect(changes.map((e) => e.previous), [0, 0]);
+    expect(changes.map((e) => e.scheduled), [8, 2]);
+    expect(changes.map((e) => e.projected), [1600, 0]);
+    expect(changes.last.manual, 0);
+  });
   test('手動 0 不覆蓋，移除最後一班也能抓到，不洩漏隱藏薪資', () {
     const manual = PayrollRow(personId: 'a', name: '甲', payType: 'hourly', baseAmount: 200,
         scheduleBased: true, autoHours: 51, hours: 0, hoursOverride: 0, bonus: 300, gross: 300);
