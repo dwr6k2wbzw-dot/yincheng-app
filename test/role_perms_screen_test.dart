@@ -208,7 +208,7 @@ void main() {
       final i = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
       expect(i.perms, {'purchases': true});
       expect(find.text('新增好了'), findsOneWidget);
-      expect(_text(tester, _k('staff-add-adjusted')), '只有他這樣，其他兼職不變：多開：進貨與成本', reason: '存好了再看一次替他調了什麼（RP26-07）');
+      expect(_text(tester, _k('staff-add-adjusted')), '只有他這樣，其他兼職不變\n多開：進貨與成本', reason: '存好了再看一次替他調了什麼（RP26-07）');
       expect((i.shiftMode, i.shiftPersonId != null), ('person', true), reason: '加入後就是剛建的這一位');
     });
 
@@ -313,6 +313,7 @@ void main() {
       await _tap(tester, _k('role-perm-default'));
       await _tap(tester, _k('role-default-save'));
       expect(_text(tester, _k('role-default-kept')), allOf(contains('已設為正職的預設'), contains('張哲瑋'), contains('維持原樣')));
+      expect(_bar, findsNothing, reason: '後面那一頁已經是存好的樣子');
       final u3 = (await tester.runAsync(() => repo.storeMembers('yc')))!.firstWhere((m) => m.userId == 'u3');
       expect((u3.state!['revenue'], u3.state!['accounts']), (false, false));
       await _tap(tester, find.text('知道了'));
@@ -744,10 +745,10 @@ void main() {
       expect(_k('ledger-vendor'), findsOneWidget);
     });
 
-    testWidgets('店長開了帳務、薪資沒開：損益寫明沒有扣人事，不說「尚未輸入」，也不能點進去填（填了會蓋掉老闆自動算的）', (tester) async {
+    testWidgets('店長開了帳務、薪資沒開：損益寫明沒有扣薪水，不說「尚未輸入」，也不能點進去填（填了會蓋掉老闆自動算的）', (tester) async {
       await home(tester, Role.manager, const {'accounts': true, 'payroll': false}, 'manager');
       expect(find.textContaining('月損益'), findsOneWidget);
-      expect(_text(tester, _k('pl-payroll-hidden')), '沒有扣人事：薪資沒有開放給你看，實際賺的會比較少');
+      expect(_text(tester, _k('pl-payroll-hidden')), '沒有扣薪水（薪資沒有開放給你看），實際賺的會比較少');
       expect(find.textContaining('尚未輸入人事'), findsNothing);
       expect(find.text('看不到薪資'), findsOneWidget);
       await _tap(tester, find.text('看不到薪資'));

@@ -7,6 +7,8 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
 
+import 'vendor_tick_helper.dart';
+
 const saas = AppConfig.selfSignup;
 
 Membership _mem(Role role, Perms perms) =>
@@ -494,6 +496,20 @@ void main() {
       await login('manager');
       expect((await repo.payrollMonth('yc', last)).firstWhere((r) => r.personId == 'p1').hidden, isTrue, reason: '明細照樣遮住他自己的');
       expect(await ins(), owner);
+    });
+
+    test('待匯款的月結廠商：只開帳務的正職看到的跟老闆一樣，不會因為進貨只看兩天就少列（同資料庫；Codex #558）', () async {
+      if (!saas) return;
+      final me = (await repo.myMemberships()).firstWhere((m) => m.storeId == 'yc');
+      await tickVendors(repo, me, last);
+      Future<List<(String, double)>> vendors() async =>
+          [for (final x in await repo.payablesMonth('yc', last)) if (x.kind == 'vendor') (x.name, x.amount)];
+      final owner = await vendors();
+      expect(owner, isNotEmpty);
+      await setDefault(Role.staff, {'accounts': true, 'revenue': true});
+      await login('staff');
+      expect(await repo.billPurchases('yc', last), isEmpty, reason: '他自己看進貨，照樣只有昨天和今天的');
+      expect(await vendors(), owner);
     });
 
     test('只開薪資、沒開員工資料的正職：算薪水照樣用得到大家的薪率（Codex #558）', () async {

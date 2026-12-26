@@ -55,7 +55,7 @@ class MonthBooks {
   bool payrollHidden = false;
   /// 人事沒有扣到、而且是因為看不到薪資（老闆手動填了人事金額的，照樣扣得到）
   bool get payrollMissing => payrollBase == null && payrollHidden;
-  static const payrollHiddenNote = '沒有扣人事：薪資沒有開放給你看，實際賺的會比較少';
+  static const payrollHiddenNote = '沒有扣薪水（薪資沒有開放給你看），實際賺的會比較少';
   /// 勞健保・勞退公司負擔（公版）：帳務權限能看合計，沒有薪資權限時不帶個人資料。
   EmployerInsMonth? employerIns;
   /// 算進人事、但不是老闆記的那幾筆（勞健保公司負擔）：本月損益、匯出、打平都當人事明細，不在其他支出清單裡、不能點

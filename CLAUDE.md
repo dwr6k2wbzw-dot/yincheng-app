@@ -221,7 +221,7 @@
 - 每個身分的預設權限、新增員工時單獨設定（老闆 2026-12-26；ops 0377，兩家店和公版，全部在 ops `docs/handover/功能紀錄.md`「每個身分的預設權限」）：新增員工、邀請他用 App 選了身分，下面直接是 11 個開關，從這家店這個身分的預設開始；可以只替他調，也可以按「設為○○的預設」。員工頁最上面一列「各身分的預設權限」（`RolePermsScreen`）取代原本兩顆全店開關（正職看得到營收、店長看得到薪資，同一份資料）。之後會踩到的：
   - 開關的型別是 `Perms`＝`Map<String, bool?>`（`lib/data/member_perms.dart`）：true 開、false 關、**null 只看昨天和今天**。`perms[k] ?? false` 會把 null 和沒設過混在一起；要整份 11 塊的樣子用 `permsState`，比兩份差在哪用 `permDiff`，按一個開關用 `permSet`（連動的一起改）。公版正職的營收、進貨畫面上是三選一（`permHasRecent`），其他都是開關。
   - **營收、帳務是一對**：預設不能「帳務開、營收關」（`permLinked`；資料庫 `role_perm_set` 也擋）。一起改的時候，有人其中一個單獨調過，他這兩項都維持原樣（`permPairKept`＝資料庫 `app.perms_pair_kept`），`setRoleDefault` 回的 `kept` 就是這幾位，存完要講。
-  - 看不看得到「全部」的營收、進貨一律問 `AppState.canSeeMoney(那一塊的身分, area:)`，不要只問 `sees()`：只看昨天和今天的 `sees()` 也是 true，但整月的讀回來是空的，拿去算損益會以為賺很多。帳務開、薪資沒開的人：`MonthBooks.payrollMissing`，寫「沒有扣人事」，不能說「尚未輸入」、也不能點進去填。
+  - 看不看得到「全部」的營收、進貨一律問 `AppState.canSeeMoney(那一塊的身分, area:)`，不要只問 `sees()`：只看昨天和今天的 `sees()` 也是 true，但整月的讀回來是空的，拿去算損益會以為賺很多。帳務開、薪資沒開的人：`MonthBooks.payrollMissing`，寫「沒有扣薪水」，不能說「尚未輸入」、也不能點進去填。
   - 有沒有單獨調過看 `MemberInfo.adjusted`（跟這家店的預設比），不要看 `perms.isNotEmpty`：照著預設的人 `perms` 也會有東西。
   - 身分選項＋開關是 `RolePicker`／`RolePick`（`lib/widgets/role_picker.dart`），新增員工、邀請共用；最下面固定的那一條是 `RolePermsBar`。提示要放在那一條上面：`showMessage(above:)`。
   - 重發邀請碼走 `reissueInvite`（資料庫一次換好，開關照原本那張），不要改回自己產生新的、再取消舊的：新的會帶現在的預設，可能默默多給。

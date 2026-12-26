@@ -294,7 +294,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
           ].join('・'),
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       if (_adjusted.isNotEmpty)
-        Text('$_onlyHim：${permSummary(_adjusted, pos: posStoreOf(context))}',
+        Text('$_onlyHim\n${permSummary(_adjusted, pos: posStoreOf(context))}',
             key: const Key('staff-add-adjusted'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
       if (r.pin != null) ...[
         _section('打卡密碼'),

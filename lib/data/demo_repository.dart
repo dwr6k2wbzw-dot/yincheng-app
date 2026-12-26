@@ -3357,7 +3357,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   };
 
   @override
-  Future<List<VendorContact>> vendorContacts(String storeId) async => _isStaff ? [] : _contactsOf(storeId);
+  Future<List<VendorContact>> vendorContacts(String storeId) async => _isStaff && !_whole ? [] : _contactsOf(storeId);
   List<VendorContact> _contactsOf(String storeId) {
     return [
       for (final v in _vendors[storeId] ?? const <VendorContact>[])
@@ -6611,7 +6611,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   bool _staffMoneyOk(String storeId) => !AppConfig.selfSignup || (_staffMoney[storeId] ?? false);
   /// 這個人現在只看得到最近的營收、進貨（公版的正職、開關關著；同資料庫 0209）
   bool _moneyLimited(String storeId, String area) =>
-      AppConfig.selfSignup && (_fresh ? _isStaff : _staffAt(storeId)) && !_can(area, storeId);
+      AppConfig.selfSignup && !_whole && (_fresh ? _isStaff : _staffAt(storeId)) && !_can(area, storeId);
+
+  /// 整家店一起算（待匯款的廠商金額）：跟登入的人自己看不看得到明細無關，同資料庫的函式
+  bool get _whole => Zone.current[#wholeStore] == true;
+  Future<T> _asStore<T>(Future<T> Function() f) => runZoned(f, zoneValues: const {#wholeStore: true});
   DateTime get _recentDay {
     final t = bizToday();
     return DateTime(t.year, t.month, t.day - 1);
@@ -11800,7 +11804,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (me == null) throw const StaleWrite('請重新選擇店家');
     final contacts = _contactsOf(storeId); // 整家店一起算，跟他自己看不看得到廠商資料無關（同資料庫）
     final payee = payeeMapFor(_payableMerges[storeId] ?? const [], m);
-    final checks = await VendorCheckService(repo: this, membership: me.withRole(Role.owner), month: m).demoChecks();
+    final checks = await _asStore(() => VendorCheckService(repo: this, membership: me.withRole(Role.owner), month: m).demoChecks());
     final names = <String, String>{};
     for (final v in checks) {
       final target = payeeOf(v.vendor, payee);

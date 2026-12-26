@@ -309,7 +309,8 @@ Future<bool> saveRoleDefault(BuildContext context,
     }
     // 營收、帳務要一起看：一個單獨調過的人，另一個沒有跟著變，要講是誰（GPT 驗收 RP26-05）
     final names = '${saved.kept.take(5).join('、')}${saved.kept.length > 5 ? ' 等 ${saved.kept.length} 位' : ''}';
-    await showDialog<void>(
+    // 不等他按「知道了」：後面那一頁先換成存好的樣子，不會一邊說已設好、一邊寫還沒儲存
+    showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
         key: const Key('role-default-kept'),

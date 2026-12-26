@@ -53,7 +53,7 @@ class PermSwitchList extends StatelessWidget {
               child: Column(children: [
                 for (final (i, a) in permAreas.where((a) => a.group == g).indexed) ...[
                   if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
-                  _tile(a, pos),
+                  _tile(context, a, pos),
                 ],
               ]),
             ),
@@ -62,7 +62,7 @@ class PermSwitchList extends StatelessWidget {
       ]);
   }
 
-  Widget _tile(PermArea a, bool pos) {
+  Widget _tile(BuildContext context, PermArea a, bool pos) {
     final v = state[a.key], on = v == true;
     final recent = state.containsKey(a.key) && v == null; // 只看昨天和今天
     final changed = adjusted.contains(a.key);
@@ -88,7 +88,10 @@ class PermSwitchList extends StatelessWidget {
           ],
         ]);
     final text = Text(recent ? a.recent! : a.textFor(on, pos: pos, role: role),
-        style: TextStyle(fontSize: AppType.small, color: on || recent ? null : AppColors.muted, height: 1.4));
+        style: TextStyle(
+            fontSize: AppType.small,
+            color: on || recent ? Theme.of(context).colorScheme.onSurfaceVariant : AppColors.muted, // 跟其他開關的說明同一個顏色
+            height: 1.4));
     if (!recent && !permHasRecent(role, a.key)) {
       return MergeSemantics(
         child: SwitchListTile(
