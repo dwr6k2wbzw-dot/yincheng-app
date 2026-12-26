@@ -82,8 +82,10 @@ List<String> installSteps(InstallWay w) => switch (w) {
     };
 
 /// 公版：加到桌面會用店家自己的名字和 logo（老闆 2026-12-08）；不是公版、還沒有店＝null
-String? homeIconNote(String? storeName, {required bool saas}) {
+String? homeIconNote(String? storeName, {required bool saas, bool hasLogo = false, bool failed = false}) {
   final n = (storeName ?? '').trim();
   if (!saas || n.isEmpty) return null;
-  return '桌面上會顯示「$n」和這家店的 logo（在「訂位頁的樣子」換）。已經加過的，刪掉重新加一次才會換成新的。';
+  if (failed) return '「$n」的圖示讀取失敗，請重試後再加入桌面。';
+  final icon = hasLogo ? '使用店家 Logo' : '尚未上傳 Logo，會使用掌燈圖示';
+  return '桌面名稱是「$n」。$icon。可在「設定 → 店家資料 → 桌面圖示」修改。已經加過的，請刪掉重新加一次。';
 }

@@ -71,7 +71,7 @@ class _PosMonthStatsState extends State<PosMonthStats> {
             .push(MaterialPageRoute<void>(builder: (_) => PosSalesScreen(membership: widget.membership, month: widget.month))),
         child: IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(child: StatTile(label: '點單張數', value: '${r.orders}', unit: '張')),
+            Expanded(child: StatTile(label: '已收款訂單', value: '${r.orders}', unit: '張')),
             const SizedBox(width: 14),
             Expanded(child: StatTile(label: '平均一張', value: ntd(r.average))),
           ]),

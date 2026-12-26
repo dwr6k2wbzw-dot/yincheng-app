@@ -11,10 +11,17 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/onboarding.dart';
 import 'package:yincheng_ops/data/reservation_models.dart';
 import 'package:yincheng_ops/screens/booking_page_screen.dart';
+import 'package:yincheng_ops/screens/onboarding_screen.dart';
 import 'package:yincheng_ops/screens/reservations_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+
+class _NewStore extends DemoRepository {
+  @override
+  Future<OnboardingStatus> onboardingStatus(String storeId) async => const OnboardingStatus(page: true);
+}
 
 class _Repo extends DemoRepository {
   BookingProfile? saved;
@@ -59,6 +66,27 @@ Future<void> _save(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('開店設定略過訂位網址，即使已有圖片也只提示先設定，能直接回上一步', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final owner = Membership(storeId: 'new', storeName: '測試店', role: Role.owner, displayName: '老闆');
+    await tester.pumpWidget(AppScope(
+      state: AppState(_NewStore()),
+      child: MaterialApp(
+        theme: buildTheme(StorePalette.gold),
+        home: OnboardingScreen(membership: owner, initialStep: 1),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('先略過'));
+    await tester.pumpAndSettle();
+    expect(find.text('要先完成「訂位網址與時段」，才能設定訂位頁。'), findsOneWidget);
+    expect(find.text('訂位頁已經設定好了'), findsNothing);
+    expect(find.text('沒有 logo，先用店名就好'), findsNothing);
+    await tester.tap(find.text('設定訂位網址與時段'));
+    await tester.pumpAndSettle();
+    expect(find.text('建立線上訂位'), findsOneWidget);
+  });
+
   testWidgets('訂位設定精簡說明後，仍可編輯時段並查看跨日、名額規則', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);

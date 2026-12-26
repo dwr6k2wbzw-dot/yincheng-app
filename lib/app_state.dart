@@ -9,6 +9,7 @@ import 'data/pending_invite.dart';
 import 'data/invite_link.dart' show normalizeInviteCode;
 import 'data/models.dart';
 import 'data/push_open.dart';
+import 'data/home_icon_settings.dart';
 import 'data/repository.dart';
 import 'data/store_owner.dart';
 import 'data/subscription.dart';
@@ -38,6 +39,7 @@ class AppState extends ChangeNotifier {
   final Repository repo;
 
   /// 點手機通知打開（網址 ?open=schedule&sid=…，修改清單 #56、ops 0212）：讀到店家清單就切到那家店的班表
+  String? _homeStore = AppConfig.selfSignup ? Uri.base.queryParameters['homeStore'] : null;
   String? _pushOpen = AppConfig.selfSignup ? pushOpenStore(Uri.base) : null;
   String _pushOpenTab = pushOpenTab(Uri.base);
 
@@ -390,7 +392,9 @@ class AppState extends ChangeNotifier {
       try {
         lastId = (await SharedPreferences.getInstance()).getString('last_store_id');
       } catch (_) {}
-      current = cached.where((m) => m.storeId == lastId).firstOrNull ?? cached.first;
+      current = initialMembership(cached, shortcut: _homeStore, last: lastId);
+      // 快取可能還沒有新店，保留捷徑到正式清單回來。通知與手動切店優先。
+      if (current?.storeId == _homeStore || _pushOpen != null) _homeStore = null;
       markLoad('用上次的店家清單');
       _applyPushOpen();
       notifyListeners();
@@ -399,6 +403,10 @@ class AppState extends ChangeNotifier {
         final fresh = await repo.myMemberships();
         if (seq == _roleSeq) {
           _applyRoles(fresh);
+          if (_homeStore != null) {
+            current = initialMembership(fresh, shortcut: _homeStore, last: current?.storeId);
+            _homeStore = null;
+          }
           markLoad('讀到帳號與店家');
           _applyPushOpen();
           notifyListeners();
@@ -429,8 +437,8 @@ class AppState extends ChangeNotifier {
       try {
         lastId = (await SharedPreferences.getInstance()).getString('last_store_id');
       } catch (_) {}
-      current = memberships.where((m) => m.storeId == lastId).firstOrNull ??
-          (memberships.isNotEmpty ? memberships.first : null);
+      current = initialMembership(memberships, shortcut: _homeStore, last: lastId);
+      _homeStore = null;
       _applyPushOpen();
     } catch (e) {
       error = friendlyError(e);
@@ -575,6 +583,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> switchStore(Membership m) async {
+    _homeStore = null;
     current = m;
     sub = SubscriptionStatus.none;
     community = CommunityStatus.hidden;
@@ -594,6 +603,7 @@ class AppState extends ChangeNotifier {
   }
 
   void clear() {
+    _homeStore = null;
     memberships = [];
     rolesConfirmed = false;
     _roleSeq++;

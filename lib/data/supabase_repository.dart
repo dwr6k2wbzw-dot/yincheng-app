@@ -13,6 +13,7 @@ import '../services/url_clean.dart';
 import 'attendance_setup.dart';
 import 'booking_import.dart';
 import 'booking_profile.dart';
+import 'home_icon_settings.dart';
 import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
@@ -3904,6 +3905,37 @@ class SupabaseRepository implements Repository {
         final r = await _db.rpc('booking_today_off', params: {'p_store': storeId, 'p_off': off});
         return ((r is Map ? r['told'] : null) as num?)?.toInt() ?? 0;
       });
+
+  @override
+  Uint8List? localBookingAsset(String? path) => null;
+
+  @override
+  Future<HomeIconSettings> homeIconSettings(String storeId) async {
+    try {
+      final row = await _db.from('store_home_icons').select().eq('store_id', storeId).maybeSingle();
+      return row == null ? const HomeIconSettings() : HomeIconSettings.fromRow(row);
+    } on PostgrestException catch (e) {
+      if (_missingTable(e)) return const HomeIconSettings(available: false);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<HomeIconSettings> saveHomeIcon(String storeId, {String? logoUrl, String? background, required String? version}) async {
+    const stale = StaleWrite('桌面圖示剛被改過，請重新打開再試');
+    final table = _db.from('store_home_icons');
+    final data = {'logo_url': logoUrl, 'background': background};
+    try {
+      final row = version == null
+          ? await table.insert({'store_id': storeId, ...data}).select().single()
+          : await table.update(data).eq('store_id', storeId).eq('updated_at', version).select().maybeSingle();
+      if (row == null) throw stale;
+      return HomeIconSettings.fromRow(row);
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') throw stale;
+      rethrow;
+    }
+  }
 
   @override
   Future<BookingProfile?> bookingProfile(String storeId) async {

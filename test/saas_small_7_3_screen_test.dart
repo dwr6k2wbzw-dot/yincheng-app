@@ -16,6 +16,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/booking_profile.dart';
+import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
+import 'package:yincheng_ops/services/home_icon.dart';
 import 'package:yincheng_ops/data/insurance.dart' show calcInsurance;
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/payroll.dart';
@@ -184,6 +187,75 @@ Future<void> _end(WidgetTester tester) async {
 
 void main() {
   if (!AppConfig.selfSignup) return;
+
+  group('店家桌面圖示', () {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    testWidgets('新早餐店不開訂位也可以預覽、另存桌面圖，重開仍用同一張圖', (tester) async {
+      final repo = _Repo();
+      final calls = <List<String>>[];
+      JSPromise<JSAny?> pick(JSString kind) => Future<JSAny?>.value(png.toJS).toJS;
+      JSPromise<JSString> preview(JSString url, JSString bg) => Future.value(url).toJS;
+      JSPromise<JSBoolean> install(JSString name, JSString url, JSString bg, JSString store) {
+        calls.add([name.toDart, url.toDart, bg.toDart, store.toDart]);
+        return Future.value((url.toDart.isEmpty || url.toDart == png).toJS).toJS;
+      }
+      JSString rendered() => png.toJS;
+      final handlers = {'ycPickBrandImage': pick.toJS, 'ycPreviewHomeIcon': preview.toJS,
+          'ycSetHomeIcon': install.toJS, 'ycHomeIconData': rendered.toJS};
+      for (final e in handlers.entries) {
+        final old = globalContext[e.key];
+        globalContext[e.key] = e.value;
+        addTearDown(() { globalContext[e.key] = old; });
+      }
+      final state = await _pump(tester, repo, (m) => StoreInfoScreen(membership: m), kind: 'other');
+      expect(state.isPosMode(_store), isTrue);
+      await _key(tester, 'store-home-icon');
+      expect(find.textContaining('尚未上傳 Logo'), findsOneWidget);
+      await _key(tester, 'home-icon-pick');
+      await _tap(tester, find.text('米色'));
+      expect(find.byKey(const Key('home-icon-preview')), findsOneWidget);
+      await _key(tester, 'home-icon-save', 5);
+      final saved = await repo.homeIconSettings(_store);
+      expect(saved.background, '#F6F0E5');
+      expect(homeIconUrl(repo, saved.logoUrl), png);
+      expect((await repo.bookingProfile(_store))?.logoUrl, isNull);
+      expect(calls.last, ['轉角酒吧', png, '#F6F0E5', _store]);
+      await tester.pageBack();
+      await _settle(tester);
+      await _key(tester, 'store-home-icon');
+      expect(find.byKey(const Key('home-icon-preview')), findsOneWidget);
+      await _key(tester, 'home-icon-reset');
+      await _key(tester, 'home-icon-save');
+      expect((await repo.homeIconSettings(_store)).logoUrl, isNull);
+      expect(repo.localBookingAsset(saved.logoUrl), isNull);
+      await _end(tester);
+    });
+
+    test('訂位與桌面圖分開。示範圖不可跨店、刪掉使用中的圖或覆蓋別人的新版本', () async {
+      final repo = _Repo();
+      final bytes = base64Decode(png.split(',').last);
+      final logo = await repo.uploadBookingAsset(_store, 'logo', bytes, 'image/png');
+      await repo.saveBookingProfile(_store, BookingProfile(logoUrl: logo));
+      final other = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+      final custom = await repo.uploadBookingAsset(_store, 'logo', other, 'image/png');
+      expect(custom, isNot(logo));
+      final saved = await repo.saveHomeIcon(_store, logoUrl: custom, version: null);
+      await repo.deleteBookingAsset(custom);
+      expect(repo.localBookingAsset(custom), other);
+      expect(homeIconUrl(repo, (await repo.bookingProfile(_store))!.logoUrl), png);
+      await expectLater(repo.saveHomeIcon('other-id', logoUrl: custom, version: null), throwsException);
+      await expectLater(repo.saveHomeIcon(_store, version: null), throwsA(isA<StaleWrite>()));
+      final reset = await repo.saveHomeIcon(_store, version: saved.version);
+      expect(reset.source(await repo.bookingProfile(_store)), logo);
+      await expectLater(repo.saveHomeIcon(_store, logoUrl: custom, version: saved.version), throwsA(isA<StaleWrite>()));
+      await repo.saveHomeIcon(_store, logoUrl: custom, version: reset.version);
+      await repo.signOut();
+      await repo.signupCreateStore('第二家測試店', '店主', kind: 'other');
+      expect((await repo.homeIconSettings(_store)).logoUrl, isNull);
+      expect(await repo.bookingProfile(_store), isNull);
+      expect(repo.localBookingAsset(custom), isNull);
+    });
+  });
 
   group('F-11 老闆與移交', () {
     testWidgets('方案與付款點進來；還沒有店長：先請他去邀人', (tester) async {

@@ -113,7 +113,7 @@ List<StartTodo> buildStartTodos({
           s.booking
               ? '放 logo 或封面照、寫一段介紹${storeKind == 'bar' ? '、設每人低消' : ''}；沒有也可以先用店名'
               : '先設好線上訂位，再來弄訂位頁',
-          done: s.page),
+          done: s.pageReady),
     ],
     // BIZ-1218 #19：新增員工資料不算，有人用邀請碼加入 App 才打勾
     StartTodo('members', Icons.group_add_outlined, plan == null ? '邀請同事加入 App' : '邀請同事加入 App（選做）',

@@ -15,8 +15,26 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/pos.dart';
 import 'package:yincheng_ops/screens/pos_day_sheet.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/format.dart';
+import 'package:yincheng_ops/widgets/pos_month_stats.dart';
 
 const _store = 'pos-day-st';
+
+class _SalesRepo extends DemoRepository {
+  @override
+  Future<PosSalesReport> posSalesReport(String storeId, DateTime from, DateTime to) async {
+    PosOrder order(int number, int amount, String pay, {int refund = 0, String status = 'open'}) => PosOrder(
+        id: '$number', bizDate: from, createdAt: from, number: number, total: amount, payStatus: pay, refunded: refund, status: status);
+    return posSalesReportFrom([
+      order(1, 60, 'unpaid'),
+      order(2, 130, 'paid', refund: 40),
+      order(3, 55, 'unpaid'),
+      order(4, 70, 'paid', refund: 40),
+      order(5, 80, 'paid', status: 'cancelled'),
+      order(6, 90, 'refunded', refund: 90),
+    ], from, to);
+  }
+}
 
 Future<(DemoRepository, String)> _pump(WidgetTester tester, Role role) async {
   SharedPreferences.setMockInitialValues({});
@@ -46,6 +64,27 @@ Future<(DemoRepository, String)> _pump(WidgetTester tester, Role role) async {
 }
 
 void main() {
+  testWidgets('月報只列已收款訂單，平均一張扣掉部分退款，不計未收、取消或全額退款', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await initializeDateFormatting('zh_TW');
+    final owner = Membership(storeId: _store, storeName: '示範早餐', role: Role.owner, displayName: '示範');
+    await tester.pumpWidget(AppScope(
+      state: AppState(_SalesRepo()),
+      child: MaterialApp(
+        theme: buildTheme(StorePalette.gold),
+        home: Scaffold(body: PosMonthStats(membership: owner, month: DateTime(2025, 1))),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('已收款訂單'), findsOneWidget);
+    expect(find.text('2 張'), findsOneWidget);
+    expect(find.text(ntd(60)), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pos-month-stats')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('點單張數只算已收款訂單'), findsOneWidget);
+    expect(find.text(ntd(120)), findsOneWidget);
+  });
+
   testWidgets('店長：已收款的單有「退款」，退了之後寫已退款', (tester) async {
     final (repo, id) = await _pump(tester, Role.manager);
     expect(find.byKey(Key('pos-day-order-$id')), findsOneWidget);

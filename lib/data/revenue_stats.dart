@@ -8,7 +8,7 @@ double? ticketOf(Iterable<RevenueEntry> days, {bool multi = false}) {
   for (final e in days) {
     if (e.guests <= 0) continue;
     guests += e.guests;
-    base += multi ? e.drinks + e.food + e.project : e.received - e.refundTotal;
+    base += multi ? e.drinks + e.food + e.project : e.netReceived;
   }
   return guests == 0 ? null : base / guests;
 }
@@ -18,7 +18,7 @@ double? ticketOf(Iterable<RevenueEntry> days, {bool multi = false}) {
 ({double avg, double? guests, int missing, double? ticket}) weekdayStat(List<RevenueEntry> days, {bool multi = false}) {
   final filled = [for (final e in days) if (e.guests > 0) e.guests];
   return (
-    avg: days.fold<double>(0, (a, e) => a + e.received - e.refundTotal) / days.length,
+    avg: days.fold<double>(0, (a, e) => a + e.netReceived) / days.length,
     guests: filled.isEmpty ? null : filled.fold<int>(0, (a, b) => a + b) / filled.length,
     missing: days.length - filled.length,
     ticket: ticketOf(days, multi: multi),

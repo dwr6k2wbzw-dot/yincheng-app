@@ -755,6 +755,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   // ---------------------------------------------------------------- ③
   Widget _pageStep() {
     final s = _status!;
+    if (!s.booking) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _StatusRow(done: false, text: '要先完成「訂位網址與時段」，才能設定訂位頁。'),
+          const SizedBox(height: 20),
+          OutlinedButton.icon(
+            onPressed: () => _go(1),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            icon: const Icon(Icons.event_available_outlined),
+            label: const Text('設定訂位網址與時段'),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -766,22 +781,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           text: s.page ? '訂位頁已經設定好了' : '還沒放 logo 或封面照',
         ),
         const SizedBox(height: 20),
-        if (!s.booking)
-          Text(
-            '要先完成「訂位網址與時段」，才能設定訂位頁。',
-            // 淺色時小橘字太淡（第五份報告 U34）：加粗
-            style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600),
-          )
-        else
-          OutlinedButton.icon(
-            onPressed: _openBookingPage,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-            icon: const Icon(Icons.palette_outlined),
-            label: Text(s.page ? '再改一下訂位頁' : '設定訂位頁的樣子'),
-          ),
-        if (s.booking && !s.page) ...[
+        OutlinedButton.icon(
+          onPressed: _openBookingPage,
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.palette_outlined),
+          label: Text(s.page ? '再改一下訂位頁' : '設定訂位頁的樣子'),
+        ),
+        if (!s.page) ...[
           const SizedBox(height: 8),
           TextButton(
             onPressed: _busy ? null : _pageWithoutLogo,
@@ -851,7 +857,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           _StatusRow(
             done: s.taskDone[i],
             // 訂位頁的樣子要放 logo 或封面照才算（第四批驗收：按了儲存卻沒打勾、沒說原因）
-            text: i == 1 && !s.taskDone[i] ? '$t（還沒放 logo、封面照；沒有 logo 可以按「先用店名」）' : t,
+            text: i == 1 && s.booking && !s.page ? '$t（還沒放 logo、封面照；沒有 logo 可以按「先用店名」）' : t,
           ),
         if (url != null) ...[
           const SizedBox(height: 24),

@@ -927,6 +927,9 @@ class RevenueEntry {
   /// 收款合計（＝資料庫的 revenue）
   double get received => cash + creditCard + amex + deposit;
 
+  /// 退款記在退款日，當天只有退款時淨收可為負數。分類差額仍用原收款核對。
+  double get netReceived => received - refundTotal;
+
   /// 營業收入明細合計
   double get detailTotal => drinks + food + project + coffee + ramen + other;
 
