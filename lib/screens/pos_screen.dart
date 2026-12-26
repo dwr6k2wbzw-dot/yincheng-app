@@ -43,14 +43,18 @@ import '../theme.dart';
 import '../widgets/auto_refresh.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/pos_bill_card.dart';
+import '../widgets/pos_collect_sheet.dart';
 import '../widgets/pos_dialogs.dart';
 import '../widgets/pos_format.dart';
 import '../widgets/pos_label_print.dart';
 import '../widgets/pos_menu_copy.dart';
 import '../widgets/pos_option_panel.dart';
 import '../widgets/pos_order_info_sheet.dart';
+import '../widgets/pos_pay_choice.dart';
 import '../widgets/pos_refund_sheet.dart';
 import '../widgets/pos_split_sheet.dart';
+import '../widgets/pos_table_board.dart';
 import '../widgets/pos_totals.dart';
 import '../widgets/pos_wait_sheet.dart';
 import '../widgets/read_only.dart';
@@ -107,8 +111,8 @@ class PosScreen extends StatefulWidget {
   State<PosScreen> createState() => _PosScreenState();
 }
 
-/// 結帳方式：現金（[given] 是客人給的面額，null＝剛好）、其他收款方式、先做後收（later）、分開付（split，ops 0368）
-typedef PosPayPick = ({String method, int? given});
+// 結帳方式 [PosPayPick]：現金（given 是客人給的面額，null＝剛好）、其他收款方式、先做後收（later）、
+// 分開付（split，ops 0368：先分好、一次送出）、先送出再一個一個收（each，ops 0375）
 
 /// 剛送出的那一張（狀態列寫收多少、找多少）；[parts]＝分開付的每一筆
 typedef _Last = ({String id, int number, int total, String method, int? given, List<PosPart> parts});
@@ -281,6 +285,8 @@ class _PosScreenState extends State<PosScreen>
     // 客人給的錢比現在的合計少（又加了餐點）：回到剛好
     if (p.method == 'cash' && p.given != null && p.given! < _total)
       return (method: 'cash', given: null);
+    // 只剩 1 元以下沒有東西好分：照平常的
+    if (p.method == 'each' && _total <= 1) return usual;
     // 分好之後又加了餐點：加起來對不上，重新分
     if (p.method == 'split' && posPartsSum(_parts) != _total) return usual;
     return p;
@@ -386,6 +392,7 @@ class _PosScreenState extends State<PosScreen>
     _sent = false;
     _pickupAt = null;
     _tableId = null;
+    _backToTables = false;
     _cartOpen = false;
     _lines = const [];
     _active = -1;
@@ -473,7 +480,7 @@ class _PosScreenState extends State<PosScreen>
       if (!mounted) return;
       setState(() {
         _presets = presets;
-        _tables = [for (final t in tables) if (t.active) t];
+        _setTables([for (final t in tables) if (t.active) t]);
         _menu = r[0] as PosMenu;
         _takeOrders(r[1] as List<PosOrder>, asked);
         _err = null;
@@ -542,7 +549,7 @@ class _PosScreenState extends State<PosScreen>
       setState(() {
         _takeOrders(list, asked);
         _fails = 0;
-        if (tables case final v?) _tables = [for (final t in v) if (t.active || t.id == _tableId) t];
+        if (tables case final v?) _setTables([for (final t in v) if (t.active || t.id == _tableId) t]);
         _menu = menu ?? _menu;
         _presets = presets ?? _presets;
       });
@@ -659,7 +666,7 @@ class _PosScreenState extends State<PosScreen>
         'discount': _discount?.toJson(),
         if (_sent) ...{
           'sent': true,
-          'pay': _payPick.method,
+          'pay': _payPick.method == 'each' ? 'later' : _payPick.method, // 先送出、還沒收：接不回來時當成稍後收
           'received': _payPick.given,
           if (_payPick.method == 'split') 'pays': posPartsJson(_parts),
         },
@@ -1166,6 +1173,7 @@ class _PosScreenState extends State<PosScreen>
       _sent = false;
       _pickupAt = null;
       _tableId = null;
+      _backToTables = false;
       _cartOpen = false;
       _lines = const [];
       _active = -1;
@@ -1427,7 +1435,9 @@ class _PosScreenState extends State<PosScreen>
       return;
     }
     final pick = _payPick;
-    final pay = pick.method == 'later' ? null : pick.method;
+    final each = pick.method == 'each'; // 先送出，接著一個一個收（ops 0375）
+    String? sent; // 送好了、要接著收的那一張
+    final pay = pick.method == 'later' || each ? null : pick.method;
     final parts = pay == 'split' ? _parts : const <PosPart>[];
     final total = _total;
     final discount = _discount;
@@ -1556,6 +1566,7 @@ class _PosScreenState extends State<PosScreen>
         }
       }
       _done(r, method, received, parts);
+      if (each) sent = r.id;
     } on StaleWrite {
       // 別台剛改過這張單（GPT CR-POS-06）：沒存。離開改單、重讀，請店員重新打開這張單再改
       if (!mounted) return;
@@ -1608,6 +1619,7 @@ class _PosScreenState extends State<PosScreen>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (sent case final id? when mounted) await _collectSent(id);
   }
 
   /// 重讀桌子；選的那張還在、還叫原本的名字回 true。改過了就換上新的桌子、請店員重選；讀不到不擋
@@ -1620,7 +1632,7 @@ class _PosScreenState extends State<PosScreen>
       final cur = now.where((t) => t.id == id && t.active).firstOrNull;
       if (cur != null && cur.name == was?.name) return true;
       setState(() {
-        _tables = [for (final t in now) if (t.active) t];
+        _setTables([for (final t in now) if (t.active) t]);
         _tableId = null;
       });
       _say('桌號剛剛改過了，請重新選桌子', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
@@ -1665,7 +1677,7 @@ class _PosScreenState extends State<PosScreen>
     // 收了錢：營收頁、總覽重讀（GPT 第二輪 P0；資料庫在同一個交易裡已經寫好每日營收）
     if (method != 'later') markPosRevenueChanged();
     if (!mounted) return;
-    final wasEdit = _editing != null, before = _editing?.total;
+    final wasEdit = _editing != null, before = _editing?.total, toTables = _backToTables && _tables.isNotEmpty;
     _clearDraft();
     // 下一張從第一排開始點（GPT 第四輪 P2-12）
     if (_gridCtl.hasClients) _gridCtl.jumpTo(0);
@@ -1683,29 +1695,124 @@ class _PosScreenState extends State<PosScreen>
           ));
       _lastAt = DateTime.now();
     }
+    // 從桌況點進來的：送好了回桌況，接著看下一桌
+    if (toTables) {
+      _tab = PosBoardTab.tables;
+      _setView(false);
+    }
     _armIdle(justSent: true);
     autoRefresh().catchError((_) {});
   }
 
   // ---------------- 出單：一張單的動作 ----------------
-  Future<void> _pay(PosOrder order) async {
-    var o = order;
-    final r = await showPosPaySheet(context, o, _settings,
-        onDiscount: !_canDiscount || storeReadOnly(context)
+  // ---- 要一起收的（ops 0375）：同一桌還沒收的、一張單和它的追加單 ----
+  List<PosOrder>? _billsOf;
+  Map<String, PosBill> _bills = const {};
+
+  /// 這張單要跟哪幾張一起收；資料庫還沒有 0375 的照舊一張一張收
+  PosBill _billOf(PosOrder o) {
+    if (!identical(_billsOf, _orders)) {
+      _billsOf = _orders;
+      _bills = {
+        for (final b in posBills(_orders, now: DateTime.now()))
+          if (b.canCollect)
+            for (final o in b.orders) o.id: b
+      };
+    }
+    return _bills[o.id] ?? PosBill([o]);
+  }
+
+  /// 收款視窗。同一桌的一起收；[alone]＝只收這張
+  Future<void> _pay(PosOrder order, {bool alone = false}) => _payBill(alone ? PosBill([order]) : _billOf(order));
+
+  Future<void> _payBill(PosBill bill) async {
+    // 只有一張、沒先收過的：照原本的收款（可以打折、收錯了可以改）
+    final single = !bill.many && bill.taken == 0;
+    var b = bill;
+    final r = await showPosPaySheet(context, b, _settings,
+        onDiscount: !single || !_canDiscount || storeReadOnly(context)
             ? null
             : (d) async {
+                final o = b.orders.first;
                 final x = await _repo.posDiscountOrder(o.id, d, expectUpdatedAt: o.updatedAtRaw);
-                o = o.withDiscount(d, x.discount, x.total, x.version);
+                b = PosBill([o.withDiscount(d, x.discount, x.total, x.version)]);
                 autoRefresh().ignore();
-                return o;
+                return b;
               });
-    if (r == null) return;
+    if (r == null || !mounted) return;
+    if (r.each) return _collect(b);
+    if (!single) return _collectAll(b, r.pick);
+    final o = b.orders.first;
     // 帶畫面上的應收、「從待收款收」（ops 0302）：另一台剛改過單就不收；另一台已經收好了就照實說，不改付款方式
     await _act(() async {
       final x = await _repo.posPayOrder(o.id, r.pick.method, received: r.pick.given, expectedTotal: o.total, expectUnpaid: true, pays: r.parts);
       final cash = posCashDue(r.pick.method, o.total, r.parts), given = r.pick.given;
       _sayPaid(o, x, fallback: given != null && cash > 0 && given > cash ? given - cash : null);
     }, money: true);
+  }
+
+  /// 一次收完：同一桌的好幾張，或分開付剩下的。按錯了可以復原
+  Future<void> _collectAll(PosBill b, PosPayPick pick) async {
+    final key = const Uuid().v4();
+    await _act(() async {
+      final x = await _repo.posCollect(key, pick.method, b.rest, received: pick.given);
+      if (!mounted) return;
+      if (x.already) {
+        _say('${b.title} 剛剛在別台收好了，不用再收', color: AppColors.warn, icon: Icons.info_outline);
+        return;
+      }
+      _sayCollected(b.title, total: x.total, change: x.change, key: key, orders: [for (final s in b.rest) s.order.id], part: b.taken > 0);
+    }, money: true);
+  }
+
+  /// [part]＝前面還有別人付的：復原只退最後這一份
+  void _sayCollected(String title, {required int total, required int change, required String key, required List<String> orders, bool part = false}) =>
+      _say('$title 收好了${change > 0 ? '，找 ${ntd(change)}' : ' ${ntd(total)}'}',
+          undo: () => _act(() async {
+                await _repo.posCollectUndo(key, orders);
+                if (!mounted) return;
+                if (orders.contains(_last?.id)) _last = null;
+                _say(part ? '$title 最後那一份退回去了，其他的還記著' : '$title 改回還沒收錢');
+              }, money: true),
+          seconds: 8);
+
+  /// 分開付：一個一個收，收一個記一個（[PosCollectSheet]）
+  Future<void> _collect(PosBill bill) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    if (_busy) return;
+    // 「只收第 N 號」進來的：同一桌的別張不要跟著加進來
+    final ids = {for (final o in bill.orders) o.id}, grow = _billOf(bill.orders.first).orders.every((o) => ids.contains(o.id));
+    PosBill fresh(PosBill was) => posBillNow(was, _orders, now: DateTime.now(), grow: grow);
+    final r = await showPosCollectSheet(context,
+        bill: fresh(bill),
+        settings: _settings,
+        now: (was) async {
+          await autoRefresh();
+          return fresh(was);
+        },
+        collect: (key, method, shares, received) async {
+          final x = await _repo.posCollect(key, method, shares, received: received).timeout(_sendWait);
+          markPosRevenueChanged();
+          return x;
+        },
+        undo: (key, orders) async {
+          await _repo.posCollectUndo(key, orders).timeout(_sendWait);
+          markPosRevenueChanged();
+        });
+    if (!mounted) return;
+    if (r != null) _sayCollected(r.title, total: r.total, change: r.change, key: r.key, orders: r.orders, part: r.part);
+    autoRefresh().ignore();
+  }
+
+  /// 櫃檯選「分開付」：單子送出去了，接著一個一個收。讀不到就留在「待收款」，等一下再收
+  Future<void> _collectSent(String id) async {
+    try {
+      await autoRefresh();
+    } catch (_) {}
+    if (!mounted) return;
+    final o = _orders.where((o) => o.id == id).firstOrNull;
+    if (o == null || !o.isUnpaid) return;
+    await (o.canCollect ? _collect(_billOf(o)) : _pay(o));
   }
 
   /// 收款後的那一句：另一台已經收過了要講清楚，不要兩台都寫「收好了」（GPT CR-POS-15）
@@ -1755,6 +1862,12 @@ class _PosScreenState extends State<PosScreen>
 
   Future<void> _cancel(PosOrder o) async {
     if (o.isPaid && _settings.hasMoneyTools) return _refund(o);
+    // 分開付收到一半：錢還在店裡，先退回去才能取消（資料庫也會擋，ops 0375）
+    if (o.taken > 0) {
+      _say('第 ${o.number} 號先收了 ${ntd(o.taken)}，要取消請先退回去',
+          color: AppColors.warn, icon: Icons.info_outline, undo: () => _collect(_billOf(o)), undoLabel: '去退回', seconds: 8);
+      return;
+    }
     final reason =
         await showPosCancelSheet(context, o, addOns: addOnsOf(_orders, o.id));
     if (reason == null) return;
@@ -1823,10 +1936,114 @@ class _PosScreenState extends State<PosScreen>
   }
 
   /// 待收款卡片上直接「收現 $X」：剛好付現金，一下就收好（GPT 第二輪 P2-05、前 5 項第 4 名）
-  Future<void> _payCash(PosOrder o) => _act(() async {
-        final x = await _repo.posPayOrder(o.id, 'cash', expectedTotal: o.total, expectUnpaid: true);
-        _sayPaid(o, x, quick: true);
-      }, money: true);
+  Future<void> _payCash(PosOrder o) => o.taken > 0
+      ? _collectAll(PosBill([o]), (method: 'cash', given: null)) // 分開付收到一半：收剩下的
+      : _act(() async {
+          final x = await _repo.posPayOrder(o.id, 'cash', expectedTotal: o.total, expectUnpaid: true);
+          _sayPaid(o, x, quick: true);
+        }, money: true);
+
+  // ---------------- 桌況（ops 0375） ----------------
+  bool _backToTables = false; // 從桌況幫某桌點餐：送好了回桌況
+  final _tableChip = GlobalKey(); // 選到的那一桌：桌子多的店，從桌況進來要捲到看得見
+
+  /// 點一張桌子：空的直接幫這桌點餐；有人的看單子、再點、收錢、清桌
+  Future<void> _openTable(PosTableNow t) async {
+    if (t.state == PosTableState.empty) return _orderAt(t.table);
+    final bill = t.bill;
+    final pays = bill != null && bill.canCollect;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) {
+        void run(VoidCallback f) {
+          Navigator.pop(c);
+          f();
+        }
+
+        const pad = EdgeInsets.symmetric(horizontal: 8); // 三顆排一排：小手機上「分開付」才不會被擠小
+        Widget b(String key, String text, VoidCallback f, {bool filled = false, int flex = 1}) => Expanded(
+              flex: flex,
+              child: ReadOnlyGate(
+                label: text,
+                child: SizedBox(
+                  height: 52,
+                  child: filled
+                      ? FilledButton(
+                          key: Key(key),
+                          style: FilledButton.styleFrom(padding: pad),
+                          onPressed: () => run(f),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(text)))
+                      : OutlinedButton(
+                          key: Key(key),
+                          style: OutlinedButton.styleFrom(padding: pad),
+                          onPressed: () => run(f),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(text))),
+                ),
+              ),
+            );
+        return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 6),
+            child: SheetTitle('${t.table.name}・${t.state.label}・${posSatText(t.since!, DateTime.now())}'),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final o in t.orders) Padding(padding: const EdgeInsets.only(bottom: 8), child: _orderCard(o, inSheet: true, compact: true, hidePay: pays && bill.orders.any((x) => x.id == o.id))),
+              ]),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+            child: Row(children: [
+              b('pos-table-more', '再點', () => _orderAt(t.table)),
+              const SizedBox(width: 8),
+              if (pays) ...[
+                if (bill.due > 1) ...[b('pos-table-split', bill.taken > 0 ? '繼續收' : '分開付', () => _collect(bill)), const SizedBox(width: 8)],
+                b('pos-table-pay', '收款 ${ntd(bill.due)}', () => _payBill(bill), filled: true, flex: 2),
+              ] else if (t.state == PosTableState.eating)
+                b('pos-table-clear', '清桌', () => _act(() => _repo.posTableClear(t.table.id), done: '${t.table.name} 空出來了'), filled: true, flex: 2),
+            ]),
+          ),
+        ]);
+      },
+    );
+  }
+
+  /// 幫這一桌點餐：內用、桌號先選好。點到一半的是別的客人就先幫他放著
+  Future<void> _orderAt(PosTable t) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    if (_busy) return;
+    if (_unsure || _editing != null || _parent != null) {
+      _say('先把點到一半的那張送出或清掉，再幫 ${t.name} 點', color: AppColors.warn, icon: Icons.info_outline);
+      return;
+    }
+    if (_lines.isNotEmpty && _tableId != t.id) {
+      await _park();
+      if (!mounted || _lines.isNotEmpty) return; // 放不下、沒存成：上面已經說了為什麼
+    }
+    setState(() {
+      _dineOverride = 'in';
+      _tableId = t.id;
+      _source = 'counter';
+      _pick = (method: 'later', given: null); // 坐著的客人通常吃完才收；要先收的下面照樣選得到
+      _backToTables = true;
+    });
+    _setView(true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _tableChip.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: 0.5);
+    });
+  }
+
+  /// 桌子換上最新的；都沒有桌子了就不留在桌況那一格
+  void _setTables(List<PosTable> next) {
+    _tables = next;
+    if (next.isEmpty && _tab == PosBoardTab.tables) _tab = PosBoardTab.active;
+  }
 
   /// 「送出・稍後收」：一下就送出，不用先切換再按一次（GPT 第二輪 P1-03）
   void _sendLater() {
@@ -2324,7 +2541,7 @@ class _PosScreenState extends State<PosScreen>
           const SizedBox(height: 6),
           Text(allOff
                   ? (mgr ? '到菜單把要賣的餐點打開就能點單。' : '請老闆或店長到菜單打開。')
-                  : (mgr ? '選擇菜單範本後即可調整售價。' : '請老闆或店長先設定菜單。'),
+                  : (mgr ? '有菜單就拍下來，沒有就選一份範本再改價錢。' : '請老闆或店長先設定菜單。'),
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted)),
           if (mgr && allOff) ...[
@@ -2467,7 +2684,11 @@ class _PosScreenState extends State<PosScreen>
     } else if (board && _tab == PosBoardTab.unpaid && unpaid.isNotEmpty) {
       // 待收款那一格：寫還有幾張沒收、一共多少
       icon = Icons.payments_outlined;
-      text = '還沒收錢 ${unpaid.length} 張，共 ${ntd(unpaid.fold<int>(0, (s, o) => s + o.total))}';
+      text = '還沒收錢 ${unpaid.length} 張，共 ${ntd(unpaid.fold<int>(0, (s, o) => s + o.due))}';
+      color = AppColors.muted;
+    } else if (board && _tab == PosBoardTab.tables) {
+      icon = Icons.table_restaurant_outlined;
+      text = posTableSummary(posTableBoard(_tables, _orders, DateTime.now()));
       color = AppColors.muted;
     } else if (board) {
       // 這台只看幾類的，只數自己還要做的那幾張
@@ -2485,7 +2706,7 @@ class _PosScreenState extends State<PosScreen>
       text = '點選加入訂單，長按標記賣完';
       color = AppColors.muted;
     }
-    final due = unpaid.fold<int>(0, (s, o) => s + o.total);
+    final due = unpaid.fold<int>(0, (s, o) => s + o.due);
     // 全螢幕的看單：站遠一點也看得到，高一點、字大一點
     final large = board && widget.full;
     // 提醒（沒存、價錢改了）：寫兩行、旁邊不放「待收」，後半句才不會被切掉（測試報告 E-14）
@@ -3156,19 +3377,23 @@ class _PosScreenState extends State<PosScreen>
                   const SizedBox(height: 6),
                   SizedBox(
                     height: 44,
-                    child: ListView(scrollDirection: Axis.horizontal, children: [
-                      for (final t in _tables)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: SelectChip(
-                            key: Key('pos-table-${t.name}'),
-                            large: true,
-                            label: Text(t.name),
-                            selected: _tableId == t.id,
-                            onSelected: (_) => _up(() => _tableId = _tableId == t.id ? null : t.id),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        for (final t in _tables)
+                          Padding(
+                            key: _tableId == t.id ? _tableChip : null,
+                            padding: const EdgeInsets.only(right: 6),
+                            child: SelectChip(
+                              key: Key('pos-table-${t.name}'),
+                              large: true,
+                              label: Text(t.name),
+                              selected: _tableId == t.id,
+                              onSelected: (_) => _up(() => _tableId = _tableId == t.id ? null : t.id),
+                            ),
                           ),
-                        ),
-                    ]),
+                      ]),
+                    ),
                   ),
                 ],
                 if (_editing == null && !_unsure) ...[
@@ -3231,8 +3456,11 @@ class _PosScreenState extends State<PosScreen>
                         key: const Key('pos-pick-split'),
                         large: true,
                         label: const Text('分開付'),
-                        selected: pick.method == 'split',
-                        onSelected: (_) => _split(total),
+                        selected: pick.method == 'split' || pick.method == 'each',
+                        // 連不上、資料庫還沒有 0375：照舊先分好金額再送
+                        onSelected: (_) => _cutOff || !_collects
+                            ? _split(total)
+                            : _setPick(pick.method == 'each' ? null : (method: 'each', given: null)),
                       ),
                     // 一下就送出（不用先切換再按一次；GPT 第二輪 P1-03）
                     if (s.payFirst)
@@ -3270,7 +3498,7 @@ class _PosScreenState extends State<PosScreen>
                 ReadOnlyGate(
                   label: '結帳',
                   child: _mainButton(total, pick,
-                      s.swipePay && _editing == null && pick.method != 'later'),
+                      s.swipePay && _editing == null && pick.method != 'later' && pick.method != 'each'),
                 ),
               ]),
         ),
@@ -3305,6 +3533,9 @@ class _PosScreenState extends State<PosScreen>
 
   Widget _parkedChip() => SelectChip(
       key: const Key('pos-parked'), large: true, label: Text('放著 ${_parked.length} 張'), selected: false, onSelected: (_) => _openParked());
+
+  /// 資料庫能一個一個收（ops 0375）；今天還沒有單、看不出來的先當作可以，送出後真的不行再用原本的收款視窗
+  bool get _collects => _orders.isEmpty || _orders.any((o) => o.canCollect);
 
   /// 分開付：分好按「收好了」就送出，不用回來再按一次
   Future<void> _split(int total) async {
@@ -3347,7 +3578,7 @@ class _PosScreenState extends State<PosScreen>
     if (_editing != null) return '更新這張單';
     if (_busy) return '正在確認…請勿重複收款';
     if (_unsure) {
-      final how = p.method == 'later' ? '稍後收' : posPayText(p.method);
+      final how = p.method == 'later' || p.method == 'each' ? '稍後收' : posPayText(p.method);
       return '重試原單・$how ${ntd(total)}';
     }
     return '${_cutOff && _parent == null && _lines.isNotEmpty ? '先記著・' : ''}${_payLabel(total, p)}';
@@ -3356,6 +3587,7 @@ class _PosScreenState extends State<PosScreen>
   String _payLabel(int total, PosPayPick p) {
     return switch (p.method) {
       'later' => '送出・稍後收 ${ntd(total)}',
+      'each' => '送出，一個一個收 ${ntd(total)}',
       // 招待的單：折完是 0 元
       'cash' when total == 0 && _lines.isNotEmpty => '送出・不用收錢',
       'cash' when p.given != null =>
@@ -3723,6 +3955,8 @@ class _PosScreenState extends State<PosScreen>
     final base = _onOld ? old : _board(_tab);
     // 等接單的排最前面（全螢幕本來就這樣）：上面寫有幾張等你接單，往下找才看得到就漏了
     final list = _tab == PosBoardTab.today ? searchOrders(base, _q) : _railOrders(base);
+    // 待收款：同一桌點了好幾次的合成一張（ops 0375）
+    final cards = _tab == PosBoardTab.unpaid ? _together(list) : list;
     final wide = MediaQuery.sizeOf(context).width >= 760;
     final full = widget.full;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -3761,8 +3995,15 @@ class _PosScreenState extends State<PosScreen>
       if (_tab == PosBoardTab.active && old.isNotEmpty) _oldStrip(old, big: full),
       if (_tab == PosBoardTab.totals)
         Expanded(child: _totalsView(full))
+      else if (_tab == PosBoardTab.tables)
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: PosTableBoard(tables: posTableBoard(_tables, _orders, DateTime.now()), now: DateTime.now(), onTap: _openTable, big: full),
+          ),
+        )
       else if (full && _tab != PosBoardTab.today)
-        Expanded(child: _ticketRail(_tab == PosBoardTab.active ? _station.filter(list, _menu!) : list))
+        Expanded(child: _ticketRail(_tab == PosBoardTab.active ? _station.filter(list, _menu!) : cards))
       else
       Expanded(
         child: RefreshIndicator(
@@ -3787,7 +4028,7 @@ class _PosScreenState extends State<PosScreen>
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(gap),
                         child: Wrap(spacing: gap, runSpacing: gap, children: [
-                          for (final o in list) SizedBox(width: w, child: _orderCard(o, compact: w < 340))
+                          for (final x in cards) SizedBox(width: w, child: _card(x, compact: w < 340))
                         ]),
                       );
                     })
@@ -3795,10 +4036,10 @@ class _PosScreenState extends State<PosScreen>
                       builder: (c, box) => ListView(
                         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
                         children: [
-                          for (final o in list)
+                          for (final x in cards)
                             Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: _orderCard(o, compact: box.maxWidth < 356))
+                                child: _card(x, compact: box.maxWidth < 356))
                         ],
                       ),
                     ),
@@ -3806,6 +4047,30 @@ class _PosScreenState extends State<PosScreen>
       ),
     ]);
   }
+
+  /// 要一起收的合成一張 [PosBill]，其他照原本一張一張的 [PosOrder]；排在第一張原本的位置
+  List<Object> _together(List<PosOrder> list) {
+    final seen = <PosBill>{};
+    return [
+      for (final o in list)
+        if (_billOf(o) case final b when b.many) ...[if (seen.add(b)) b] else o
+    ];
+  }
+
+  Widget _card(Object x, {bool compact = false}) =>
+      x is PosBill ? _billCard(x) : _orderCard(x as PosOrder, compact: compact);
+
+  Widget _billCard(PosBill b, {double? scale, bool fill = false}) => PosBillCard(
+        bill: b,
+        busy: _busy,
+        scale: scale,
+        fill: fill,
+        onCash: () => _collectAll(b, (method: 'cash', given: null)),
+        onPay: () => _payBill(b),
+        onSplit: () => _collect(b),
+        onOnly: (o) => _pay(o, alone: true),
+        onAdd: switch (_tables.where((t) => t.id == b.tableId).firstOrNull) { final t? => () => _orderAt(t), _ => null },
+      );
 
   /// 看單右上角的「⋯」：全部完成（測試報告 E-06：原本只能一張一張按）
   Widget _boardMenu() {
@@ -3864,7 +4129,7 @@ class _PosScreenState extends State<PosScreen>
           ),
         ),
       for (final t in PosBoardTab.values)
-        if (station.isAll || t == PosBoardTab.active || t == PosBoardTab.totals)
+        if ((station.isAll || t == PosBoardTab.active || t == PosBoardTab.totals) && (t != PosBoardTab.tables || _tables.isNotEmpty))
         Padding(
           padding: const EdgeInsets.only(right: 6),
           child: SelectChip(
@@ -3876,6 +4141,7 @@ class _PosScreenState extends State<PosScreen>
                 final q = r.items.fold<int>(0, (s, x) => s + x.qty);
                 return q == 0 ? t.label : '${t.label} $q 份';
               }
+              if (t == PosBoardTab.tables) return t.label;
               final c = (t == PosBoardTab.active ? station.filter(_board(t), _menu!) : _board(t)).length;
               return t == PosBoardTab.today || c == 0
                   ? t.label
@@ -3934,7 +4200,7 @@ class _PosScreenState extends State<PosScreen>
     final wide = _fullWide;
     final today = ready && posMoneyVisible(context, m) ? ntd(todayPaidTotal(_orders, bizToday())) : null;
     final onBoard = ready && !_counter;
-    final rail = onBoard && _tab != PosBoardTab.today && width >= 600;
+    final rail = onBoard && _tab != PosBoardTab.today && _tab != PosBoardTab.tables && width >= 600;
     final canPause = ready && m.isManager && _settings.acceptOnline;
     final paused = canPause && _settings.pausedAt(DateTime.now());
     return Container(
@@ -4125,7 +4391,7 @@ class _PosScreenState extends State<PosScreen>
   // ---------------- 全螢幕的看單：大字單子 ----------------
   /// 像出單機出來的單子排成一排，先來的在左邊、上面；短的上下疊在同一欄，字跟著欄寬放大。
   /// 手機寬度改成一張一張往下排。進行中、待收款都用這個（今天是查舊單的清單，照舊用卡片）。
-  Widget _ticketRail(List<PosOrder> list) {
+  Widget _ticketRail(List<Object> list) {
     if (list.isEmpty) return _railEmpty();
     return LayoutBuilder(builder: (c, box) {
       // 剛自己切回來：不到一秒內不收點按
@@ -4143,7 +4409,7 @@ class _PosScreenState extends State<PosScreen>
               padding: EdgeInsets.fromLTRB(side, 10, side, 24),
               itemCount: list.length,
               separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) => _ticket(list[i], 1, fill: false),
+              itemBuilder: (_, i) => _slip(list[i], 1, fill: false),
             ),
           ),
         );
@@ -4153,11 +4419,11 @@ class _PosScreenState extends State<PosScreen>
       final room = box.maxHeight - pad * 2;
       double widthOf(double peek) => (box.maxWidth - pad * 2 - gap * (cols - 1) - peek) / cols;
       // 短的單上下疊在同一欄（測試報告 E-30），單子有多高照字數估；只差一點放不下就把字縮一點
-      (double, List<List<PosOrder>>) fitAt(double w) => posFit(list,
+      (double, List<List<Object>>) fitAt(double w) => posFit(list,
           cols: cols,
           height: room,
           scale: posTicketScale(w),
-          heightOf: (o, s) => _ticketTall(o, s, w),
+          heightOf: (o, s) => _tall(o, s, w),
           gap: gap);
       // 右邊還有單：露出下一欄的邊，一看就知道可以往左滑
       var w = widthOf(0);
@@ -4182,8 +4448,8 @@ class _PosScreenState extends State<PosScreen>
                 if (j > 0) const SizedBox(height: gap),
                 // 高度照估的比例分；估少了單子裡面自己捲，不會擠爆
                 Flexible(
-                  flex: math.max(1, _ticketTall(o, scale, w).round()),
-                  child: _ticket(o, scale, fill: true),
+                  flex: math.max(1, _tall(o, scale, w).round()),
+                  child: _slip(o, scale, fill: true),
                 ),
               ],
             ]),
@@ -4192,6 +4458,11 @@ class _PosScreenState extends State<PosScreen>
       );
     });
   }
+
+  double _tall(Object x, double s, double w) => x is PosBill ? posBillHeight(x, s, w) : _ticketTall(x as PosOrder, s, w);
+
+  Widget _slip(Object x, double s, {required bool fill}) =>
+      x is PosBill ? _billCard(x, scale: s, fill: fill) : _ticket(x as PosOrder, s, fill: fill);
 
   double _ticketTall(PosOrder o, double s, double w) {
     final mine = _station.piecesOf(o, _menu!);
@@ -4479,7 +4750,13 @@ class _PosScreenState extends State<PosScreen>
     }
     final served = o.makeStatus == 'served';
     return [
-      if (o.isUnpaid) b('cash', '收現 ${ntd(o.total)}', () => _payCash(o)),
+      if (o.isUnpaid)
+        if (_billOf(o) case final bill when bill.many)
+          b('together', '一起收 ${ntd(bill.due)}', () => _payBill(bill)) // 同一桌還有別張沒收（ops 0375）
+        else ...[
+          if (o.taken > 0) ...[b('split', '繼續收', () => _collect(_billOf(o)), filled: false), SizedBox(width: 10 * s)],
+          b('cash', '收現 ${ntd(o.due)}', () => _payCash(o)),
+        ],
       if (o.isUnpaid && !served) SizedBox(width: 10 * s),
       // 已經完成、只差收錢的（待收款那邊）：只剩收現一顆
       if (!served)
@@ -4493,7 +4770,7 @@ class _PosScreenState extends State<PosScreen>
   }
 
   String _emptyText() => switch (_tab) {
-        PosBoardTab.active || PosBoardTab.totals => '沒有在做的單',
+        PosBoardTab.active || PosBoardTab.tables || PosBoardTab.totals => '沒有在做的單',
         PosBoardTab.unpaid => '都收好錢了',
         PosBoardTab.today => '今天還沒有點單',
       };
@@ -4503,8 +4780,9 @@ class _PosScreenState extends State<PosScreen>
       ? '已收 ${[for (final p in posPartsByMethod(o.pays)) noBreak('${posPayText(p.method)} ${p.amount}')].join('＋')}'
       : o.payText;
 
-  /// [compact]＝卡片窄：有「完成」按鈕的不再寫「製作中」，按鈕才放得下
-  Widget _orderCard(PosOrder o, {bool inSheet = false, bool compact = false}) {
+  /// [compact]＝卡片窄：有「完成」按鈕的不再寫「製作中」，按鈕才放得下；
+  /// [hidePay]＝收錢的按鈕在別的地方（桌況點開那一頁，下面有整桌一起收的）
+  Widget _orderCard(PosOrder o, {bool inSheet = false, bool compact = false, bool hidePay = false}) {
     final now = DateTime.now();
     final alert = o.servedUnpaid;
     final payColor = o.payStatus == 'paid'
@@ -4655,7 +4933,7 @@ class _PosScreenState extends State<PosScreen>
                         ? AppColors.warn
                         : AppColors.muted)),
           const Spacer(),
-          ..._orderButtons(o, inSheet: inSheet),
+          ..._orderButtons(o, inSheet: inSheet, hidePay: hidePay),
           if (o.status != 'cancelled') _orderMenu(o, inSheet: inSheet),
         ]),
       ]),
@@ -4678,6 +4956,8 @@ class _PosScreenState extends State<PosScreen>
               _cancel(o);
             case 'pay':
               _pay(o);
+            case 'payOne':
+              _pay(o, alone: true);
             case 'fixPay':
               _fixPay(o);
             case 'info':
@@ -4693,7 +4973,11 @@ class _PosScreenState extends State<PosScreen>
         },
         itemBuilder: (c) => [
           if (o.isUnpaid)
-            PopupMenuItem(value: 'pay', child: Text(posPayMenuText(_settings.payMethods))),
+            if (_billOf(o) case final bill when bill.many) ...[
+              PopupMenuItem(value: 'pay', child: Text('${bill.title} 一起收 ${ntd(bill.due)}')),
+              PopupMenuItem(value: 'payOne', child: Text('只收這張 ${ntd(o.due)}')),
+            ] else
+              PopupMenuItem(value: 'pay', child: Text(posPayMenuText(_settings.payMethods))),
           if (_fixChoices(o).isNotEmpty) PopupMenuItem(value: 'fixPay', child: Text('改付款方式（現在是${posPayText(o.payMethod)}）')),
           if (o.editable)
             const PopupMenuItem(value: 'edit', child: Text('改單')),
@@ -4716,7 +5000,7 @@ class _PosScreenState extends State<PosScreen>
         ],
       );
 
-  List<Widget> _orderButtons(PosOrder o, {bool inSheet = false}) {
+  List<Widget> _orderButtons(PosOrder o, {bool inSheet = false, bool hidePay = false}) {
     Widget b(String key, String text, VoidCallback f, {bool filled = true}) =>
         Padding(
           padding: const EdgeInsets.only(left: 6),
@@ -4754,8 +5038,13 @@ class _PosScreenState extends State<PosScreen>
             () => run(() => _finish(o)),
             filled: o.isPaid),
       // 直接收現：一下就收好；找零、其他付款方式在「⋯」（GPT 第二輪 前 5 項第 4 名）
-      if (o.isUnpaid)
-        b('cash', '收現 ${ntd(o.total)}', () => run(() => _payCash(o))),
+      if (o.isUnpaid && !hidePay)
+        if (_billOf(o) case final bill when bill.many)
+          b('together', '一起收 ${ntd(bill.due)}', () => run(() => _payBill(bill))) // 同一桌還有別張沒收（ops 0375）
+        else ...[
+          if (o.taken > 0) b('split', '繼續收', () => run(() => _collect(_billOf(o))), filled: false),
+          b('cash', '收現 ${ntd(o.due)}', () => run(() => _payCash(o))),
+        ],
     ];
   }
 }
@@ -4881,82 +5170,35 @@ class _TicketLinesState extends State<_TicketLines> {
 }
 
 // ---------------- 收款（出單那邊收還沒收的單）：一鍵現金收訖、面額算找零、其他收款方式 ----------------
-/// 客人給了多少現金（打數字）：比應收少不收，回 null＝不改
-Future<int?> askGivenAmount(BuildContext context, int total) async {
-  final ctl = TextEditingController();
-  String? err;
-  final v = await showDialog<int>(
-    context: context,
-    builder: (c) => StatefulBuilder(builder: (c, set) {
-      void ok() {
-        final n = int.tryParse(ctl.text.trim());
-        if (n == null || n < total) {
-          set(() => err = '要至少 ${ntd(total)}');
-          return;
-        }
-        Navigator.pop(c, n);
-      }
-
-      final n = int.tryParse(ctl.text.trim());
-      return AlertDialog(
-        title: Text('客人給了多少？（應收 ${ntd(total)}）'),
-        content: NumberField(
-          key: const Key('pos-given-input'),
-          controller: ctl,
-          autofocus: true,
-          grouping: false,
-          decoration: InputDecoration(
-              prefixText: '\$',
-              errorText: err,
-              helperText: n != null && n >= total ? '找 ${ntd(n - total)}' : ' '),
-          onChanged: (_) => set(() => err = null),
-          onSubmitted: (_) => ok(),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
-          FilledButton(key: const Key('pos-given-ok'), onPressed: ok, child: const Text('好')),
-        ],
-      );
-    }),
-  );
-  return v;
-}
-
-/// 收款視窗回來的：怎麼收、分開付的每一筆
-typedef PosPayDone = ({PosPayPick pick, List<PosPart> parts});
+/// 收款視窗回來的：怎麼收、分開付的每一筆；[each]＝要一個一個收（ops 0375）
+typedef PosPayDone = ({PosPayPick pick, List<PosPart> parts, bool each});
 
 /// [onDiscount]＝可以打折的人才有：存好折扣、回換了應收的那張單
 Future<PosPayDone?> showPosPaySheet(
-    BuildContext context, PosOrder order, PosSettings s, {Future<PosOrder> Function(PosDiscount? d)? onDiscount}) {
+    BuildContext context, PosBill bill, PosSettings s, {Future<PosBill> Function(PosDiscount? d)? onDiscount}) {
   PosPayPick pick = (method: 'cash', given: null);
-  var o = order;
+  var b = bill;
   var busy = false;
-  var openDiscount = order.discount > 0;
+  var openDiscount = bill.orders.first.discount > 0;
   return showModalBottomSheet<PosPayDone>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (c) => StatefulBuilder(builder: (c, set) {
-      final label = switch (pick.method) {
-        'cash' when pick.given != null =>
-          '收 ${ntd(pick.given!)}・找 ${ntd(pick.given! - o.total)}',
-        'cash' => '現金收訖 ${ntd(o.total)}',
-        'mobile' => '行動支付已入帳 ${ntd(o.total)}',
-        'card' => '刷卡已入帳 ${ntd(o.total)}',
-        'delivery' => '外送平台 ${ntd(o.total)}',
-        _ => '其他方式已收 ${ntd(o.total)}',
-      };
+      final o = b.orders.first, due = b.due;
+      final label = posPayGoText(pick, due);
       void go() {
-        if (!busy) Navigator.pop<PosPayDone>(c, (pick: pick, parts: const []));
+        if (!busy) Navigator.pop<PosPayDone>(c, (pick: pick, parts: const [], each: false));
       }
 
-      // 分開付：分好按「收好了」就是收了，不用回來再按一次
+      // 分開付：一個一個收，收一個記一個。資料庫還沒有 0375 的照舊：分好金額按「收好了」就是收了
       Future<void> split() async {
         if (busy) return;
-        final r = await showPosSplitSheet(c, title: '第 ${o.number} 號分開付', total: o.total, methods: s.payMethods);
+        if (b.canCollect) return Navigator.pop<PosPayDone>(c, (pick: pick, parts: const [], each: true));
+        final r = await showPosSplitSheet(c, title: '${b.title}分開付', total: due, methods: s.payMethods);
         if (r == null || !c.mounted) return;
         final t = posPartsTidy(r.parts);
-        Navigator.pop<PosPayDone>(c, (pick: (method: t.method, given: r.given), parts: t.parts));
+        Navigator.pop<PosPayDone>(c, (pick: (method: t.method, given: r.given), parts: t.parts, each: false));
       }
 
       Future<void> discount(PosDiscount? d) async {
@@ -4966,7 +5208,7 @@ Future<PosPayDone?> showPosPaySheet(
           final n = await onDiscount!(d);
           if (!c.mounted) return;
           set(() {
-            o = n;
+            b = n;
             pick = (method: pick.method, given: null); // 應收變了，面額重選
           });
         } catch (e) {
@@ -4982,15 +5224,17 @@ Future<PosPayDone?> showPosPaySheet(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              SheetTitle('收款・第 ${o.number} 號'),
+              SheetTitle('收款・${b.title}'),
               Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                 Expanded(
-                  child: Text('應收 ${ntd(o.total)}',
+                  child: Text('${b.taken > 0 ? '還差' : '應收'} ${ntd(due)}',
                       key: const Key('pos-pay-total'),
                       style: const TextStyle(
                           fontSize: AppType.display, fontWeight: AppFont.figure)),
                 ),
-                if (o.discount > 0)
+                if (b.taken > 0)
+                  Text('一共 ${ntd(b.total)}，收了 ${ntd(b.taken)}', style: TextStyle(color: AppColors.muted))
+                else if (!b.many && o.discount > 0)
                   Text(o.discountText, style: TextStyle(color: AppColors.muted))
                 else if (onDiscount != null && !openDiscount)
                   TextButton(
@@ -4998,49 +5242,37 @@ Future<PosPayDone?> showPosPaySheet(
                       onPressed: () => set(() => openDiscount = true),
                       child: const Text('打折')),
               ]),
+              // 同一桌好幾張：各是什麼、多少，念一遍給客人聽
+              if (b.many)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.3),
+                  child: SingleChildScrollView(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      for (final x in b.orders)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            SizedBox(width: 64, child: Text('第 ${x.number} 號', style: TextStyle(color: AppColors.muted))),
+                            Expanded(child: Text([for (final l in x.lines) l.qty > 1 ? '${l.name} ×${l.qty}' : l.name].join('、'))),
+                            const SizedBox(width: 8),
+                            Text(ntd(x.due), style: const TextStyle(fontWeight: AppFont.label)),
+                          ]),
+                        ),
+                    ]),
+                  ),
+                ),
               if (onDiscount != null && openDiscount) ...[
                 const SizedBox(height: 8),
                 AbsorbPointer(absorbing: busy, child: PosDiscountRow(value: o.discountRule, onChanged: discount)),
               ],
               const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final v in cashNotes(o.total))
-                  SelectChip(
-                    key: Key('pos-cash-$v'),
-                    large: true,
-                    label: Text('收 $v'),
-                    selected: pick.method == 'cash' && pick.given == v,
-                    onSelected: (_) => set(() => pick = pick.given == v
-                        ? (method: 'cash', given: null)
-                        : (method: 'cash', given: v)),
-                  ),
-                // 打實收金額（GPT 第四輪 P2-7）
-                SelectChip(
-                  key: const Key('pos-cash-other'),
-                  large: true,
-                  label: Text(pick.method == 'cash' && pick.given != null && !cashNotes(o.total).contains(pick.given)
-                      ? '收 ${pick.given}'
-                      : '其他金額'),
-                  selected: pick.method == 'cash' && pick.given != null && !cashNotes(o.total).contains(pick.given),
-                  onSelected: (_) async {
-                    final v = await askGivenAmount(c, o.total);
-                    if (v != null) set(() => pick = (method: 'cash', given: v));
-                  },
-                ),
-                for (final m in s.payMethods)
-                  if (m != 'cash')
-                    SelectChip(
-                      key: Key('pos-pay-$m'),
-                      large: true,
-                      label: Text(posPayText(m)),
-                      selected: pick.method == m,
-                      onSelected: (_) => set(() => pick = pick.method == m
-                          ? (method: 'cash', given: null)
-                          : (method: m, given: null)),
-                    ),
-                if (s.hasMoneyTools && o.total > 1)
-                  SelectChip(key: const Key('pos-pay-split'), large: true, label: const Text('分開付'), selected: false, onSelected: (_) => split()),
-              ]),
+              PosPayChoice(
+                total: due,
+                methods: s.payMethods,
+                pick: pick,
+                onPick: (p) => set(() => pick = p),
+                onSplit: s.hasMoneyTools && due > 1 ? split : null,
+              ),
               const SizedBox(height: 16),
               if (s.swipePay)
                 SwipeToConfirm(

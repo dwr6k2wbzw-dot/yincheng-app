@@ -1,6 +1,7 @@
 // 第 7 批之 2「公版點單剩下的 10 件」的畫面（ops 0371；測試報告 2026-12-23）：選錯範本整份換掉、沒走完的 3 步接著做（E-01）、
 // 刪選項先問（E-02）、面板改到一半先問（E-28）、斷網先記著（E-15、E-16）、不接和都不接（E-19）、哪一天來拿（E-21）、
 // 改單照原本的價錢（E-05）、套餐飲料每次都問、飲料那台看得到套餐裡的飲料（E-18、E-32）。
+// 最後帶進 pos_menu_photo_browser.dart：拍菜單建菜單（ops 0376）。
 // 要用瀏覽器、公版的建置參數跑：
 //   flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/pos_small_saas_screen_test.dart
 @TestOn('browser')
@@ -26,6 +27,8 @@ import 'package:yincheng_ops/screens/pos_setup_screen.dart';
 import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/format.dart';
+
+import 'pos_menu_photo_browser.dart';
 
 const _store = 'demo-new';
 
@@ -608,4 +611,6 @@ void main() {
     expect((await _orders(tester, app)).single.lines.single.done, isTrue);
     await _end(tester);
   });
+
+  group('拍菜單建菜單（ops 0376）', menuPhotoScreens);
 }

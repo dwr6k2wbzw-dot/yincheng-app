@@ -18,6 +18,7 @@ import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/pos_dialogs.dart' show askPosFloat;
 import '../widgets/unsaved_guard.dart';
+import 'pos_menu_photo_screen.dart';
 import 'pos_menu_screen.dart';
 
 class PosSetupScreen extends StatefulWidget {
@@ -148,6 +149,17 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
         _habits = m.settings;
         _step = step;
       });
+
+  /// 拍菜單：加好了價錢就是店裡的，直接到收錢習慣
+  Future<void> _fromPhoto() async {
+    final ok = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => PosMenuPhotoScreen(membership: widget.membership)));
+    if (ok != true || !mounted) return;
+    await _run(() async {
+      final next = await _repo.posMenu(_store);
+      if (mounted) _show(next, 2);
+    });
+  }
 
   Future<void> _ownMenu() async {
     await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
@@ -288,7 +300,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             style: TextStyle(
                 fontSize: AppType.heading, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text(_hasMenu ? '現在有 ${_menu!.items.length} 樣餐點。選錯了就換一份，還沒開始賣都能換。' : '範本含菜單與選項，可調整售價。',
+        Text(_hasMenu ? '現在有 ${_menu!.items.length} 樣餐點。選錯了就換一份，還沒開始賣都能換。' : '有菜單就拍下來，沒有就選一份範本再改價錢。',
             style: TextStyle(color: AppColors.muted)),
         if (_hasMenu) ...[
           const SizedBox(height: 12),
@@ -298,6 +310,22 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
               child: const Text('留著現在的菜單，繼續對價錢')),
         ],
         const SizedBox(height: 12),
+        // 手上有菜單：拍下來最快，價錢也是自己的，直接到第 3 步（ops 0376）
+        if (!_hasMenu)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SectionCard(
+              child: ListTile(
+                key: const Key('pos-tpl-photo'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.photo_camera_outlined, color: AppColors.primary),
+                title: const Text('拍菜單，自動建好', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+                subtitle: const Text('品名、價錢自己讀出來，對過再加'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _fromPhoto,
+              ),
+            ),
+          ),
         for (final (kind, name, sub) in posTemplatesFor(StoreFeatures.ofStore(_store).storeKind))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

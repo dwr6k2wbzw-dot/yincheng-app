@@ -10,6 +10,7 @@ import 'kiosk_pair.dart';
 import 'change_request_models.dart';
 import 'booking_profile.dart';
 import 'pos.dart';
+import 'pos_menu_photo.dart';
 import 'pos_preset.dart';
 import 'booking_assist.dart';
 import 'booking_import.dart';
@@ -1423,6 +1424,22 @@ abstract class Repository {
       {required String? expect, List<PosPart> pays = const [], List<PosPart> expectPays = const []});
   /// 剛按的「收現」按錯了：回到還沒收錢，那天的營收也拿掉（ops 0364；2 分鐘內、自己收的，或老闆、店長）
   Future<void> posUndoPay(String orderId);
+
+  /// 收一份（ops 0375）：一個人付的錢，可以一次付好幾張單（同一桌），也可以只付其中幾樣。
+  /// [key] 這一份的代號：網路不確定時重送用同一個，不會收兩次
+  Future<PosCollected> posCollect(String key, String method, List<PosShare> shares, {int? received});
+
+  /// 退回剛收的那一份：按錯了、客人改用別的付。已經退過就什麼都不做
+  Future<void> posCollectUndo(String key, List<String> orderIds);
+
+  /// 清桌：內用的客人走了（還有單沒做好、沒收錢的會擋下來）
+  Future<void> posTableClear(String tableId);
+
+  /// 拍菜單（ops 0376）：讀出分類、品名、價格、大小杯。只讀不存；[image] 是照片的 data URL
+  Future<PosMenuReading> readMenuPhoto(String storeId, String image);
+
+  /// 對過的餐點一次加進菜單。只新增；同一類已經有同名的跳過，回加了幾樣、跳過哪幾樣
+  Future<({int added, List<String> skipped})> importPosMenu(String storeId, List<PosMenuDraft> items);
   /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
   /// 回 true＝已經有人取消、退款過了，這次沒做事
   Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid});

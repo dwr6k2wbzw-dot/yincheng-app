@@ -211,6 +211,13 @@
   - 「貼上」按鈕用 `pasteText()`：回 null＝這台裝置不讓 App 讀剪貼簿，要說 `pasteRefusedText`。
   - 新增進貨（`PurchaseFormScreen(onAdded:)`）存好會說記在哪一天，進貨清單跳到那個月。
   - 測試 `test/scan_1225_screen_test.dart`（瀏覽器）、`tool/book_check/window_check.cjs`、`admin_check.cjs`。
+- 點單的桌子：同一桌一起收、桌況、分開付一個一個收、拍菜單（老闆 2026-12-25「動手」；ops 0375、0376，**只在公版**，全部在 ops `docs/handover/功能紀錄.md`「點單的桌子」），之後會踩到的：
+  - 一張單還差多少一律看 `PosOrder.due`（分開付收到一半的不是 `total`）；要收錢走 `_billOf(o)`→`_payBill`，不要直接叫 `posPayOrder`，不然同一桌的另一張會漏掉。
+  - 誰一起付、這一份多少錢、桌況的顏色都在 `lib/data/pos_bill.dart`，跟資料庫 `pos_orders_collect`、`pos_table_clear` 同一套；示範版照同一套規則擋。
+  - 收錢的視窗送出去的代號（`key`）斷線重試要用同一個：`PosCollectSheet._retry` 記著那一份，換一個新的就會收兩次。
+  - 資料庫還沒 0375（單子沒有 `takes` 欄，`canCollect` 是 false）：一張一張收、分開付用原本的 `showPosSplitSheet`；斷網時也用它。
+  - 拍菜單的檢查規則在 `PosMenuDraft.problem`，跟 `pos_menu_import` 一樣；測試、截圖用 `menuPhotoPicker` 換掉選照片。
+  - 示範版看 8 張桌子每一種樣子：`?auto=1&as=new@demo&store=巷口早餐&kind=other&tables=1`。測試 `test/pos_bill_test.dart`、`test/pos_menu_photo_test.dart`，畫面在 `test/pos_table_bill_browser.dart`（掛在 `pos_money_saas_screen_test.dart`）、`test/pos_menu_photo_browser.dart`（掛在 `pos_small_saas_screen_test.dart`）。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）
