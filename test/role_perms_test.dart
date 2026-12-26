@@ -530,6 +530,27 @@ void main() {
       await expectLater(repo.savePlTitle('xc', 'x'), throwsA(anything));
     });
 
+    test('薪資、員工資料只開在這家店：另一家店的看不到也改不了，店長也一樣（Codex #558）', () async {
+      await setDefault(Role.staff, {'payroll': true, 'staff': true});
+      for (final who in ['staff', 'manager']) {
+        await login(who);
+        await repo.payrollMonth('yc', last);
+        expect(await repo.payrollAccess('xc'), isFalse, reason: who);
+        for (final (name, call) in <(String, Future<Object?> Function())>[
+          ('設定', () => repo.payrollSettings('xc')),
+          ('預估', () => repo.payrollEstimate('xc', last)),
+          ('草稿', () => repo.payrollMonth('xc', last)),
+          ('總計', () => repo.payrollReport('xc', last)),
+          ('帶入', () => repo.preparePayroll('xc', last)),
+          ('發布', () => repo.publishPayroll('xc', last)),
+          ('加班費', () => repo.setPayrollOvertime('xc', 'fixed', 1)),
+          ('到職日', () => repo.saveHireDate('xc', 'p1', DateTime(2026))),
+        ]) {
+          await expectLater(call(), throwsA(predicate((e) => '$e'.contains('只有老闆') || '$e'.contains('沒有權限'))), reason: '$who $name');
+        }
+      }
+    });
+
     test('關掉訂位、交接：小鈴鐺不再出現那些通知（同資料庫 zz_notif_area）', () async {
       Future<Set<String>> kinds() async => {for (final n in (await repo.notifications('yc')).items) n.kind};
       await login('manager');

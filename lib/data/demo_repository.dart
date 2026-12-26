@@ -10237,7 +10237,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DateTime? hireDate,
   ) async {
     _roGuard();
-    if (_isStaff && !_can('staff')) throw Exception('message: 沒有權限修改到職日,');
+    if ((_isStaff || _isManager) && !_can('staff', storeId)) throw Exception('message: 沒有權限修改到職日,');
     _hire[personId] = hireDate;
   }
 
@@ -10418,8 +10418,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           dependentsIns: prev.extras.dependentsIns);
   /// 店長自己那一列（原本拿第一列＝老闆阿明；掌櫃全 10 情境重測 P0 #2）
   String? _paySelf(String k) => _isManager ? _mePid : null;
-  void _payNeedManager() {
-    if ((_isStaff || _isManager) && !_can('payroll')) throw Exception('message: 只有老闆、店長能看薪資, code: 42501,');
+  void _payNeedManager(String storeId) {
+    if ((_isStaff || _isManager) && !_can('payroll', storeId)) throw Exception('message: 只有老闆、店長能看薪資, code: 42501,');
   }
 
   int _payRevision = 0;
@@ -10495,7 +10495,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<PayrollSettings> payrollSettings(String storeId) async {
-    _payNeedManager();
+    _payNeedManager(storeId);
     return PayrollSettings(
         otMode: _payOt.otMode,
         otRate: _payOt.otRate,
@@ -10511,7 +10511,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     double rate,
   ) async {
     _roGuard();
-    _payNeedManager();
+    _payNeedManager(storeId);
     _payOt = PayrollSettings(
       otMode: mode,
       otRate: rate,
@@ -10540,7 +10540,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<int> preparePayroll(String storeId, DateTime month) async {
     _roGuard();
-    _payNeedManager();
+    _payNeedManager(storeId);
     _payLock(storeId, month);
     final k = _payKey(storeId, month);
     if (_payStatus[k] == 'published')
@@ -10787,7 +10787,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month) async {
-    _payNeedManager();
+    _payNeedManager(storeId);
     return _payMonthOf(storeId, month);
   }
 
@@ -10854,7 +10854,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     String storeId,
     DateTime month,
   ) async {
-    _payNeedManager();
+    _payNeedManager(storeId);
     if (_fresh) return _freshPayrollEstimate(storeId, month);
     final k = _payKey(storeId, month), sm = await shiftMonth(storeId, month);
     final pub = _payStatus[k] == 'published',
@@ -11059,7 +11059,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<PayrollReport> payrollReport(String storeId, DateTime month) async {
-    _payNeedManager();
+    _payNeedManager(storeId);
     final k = _payKey(storeId, month),
         rows = _payRows[k]?.values.toList() ?? const <PayrollRow>[];
     if (_payStatus[k] == null) return const PayrollReport();
@@ -11116,7 +11116,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     String? expectUpdatedAt,
   }) async {
     _roGuard();
-    _payNeedManager();
+    _payNeedManager(storeId);
     _payLock(storeId, month);
     final k = _payKey(storeId, month), r = _payRows[k]?[personId];
     if (r == null) throw Exception('message: 這個人這個月還沒有薪資，請先帶入,');
@@ -11277,7 +11277,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> publishPayroll(String storeId, DateTime month, {PayrollReport? seen}) async {
     _roGuard();
-    _payNeedManager();
+    _payNeedManager(storeId);
     _payLock(storeId, month);
     final k = _payKey(storeId, month), rows = _payRows[k];
     if (rows == null) throw Exception('message: 這個月還沒有薪資,');
