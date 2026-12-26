@@ -71,10 +71,10 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
       final saved = await repo.setMemberPerms(widget.viewer.storeId, _m.userId, next, label: label, expect: _stored);
       if (!mounted) return;
       setState(() {
-        if (saved is SavedMemberPerms) {
-          _stored = saved.stored;
-          _state = saved.state ?? permsFromEffective(_m.role, saved, saved.stored);
-        }
+        // 舊的資料庫沒有回存了哪幾塊（0313）、11 塊的樣子（0377）：用送出去的、開著還是關著拼出來
+        final full = saved is SavedMemberPerms ? saved : null;
+        _stored = full?.stored ?? next ?? const {};
+        _state = full?.state ?? permsFromEffective(_m.role, saved, _stored);
         _label = label;
         _changed = true;
       });

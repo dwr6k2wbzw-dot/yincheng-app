@@ -24,7 +24,8 @@ const saas = AppConfig.selfSignup;
 
 class _Repo extends DemoRepository {
   bool fail = false; // 預設讀不到
-  bool old = false; // 資料庫還沒更新
+  bool old = false; // 資料庫還沒更新（0377）
+  bool plain = false; // 更舊的（0313 之前）：只回 11 塊開著還是關著
   Object? saveError;
   final created = <(Role?, bool?, Perms?)>[];
   final invited = <(List<String>, Role, bool?, Perms?)>[];
@@ -85,7 +86,11 @@ class _Repo extends DemoRepository {
   Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Perms? perms, {String? label, Perms? expect}) async {
     this.perms.add(perms);
     final r = await super.setMemberPerms(storeId, userId, old ? perms ?? const {} : perms, label: label, expect: expect);
-    return old ? SavedMemberPerms(Map.of(r), (r as SavedMemberPerms).stored) : r; // 0377 之前沒有回 11 塊的樣子
+    return plain
+        ? Map.of(r)
+        : old
+            ? SavedMemberPerms(Map.of(r), (r as SavedMemberPerms).stored) // 0377 之前沒有回 11 塊的樣子
+            : r;
   }
 
   @override
@@ -479,27 +484,35 @@ void main() {
       expect(_text(tester, _k('perm-status')), contains('照「正職」的預設'));
     });
 
-    testWidgets('資料庫還沒更新：調一個、全部恢復，畫面照存好的結果（Codex #558）', (tester) async {
-      final repo = _Repo()..old = true;
-      await tester.runAsync(() async {
-        await repo.signIn('owner@x', 'x');
-        await repo.setMemberPerms('yc', 'u3', const {'docs': false});
+    for (final plain in [false, true]) {
+      testWidgets('資料庫還沒更新${plain ? '（更舊的，只回開著還是關著）' : ''}：調一個、全部恢復，畫面照存好的結果（Codex #558）', (tester) async {
+        final repo = _Repo()
+          ..old = true
+          ..plain = plain;
+        await tester.runAsync(() async {
+          await repo.signIn('owner@x', 'x');
+          await repo.setMemberPerms('yc', 'u3', const {'docs': false});
+        });
+        await _pump(tester, repo, StaffScreen(membership: _me(Role.owner)), size: const Size(1200, 3000));
+        expect(_k('staff-role-defaults'), findsNothing);
+        await _tap(tester, _k('staff-person-f2'));
+        await _tap(tester, _k('staff-sheet-perms'));
+        expect(_sw(tester, 'docs').value, isFalse);
+        expect(_text(tester, _k('perm-status')), contains('調過 1 項'));
+        await _tap(tester, _k('perm-reset'));
+        await _tap(tester, find.text('恢復'));
+        expect(_sw(tester, 'docs').value, isTrue, reason: '存好了，畫面要跟著回來');
+        expect(_k('perm-adjusted-docs'), findsNothing);
+        expect(_text(tester, _k('perm-status')), contains('照「正職」的預設'));
+        await _tap(tester, _k('perm-switch-stock'));
+        expect(_sw(tester, 'stock').value, isFalse);
+        expect(_text(tester, _k('perm-status')), contains('調過 1 項'));
+        // 再調一個：上一個照樣帶著，不會蓋掉
+        await _tap(tester, _k('perm-switch-handover'));
+        expect(repo.perms.last, {'stock': false, 'handover': false});
+        expect(_text(tester, _k('perm-status')), contains('調過 2 項'));
       });
-      await _pump(tester, repo, StaffScreen(membership: _me(Role.owner)), size: const Size(1200, 3000));
-      expect(_k('staff-role-defaults'), findsNothing);
-      await _tap(tester, _k('staff-person-f2'));
-      await _tap(tester, _k('staff-sheet-perms'));
-      expect(_sw(tester, 'docs').value, isFalse);
-      expect(_text(tester, _k('perm-status')), contains('調過 1 項'));
-      await _tap(tester, _k('perm-reset'));
-      await _tap(tester, find.text('恢復'));
-      expect(_sw(tester, 'docs').value, isTrue, reason: '存好了，畫面要跟著回來');
-      expect(_k('perm-adjusted-docs'), findsNothing);
-      expect(_text(tester, _k('perm-status')), contains('照「正職」的預設'));
-      await _tap(tester, _k('perm-switch-stock'));
-      expect(_sw(tester, 'stock').value, isFalse);
-      expect(_text(tester, _k('perm-status')), contains('調過 1 項'));
-    });
+    }
 
     testWidgets('資料庫還沒更新、這家店的店長看不到薪資：沒調過的店長不會被標成調過', (tester) async {
       final repo = _Repo()..old = true;
