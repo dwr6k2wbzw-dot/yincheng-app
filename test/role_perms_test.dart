@@ -375,6 +375,33 @@ void main() {
       expect(await repo.payablesMonth('yc', last), isA<List<PayableItem>>());
     });
 
+    test('只開帳務、沒開薪資和員工資料的店長：全店保費一樣多，但看不到每個人的投保薪資（Codex #558）', () async {
+      final whole = (await repo.employerInsMonth('yc', last))!;
+      expect((whole.total > 0, whole.counted.length > 1), (true, true));
+      await setDefault(Role.manager, {'payroll': false, 'staff': false, 'accounts': true});
+      await login('manager');
+      final m = (await repo.employerInsMonth('yc', last))!;
+      expect((m.summaryOnly, m.counted.length, m.total, m.summaryMissing), (true, 0, whole.total, whole.missingNames.isNotEmpty));
+    });
+
+    test('只開薪資、沒開員工資料的正職：算薪水照樣用得到大家的薪率（Codex #558）', () async {
+      final whole = await repo.payrollEstimate('yc', last);
+      await setDefault(Role.staff, {'payroll': true});
+      await login('staff');
+      final mine = await repo.payrollEstimate('yc', last);
+      expect([for (final r in mine.rows) (r.name, r.rate, r.estimate)], [for (final r in whole.rows) (r.name, r.rate, r.estimate)]);
+    });
+
+    test('帳務只開在這家店：另一家店的支出寫不進去（Codex #558）', () async {
+      await setDefault(Role.staff, {'accounts': true});
+      await login('staff');
+      final x = ExpenseItem(id: 'n1', name: '電費', category: 'misc', amount: 10);
+      await repo.saveExpenseItem('yc', last, x, isNew: true);
+      await expectLater(repo.saveExpenseItem('xc', last, x, isNew: true), throwsA(anything));
+      await expectLater(repo.saveCardFeeRate('xc', 0.02), throwsA(anything));
+      await expectLater(repo.savePlTitle('xc', 'x'), throwsA(anything));
+    });
+
     test('關掉訂位、交接：小鈴鐺不再出現那些通知（同資料庫 zz_notif_area）', () async {
       Future<Set<String>> kinds() async => {for (final n in (await repo.notifications('yc')).items) n.kind};
       await login('manager');

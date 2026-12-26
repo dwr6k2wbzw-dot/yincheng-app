@@ -2622,7 +2622,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       bool? managerPayroll,
       Perms? perms}) async {
     _roGuard();
-    if (_isStaff && !_can('staff')) throw Exception('message: 只有老闆或店長可以新增員工,');
+    if (_isStaff && ![...stores, ...support].every((s) => _can('staff', s))) throw Exception('message: 只有老闆或店長可以新增員工,');
     if (role != null) _invitePerms([...stores, ...support].first, role, managerPayroll, perms); // 不能選的先擋，不建人
     final full = fullName.trim();
     if (full.isEmpty) throw Exception('message: 請填名字,');
@@ -3489,7 +3489,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     bool withInvoice = false,
   }) async {
     _roGuard();
-    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts', storeId)) throw Exception('message: 沒有權限,');
     lockGuard(storeId, [month]);
     final list = _expItems.putIfAbsent(_ek(storeId, month), () => []);
     final old = list.where((e) => e.id == item.id).firstOrNull;
@@ -3691,7 +3691,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> setRecurringInvoice(String storeId, RecurringExpenseItem seen, bool on, DateTime month) async {
     _roGuard();
-    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts', storeId)) throw Exception('message: 沒有權限,');
     final m = DateTime(month.year, month.month);
     for (final l in _recurring.values) {
       final i = l.indexWhere((e) => e.id == seen.id);
@@ -3841,7 +3841,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> savePlTitle(String storeId, String? title) async {
     _roGuard();
-    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts', storeId)) throw Exception('message: 沒有權限,');
     final t = (title ?? '').trim();
     _plTitles[storeId] = t.isEmpty ? null : t;
   }
@@ -3851,7 +3851,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> saveCardFeeRate(String storeId, double rate) async {
     _roGuard();
-    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts', storeId)) throw Exception('message: 沒有權限,');
     _cardFeeRate[storeId] = rate;
   }
 
@@ -3867,7 +3867,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DateTime? fromMonth,
   }) async {
     _roGuard();
-    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts', storeId)) throw Exception('message: 沒有權限,');
     final list = _recurring.putIfAbsent(storeId, () => []);
     final old = list.where((e) => e.id == item.id).firstOrNull;
     list.removeWhere((e) => e.id == item.id);
@@ -3905,7 +3905,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     double? was,
   }) async {
     _roGuard();
-    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts', _recurringStore(itemId))) throw Exception('message: 沒有權限,');
     if (was != null && !_recurring.values.any((l) => l.any((e) => e.id == itemId))) {
       throw const StaleWrite(recurringGoneText);
     }
@@ -3933,11 +3933,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
   }
 
+  String _recurringStore(String itemId) =>
+      _recurring.entries.where((e) => e.value.any((x) => x.id == itemId)).firstOrNull?.key ?? 'yc';
+
   /// 同正式版（ops 0263）：每月固定的匯款日
   @override
   Future<void> setRecurringPayableDay(String itemId, int? day) async {
     _roGuard();
-    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts', _recurringStore(itemId))) throw Exception('message: 沒有權限,');
     for (final l in _recurring.values) {
       final i = l.indexWhere((e) => e.id == itemId);
       if (i < 0) continue;
@@ -4659,7 +4662,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId) async => {
-        for (final s in await staffDirectory(storeId))
+        for (final s in await (_can('schedule', storeId) ? _staffAll(storeId) : staffDirectory(storeId)))
           if (s.hireDate != null || s.leaveDate != null) s.personId: (hire: s.hireDate, leave: s.leaveDate),
       };
 
@@ -10090,7 +10093,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<List<StaffEntry>> staffDirectory(String storeId) async {
+  Future<List<StaffEntry>> staffDirectory(String storeId) async =>
+      [for (final e in await _staffAll(storeId)) if (_can('staff', storeId) || e.personId == _mePid) e];
+
+  /// 全部的人：算薪水、保費、離職日用的，跟登入的人看不看得到員工資料無關（同資料庫的函式）
+  Future<List<StaffEntry>> _staffAll(String storeId) async {
     final m = await shiftMonth(storeId, DateTime.now());
     // 示範一位已停用（離職）的人：員工資料頁只有停用或已填離職日的人才顯示離職日
     final left = ShiftPerson(
@@ -10102,7 +10109,6 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     );
     return [
       for (final p in [...m.people, if (!_fresh) left])
-        if (_can('staff', storeId) || p.id == _mePid)
           StaffEntry(
             personId: p.id,
             name: p.label,
@@ -10542,7 +10548,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       String storeId, DateTime month, ShiftMonth sm, String personId) async {
     final first = DateTime(month.year, month.month), last = DateTime(month.year, month.month + 1, 0);
     final by = await _schedByDayWithLead(storeId, month, sm, personId);
-    final e = (await staffDirectory(storeId)).where((x) => x.personId == personId).firstOrNull;
+    final e = (await _staffAll(storeId)).where((x) => x.personId == personId).firstOrNull;
     final hire = e?.hireDate, gone = e?.leaveDate;
     bool on(DateTime d) => gone == null || !d.isAfter(gone);
     final ot = <DateTime, double>{};
@@ -11646,7 +11652,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final m0 = DateTime(month.year, month.month);
     final m1 = DateTime(month.year, month.month + 1, 0);
     final rows = <EmployerInsRow>[];
-    for (final e in await staffDirectory(storeId)) {
+    for (final e in await _staffAll(storeId)) {
       if (e.leaveDate != null ? e.leaveDate!.isBefore(m0) : !e.active) continue;
       if (e.hireDate != null && e.hireDate!.isAfter(m1)) continue;
       final rates = [...?_rates[e.personId]]..sort((a, b) => b.effectiveFrom.compareTo(a.effectiveFrom));
@@ -11671,7 +11677,24 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       ));
     }
     rows.sort((a, b) => a.missing == b.missing ? a.name.compareTo(b.name) : (a.missing ? 1 : -1));
-    return EmployerInsMonth(month: m0, rows: rows, auto: _employerInsAuto[storeId] ?? true);
+    final auto = _employerInsAuto[storeId] ?? true;
+    if (_can('payroll', storeId) || rows.isEmpty) return EmployerInsMonth(month: m0, rows: rows, auto: auto);
+    // 有帳務、沒有薪資：只給全店合計，不列每個人的投保薪資（同資料庫 0304）
+    double sum(double Function(EmployerInsRow r) f) => rows.fold(0.0, (a, r) => a + f(r));
+    return EmployerInsMonth(month: m0, auto: auto, rows: [
+      EmployerInsRow(
+          personId: null,
+          name: '',
+          missing: rows.any((r) => r.missing),
+          labor: sum((r) => r.labor),
+          employment: sum((r) => r.employment),
+          injury: sum((r) => r.injury),
+          wageFund: sum((r) => r.wageFund),
+          health: sum((r) => r.health),
+          pension: sum((r) => r.pension),
+          total: sum((r) => r.total),
+          verified: rows.every((r) => r.missing || r.verified)),
+    ]);
   }
 
   @override
@@ -11736,7 +11759,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final confirmed = {for (final c in _payableConfirms) if (c.startsWith('$storeId|${m.year}-${m.month}|')) c.split('|').last};
     if (confirmed.contains('salary') && _can('payroll', storeId)) { // 薪資沒開給他看的不列（同資料庫 app.payroll_visible）
     // 薪資：實發−領現（同薪資單的實際入帳）；帳號照員工資料
-    final dir = {for (final e in await staffDirectory(storeId)) e.personId: e};
+    final dir = {for (final e in await _staffAll(storeId)) e.personId: e};
     for (final r in await payrollMonth(storeId, m)) {
       final net = (r.gross ?? 0) - r.extras.cashPaid;
       if (net <= 0) continue;
