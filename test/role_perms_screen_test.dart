@@ -3,6 +3,7 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
@@ -38,6 +39,7 @@ import 'vendor_tick_helper.dart';
 const saas = AppConfig.selfSignup;
 
 class _Repo extends DemoRepository {
+  Completer<void>? waitDefaults;
   bool fail = false; // 預設讀不到
   bool old = false; // 資料庫還沒更新（0377）
   bool plain = false; // 更舊的（0313 之前）：只回 11 塊開著還是關著
@@ -58,6 +60,7 @@ class _Repo extends DemoRepository {
 
   @override
   Future<List<RoleDefault>?> roleDefaults(String storeId) async {
+    if (waitDefaults case final gate?) await gate.future;
     if (fail) throw Exception('message: 網路斷了,');
     return old ? null : super.roleDefaults(storeId);
   }
@@ -604,15 +607,25 @@ void main() {
       repo.fail = true;
       await _pump(tester, repo, StaffScreen(membership: _me(Role.owner)), size: const Size(1200, 3400));
       await _tap(tester, _k('staff-person-${p.id}'));
+      final gate = repo.waitDefaults = Completer<void>();
       await _tap(tester, _k('staff-sheet-invite'));
       Finder go() => find.widgetWithText(FilledButton, '產生邀請碼');
+      expect(tester.widget<FilledButton>(go()).onPressed, isNull, reason: '權限還沒讀完，不能直接套用目前的預設');
+      expect(_k('invite-role-manager'), findsNothing);
+      expect(repo.invited, isEmpty);
+      gate.complete();
+      await _settle(tester);
       expect(find.textContaining('之前那張邀請的權限讀不到'), findsOneWidget);
       expect(tester.widget<FilledButton>(go()).onPressed, isNull);
       await _tap(tester, _k('invite-role-manager'));
       expect(tester.widget<FilledButton>(go()).onPressed, isNotNull, reason: '換成別的身分就是照預設，不用等');
       await _tap(tester, _k('invite-role-staff'));
       repo.fail = false;
-      await _tap(tester, _k('role-perm-retry'), 12);
+      final retry = repo.waitDefaults = Completer<void>();
+      await _tap(tester, _k('role-perm-retry'));
+      expect(tester.widget<FilledButton>(go()).onPressed, isNull, reason: '重試期間也不能送');
+      retry.complete();
+      await _settle(tester, 12);
       expect(_sw(tester, 'stock').value, isFalse, reason: '重試好了：照原本那張');
       await _tap(tester, go(), 12);
       expect(repo.invited.single.$4!['stock'], isFalse);

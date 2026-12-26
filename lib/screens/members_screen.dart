@@ -57,6 +57,7 @@ class _InviteScreenState extends State<InviteScreen> {
   late final Set<String> _stores = {widget.current.storeId};
   bool _busy = false;
   bool _started = false;
+  bool _loadingDefaults = false;
   /// 名單上點進來的這個人，之前那張還沒用的邀請：身分、開關從它開始
   late final MemberInvite? _old = widget.person == null ? null : lastInviteFor(widget.invites, widget.person!.id);
   bool get _owner => widget.current.role == Role.owner;
@@ -84,9 +85,15 @@ class _InviteScreenState extends State<InviteScreen> {
   }
 
   Future<void> _loadDefaults() async {
+    if (_loadingDefaults) return;
+    // 重新邀請時名字已經填好。等原邀請的身分和開關都帶回來，才可以產生新碼。
+    setState(() => _loadingDefaults = true);
     await _pick.load(AppScope.of(context).repo, widget.current.storeId);
-    if (_old case final old? when _owner || old.label == null) _pick.startFrom(old);
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      if (_old case final old? when _owner || old.label == null) _pick.startFrom(old);
+      _loadingDefaults = false;
+    });
   }
 
   @override
@@ -104,7 +111,10 @@ class _InviteScreenState extends State<InviteScreen> {
         if (_stores.isEmpty && _storeChoices.isNotEmpty) _stores.add(_storeChoices.first.storeId);
       });
 
+  bool get _canCreate => !_busy && !_loadingDefaults && !(_owner && !_manyStores && _pick.needRetry);
+
   Future<void> _create() async {
+    if (!_canCreate) return;
     final name = _name.text.trim();
     final label = _pick.label.text.trim();
     final custom = _pick.custom;
@@ -236,7 +246,7 @@ class _InviteScreenState extends State<InviteScreen> {
   @override
   Widget build(BuildContext context) {
     final role = _pick.role;
-    final draft = _owner && !_pick.custom && !_manyStores ? _pick.draft : null;
+    final draft = !_loadingDefaults && _owner && !_pick.custom && !_manyStores ? _pick.draft : null;
     return Scaffold(
       appBar: AppBar(title: const Text('邀請成員')),
       body: Column(children: [
@@ -269,17 +279,20 @@ class _InviteScreenState extends State<InviteScreen> {
             const SizedBox(height: 8),
             Text('身分', style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 8),
-            RolePicker(
-              keyPrefix: 'invite',
-              pick: _pick,
-              current: widget.current,
-              roles: invitableRolesIn(context, widget.current).reversed.toList(),
-              askPayroll: _askPayroll,
-              manyStores: _manyStores,
-              enabled: !_busy,
-              onChanged: _picked,
-              onRetry: _loadDefaults,
-            ),
+            if (_loadingDefaults)
+              const LinearProgressIndicator()
+            else
+              RolePicker(
+                keyPrefix: 'invite',
+                pick: _pick,
+                current: widget.current,
+                roles: invitableRolesIn(context, widget.current).reversed.toList(),
+                askPayroll: _askPayroll,
+                manyStores: _manyStores,
+                enabled: !_busy,
+                onChanged: _picked,
+                onRetry: _loadDefaults,
+              ),
             const SizedBox(height: 12),
             Text('不能用邀請碼給「老闆」身分。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ]),
@@ -296,7 +309,7 @@ class _InviteScreenState extends State<InviteScreen> {
             if (mounted) setState(() {});
           },
           primary: FilledButton(
-            onPressed: _busy || (_owner && !_manyStores && _pick.needRetry) ? null : _create,
+            onPressed: _canCreate ? _create : null,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
             child: _busy
                 ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
