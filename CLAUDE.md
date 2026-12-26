@@ -225,12 +225,13 @@
   - 有沒有單獨調過看 `MemberInfo.adjusted`（跟這家店的預設比），不要看 `perms.isNotEmpty`：照著預設的人 `perms` 也會有東西。
   - 身分選項＋開關是 `RolePicker`／`RolePick`（`lib/widgets/role_picker.dart`），新增員工、邀請共用；最下面固定的那一條是 `RolePermsBar`。提示要放在那一條上面：`showMessage(above:)`。
   - 重發邀請碼走 `reissueInvite`（資料庫一次換好，開關照原本那張），不要改回自己產生新的、再取消舊的：新的會帶現在的預設，可能默默多給。班表上同一個人只留一組能用的碼（資料庫 `create_staff_invite`）：名單上點他是「重發邀請碼」或「改身分或權限，重新邀請」（`RolePick.startFrom`，從之前那張的身分、開關開始）；老闆發的店長不能換掉。
-  - **從 A 頁打開 B 頁，要看 B 那一塊開不開**（GPT 驗收兩輪找到的幾乎都是這種）：傳進來的身分是 A 那一塊的，正職在那一塊可能是店長，要回 `AppState.memberships` 找原本那一筆。去「員工」用 `AppState.staffPage(m)`（null＝不放按鈕）；設定頁每一列用 `may('那一塊')`，不要只看 `isManager`；能不能讀整個月的進貨用 `readsMonthBuys`；店長看不看得到大家的薪資是整家店的設定，`sees('payroll')` 不準，要問 `repo.payrollAccess`。看不到的那一塊不能當成「沒有」或「都做完了」（`monthLockTodo` 寫先問老闆）。
+  - **從 A 頁打開 B 頁，要看 B 那一塊開不開**（GPT 驗收三輪找到的幾乎都是這種）：傳進來的身分是 A 那一塊的，正職在那一塊可能是店長，要回 `AppState.memberships` 找原本那一筆。去「員工」用 `AppState.staffPage(m)`（null＝不放按鈕）；設定頁每一列用 `may('那一塊')`，不要只看 `isManager`；能不能讀整個月的進貨用 `seesMonthBuys(店)`（不管現在在哪一頁，回原本那一筆看；手上就是進貨那一塊的身分時用 `readsMonthBuys`）；店長看不看得到大家的薪資是整家店的設定，`sees('payroll')` 不準，要問 `repo.payrollAccess`。看不到的那一塊不能當成「沒有」或「都做完了」（`monthLockTodo` 寫先問老闆；帳務一打開看哪個月，也不能把讀不到進貨當成上個月什麼都沒有）。
   - `roleDefaults` 回 null＝資料庫還沒 0377：沒有開關、照原本的一句話，公版邀請店長照舊問看不看得到大家的薪水（`ManagerPayrollSwitch`）。
   - `perms` 有東西的人，下方分頁走 `home_shell.dart` 的 `_customTabs`。改了預設會一次影響整個身分，所以照預設的兼職（沒有稱呼）分頁先後要跟原本一樣；店長只關了薪資，帳務分頁還在（月結廠商要他核對）。`test/saas_nav_test.dart` 有檢查。
   - 規則有兩份：資料庫 `app.perms_rebase`、`app.role_builtin`，App `permsRebase`、`permsState`（示範版用），改一邊要改另一邊；LINE 會跟著變的那兩句在 `roleDefaultEffects`。
   - 示範版也照開關擋（`DemoRepository._can(哪一塊, 店)`），身分照成員名單上現在的（`_acctRole`；老闆在名單上改身分，他再登入就是新的）：要驗開關有沒有用，老闆改完不要重新整理，登出後用 `manager@demo.tw`／`staff@demo.tw`／`part@demo.tw`（兼職，照預設）登入。**示範版新增會分身分的資料，用 `_can` 判斷，不要只看 `_isStaff`**。
-  - 測試 `test/role_perms_test.dart`、`test/role_perms_screen_test.dart`（瀏覽器），兩種建置都要跑。
+  - **示範版讀店裡資料的方法，開頭都要照正式版擋**（GPT 驗收三輪，每一輪都找到一個只靠畫面藏起來、從別的頁面走得到的）：資料庫是一張表的，`if (_barred('哪一塊', storeId)) return 空的;`；是函式的，`_deny('哪一塊', storeId);`（丟 42501，跟正式版一樣）。哪一塊照 ops `app.perm_objects`。`test/demo_perm_reads_test.dart` 一塊一塊關掉、每個方法讀一次，新增讀的方法要加一行。
+  - 測試 `test/role_perms_test.dart`、`test/demo_perm_reads_test.dart`、`test/role_perms_screen_test.dart`（瀏覽器），兩種建置都要跑。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

@@ -114,7 +114,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
       if (!current()) return;
       final items = r[0] as List<PayableItem>;
       (List<Purchase>, List<CostCategory>, VendorRules)? ctx;
-      if (items.any((i) => i.kind == 'vendor')) {
+      if (_seesBuys && items.any((i) => i.kind == 'vendor')) {
         try {
           final x = await Future.wait<dynamic>([
             _repo.billPurchases(_sid, m),
@@ -520,6 +520,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
   /// （原本關掉了還放著開關，按了只說讀取失敗；GPT 複驗 RP26B-06）
   bool _payrollOk = true;
   bool get _seesPayroll => _payrollOk && _raw.sees('payroll');
+
+  /// 看不看得到整個月的進貨。看不到的人只有每一家要付多少：逐筆的讀回來是空的，原本寫「找不到這家的進貨」，像是漏登（GPT 複驗 RP26C-02）
+  bool get _seesBuys => AppScope.of(context).seesMonthBuys(_sid);
 
   List<Widget> _tabBody(List<PayableItem> items) {
     final list = payablesInTab(items, _tab);
@@ -1032,14 +1035,17 @@ class _PayablesScreenState extends State<PayablesScreen> {
               // 同一個收款人合併過來的（ops 0231），點進去分開看每一家
               if (it.kind == 'vendor')
                 Wrap(spacing: 4, children: [
-                  TextButton.icon(
-                    key: Key('vendor-detail-${it.key}'),
-                    onPressed: () => _vendorDetail(it),
-                    icon: const Icon(Icons.list_alt_outlined, size: 18),
-                    label: Text(_membersOf(it).isEmpty
-                        ? (it.detail.contains('照請款') ? '看進貨明細' : '看各類別明細')
-                        : '分開看各家明細'),
-                  ),
+                  if (_seesBuys || _membersOf(it).isNotEmpty)
+                    TextButton.icon(
+                      key: Key('vendor-detail-${it.key}'),
+                      onPressed: () => _vendorDetail(it),
+                      icon: const Icon(Icons.list_alt_outlined, size: 18),
+                      label: Text(!_seesBuys
+                          ? '看合併了哪幾家'
+                          : _membersOf(it).isEmpty
+                              ? (it.detail.contains('照請款') ? '看進貨明細' : '看各類別明細')
+                              : '分開看各家明細'),
+                    ),
                   if (_merges != null && (_items ?? const []).where((x) => x.kind == 'vendor').length > 1)
                     TextButton.icon(
                       key: Key('vendor-merge-${it.key}'),
@@ -1234,7 +1240,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   /// 這家廠商這個月的月結進貨照類別分（跟帳務、進貨頁同一套：類別順序、舊類別合併、廠商認法）；
   /// 有別家併過來的（ops 0231），先分各家、各家再照類別分
   Future<void> _vendorDetail(PayableItem it) async {
-    final repo = _repo, month = _month;
+    final repo = _repo, month = _month, seesBuys = _seesBuys;
     final members = _membersOf(it);
     final names = {it.name, ...members}.map((n) => n.toLowerCase()).toSet();
     // 照請款付的那幾家：廠商 → 請款金額
@@ -1248,6 +1254,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
 
     final future = () async {
+      if (!seesBuys) return [for (final n in [it.name, ...members]) PayeePart(n, const [])];
       final list = await repo.billPurchases(_sid, month);
       final cats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
       final rules = await VendorRules.loadFor(repo, _sid, widget.membership.storeName, month);
@@ -1296,10 +1303,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
                           ? '同一家不分類別合併成一筆匯款；退貨照扣'
                           : '${[it.name, ...members].map((n) => '「$n」').join('')}匯給同一個人，合併成一筆；退貨照扣',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                  if (quick.isEmpty && vendors.every((v) => v.parts.isEmpty))
+                  if (!seesBuys || quick.isEmpty && vendors.every((v) => v.parts.isEmpty))
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
-                      child: Text('找不到這家的進貨', style: TextStyle(color: AppColors.muted)),
+                      child: Text(seesBuys ? '找不到這家的進貨' : '進貨沒有開放給你看，各家多少請問老闆。', style: TextStyle(color: AppColors.muted)),
                     ),
                   for (final v in vendors) ...[
                     if (members.isNotEmpty) ...[
@@ -1310,8 +1317,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
                               key: Key('payee-part-${v.vendor}'),
                               style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
                         ),
-                        Text(ntd(listedAmount(v)),
-                            style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
+                        if (seesBuys)
+                          Text(ntd(listedAmount(v)),
+                              style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
                       ]),
                       if (v.vendor.toLowerCase() != it.name.toLowerCase())
                         Align(

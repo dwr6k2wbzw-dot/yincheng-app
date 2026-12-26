@@ -113,11 +113,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
   }
   /// 看不看得到進貨：看不到的人讀回來是空的，原本寫「12 月沒有月結的進貨」，其實有（A-12）
   /// 只看得到昨天和今天的也算看不到：整月的讀回來是空的（GPT 驗收 RP26-08）
-  bool get _seesBuys {
-    final app = AppScope.of(context), raw = app.memberships.where((m) => m.storeId == _sid).firstOrNull;
-    final m = raw?.inArea('purchases');
-    return raw == null || m != null && raw.sees('purchases') && app.readsMonthBuys(m);
-  }
+  bool get _seesBuys => AppScope.of(context).seesMonthBuys(_sid);
   String get _access => '$_sid/${_m.role.name}/${_pm?.role.name}/${_checkMember?.role.name}';
   String? _loadingAccess;
   int _generation = 0;
@@ -220,7 +216,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
     _loadingAccess = d.access;
     final generation = ++_generation;
     final pm = _pm, checkMember = _checkMember, sid = _sid, store = _m.storeName;
-    final owner = _owner;
+    final owner = _owner, seesBuys = _seesBuys;
     final payrollOk = pm != null &&
         (pm.role == Role.owner || await repo.payrollAccess(sid).catchError((_) => false));
     final r = await Future.wait<dynamic>([
@@ -316,10 +312,11 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
     d.vendorCats = byCat.values.toList()..sort((a, b) => order(a.code, b.code));
     d.vendorCount = names.length;
     d.payables = r[3] as List<PayableItem>?;
-    // 第一次打開是上個月；上個月什麼都沒有（新開的店）就改看這個月（實測 12/9：一進來 11 月整頁空的）
+    // 第一次打開是上個月；上個月什麼都沒有（新開的店）就改看這個月（實測 12/9：一進來 11 月整頁空的）。
+    // 看不到進貨的人讀回來一定是空的，不能當成上個月什麼都沒有
     if (_firstLoad && generation == _generation && mounted) {
       _firstLoad = false;
-      final empty = (!payrollOk || d.payroll != null) && d.payroll?.status == null && d.vendorCats.isEmpty && (d.payables ?? const []).isEmpty &&
+      final empty = seesBuys && (!payrollOk || d.payroll != null) && d.payroll?.status == null && d.vendorCats.isEmpty && (d.payables ?? const []).isEmpty &&
           (d.ticks?.rows ?? const []).isEmpty;
       final now = bizMonth();
       if (empty && m == DateTime(now.year, now.month - 1) && mounted) {

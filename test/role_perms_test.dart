@@ -632,6 +632,8 @@ void main() {
       final a = (await repo.askAssistant('yc', '這個月賺多少', const [])).answer;
       expect(a, contains('沒有扣薪水'));
       expect(a, isNot(contains('人事預估')));
+      expect(a, isNot(contains('看總覽的「本月損益」')), reason: '帳務沒開，總覽沒有那一塊（GPT 複驗 RP26C-03）');
+      expect(a, contains('請問老闆'));
       expect((await repo.askAssistant('yc', '誰工時最多', const [])).answer, contains('老闆或店長才看得到'));
     });
 

@@ -29,8 +29,11 @@ import 'package:yincheng_ops/screens/settings_screen.dart';
 import 'package:yincheng_ops/screens/shift_people_screen.dart';
 import 'package:yincheng_ops/screens/staff_add_screen.dart';
 import 'package:yincheng_ops/screens/staff_screen.dart';
+import 'package:yincheng_ops/screens/store_ledger_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/common.dart';
+
+import 'vendor_tick_helper.dart';
 
 const saas = AppConfig.selfSignup;
 
@@ -883,7 +886,7 @@ void main() {
   // 開關打開一半的人看損益：少扣一塊的數字不能放出來，或要寫清楚少了什麼（GPT 驗收 RP26-08）
   group('老闆改了開關，換他登入看損益', () {
     /// 老闆改 [role] 的預設、一起改，換 [who] 登入，打開主畫面
-    Future<_Repo> home(WidgetTester tester, Role role, Perms change, String who) async {
+    Future<_Repo> home(WidgetTester tester, Role role, Perms change, String who, {Future<void> Function(_Repo repo)? before}) async {
       await tester.pumpWidget(const SizedBox());
       // 測試字型比內建中文字型高一點，班表、時間軸的小格子會多 1～3px；這裡不管（同 saas_nav_test）
       final old = FlutterError.onError;
@@ -896,6 +899,7 @@ void main() {
       await tester.runAsync(() async {
         await repo.signIn('owner@demo.tw', 'x');
         await repo.setRoleDefault('yc', role, change, everyone: true);
+        await before?.call(repo);
         await repo.signOut();
         await repo.signIn('$who@demo.tw', 'x');
       });
@@ -963,6 +967,45 @@ void main() {
         expect(_k('payable-confirm-salary'), open ? findsOneWidget : findsNothing, reason: '$open');
         expect(_k('payable-salary-hidden'), open ? findsNothing : findsOneWidget, reason: '$open');
       }
+    });
+
+    testWidgets('看不到進貨的人：帳務一打開照樣是上個月，不會因為讀不到進貨當成上個月什麼都沒有、跳到這個月', (tester) async {
+      final now = bizMonth(), last = DateTime(now.year, now.month - 1);
+      Finder month(DateTime m) => find.descendant(of: find.byType(StoreLedgerScreen), matching: find.text('${m.year} 年 ${m.month} 月'));
+      for (final buys in [true, false]) {
+        await home(tester, Role.manager, {'purchases': buys}, 'manager');
+        await tab(tester, '帳務');
+        expect(month(last), findsWidgets, reason: '進貨看得到=$buys');
+        expect(month(now), findsNothing, reason: '進貨看得到=$buys');
+      }
+    });
+
+    testWidgets('看不到進貨的人：待匯款只有每一家要付多少，沒有逐筆進貨；不寫「找不到這家的進貨」（GPT 複驗 RP26C-01、02）', (tester) async {
+      Finder details() => find.byWidgetPredicate((w) => w.key is ValueKey && '${(w.key as ValueKey).value}'.startsWith('vendor-detail-'));
+      Future<void> open(Role role, Perms perms, String who) async {
+        final repo = await home(tester, role, {'accounts': true, 'revenue': true, ...perms}, who,
+            before: (repo) => tickVendors(repo, _me(Role.owner), DateTime(bizToday().year, bizToday().month - 1))); // 都核對過，列進待匯款
+        final state = AppState(repo);
+        await tester.runAsync(state.loadMemberships);
+        final m = state.memberships.firstWhere((m) => m.storeId == 'yc');
+        await tester.pumpWidget(AppScope(
+            state: state, child: MaterialApp(theme: buildTheme(StorePalette.gold), home: PayablesScreen(key: UniqueKey(), membership: m.inArea('accounts')!))));
+        await _settle(tester, 12);
+        expect(find.text('示範酒商A'), findsWidgets, reason: '要付多少照樣看得到');
+      }
+
+      for (final (role, perms, who) in [
+        (Role.manager, const {'purchases': false}, 'manager'),
+        if (AppConfig.selfSignup) (Role.staff, const {'purchases': null}, 'staff'),
+        (Role.staff, const {'purchases': false}, 'staff'),
+      ]) {
+        await open(role, perms, who);
+        expect(details(), findsNothing, reason: '$who $perms');
+      }
+      await open(Role.manager, const {'purchases': true}, 'manager');
+      await _tap(tester, details().first, 20);
+      expect(find.textContaining('筆'), findsWidgets);
+      expect(find.text('找不到這家的進貨'), findsNothing);
     });
   });
 }
