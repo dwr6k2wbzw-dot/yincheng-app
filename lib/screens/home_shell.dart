@@ -731,7 +731,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     Membership? area(String k) => m.sees(k) ? m.inArea(k) : null;
     final rev = area('revenue'), pur = area('purchases'), stock = area('stock');
     // 進貨只看得到昨天和今天的，也不能放損益、成本率：讀回來的整月進貨是空的，會以為賺很多（A-12、GPT 驗收 RP26-08）
-    final costs = pur != null && AppScope.of(context).canSeeMoney(pur, area: 'purchases');
+    final costs = pur != null && AppScope.of(context).readsMonthBuys(pur);
     // 店長只關了薪資：帳務分頁照樣在，月結廠商要他核對（資料庫 app.vendor_check_access 同一套）
     final acct = area('accounts') ?? area('payroll') ?? (m.isManager && pur != null ? m.inArea('accounts') : null);
     // 照這家店的預設走的兼職（沒有稱呼）：分頁先後跟原本一樣，老闆改一個開關不會整排換位置（ops 0377）

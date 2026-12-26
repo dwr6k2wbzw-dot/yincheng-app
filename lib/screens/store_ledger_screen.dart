@@ -116,7 +116,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
   bool get _seesBuys {
     final app = AppScope.of(context), raw = app.memberships.where((m) => m.storeId == _sid).firstOrNull;
     final m = raw?.inArea('purchases');
-    return raw == null || m != null && raw.sees('purchases') && app.canSeeMoney(m, area: 'purchases');
+    return raw == null || m != null && raw.sees('purchases') && app.readsMonthBuys(m);
   }
   String get _access => '$_sid/${_m.role.name}/${_pm?.role.name}/${_checkMember?.role.name}';
   String? _loadingAccess;

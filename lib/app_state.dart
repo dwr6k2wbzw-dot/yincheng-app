@@ -172,6 +172,10 @@ class AppState extends ChangeNotifier {
   bool canSeeMoney(Membership m, {String? area}) =>
       canSeeMoneyFor(m, staffMoney: staffMoney, saas: AppConfig.selfSignup, area: area);
 
+  /// 讀得到整個月的進貨：正職只看昨天和今天的時候，整月的讀回來是空的，不能拿去算損益、成本率、月結廠商
+  /// （會以為賺很多；GPT 驗收 RP26-08）。早期的調酒師讀得到，只是不能勾「已核對」（A-12）
+  bool readsMonthBuys(Membership m) => m.role == Role.bartender || canSeeMoney(m, area: 'purchases');
+
   /// 下方分頁放點單還是訂位（ops 0278，只在公版）：早餐店、小吃店沒設過線上訂位＝點單。
   /// 記在手機（`order_mode_<店>`），打開時先用上次的，不會先閃一下訂位
   final Map<String, String> _orderModes = {};
