@@ -226,6 +226,7 @@
   - `roleDefaults` 回 null＝資料庫還沒 0377：沒有開關、照原本的一句話，公版邀請店長照舊問看不看得到大家的薪水（`ManagerPayrollSwitch`）。
   - `perms` 有東西的人，下方分頁走 `home_shell.dart` 的 `_customTabs`。改了預設會一次影響整個身分，所以照預設的兼職（沒有稱呼）分頁先後要跟原本一樣；店長只關了薪資，帳務分頁還在（月結廠商要他核對）。`test/saas_nav_test.dart` 有檢查。
   - 規則有兩份：資料庫 `app.perms_rebase`、`app.role_builtin`，App `permsRebase`、`permsState`（示範版用），改一邊要改另一邊；LINE 會跟著變的那兩句在 `roleDefaultEffects`。
+  - 示範版也照開關擋（`DemoRepository._can(哪一塊, 店)`）：要驗開關有沒有用，老闆改完不要重新整理，登出後用 `manager@demo.tw`／`staff@demo.tw`／`part@demo.tw`（兼職，照預設）登入。**示範版新增會分身分的資料，用 `_can` 判斷，不要只看 `_isStaff`**。
   - 測試 `test/role_perms_test.dart`、`test/role_perms_screen_test.dart`（瀏覽器），兩種建置都要跑。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 

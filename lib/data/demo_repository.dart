@@ -486,9 +486,29 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       !_isStaff && !_signedUpHere && _email.contains('manager'); // 示範店長＝班表上的阿凱（p1），看不到自己那列
   /// 照「這家店的身分」判斷（同 myMemberships）：範例咖啡館（xc）裡示範帳號一律是正職、打卡用帳號是兼職。
   /// 試用報告 2026-12-04：在範例咖啡館當正職，班表頁卻有「員工資料」「薪資」、看得到全店名冊（正式版看的是那家店的身分）
-  bool _staffAt(String storeId) => _isStaff || _isKiosk || (storeId == 'xc' && !_isNew);
+  bool _staffAt(String storeId) => _isStaff || _isKiosk || _isPart || (storeId == 'xc' && !_isNew);
   bool get _isKiosk =>
       !_signedUpHere && _email.contains('kiosk'); // 示範打卡用帳號（兼職權限）：帳號含 kiosk（含 xc＝小城外）
+  /// 示範兼職＝班表上的小魚（p0）：照這家店兼職的預設權限（像剛加入的人；打卡用帳號不跟著預設走，看不出來）
+  bool get _isPart => !_isStaff && !_isManager && !_isKiosk && !_signedUpHere && _email.contains('part');
+
+  /// 登入的人在這家店調過的開關（老闆在「各身分的預設權限」「成員權限」改的）。範例酒吧才有得調
+  Perms _permsAt(String storeId) => storeId != 'yc'
+      ? const {}
+      : _isPart
+          ? _roleTemplate(storeId, Role.parttime)
+          : _isStaff || _isManager
+              ? _demoMembers.where((m) => m.userId == _myUid).firstOrNull?.perms ?? const {}
+              : const {};
+
+  /// 這一塊開著沒有：身分原本的＋調過的（同資料庫 app.has_role 照開關換身分）。
+  /// 原本只看身分：老闆改了開關、登出換店長或正職登入，看到的還是舊的，驗不出開關有沒有用（GPT 驗收前補上 2026-12-26）
+  bool _can(String area, [String storeId = 'yc']) {
+    final role = _roleAt(storeId);
+    if (role == Role.owner) return true;
+    final mine = _permsAt(storeId);
+    return (mine.containsKey(area) ? mine[area] : _roleBuiltin(storeId, role)[area]) == true;
+  }
 
   // ---------------- 自己開的新店：從空白開始（公版試用報告 2026-12-02） ----------------
   // 新帳號（網址 as=new@demo，或在示範版的登入頁「建立帳號」）只有自己開的那一家店，
@@ -504,6 +524,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (n.isNotEmpty) return n;
     // 署名跟著登入的身分（三份報告 2026-12-04：用店長登入寫交接、盤點，都署名「示範老闆」）
     if (_isKiosk) return '打卡平板';
+    if (_isPart) return '示範兼職';
     if (_isStaff) return '示範員工';
     if (_isManager) return '示範店長';
     return '示範老闆';
@@ -629,11 +650,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   String? get currentUserId => _signedIn ? _myUid : null;
   /// 登入的帳號（掌櫃全 10 情境重測 P0 #2、P2 #5：原本店長、正職登入也當成老闆的帳號，
   /// 員工頁把老闆標成「（你）」、正職的打卡和薪資單抓到老闆那一位）。跟 _demoMembers 同一份
-  String get _myUid => _isKiosk ? 'demo-kiosk' : _isManager ? 'u2' : _isStaff ? 'u3' : 'demo-user';
+  String get _myUid => _isKiosk ? 'demo-kiosk' : _isPart ? 'demo-part' : _isManager ? 'u2' : _isStaff ? 'u3' : 'demo-user';
   /// 登入的人在範例店班表上是誰：老闆＝阿明（f0）、店長＝阿凱（p1）、正職＝阿哲（f2）。
   /// 跟正式版一樣，打卡、我的薪資單、自己的員工資料都只看這一位（ops payroll_my_slips、attendance_me 綁 auth.uid()）
-  String get _mePid => _isManager ? 'p1' : _isStaff ? 'f2' : 'f0';
-  String get _meShort => switch (_mePid) { 'p1' => '阿凱', 'f2' => '阿哲', _ => '阿明' };
+  String get _mePid => _isPart ? 'p0' : _isManager ? 'p1' : _isStaff ? 'f2' : 'f0';
+  String get _meShort => switch (_mePid) { 'p0' => '小魚', 'p1' => '阿凱', 'f2' => '阿哲', _ => '阿明' };
   @override
   String? get currentUserEmail => _email;
 
@@ -1517,12 +1538,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<bool> payrollAccess(String storeId) async => !_staffAt(storeId);
+  Future<bool> payrollAccess(String storeId) async => _can('payroll', storeId);
 
   /// 同資料庫 0363：自己新增的正職，到職滿半年、還沒調過特休的
   @override
   Future<List<SpecialLeaveHint>?> specialLeaveHints(String storeId) async {
-    if (_staffAt(storeId)) return const [];
+    if (!_can('attendance', storeId)) return const [];
     final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
     final d = await shiftMonth(storeId, now);
     return [
@@ -2063,6 +2084,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 交接、提醒照這家店交接頁上真的有的列（第四份報告 Q29：原本固定三則假資料，數字跟交接頁對不起來、
     // 切到別家店也還是同樣幾則）；班表那則照舊
     final board = await handoverBoard(storeId);
+    final talk = _can('handover', storeId); // 關掉那一塊的人，小鈴鐺也沒有（同資料庫 zz_notif_area）
     var id = 1000;
     final list = [
       AppNotification(
@@ -2075,19 +2097,18 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         createdAt: now.subtract(const Duration(minutes: 20)),
       ),
       // 自己寫的不通知自己（跟正式版資料庫一樣；實測 12/9：老闆自己發的交接也收到「新交接」）
-      for (final n in board.notes)
+      for (final n in talk ? board.notes : const <HandoverNote>[])
         if (n.authorId != _myUid)
           AppNotification(
               id: id++, kind: 'handover', title: '新交接', body: n.body, refId: n.id, actorName: n.authorName, createdAt: n.createdAt),
-      for (final r in board.reminders)
+      for (final r in talk ? board.reminders : const <WorkReminder>[])
         if (r.createdBy != _myUid)
         AppNotification(
             id: id++, kind: 'reminder', title: '新提醒', body: r.title, refId: r.id,
             // 範例提醒是店長建的；原本寫成自己、時間是 1/1 00:00（操作驗收 2026-12-22）
             actorName: r.id == 'seed-rem' ? '示範店長' : _myName,
             createdAt: r.id == 'seed-rem' ? DateTime.now().subtract(const Duration(days: 3)) : r.startDate),
-      ...web,
-      ..._sampleReservationEvents(storeId),
+      if (_can('reservations', storeId)) ...[...web, ..._sampleReservationEvents(storeId)],
       // 需求單回覆了（公版；正式版由資料庫寫，只有老闆、店長看得到）
       if (AppConfig.selfSignup && !_staffAt(storeId))
         for (final w in _wishesOf(storeId))
@@ -2546,7 +2567,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<List<RoleDefault>?> roleDefaults(String storeId) async {
-    if (_isStaff) throw Exception('message: 只有這家店的老闆或店長可以看身分的預設權限,');
+    if (_isStaff && !_can('staff', storeId)) throw Exception('message: 只有這家店的老闆或店長可以看身分的預設權限,');
     return [
       for (final r in defaultRoles)
         RoleDefault(
@@ -2601,7 +2622,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       bool? managerPayroll,
       Perms? perms}) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 只有老闆或店長可以新增員工,');
+    if (_isStaff && !_can('staff')) throw Exception('message: 只有老闆或店長可以新增員工,');
     if (role != null) _invitePerms([...stores, ...support].first, role, managerPayroll, perms); // 不能選的先擋，不建人
     final full = fullName.trim();
     if (full.isEmpty) throw Exception('message: 請填名字,');
@@ -2860,15 +2881,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           Membership(
             storeId: 'yc',
             storeName: _ycName,
-            role: _isStaff
-                ? Role.staff
-                : (_isManager ? Role.manager : Role.owner),
+            role: _roleAt('yc'),
             displayName: '示範',
+            perms: _permsAt('yc'),
+            label: _isStaff || _isManager ? _demoMembers.where((m) => m.userId == _myUid).firstOrNull?.label : null,
           ),
           Membership(
             storeId: 'xc',
             storeName: _xcName,
-            role: Role.staff,
+            role: _isPart ? Role.parttime : Role.staff,
             displayName: '示範',
           ),
         ];
@@ -3235,7 +3256,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<FixedCosts> fixedCosts(String storeId, DateTime month) async {
-    if (_isStaff) return const FixedCosts();
+    if (_isStaff && !_can('accounts', storeId)) return const FixedCosts();
     final k = '$storeId-${month.year}-${month.month}';
     return FixedCosts(rent: _fixed['$k-rent'], payroll: _fixed['$k-payroll']);
   }
@@ -3245,7 +3266,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<(double, DateTime)?> latestRent(String storeId, DateTime month) async {
-    if (_isStaff) return null;
+    if (_isStaff && !_can('accounts', storeId)) return null;
     for (var back = 0; back < 120; back++) {
       final c = DateTime(month.year, month.month - back);
       final v = _fixed['$storeId-${c.year}-${c.month}-rent'];
@@ -3262,7 +3283,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     double amount,
   ) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限執行這個動作。,');
+    if (_isStaff && !_can('accounts', storeId)) throw Exception('message: 沒有權限執行這個動作。,');
     _fixed['$storeId-${month.year}-${month.month}-$category'] = amount;
   }
 
@@ -3273,7 +3294,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     String category,
   ) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限執行這個動作。,');
+    if (_isStaff && !_can('accounts', storeId)) throw Exception('message: 沒有權限執行這個動作。,');
     _fixed.remove('$storeId-${month.year}-${month.month}-$category');
   }
 
@@ -3314,8 +3335,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   };
 
   @override
-  Future<List<VendorContact>> vendorContacts(String storeId) async {
-    if (_isStaff) return [];
+  Future<List<VendorContact>> vendorContacts(String storeId) async => _isStaff ? [] : _contactsOf(storeId);
+  List<VendorContact> _contactsOf(String storeId) {
     return [
       for (final v in _vendors[storeId] ?? const <VendorContact>[])
         v.closeSupported
@@ -3439,7 +3460,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<List<ExpenseItem>> expenseItems(
     String storeId,
     DateTime month,
-  ) async => _isStaff ? [] : [...?(_expItems[_ek(storeId, month)] ?? _demoPastItems(storeId, month))];
+  ) async => _isStaff && !_can('accounts', storeId) ? [] : [...?(_expItems[_ek(storeId, month)] ?? _demoPastItems(storeId, month))];
 
   /// 範例店前 4 個月的示範支出（虛構，不是兩家店的）：打平自動算看得到一次性、兩個月繳一次、營業稅怎麼算（ops 0207）
   List<ExpenseItem>? _demoPastItems(String storeId, DateTime month) {
@@ -3468,7 +3489,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     bool withInvoice = false,
   }) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
     lockGuard(storeId, [month]);
     final list = _expItems.putIfAbsent(_ek(storeId, month), () => []);
     final old = list.where((e) => e.id == item.id).firstOrNull;
@@ -3657,9 +3678,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   void booksWritable() => _roGuard();
   @override
-  bool booksOwner(String storeId) => !_isStaff && !_isManager;
+  bool booksOwner(String storeId) => !_isStaff && !_isManager || _can('accounts', storeId);
   @override
-  bool booksManager(String storeId) => !_isStaff;
+  bool booksManager(String storeId) => !_isStaff || _can('accounts', storeId);
   @override
   String booksMe(String storeId) => _isManager ? '示範店長' : '示範老闆';
   @override
@@ -3670,7 +3691,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> setRecurringInvoice(String storeId, RecurringExpenseItem seen, bool on, DateTime month) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
     final m = DateTime(month.year, month.month);
     for (final l in _recurring.values) {
       final i = l.indexWhere((e) => e.id == seen.id);
@@ -3768,7 +3789,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       });
   @override
   Future<List<PlAccount>> plAccounts(String storeId) async {
-    if (_isStaff) return const [];
+    if (_isStaff && !_can('accounts', storeId)) return const [];
     return [..._accountsOf(storeId)]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
   }
 
@@ -3796,7 +3817,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> savePlAccount(String storeId, PlAccount account, {bool isNew = false}) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限修改（只有老闆可以）,');
+    if (_isStaff && !_can('accounts', storeId)) throw Exception('message: 沒有權限修改（只有老闆可以）,');
     final list = _accountsOf(storeId);
     final name = account.name.trim();
     if (list.any((a) => a.name == name && (isNew || a.id != account.id))) {
@@ -3820,7 +3841,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> savePlTitle(String storeId, String? title) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
     final t = (title ?? '').trim();
     _plTitles[storeId] = t.isEmpty ? null : t;
   }
@@ -3830,14 +3851,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> saveCardFeeRate(String storeId, double rate) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
     _cardFeeRate[storeId] = rate;
   }
 
   @override
   Future<List<RecurringExpenseItem>> recurringExpenseItems(
     String storeId,
-  ) async => _isStaff ? [] : [...?_recurring[storeId]];
+  ) async => _isStaff && !_can('accounts', storeId) ? [] : [...?_recurring[storeId]];
   @override
   Future<void> saveRecurringExpenseItem(
     String storeId,
@@ -3846,7 +3867,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DateTime? fromMonth,
   }) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
     final list = _recurring.putIfAbsent(storeId, () => []);
     final old = list.where((e) => e.id == item.id).firstOrNull;
     list.removeWhere((e) => e.id == item.id);
@@ -3884,7 +3905,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     double? was,
   }) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
     if (was != null && !_recurring.values.any((l) => l.any((e) => e.id == itemId))) {
       throw const StaleWrite(recurringGoneText);
     }
@@ -3916,7 +3937,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> setRecurringPayableDay(String itemId, int? day) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限,');
+    if (_isStaff && !_can('accounts')) throw Exception('message: 沒有權限,');
     for (final l in _recurring.values) {
       final i = l.indexWhere((e) => e.id == itemId);
       if (i < 0) continue;
@@ -4006,9 +4027,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<MonthlySummary> monthlySummary(String storeId, DateTime month) async {
     // 公版的正職、開關關著：月合計、成本率看不到（同資料庫 0209；App 也不顯示）
-    if (_moneyLimited(storeId)) return MonthlySummary(month: month, revenue: 0, guests: 0, drinksRevenue: 0, foodRevenue: 0);
+    if (_moneyLimited(storeId, 'revenue')) return MonthlySummary(month: month, revenue: 0, guests: 0, drinksRevenue: 0, foodRevenue: 0);
     if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownSummary(storeId, month);
-    if (_isStaff || storeId != 'yc') {
+    if (_revenueHidden(storeId) || storeId != 'yc') {
       return MonthlySummary(
         month: month,
         revenue: 0,
@@ -4035,11 +4056,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final guests = rev.fold<int>(0, (a, e) => a + e.guests);
     final drinks = rs((e) => e.drinks), food = rs((e) => e.food), project = rs((e) => e.project);
     final cats = {for (final c in [..._categories, ...?_storeCats[storeId]]) c.code: c};
-    // 範例咖啡館有自己的進貨（試用報告 2026-12-04）；照這家店的進貨算
-    final ps = [
+    // 範例咖啡館有自己的進貨（試用報告 2026-12-04）；照這家店的進貨算。進貨沒開給他看的，成本那幾格是空的
+    final buys = _can('purchases', storeId);
+    final ps = buys ? [
       for (final p in _purchases)
         if (_purchaseIn(p, storeId) && inMonth(p.costMonth) && p.supersededBy == null && !p.excelCovered) p, // 成本照算在哪個月（0187）
-    ];
+    ] : <Purchase>[];
     double cs(bool Function(CostCategory c) f) => ps.fold<double>(0, (a, p) {
           final c = cats[p.categoryCode];
           return c != null && f(c) ? a + p.amount : a;
@@ -4068,10 +4090,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       deposit: rs((e) => e.deposit),
       coffeeRevenue: rs((e) => e.coffee),
       ramenRevenue: rs((e) => e.ramen),
-      drinkCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost, drinks + project),
-      foodCostRate: ps.isEmpty && rev.isEmpty ? null : rate(foodCost, food),
-      totalCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost + foodCost + coffeeCost + ramenCost, gross),
-      miscCostRate: ps.isEmpty && rev.isEmpty ? null : rate(miscCost, gross),
+      drinkCostRate: !buys || ps.isEmpty && rev.isEmpty ? null : rate(drinkCost, drinks + project),
+      foodCostRate: !buys || ps.isEmpty && rev.isEmpty ? null : rate(foodCost, food),
+      totalCostRate: !buys || ps.isEmpty && rev.isEmpty ? null : rate(drinkCost + foodCost + coffeeCost + ramenCost, gross),
+      miscCostRate: !buys || ps.isEmpty && rev.isEmpty ? null : rate(miscCost, gross),
       purchaseCost: exclMisc,
       miscCost: miscCost,
       drinkCost: drinkCost,
@@ -4117,7 +4139,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final today = bizToday();
       return _ownDaily(storeId, today.subtract(Duration(days: days)), today);
     }
-    if (_isStaff || storeId != 'yc') return [];
+    if (_revenueHidden(storeId) || storeId != 'yc') return [];
     // 範例酒吧：照範例的每日營收（原本是寫死的 9 月數字）
     final today = bizToday();
     return _ownDaily(storeId, today.subtract(Duration(days: days)), today);
@@ -4131,7 +4153,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     bool withEvents = false, // 示範資料沒有活動收入，兩種一樣
   }) async {
     if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownDaily(storeId, from, to);
-    if (_isStaff) return [];
+    if (_revenueHidden(storeId)) return [];
     // 範例酒吧：照範例的每日營收（原本每天另外算一個數字，跟清單、總覽對不上）
     return _ownDaily(storeId, from, to);
   }
@@ -4148,7 +4170,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<double?> pettyCashBalance(String storeId) async =>
-      storeId == 'yc' && !_moneyLimited(storeId) ? 5000 : null;
+      storeId == 'yc' && !_moneyLimited(storeId, 'purchases') ? 5000 : null;
 
   @override
   Future<DateTime> businessDate(String storeId) async => bizToday(); // 台北時間，跟結帳記的日子同一個（原本看手機時間，手機不在台灣就對不起來）
@@ -4717,7 +4739,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<List<QuoteLine>> purchaseQuoteLines(String storeId) async {
-    if (_moneyLimited(storeId)) return const []; // 公版的正職、開關關著看不到進貨單價（0209）
+    if (_moneyLimited(storeId, 'purchases')) return const []; // 公版的正職、開關關著看不到進貨單價（0209）
     QuoteLine q(
       String n,
       String? u,
@@ -6560,17 +6582,19 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   final Map<String, bool> _staffMoney = {};
   bool _staffMoneyOk(String storeId) => !AppConfig.selfSignup || (_staffMoney[storeId] ?? false);
   /// 這個人現在只看得到最近的營收、進貨（公版的正職、開關關著；同資料庫 0209）
-  bool _moneyLimited(String storeId) => AppConfig.selfSignup && !_fresh && _staffAt(storeId) && !_staffMoneyOk(storeId) ||
-      AppConfig.selfSignup && _fresh && _isStaff && !_staffMoneyOk(storeId);
+  bool _moneyLimited(String storeId, String area) =>
+      AppConfig.selfSignup && (_fresh ? _isStaff : _staffAt(storeId)) && !_can(area, storeId);
   DateTime get _recentDay {
     final t = bizToday();
     return DateTime(t.year, t.month, t.day - 1);
   }
-  bool _revenueSeen(String storeId, RevenueEntry e) => !_moneyLimited(storeId) || !e.bizDate.isBefore(_recentDay);
+  /// 正職、兼職的營收沒打開：總覽的合計看不到（兩家店的正職本來就看得到，0020）
+  bool _revenueHidden(String storeId) => (_isStaff || _isPart) && !_can('revenue', storeId);
+  bool _revenueSeen(String storeId, RevenueEntry e) => !_moneyLimited(storeId, 'revenue') || !e.bizDate.isBefore(_recentDay);
   /// 進貨：開關關著時只看得到最近 2 天新增的、或進貨日期是昨天以後的
   bool _purchaseSeen(Purchase p, String storeId) {
     if (!_purchaseIn(p, storeId)) return false;
-    if (!_moneyLimited(storeId)) return true;
+    if (!_moneyLimited(storeId, 'purchases')) return true;
     final created = _purchaseMeta[p.id]?.$2;
     return !p.purchaseDate.isBefore(_recentDay) ||
         (created != null && created.isAfter(DateTime.now().subtract(const Duration(hours: 48))));
@@ -7748,7 +7772,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<StaffImportResult> previewStaffImport(String storeId, List<StaffImportRow> rows) async {
     _seedStaffImports(storeId);
-    if (_isStaff) throw Exception('message: 只有老闆、店長能匯入員工,');
+    if (_isStaff && !_can('staff', storeId)) throw Exception('message: 只有老闆、店長能匯入員工,');
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (rows.length > 500) throw Exception('message: 一次最多匯入 500 位，請分成幾個檔案,');
     return _demoStaffCheck(storeId, rows);
@@ -7758,7 +7782,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<StaffImportResult> importStaff(String storeId, List<StaffImportRow> rows, String? fileName, String requestId) async {
     _roGuard();
     _seedStaffImports(storeId);
-    if (_isStaff) throw Exception('message: 只有老闆、店長能匯入員工,');
+    if (_isStaff && !_can('staff', storeId)) throw Exception('message: 只有老闆、店長能匯入員工,');
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final prev = _demoStaffReq[requestId];
     if (prev != null) {
@@ -8793,7 +8817,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final last = _att.where((r) => r.isPunch).lastOrNull;
     return AttendanceMe(
       enabled: _attSettings[storeId]?.enabled ?? storeId == 'yc',
-      canManage: !_staffAt(storeId), // 沒開打卡的店，老闆、店長照樣管員工資料；正職、兼職不行（照這家店的身分）
+      canManage: _can('attendance', storeId), // 沒開打卡的店，老闆、店長照樣管員工資料；正職、兼職不行（照這家店的身分）
       personId: _bindingPending ? null : _mePid,
       personName: _bindingPending ? null : _dn(_mePid, _meShort),
       lastPunchType: last?.punchType,
@@ -9190,7 +9214,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DateTime from,
     DateTime to,
   ) async {
-    if (_isStaff) throw Exception('message: 只有老闆或店長能看打卡比對,');
+    if (_isStaff && !_can('attendance', storeId)) throw Exception('message: 只有老闆或店長能看打卡比對,');
     if (_fresh) return const [];
     double? approved(String person, DateTime d) {
       final v = _ot
@@ -9315,7 +9339,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DateTime to,
   ) async => [
     for (final o in _ot)
-      if (_isStaff
+      if ((_isStaff || _isManager) && !_can('attendance', storeId)
           ? o.personId == _mePid
           : (o.pending ||
                 (!o.businessDate.isBefore(from) &&
@@ -9336,7 +9360,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           decidedAt: o.decidedAt,
           decisionNote: o.decisionNote,
           mine: _otMine(o),
-          canDecide: !_isStaff && o.pending && !(_isManager && _otMine(o)),
+          canDecide: _can('attendance', storeId) && o.pending && !(_isManager && _otMine(o)),
         ),
   ];
 
@@ -9413,7 +9437,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     String? note,
   }) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 只有老闆或店長能審核加班,');
+    if (_isStaff && !_can('attendance')) throw Exception('message: 只有老闆或店長能審核加班,');
     final o = _ot.firstWhere((x) => x.id == id);
     if (_isManager && o.mine) throw Exception('message: 自己的加班要請老闆或另一位店長核准,');
     if (!approve && (note ?? '').trim().length < 2)
@@ -9492,7 +9516,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<AttendancePending?> attendancePending(String storeId, {DateTime? month}) async {
-    if (_isStaff || _isKiosk || storeId != _otStore) return null;
+    if (!_can('attendance', storeId) || storeId != _otStore) return null;
     // 店長自己送的不能自己核准，不算（同 ops 0367）
     bool mine(String? person) => _isManager && person == _mePid;
     bool inMonth(DateTime d) => month == null || (d.year == month.year && d.month == month.month);
@@ -9511,7 +9535,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> saveShiftMarkTime(String storeId, ShiftMarkTime t) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 只有老闆或店長能設班的時間,');
+    if (_isStaff && !_can('schedule', storeId)) throw Exception('message: 只有老闆或店長能設班的時間,');
     _markTimes.putIfAbsent(storeId, () => [])
       ..removeWhere((x) => x.mark == t.mark && x.weekday == t.weekday)
       ..add(t);
@@ -9686,7 +9710,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<AttendanceSetupStatus> attendanceSetupStatus(String storeId) async {
-    if (_isStaff || _isKiosk) throw Exception('message: 只有老闆或店長能看打卡設定,');
+    if (_isStaff && !_can('attendance', storeId) || _isKiosk) throw Exception('message: 只有老闆或店長能看打卡設定,');
     final m = await shiftMonth(storeId, DateTime.now());
     final people = [for (final p in m.people) if (p.active) p];
     final timed = {for (final t in await shiftMarkTimes(storeId)) t.mark};
@@ -9702,7 +9726,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final kiosk = _kiosks.where((k) => k.active && k.accountUserId != null).firstOrNull;
     final invite = _kioskInviteUntil;
     return AttendanceSetupStatus(
-      canOwner: !_isManager,
+      canOwner: !_isManager && !_isStaff,
       enabled: _attEnabled.contains(storeId),
       kioskName: kiosk?.accountName,
       kioskInviteUntil: kiosk == null && invite != null && invite.isAfter(DateTime.now()) ? invite : null,
@@ -9977,14 +10001,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final m = await shiftMonth(storeId, DateTime.now());
     return [
       for (final p in m.people)
-        if (!_isStaff || p.id == _mePid)
+        if (!_isStaff && !_isPart || p.id == _mePid || _can('attendance', storeId))
           PinStatus(
             personId: p.id,
             name: p.label,
             active: p.active,
             hasPin: _pins.containsKey(p.id),
             // 示範：_mePid 是登入的這個人；店長不能設自己的；員工本人只有還沒設的時候能自己設
-            canSet: _isStaff
+            canSet: (_isStaff || _isPart) && !_can('attendance', storeId)
                 ? !_pins.containsKey(p.id)
                 : !(_isManager && p.id == _mePid),
             mine: p.id == _mePid,
@@ -9997,12 +10021,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     if (_isManager && personId == _mePid)
       throw Exception('message: 店長的打卡密碼請老闆設定,');
-    if (_isStaff && personId != _mePid)
+    if (_isStaff && personId != _mePid && !_can('attendance'))
       throw Exception('message: 沒有權限設定這個人的打卡密碼,');
     if (pin != null && !RegExp(r'^[0-9]{4}$').hasMatch(pin))
       throw Exception('message: 打卡密碼要是 4 位數字,');
     // ops 0131：同店不能跟別人一樣；本人設過之後要店長重設
-    if (_isStaff && _pins.containsKey(personId)) {
+    if (_isStaff && _pins.containsKey(personId) && !_can('attendance')) {
       return const PinSetResult(
         result: 'reset_needed',
         message: '已經設過打卡密碼了。忘記或想換，請找店長重設',
@@ -10032,7 +10056,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> pinClear(String personId) async {
     _roGuard();
-    if (_isStaff || (_isManager && personId == _mePid))
+    if (_isStaff && !_can('attendance') || (_isManager && personId == _mePid))
       throw Exception('message: 沒有權限,');
     _pins.remove(personId);
   }
@@ -10078,7 +10102,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     );
     return [
       for (final p in [...m.people, if (!_fresh) left])
-        if (!_staffAt(storeId) || p.id == _mePid)
+        if (_can('staff', storeId) || p.id == _mePid)
           StaffEntry(
             personId: p.id,
             name: p.label,
@@ -10099,7 +10123,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             ratePayType: _rates[p.id]?.firstOrNull?.payType,
             rateAmount: _rates[p.id]?.firstOrNull?.amount,
             insuredSalary: _rates[p.id]?.firstOrNull?.insuredSalary,
-            canSeePay: !_isStaff,
+            canSeePay: _can('payroll', storeId),
             // 班表上已經對應的帳號也算（第四份報告 Q17：阿凱已經對應店長帳號，詳情頁還寫沒連結）
             userId: _bound[p.id]?.user ?? p.userId,
             userName: _bound[p.id]?.name ?? (p.userId == null ? null : _demoMembers.where((x) => x.userId == p.userId).firstOrNull?.displayName),
@@ -10111,7 +10135,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<int> stopDepartedAccounts(String storeId) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 只有老闆或店長能處理離職員工的帳號,');
+    if (_isStaff && !_can('staff', storeId)) throw Exception('message: 只有老闆或店長能處理離職員工的帳號,');
     final today = bizToday(); // 台灣的營業日：用裝置自己的日期，時區不同的時候會差一天
     final gone = {
       for (final e in await staffDirectory(storeId))
@@ -10142,7 +10166,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     bool verify = true,
   }) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 只有老闆能確認帳號綁定,');
+    if (_isStaff && !_can('staff')) throw Exception('message: 只有老闆能確認帳號綁定,');
     if (_bound[personId]?.user != userId)
       throw Exception('message: 這個名字綁定的帳號已經換了，請重新整理,');
     verify ? _verified.add(personId) : _verified.remove(personId);
@@ -10178,7 +10202,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DateTime? hireDate,
   ) async {
     _roGuard();
-    if (_isStaff) throw Exception('message: 沒有權限修改到職日,');
+    if (_isStaff && !_can('staff')) throw Exception('message: 沒有權限修改到職日,');
     _hire[personId] = hireDate;
   }
 
@@ -10266,7 +10290,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<List<StaffLeaveTodo>?> staffLeaveTodo(String storeId) async {
-    if (_staffAt(storeId)) return null;
+    if (!_can('staff', storeId)) return null;
     final today = bizToday(), out = <StaffLeaveTodo>[];
     for (final e in await staffDirectory(storeId)) {
       final gone = e.leaveDate;
@@ -10360,7 +10384,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   /// 店長自己那一列（原本拿第一列＝老闆阿明；掌櫃全 10 情境重測 P0 #2）
   String? _paySelf(String k) => _isManager ? _mePid : null;
   void _payNeedManager() {
-    if (_isStaff) throw Exception('message: 只有老闆、店長能看薪資,');
+    if ((_isStaff || _isManager) && !_can('payroll')) throw Exception('message: 只有老闆、店長能看薪資,');
   }
 
   int _payRevision = 0;
@@ -10729,6 +10753,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month) async {
     _payNeedManager();
+    return _payMonthOf(storeId, month);
+  }
+
+  List<PayrollRow> _payMonthOf(String storeId, DateTime month) {
     final k = _payKey(storeId, month), self = _paySelf(k);
     return [
       for (final r in _payRows[k]?.values ?? const <PayrollRow>[])
@@ -11532,7 +11560,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   void _confirmAllowed(String storeId) {
-    if (_staffAt(storeId)) throw Exception('message: 只有老闆、店長能確認校對完,');
+    if (_staffAt(storeId) && !_can('accounts', storeId)) throw Exception('message: 只有老闆、店長能確認校對完,');
   }
 
   @override
@@ -11614,7 +11642,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month) async {
-    if (_isManager || _staffAt(storeId)) return null; // 只有老闆
+    if ((_isManager || _staffAt(storeId)) && !_can('accounts', storeId)) return null; // 只有老闆
     final m0 = DateTime(month.year, month.month);
     final m1 = DateTime(month.year, month.month + 1, 0);
     final rows = <EmployerInsRow>[];
@@ -11652,12 +11680,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> setEmployerInsAuto(String storeId, bool on) async {
     _roGuard();
-    if (_isManager || _staffAt(storeId)) throw Exception('message: 只有老闆可以改這個設定,');
+    if ((_isManager || _staffAt(storeId)) && !_can('accounts', storeId)) throw Exception('message: 只有老闆可以改這個設定,');
     _employerInsAuto[storeId] = on;
   }
 
   void _payablesOwner(String storeId) {
-    if (_isManager || _staffAt(storeId)) throw Exception('message: 待匯款只有老闆看得到,');
+    if ((_isManager || _staffAt(storeId)) && !_can('accounts', storeId)) throw Exception('message: 待匯款只有老闆看得到,');
   }
 
   /// ops 0263：房租自動列、匯款日（正式版看 store_features.payable_extras；示範照店名：小城外不用）
@@ -11706,7 +11734,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
     // ops 0227：薪資、月結廠商要校對完才列；租金、固定支出不再自動列（手動加一筆）
     final confirmed = {for (final c in _payableConfirms) if (c.startsWith('$storeId|${m.year}-${m.month}|')) c.split('|').last};
-    if (confirmed.contains('salary')) {
+    if (confirmed.contains('salary') && _can('payroll', storeId)) { // 薪資沒開給他看的不列（同資料庫 app.payroll_visible）
     // 薪資：實發−領現（同薪資單的實際入帳）；帳號照員工資料
     final dir = {for (final e in await staffDirectory(storeId)) e.personId: e};
     for (final r in await payrollMonth(storeId, m)) {
@@ -11722,7 +11750,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 月結廠商：帳務勾了「已核對」的才列；同一個收款人要整組都勾好（ops 0342，跟 app.vendor_checked_groups 同一套）
     final me = (await myMemberships()).where((x) => x.storeId == storeId).firstOrNull;
     if (me == null) throw const StaleWrite('請重新選擇店家');
-    final contacts = await vendorContacts(storeId);
+    final contacts = _contactsOf(storeId); // 整家店一起算，跟他自己看不看得到廠商資料無關（同資料庫）
     final payee = payeeMapFor(_payableMerges[storeId] ?? const [], m);
     final checks = await VendorCheckService(repo: this, membership: me.withRole(Role.owner), month: m).demoChecks();
     final names = <String, String>{};
@@ -11817,7 +11845,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (AppConfig.selfSignup && (_employerInsAuto[storeId] ?? true)) {
       final er = (await employerInsMonth(storeId, m))?.total ?? 0;
       var ee = 0.0;
-      for (final r in await payrollMonth(storeId, m)) {
+      for (final r in _payMonthOf(storeId, m)) { // 只算合計，看不到薪資的人也要繳對（同資料庫）
         ee += r.insurance + r.extras.laborIns + r.extras.healthIns + r.extras.dependentsIns;
       }
       // 公司負擔是 0（例如時薪都沒填級距）但薪資單有代扣員工的：還是要繳（Codex P2）
@@ -12020,7 +12048,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   /// 這家店的身分（同 myMemberships）：打卡帳號＝兼職、範例咖啡館與 staff 帳號＝正職、manager 帳號＝店長、其他＝老闆
-  Role _roleAt(String storeId) => _isKiosk
+  Role _roleAt(String storeId) => _isKiosk || _isPart
       ? Role.parttime
       : _staffAt(storeId)
           ? Role.staff
@@ -12211,8 +12239,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     String md(DateTime d) => '${d.month}/${d.day}';
     const wd = ['', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
     bool has(List<String> ws) => ws.any(q.contains);
+    // 沒開給他看的那一塊不回數字（正式版的小燈用他自己的身分查，讀不到）
+    DocAnswer? shut(Map<String, String> areas) {
+      final no = [for (final e in areas.entries) if (!_can(e.key, storeId)) e.value];
+      return no.isEmpty ? null : DocAnswer('你看不到${no.join('、')}，這一題沒辦法回答。要看的話，請老闆打開權限。', const []);
+    }
     // 重測 12/10：問「這個月賺多少」「誰工時最高」原本回營業額、這週班表
     if (has(['賺多少', '淨利', '賺錢', '利潤', '損益', '賺了'])) {
+      if (shut({'revenue': '營收', 'purchases': '進貨與成本'}) case final a?) return a;
       final m = DateTime(today.year, today.month);
       final s = _ownSummary(storeId, m);
       if (s.revenue <= 0) {
@@ -12250,6 +12284,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // GPT63B-08：問「今天／昨天營業額」原本回全部日子的合計；營業日照凌晨 6 點切（assistantToday）
     final dayBack = q.contains('今天') || q.contains('今日') ? 0 : (q.contains('昨天') ? 1 : null);
     if (dayBack != null && has(['營業額', '營收', '生意', '收入', '做了多少'])) {
+      if (shut({'revenue': '營收'}) case final a?) return a;
       final d = DateTime(today.year, today.month, today.day).subtract(Duration(days: dayBack));
       final e = _revList(storeId).where((e) => sameDay(e.bizDate, d) && e.received > 0).firstOrNull;
       final label = '${md(d)}（${wd[d.weekday]}）';
@@ -12261,6 +12296,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           [data('營業額 ${md(d)}')]);
     }
     if (has(['營業額', '營收', '生意', '賺', '星期', '週一', '週二', '週三', '週四', '週五', '週六', '週日', '禮拜'])) {
+      if (shut({'revenue': '營收'}) case final a?) return a;
       final rev = [for (final e in _revList(storeId)) if (e.received > 0) e]..sort((a, b) => a.bizDate.compareTo(b.bizDate));
       if (rev.isEmpty) {
         return DocAnswer('這家店還沒有登記營收，所以算不出來。登記幾天之後，就能問「星期幾生意最好」「這個月平均一天多少」。', [data('營業額')]);
@@ -12283,6 +12319,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       return DocAnswer(lines.join('\n'), [data('營業額 ${md(rev.first.bizDate)}～${md(rev.last.bizDate)}')]);
     }
     if (has(['成本率', '進貨', '成本'])) {
+      if (shut({'purchases': '進貨與成本'}) case final a?) return a;
       final m = DateTime(today.year, today.month);
       final s = _ownSummary(storeId, m);
       if (!s.hasCostRecords) {
@@ -12295,6 +12332,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           [data('每月總表 ${today.year}-${today.month}')]);
     }
     if (has(['訂位', '幾組', '幾位客人'])) {
+      if (shut({'reservations': '訂位'}) case final a?) return a;
       final day = DateTime(today.year, today.month, today.day + 1);
       await _pullWebBookings(storeId); // 訂位頁剛新增、取消的先讀進來（Codex 審查）
       final list = [
@@ -12328,6 +12366,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       return DocAnswer('這週（${md(days.first)}～${md(days.last)}）：\n${lines.join('\n')}', [src]);
     }
     if (has(['合約', '租', '報價', '保固', '保險', '文件'])) {
+      if (shut({'docs': '文件庫'}) case final a?) return a;
       final a = await askStoreDocs(storeId, q, const []);
       return DocAnswer(a.answer, a.sources);
     }
@@ -12345,7 +12384,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 示範版不連 AI：附圖回一句說明；說要回報、想要功能就寫一張示範需求單（照他打的字），其餘照舊用認得的問法回答
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     // 公版（ops 0286）：正職、兼職只能問 App 怎麼用（不查資料、不代改、不開需求單、不能附圖）；兩家店照舊不開放
-    if (_isStaff || _isKiosk || (AppConfig.selfSignup && _staffAt(storeId))) {
+    if (_isStaff || _isKiosk || _isPart || (AppConfig.selfSignup && _staffAt(storeId))) {
       if (!AppConfig.selfSignup) throw DocAskError('AI 助理只開放老闆、店長使用');
       if (images.isNotEmpty) throw DocAskError('附照片、截圖只有老闆、店長能用；請直接打字問我 App 怎麼用。');
       final w = question.replaceAll(RegExp(r'[？?。！!，,\s]+'), ' ').trim();

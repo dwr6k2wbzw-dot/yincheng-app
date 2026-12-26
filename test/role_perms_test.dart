@@ -295,4 +295,120 @@ void main() {
       await expectLater(repo.setRoleDefault('yc', Role.parttime, const {'revenue': true}, everyone: true), throwsException);
     });
   });
+
+  // 預覽、示範版拿來驗收的：原本只看登入的是誰，老闆改了開關，換他登入看到的還是舊的，看不出開關有沒有用
+  group('示範版：老闆改了開關，登出換那個人登入，看到的跟著變', () {
+    late DemoRepository repo;
+    setUp(() async {
+      repo = DemoRepository();
+      await repo.signIn('owner@demo.tw', 'x');
+    });
+    Future<Membership> login(String who) async {
+      await repo.signOut();
+      await repo.signIn('$who@demo.tw', 'x');
+      return (await repo.myMemberships()).firstWhere((m) => m.storeId == 'yc');
+    }
+
+    Future<void> setDefault(Role role, Perms change, {bool everyone = true}) async {
+      final d = (await repo.roleDefaults('yc'))!.firstWhere((d) => d.role == role);
+      await repo.setRoleDefault('yc', role, {...d.base, ...change}, everyone: everyone, expect: d.base);
+    }
+
+    final last = DateTime(bizToday().year, bizToday().month - 1);
+
+    test('沒改過：三個身分都跟原本一樣', () async {
+      for (final (who, role, pay) in [('manager', Role.manager, true), ('staff', Role.staff, false), ('part', Role.parttime, false)]) {
+        final m = await login(who);
+        expect((m.role, m.perms.isEmpty, await repo.payrollAccess('yc')), (role, true, pay), reason: who);
+      }
+    });
+
+    test('正職：關掉庫存、打開排班和薪資', () async {
+      await setDefault(Role.staff, {'stock': false, 'schedule': true, 'payroll': true});
+      final m = await login('staff');
+      expect((m.sees('stock'), m.inArea('schedule')!.isManager, m.sees('payroll'), m.sees('staff')), (false, true, true, false));
+      expect(await repo.payrollAccess('yc'), isTrue);
+      expect((await repo.payrollEstimate('yc', last)).rows.length, greaterThan(1), reason: '看得到大家的，不是只有自己');
+      await expectLater(repo.setPayrollCompany('yc', 'x'), throwsA(anything), reason: '只有老闆能改的還是不行');
+      expect((await repo.staffDirectory('yc')).length, 1, reason: '員工資料沒打開，只看得到自己');
+    });
+
+    test('正職：打開出勤管理、員工資料', () async {
+      await login('staff');
+      expect((await repo.attendanceMe('yc'))!.canManage, isFalse);
+      final own = (await repo.overtimeList('yc', DateTime(2020), DateTime(2030))).length;
+      await login('owner');
+      await setDefault(Role.staff, {'attendance': true, 'staff': true});
+      await login('staff');
+      expect((await repo.attendanceMe('yc'))!.canManage, isTrue);
+      expect((await repo.overtimeList('yc', DateTime(2020), DateTime(2030))).length, greaterThan(own));
+      expect((await repo.staffDirectory('yc')).length, greaterThan(3));
+      expect(await repo.roleDefaults('yc'), hasLength(3));
+      await expectLater(setDefault(Role.staff, {'stock': false}), throwsA(anything), reason: '改預設還是只有老闆');
+    });
+
+    test('店長：關掉薪資、員工資料，打開帳務', () async {
+      await login('manager');
+      await expectLater(repo.payablesMonth('yc', last), throwsA(anything));
+      await login('owner');
+      await setDefault(Role.manager, {'payroll': false, 'staff': false, 'accounts': true});
+      final m = await login('manager');
+      expect((m.sees('payroll') && await repo.payrollAccess('yc'), m.sees('staff'), m.sees('accounts')), (false, false, true));
+      await expectLater(repo.payrollMonth('yc', last), throwsA(anything));
+      expect(await repo.payablesMonth('yc', last), isA<List<PayableItem>>());
+      expect((await repo.staffDirectory('yc')).map((e) => e.personId), ['p1'], reason: '只看得到自己');
+    });
+
+    test('只有以後新增的：現在的正職不變；兼職登入的就是照預設的人', () async {
+      await setDefault(Role.staff, {'stock': false}, everyone: false);
+      await setDefault(Role.parttime, {'reservations': false, 'purchases': true}, everyone: false);
+      expect((await login('staff')).sees('stock'), isTrue);
+      final p = await login('part');
+      expect((p.sees('reservations'), p.sees('purchases'), p.sees('stock'), p.sees('revenue')), (false, true, true, false));
+    });
+
+    test('只替一個人調：換他登入跟著變，稱呼也在', () async {
+      final u = (await repo.storeMembers('yc')).firstWhere((m) => m.role == Role.staff);
+      await repo.setMemberPerms('yc', u.userId, {...u.state!, 'handover': false, 'accounts': true, 'revenue': true}, label: '會計');
+      final m = await login('staff');
+      expect((m.sees('handover'), m.sees('accounts'), m.label), (false, true, '會計'));
+      expect(await repo.payablesMonth('yc', last), isA<List<PayableItem>>());
+    });
+
+    test('關掉訂位、交接：小鈴鐺不再出現那些通知（同資料庫 zz_notif_area）', () async {
+      Future<Set<String>> kinds() async => {for (final n in (await repo.notifications('yc')).items) n.kind};
+      await login('manager');
+      expect(await kinds(), containsAll(['reservation', 'schedule']));
+      await login('owner');
+      await setDefault(Role.manager, {'reservations': false, 'handover': false});
+      await login('manager');
+      final k = await kinds();
+      expect(k.intersection({'reservation', 'handover', 'reminder'}), isEmpty);
+      expect(k, contains('schedule'));
+    });
+
+    test('關掉營收、進貨的店長問小燈：不會照樣說出數字', () async {
+      await setDefault(Role.manager, {'revenue': false, 'purchases': false, 'reservations': false});
+      await login('manager');
+      for (final q in ['本月營業額多少', '這個月賺多少', '成本率多少', '明天幾組訂位']) {
+        final a = (await repo.askAssistant('yc', q, const [])).answer;
+        expect(a, contains('看不到'), reason: q);
+        expect(a, isNot(matches(RegExp(r'\d,\d{3}|\d+ ?[組元%]'))), reason: '$q → $a');
+      }
+    });
+
+    test('正職的營收、進貨：開著看得到金額；公版關掉先只剩昨天和今天', () async {
+      await setDefault(Role.staff, {'revenue': true, 'purchases': true});
+      await login('staff');
+      expect((await repo.monthlySummary('yc', last)).revenue, greaterThan(0));
+      final all = (await repo.revenueEntries('yc')).length, buys = (await repo.recentPurchases('yc', limit: 999)).length;
+      if (!saas) return;
+      await login('owner');
+      await setDefault(Role.staff, {'revenue': null, 'purchases': true});
+      await login('staff');
+      expect((await repo.monthlySummary('yc', last)).revenue, 0);
+      expect((await repo.revenueEntries('yc')).length, lessThan(all));
+      expect((await repo.recentPurchases('yc', limit: 999)).length, buys, reason: '進貨另外算');
+    });
+  });
 }
