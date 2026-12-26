@@ -10,33 +10,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
-import '../widgets/perm_switches.dart';
-
-/// 各身分能看到什麼（顯示在邀請與修改身分的選項下方）
-const roleHints = {
-  // 看不看得到大家的薪水：邀請、改身分時下面有開關（ManagerPayrollSwitch，ops 0363），這裡不寫死
-  // （測試報告 A-05：原本寫「要老闆打開才看得到」，其實沒動過就是開著的）
-  Role.manager: '營收、進貨、成本率都看得到，可核銷、核准盤點、改訂位設定和營業時間；看不到租金與損益',
-  Role.bartender: '進貨、盤點、訂位；看不到營收與成本',
-  // 公版以 App 登記為準（沒有日報表），不寫「暫記」（試用報告 2026-12-02）
-  // 公版：全店營收、成本率、進貨單價預設只有老闆、店長看得到，老闆可以在員工頁打開（ops 0209，第四份報告 Q09）
-  Role.staff: AppConfig.selfSignup
-      ? '可以記日結、記進貨，只看得到昨天和今天的；可以盤點。全店營收、成本率、進貨單價要老闆在「員工」頁打開才看得到；看不到租金、人事與損益'
-      : '看得到營收與進貨成本率、可手動登記每日營收（暫記，以日報表為準）、進貨、盤點；看不到租金、人事與損益',
-  Role.parttime: '看得到訂位（可登記、修改）、庫存（可盤點、管理品項）、班表與交接、提醒（可以寫交接、打勾）；看不到營收、進貨、成本',
-};
-
-/// 早餐店、飲料店（[pos]）沒有訂位，兼職看到的是點單，店長能改的只有營業時間
-String roleHint(Role r, {bool pos = false}) {
-  final hint = roleHints[r]!;
-  if (!pos) return hint;
-  return switch (r) {
-    Role.parttime => '可以點單、收錢、看單，看得到庫存（可盤點、管理品項）、班表與交接、提醒（可以寫交接、打勾）；看不到營收、進貨、成本',
-    Role.staff => '可以點單、收錢、${hint.replaceFirst('可以', '')}',
-    Role.manager => hint.replaceFirst('訂位設定和', ''),
-    _ => hint,
-  };
-}
+import '../widgets/role_picker.dart';
 
 const invitableRoles = [Role.manager, Role.staff, Role.parttime];
 
@@ -76,89 +50,67 @@ class _InviteScreenState extends State<InviteScreen> {
   late String _shift = widget.person != null ? 'person' : 'new';
   late ShiftPerson? _person = widget.person;
   String? _personErr;
-  // 預設看得最少的兼職，要給更多再選（第四批驗收 2026-12-03：預設正職，沒注意就多給了營收、進貨）
-  late Role _role = widget.person?.isFull == true ? Role.staff : Role.parttime;
+  // 預設看得最少的兼職，要給更多再選（第四批驗收 2026-12-03：預設正職，沒注意就多給了營收、進貨）。
+  // 身分、權限開關、自訂跟「新增員工」同一套（ops 0377）
+  late final _pick = RolePick(role: widget.person?.isFull == true ? Role.staff : Role.parttime);
+  final _bar = GlobalKey();
   late final Set<String> _stores = {widget.current.storeId};
   bool _busy = false;
-  // 自訂成員（ops 0275，老闆 2026-12-16）：只有老闆能邀；從兼職能看的開始，一塊一塊多開或關掉
-  bool _custom = false;
-  final _label = TextEditingController();
-  Map<String, bool> _customPerms = const {}; // 跟兼職預設不一樣的那幾塊
-  String? _labelErr;
-  String? _preset; // 點了哪個快速範本（畫面標示用）
-  bool get _canCustom => widget.current.role == Role.owner;
+  bool _started = false;
+  /// 名單上點進來的這個人，之前那張還沒用的邀請：身分、開關從它開始
+  late final MemberInvite? _old = widget.person == null ? null : lastInviteFor(widget.invites, widget.person!.id);
+  bool get _owner => widget.current.role == Role.owner;
 
-  /// 邀請店長：看得到大家的薪水嗎（只有公版、選的店自己都是老闆才能決定；店長邀請的照老闆的設定）
-  bool _payroll = false;
+  /// 只邀目前這家店：可以單獨調開關；一次好幾家、別家店：每家店照自己的預設
+  bool get _manyStores => _stores.length != 1 || _stores.first != widget.current.storeId;
+
+  /// 開關不在的時候，邀請店長要不要問看不看得到大家的薪水（只有公版、選的店自己都是老闆才能決定；店長邀請的照老闆的設定）
   bool get _askPayroll =>
       AppConfig.selfSignup &&
-      !_custom &&
-      _role == Role.manager &&
       _stores.isNotEmpty &&
       _stores.every((id) => widget.ownerStores.any((s) => s.storeId == id && s.role == Role.owner));
 
   /// 自訂成員只能邀自己是老闆的店（資料庫也擋）
   List<Membership> get _storeChoices =>
-      _custom ? widget.ownerStores.where((s) => s.role == Role.owner).toList() : widget.ownerStores;
+      _pick.custom ? widget.ownerStores.where((s) => s.role == Role.owner).toList() : widget.ownerStores;
   String? _nameErr, _storesErr;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _loadDefaults();
+  }
+
+  Future<void> _loadDefaults() async {
+    await _pick.load(AppScope.of(context).repo, widget.current.storeId);
+    if (_old case final old? when _owner || old.label == null) _pick.startFrom(old);
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
     _name.dispose();
-    _label.dispose();
+    _pick.dispose();
     super.dispose();
   }
 
-  void _setCustom(bool on) => setState(() {
-        _custom = on;
-        if (on) {
-          // 自訂成員多半是會計、另一位老闆這類不排班的人：預設「不排班」（已經選好班表上的人就不動）
-          if (_shift == 'new') _shift = 'none';
-          _stores.removeWhere((id) => !_storeChoices.any((s) => s.storeId == id));
-          if (_stores.isEmpty && _storeChoices.isNotEmpty) _stores.add(_storeChoices.first.storeId);
-        }
+  void _picked() => setState(() {
+        if (!_pick.custom) return;
+        // 自訂成員多半是會計、另一位老闆這類不排班的人：預設「不排班」（已經選好班表上的人就不動）
+        if (_shift == 'new') _shift = 'none';
+        _stores.removeWhere((id) => !_storeChoices.any((s) => s.storeId == id));
+        if (_stores.isEmpty && _storeChoices.isNotEmpty) _stores.add(_storeChoices.first.storeId);
       });
-
-  void _toggleCustom(String k, bool on) => setState(() {
-        _customPerms = customPermsToggle(_customPerms, k, on);
-        _preset = null;
-      });
-
-  void _applyPreset(String name, Map<String, bool> perms) => setState(() {
-        _customPerms = permsNormalize(Role.parttime, perms);
-        _preset = name;
-        if (_label.text.trim().isEmpty || isPresetName(_label.text.trim())) {
-          _label.text = name;
-          _labelErr = null;
-        }
-      });
-
-  List<Widget> _customSection() => [
-        const SizedBox(height: 4),
-        CustomPermsEditor(
-          keyPrefix: 'invite',
-          label: _label,
-          perms: _customPerms,
-          preset: _preset,
-          labelErr: _labelErr,
-          onLabelChanged: () {
-            if (_labelErr != null) setState(() => _labelErr = null);
-          },
-          onToggle: _toggleCustom,
-          onPreset: _applyPreset,
-          onReset: () => setState(() {
-            _customPerms = const {};
-            _preset = null;
-          }),
-        ),
-      ];
 
   Future<void> _create() async {
     final name = _name.text.trim();
-    final label = _label.text.trim();
+    final label = _pick.label.text.trim();
+    final custom = _pick.custom;
     // 三個版本一樣（老闆 2026-12-16「兩間店也改成跟公版一樣」）：沒填好的寫在那一欄下面、一次列出來
     setState(() {
-      _labelErr = _custom && label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null;
+      _pick.labelErr = custom && label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null;
       _nameErr = name.isEmpty ? '請填名字（對方在 App 裡顯示的名字）' : null;
       _storesErr = _stores.isEmpty ? '請至少選一家店' : null;
       _personErr = _shift != 'person'
@@ -167,22 +119,23 @@ class _InviteScreenState extends State<InviteScreen> {
               ? '請選他是班表上的誰'
               : (_personMode ? null : '他已經在班表上時，只能邀這一家店');
     });
-    if (_nameErr != null || _storesErr != null || _personErr != null || _labelErr != null) return;
+    if (_nameErr != null || _storesErr != null || _personErr != null || _pick.labelErr != null) return;
     final repo = AppScope.of(context).repo;
+    final choice = _pick.choice(switches: _owner && !_manyStores, askPayroll: _askPayroll);
     setState(() => _busy = true);
     try {
-      final code = _custom
-          ? await repo.createCustomInvite(_stores.toList(), name, label, permsEffective(Role.parttime, _customPerms),
+      final code = custom
+          ? await repo.createCustomInvite(_stores.toList(), name, label, _pick.customState,
               mode: _shift, personId: _shift == 'person' ? _person!.id : null)
-          : await repo.createStaffInvite(_stores.toList(), _role, name,
-              mode: _shift, personId: _shift == 'person' ? _person!.id : null, managerPayroll: _askPayroll ? _payroll : null);
+          : await repo.createStaffInvite(_stores.toList(), _pick.role, name,
+              mode: _shift, personId: _shift == 'person' ? _person!.id : null, managerPayroll: choice.payroll, perms: choice.perms);
       if (!mounted) return;
       final storeNames = widget.ownerStores.where((s) => _stores.contains(s.storeId)).map((s) => s.storeName).join('、');
       await showInviteCodeDialog(context,
-          code: code, name: name, storeNames: storeNames, role: _custom ? Role.parttime : _role, roleText: _custom ? label : null);
+          code: code, name: name, storeNames: storeNames, role: custom ? Role.parttime : _pick.role, roleText: custom ? label : null);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (mounted) showMessage(context, friendlyError(e), error: true, above: _bar);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -267,7 +220,7 @@ class _InviteScreenState extends State<InviteScreen> {
       if (_shift == 'person' && _person != null && _pendingFor(_person!) != null)
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 4),
-          child: Text('「${_person!.label}」${pendingInviteNote(_pendingFor(_person!)!)}。可在「等待加入」重發邀請碼。',
+          child: Text('「${_person!.label}」${pendingInviteNote(_pendingFor(_person!)!)}。產生新的之後，之前那組馬上不能用。',
               style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.4)),
         ),
       RadioListTile<String>(
@@ -281,86 +234,78 @@ class _InviteScreenState extends State<InviteScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('邀請成員')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          TextField(
-            controller: _name,
-            maxLength: 40,
-            onChanged: (_) {
-              if (_nameErr != null) setState(() => _nameErr = null);
-            },
-            decoration: InputDecoration(
-                labelText: '名字（App 裡顯示的名字）', prefixIcon: const Icon(Icons.badge_outlined), errorText: _nameErr),
-          ),
-          const SizedBox(height: 8),
-          Text('身分', style: TextStyle(color: AppColors.muted)),
-          for (final r in invitableRolesIn(context, widget.current)) ...[
-            RadioListTile<Object>(
-              value: r,
-              groupValue: _custom ? 'custom' : _role,
-              onChanged: (v) {
-                _setCustom(false);
-                setState(() => _role = v as Role);
-              },
-              title: Text(roleLabel(r)),
-              subtitle: Text(roleHint(r, pos: posStoreOf(context)), style: const TextStyle(fontSize: AppType.small)),
-              contentPadding: EdgeInsets.zero,
+  Widget build(BuildContext context) {
+    final role = _pick.role;
+    final draft = _owner && !_pick.custom && !_manyStores ? _pick.draft : null;
+    return Scaffold(
+      appBar: AppBar(title: const Text('邀請成員')),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            TextField(
+              controller: _name,
+              maxLength: 40,
+              onChanged: (_) => setState(() => _nameErr = null),
+              decoration: InputDecoration(
+                  labelText: '名字（App 裡顯示的名字）', prefixIcon: const Icon(Icons.badge_outlined), errorText: _nameErr),
             ),
-            if (r == Role.manager && _askPayroll)
-              Padding(
-                padding: const EdgeInsets.only(left: 44),
-                child: ManagerPayrollSwitch(
-                    keyPrefix: 'invite', value: _payroll, onChanged: _busy ? null : (v) => setState(() => _payroll = v)),
-              ),
-            if (r == Role.manager && AppConfig.selfSignup && !_custom && _role == Role.manager && !_askPayroll)
-              Padding(
-                padding: const EdgeInsets.only(left: 44, bottom: 8),
-                child: Text('看不看得到大家的薪水，照老闆的設定。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              ),
-          ],
-          if (_canCustom) ...[
-            RadioListTile<Object>(
-              key: const Key('invite-role-custom'),
-              value: 'custom',
-              groupValue: _custom ? 'custom' : _role,
-              onChanged: (_) => _setCustom(true),
-              title: const Text('自訂'),
-              subtitle: Text('自己決定他能看什麼，例如會計只看錢、${posStoreOf(context) ? '櫃檯只點單' : '外場只看訂位'}',
-                  style: const TextStyle(fontSize: AppType.small)),
-              contentPadding: EdgeInsets.zero,
-            ),
-            if (_custom) ..._customSection(),
-          ],
-          if (_storeChoices.length > 1) ...[
+            if (_storeChoices.length > 1) ...[
+              const SizedBox(height: 8),
+              Text('加入哪幾家店', style: TextStyle(color: AppColors.muted)),
+              for (final s in _storeChoices)
+                CheckboxListTile(
+                  value: _stores.contains(s.storeId),
+                  onChanged: (v) => setState(() {
+                    v == true ? _stores.add(s.storeId) : _stores.remove(s.storeId);
+                    if (_stores.isNotEmpty) _storesErr = null;
+                  }),
+                  title: Text(s.storeName),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                ),
+              if (_storesErr != null) FieldNote(_storesErr!),
+            ],
+            ..._shiftSection(),
             const SizedBox(height: 8),
-            Text('加入哪幾家店', style: TextStyle(color: AppColors.muted)),
-            for (final s in _storeChoices)
-              CheckboxListTile(
-                value: _stores.contains(s.storeId),
-                onChanged: (v) => setState(() {
-                  v == true ? _stores.add(s.storeId) : _stores.remove(s.storeId);
-                  if (_stores.isNotEmpty) _storesErr = null;
-                }),
-                title: Text(s.storeName),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-              ),
-            if (_storesErr != null) FieldNote(_storesErr!),
-          ],
-          ..._shiftSection(),
-          const SizedBox(height: 16),
-          FilledButton(
+            Text('身分', style: TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 8),
+            RolePicker(
+              keyPrefix: 'invite',
+              pick: _pick,
+              current: widget.current,
+              roles: invitableRolesIn(context, widget.current).reversed.toList(),
+              askPayroll: _askPayroll,
+              manyStores: _manyStores,
+              enabled: !_busy,
+              onChanged: _picked,
+              onRetry: _loadDefaults,
+            ),
+            const SizedBox(height: 12),
+            Text('不能用邀請碼給「老闆」身分。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ]),
+        ),
+        RolePermsBar(
+          key: _bar,
+          role: role,
+          title: '只有他這樣，其他${roleLabel(role)}不變',
+          diff: draft?.changed(role) ?? const {},
+          onReset: () => setState(() => draft!.reset(role)),
+          onDefault: () async {
+            await saveRoleDefault(context,
+                store: widget.current, draft: draft!, role: role, onReload: _loadDefaults, bar: _bar);
+            if (mounted) setState(() {});
+          },
+          primary: FilledButton(
             onPressed: _busy ? null : _create,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
             child: _busy
                 ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Text('產生邀請碼', style: TextStyle(fontSize: AppType.title)),
           ),
-          const SizedBox(height: 12),
-          Text('不能用邀請碼給「老闆」身分。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-        ]),
-      );
+        ),
+      ]),
+    );
+  }
 }
 
 /// 邀請碼產生了：大字顯示一次、複製邀請訊息（公版的訊息帶邀請連結）

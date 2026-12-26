@@ -414,7 +414,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 4),
                     Text(
                         AppConfig.demo && !AppConfig.selfSignup
-                            ? '示範模式：任意帳密即可登入（帳號含 staff 以員工、含 manager 以店長身分登入）'
+                            ? '示範模式：任意帳密即可登入（帳號含 staff 是正職、manager 是店長、part 是兼職，其他是老闆）'
                             : !_signUp
                                 ? '以店家提供的帳號登入'
                                 : _own ? '下一步為店家取名' : '請輸入老闆提供的邀請碼',

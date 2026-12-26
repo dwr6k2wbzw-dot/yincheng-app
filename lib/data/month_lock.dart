@@ -42,20 +42,33 @@ List<DateTime> daysWithoutRevenue(DateTime month,
 }
 
 /// 鎖之前先看一眼：還沒做完的事（空的＝都好了）。[payrollStatus]：null 還沒建立、draft 還沒發布、published；
-/// 看不到薪資的店長 [payrollVisible]＝false，不寫薪資。[follow]＝兩家店的日報表會自動更新 App，鎖了就不再更新那個月
+/// [payrollVisible]、[vendorsVisible]＝false：沒有開放給他看，寫要先問老闆——原本跳過不寫，就變成「該做的都做完了」，
+/// 鎖了老闆那邊薪資也發不出去（GPT 複驗 RP26B）。[payrollRead]、[vendorsRead]＝false：這次沒讀到
 List<String> monthLockTodo(
   DateTime month, {
   bool payrollVisible = true,
+  bool payrollRead = true,
   String? payrollStatus,
+  bool vendorsVisible = true,
+  bool vendorsRead = true,
   int vendorsOpen = 0,
   List<DateTime> noRevenue = const [],
   int gapDays = 0,
 }) {
   final m = month.month;
   return [
-    if (payrollVisible && payrollStatus != 'published')
+    if (!payrollVisible)
+      '薪資沒有開放給你看。先問老闆 $m 月薪資發布了沒，鎖了就不能再改、也不能發布。'
+    else if (!payrollRead)
+      '薪資的狀態讀不到，先重新整理再看一次。'
+    else if (payrollStatus != 'published')
       payrollStatus == null ? '$m 月薪資還沒建立，鎖了就不能再建立。' : '$m 月薪資還沒發布給員工，鎖了就不能再改、也不能發布。',
-    if (vendorsOpen > 0) '還有 $vendorsOpen 家月結廠商沒核對，鎖了就不能再打勾。',
+    if (!vendorsVisible)
+      '月結廠商沒有開放給你看。先問老闆核對好了沒，鎖了就不能再打勾。'
+    else if (!vendorsRead)
+      '月結廠商的核對進度讀不到，先重新整理再看一次。'
+    else if (vendorsOpen > 0)
+      '還有 $vendorsOpen 家月結廠商沒核對，鎖了就不能再打勾。',
     if (noRevenue.isNotEmpty) noRevenue.length > 10 ? '有 ${noRevenue.length} 天沒有記營收。' : '${dayRunsText(noRevenue).split('、').map(noBreak).join('、')}沒有記營收。',
     if (gapDays > 0) '有 $gapDays 天的差額還待核對。',
   ];

@@ -339,9 +339,10 @@ class SupabaseRepository implements Repository {
       List<String> support = const [],
       Role? role,
       bool pin = true,
-      bool? managerPayroll}) async {
-    final r = await _withPayroll(
-        managerPayroll,
+      bool? managerPayroll,
+      Perms? perms}) async {
+    final r = await _withChoice(
+        managerPayroll != null || perms != null,
         () => _db.rpc('staff_create', params: {
               'p_full_name': fullName,
               'p_kind': kind,
@@ -350,6 +351,7 @@ class SupabaseRepository implements Repository {
               'p_role': role?.name,
               'p_pin': pin,
               if (managerPayroll != null) 'p_payroll': managerPayroll,
+              if (perms != null) 'p_perms': perms,
             }));
     return StaffCreateResult.fromJson(Map<String, dynamic>.from(r as Map));
   }
@@ -364,15 +366,15 @@ class SupabaseRepository implements Repository {
     }
   }
 
-  /// 帶了「看得到大家的薪水」（ops 0363）：資料庫還沒更新時不能當作沒選就送出去（他一加入就看光）
-  Future<T> _withPayroll<T>(bool? payroll, Future<T> Function() f) => payroll == null ? f() : _afterUpdate(f);
+  /// 帶了「看得到大家的薪水」（ops 0363）、單獨調的開關（0377）：資料庫還沒更新時不能當作沒選就送出去（他一加入就看光）
+  Future<T> _withChoice<T>(bool chosen, Future<T> Function() f) => chosen ? _afterUpdate(f) : f();
 
   @override
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
-      {String mode = 'new', String? personId, bool? managerPayroll}) async {
+      {String mode = 'new', String? personId, bool? managerPayroll, Perms? perms}) async {
     try {
-      return await _withPayroll(
-          managerPayroll,
+      return await _withChoice(
+          managerPayroll != null || perms != null,
           () async => await _db.rpc('create_staff_invite', params: {
                 'p_stores': storeIds,
                 'p_role': role.name,
@@ -380,6 +382,7 @@ class SupabaseRepository implements Repository {
                 'p_mode': mode,
                 'p_person': personId,
                 if (managerPayroll != null) 'p_payroll': managerPayroll,
+                if (perms != null) 'p_perms': perms,
               }) as String);
     } on PostgrestException catch (e) {
       // 資料庫還沒更新（0204 之前）：不排班的照舊用原本的邀請；要動班表的不能假裝成功
@@ -401,8 +404,34 @@ class SupabaseRepository implements Repository {
     return rows.map((r) => MemberInfo.fromRow(Map<String, dynamic>.from(r as Map))).toList();
   }
   @override
-  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms,
-      {String? label, Map<String, bool>? expect}) async {
+  Future<List<RoleDefault>?> roleDefaults(String storeId) async {
+    try {
+      final rows = await _db.rpc('role_perm_list', params: {'p_store': storeId}) as List;
+      return [for (final r in rows) RoleDefault.fromRow(Map<String, dynamic>.from(r as Map))];
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return null; // 資料庫還沒有 0377
+      rethrow;
+    }
+  }
+
+  @override
+  Future<SavedRoleDefault> setRoleDefault(String storeId, Role role, Perms perms, {required bool everyone, Perms? expect}) async {
+    try {
+      final r = await _afterUpdate(() => _db.rpc('role_perm_set', params: {
+            'p_store': storeId,
+            'p_role': role.name,
+            'p_perms': perms,
+            'p_everyone': everyone,
+            'p_expect': expect,
+          }));
+      return (base: parsePerms(r), kept: [if (r is Map && r['_kept'] is List) for (final n in r['_kept'] as List) '$n']);
+    } catch (e) {
+      throw staleWriteOf(e) ?? e;
+    }
+  }
+
+  @override
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Perms? perms, {String? label, Perms? expect}) async {
     final params = {'p_store': storeId, 'p_user': userId, 'p_perms': perms, 'p_label': label};
     try {
       final r = await _db.rpc('member_set_perms', params: {...params, if (expect != null) 'p_expect': expect});
@@ -410,11 +439,11 @@ class SupabaseRepository implements Repository {
     } on PostgrestException catch (e) {
       // 資料庫還沒 0304：不帶 p_expect 照舊存
       if (expect == null || (e.code != 'PGRST202' && e.code != '42883')) rethrow;
-      return parsePerms(await _db.rpc('member_set_perms', params: params));
+      return SavedMemberPerms.fromRpc(await _db.rpc('member_set_perms', params: params));
     }
   }
   @override
-  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
+  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Perms perms,
       {String mode = 'none', String? personId}) async {
     return await _db.rpc('create_custom_invite', params: {
       'p_stores': storeIds,
@@ -454,6 +483,9 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> revokeInvite(String inviteId) => _db.rpc('revoke_invite', params: {'p_id': inviteId});
   @override
+  Future<String> reissueInvite(String inviteId) async =>
+      await _afterUpdate(() async => await _db.rpc('invite_reissue', params: {'p_id': inviteId}) as String);
+  @override
   Future<void> updateMember(String storeId, String userId, {Role? role, bool? active}) async {
     final rows = await _db
         .from('store_members')
@@ -467,8 +499,8 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> setMemberRole(String storeId, String userId, Role role, {bool? payroll, Role? expect}) async {
     try {
-      await _withPayroll(
-          payroll,
+      await _withChoice(
+          payroll != null,
           () => _db.rpc('member_set_role', params: {
                 'p_store': storeId,
                 'p_user': userId,
@@ -4573,10 +4605,6 @@ class SupabaseRepository implements Repository {
       rethrow;
     }
   }
-
-  @override
-  Future<void> setStaffMoneyVisible(String storeId, bool on) =>
-      _db.rpc('staff_money_set', params: {'p_store': storeId, 'p_on': on});
 
   @override
   Future<String?> pushPublicKey() async {

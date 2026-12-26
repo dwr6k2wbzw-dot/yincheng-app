@@ -70,9 +70,9 @@ class _Repo extends DemoRepository {
 
   @override
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
-      {String mode = 'new', String? personId, bool? managerPayroll}) {
-    invited.add((role, managerPayroll));
-    return super.createStaffInvite(storeIds, role, name, mode: mode, personId: personId, managerPayroll: managerPayroll);
+      {String mode = 'new', String? personId, bool? managerPayroll, Perms? perms}) {
+    invited.add((role, perms == null ? managerPayroll : perms['payroll']));
+    return super.createStaffInvite(storeIds, role, name, mode: mode, personId: personId, managerPayroll: managerPayroll, perms: perms);
   }
 
   @override
@@ -305,19 +305,17 @@ void main() {
       await _tap(tester, find.text('店長').first);
     }
 
-    testWidgets('老闆邀請店長：開關預設關，照選的送出；別的身分不問', (tester) async {
+    // ops 0377 起薪資就在身分下面那一排開關裡；老闆沒設過店長的預設時照舊從關開始
+    testWidgets('老闆邀請店長：薪資的開關預設關，照選的送出', (tester) async {
       final repo = _Repo();
       await invite(tester, repo, Role.owner);
-      expect(_switch(tester, 'invite-payroll').value, isFalse);
-      await _tap(tester, find.text('正職').first);
-      expect(find.byKey(const Key('invite-payroll')), findsNothing);
-      await _tap(tester, find.text('店長').first);
-      await _tap(tester, find.byKey(const Key('invite-payroll')));
+      expect(_switch(tester, 'perm-switch-payroll').value, isFalse);
+      await _tap(tester, find.byKey(const Key('perm-switch-payroll')));
       await _tap(tester, find.text('產生邀請碼'));
       expect(repo.invited, [(Role.manager, true)]);
     });
 
-    testWidgets('沒動開關就是看不到；店長邀請店長沒有開關，寫照老闆的設定', (tester) async {
+    testWidgets('沒動開關就是看不到；店長邀請店長沒有開關，寫是老闆設的', (tester) async {
       final repo = _Repo();
       await invite(tester, repo, Role.owner);
       await _tap(tester, find.text('產生邀請碼'));
@@ -325,8 +323,8 @@ void main() {
 
       final mgr = _Repo(role: Role.manager);
       await invite(tester, mgr, Role.manager);
-      expect(find.byKey(const Key('invite-payroll')), findsNothing);
-      expect(find.text('看不看得到大家的薪水，照老闆的設定。'), findsOneWidget);
+      expect(find.byKey(const Key('perm-switch-payroll')), findsNothing);
+      expect(find.textContaining('這是老闆設的，只有老闆能調'), findsOneWidget);
       await _tap(tester, find.text('產生邀請碼'));
       expect(mgr.invited, [(Role.manager, null)]);
     });
@@ -334,9 +332,8 @@ void main() {
     testWidgets('新增員工選店長：同一個開關', (tester) async {
       final repo = _Repo();
       await _pump(tester, repo, (m) => StaffAddScreen(current: m), size: const Size(390, 1600));
-      expect(find.byKey(const Key('staff-add-payroll')), findsNothing);
       await _tap(tester, find.byKey(const Key('staff-add-role-manager')));
-      expect(_switch(tester, 'staff-add-payroll').value, isFalse);
+      expect(_switch(tester, 'perm-switch-payroll').value, isFalse);
       await tester.enterText(find.byKey(const Key('staff-add-name')), '小陳');
       await _tap(tester, find.byKey(const Key('staff-add-go')), 6);
       expect(repo.invited, [(Role.manager, false)]);
@@ -350,8 +347,21 @@ void main() {
       await _tap(tester, find.byKey(const Key('staff-person-f2'))); // 示範員工 u3
       await _tap(tester, find.byKey(const Key('staff-sheet-member')));
       expect(find.byKey(const Key('member-payroll')), findsNothing);
+      // 店長那一行寫的要跟下面的開關同一件事（ops 0377 起照這家店的預設寫）
+      String line() => tester
+          .widget<Text>(find
+              .descendant(
+                  of: find.byWidgetPredicate((w) => w is RadioListTile<Role> && w.value == Role.manager),
+                  matching: find.byType(Text))
+              .last)
+          .data!;
+      expect(line(), startsWith('看不到薪資、帳務'));
       await _tap(tester, find.text('店長').last);
       expect(_switch(tester, 'member-payroll').value, isFalse);
+      expect(line(), startsWith('看不到薪資、帳務'));
+      await _tap(tester, find.byKey(const Key('member-payroll')));
+      expect(line(), startsWith('看不到帳務'));
+      await _tap(tester, find.byKey(const Key('member-payroll')));
       await _tap(tester, find.byKey(const Key('member-role-save')), 6);
       expect(repo.roles, [('u3', Role.manager, false, Role.staff)]);
       final u3 = (await tester.runAsync(() => repo.storeMembers('yc')))!.firstWhere((m) => m.userId == 'u3');
@@ -376,7 +386,8 @@ void main() {
       await _pump(tester, repo, (m) => StaffScreen(membership: m), size: const Size(1200, 3000));
       await _tap(tester, find.text('重發').first);
       await _tap(tester, find.widgetWithText(FilledButton, '重發'), 6);
-      expect(repo.invited, [(Role.manager, false), (Role.manager, false)]);
+      final i = (await tester.runAsync(() => repo.openInvites('yc')))!.where((i) => i.displayName == '小陳').single;
+      expect(i.perms, {'payroll': false}, reason: '同一張換一組碼，選好的照舊');
     });
   });
 

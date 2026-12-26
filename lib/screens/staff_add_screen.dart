@@ -12,8 +12,8 @@ import '../data/staff_add.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
-import '../widgets/perm_switches.dart';
 import '../widgets/read_only.dart';
+import '../widgets/role_picker.dart';
 import '../widgets/unsaved_guard.dart';
 
 /// 新增員工（ops 0252，老闆 2026-12-12「邀請、對應帳號、加入排班這些設定改成簡單易懂」）：
@@ -22,6 +22,7 @@ import '../widgets/unsaved_guard.dart';
 /// 按「新增」就建立每家店的人、連成同一個人、產生一組各店通用的打卡密碼、要 App 就產生邀請碼（他加入自動對上）。
 /// 老闆 2026-12-16「員工那就統一一個 app 成員就好」：員工頁只剩這一個加人的入口，
 /// 所以多了「只用 App（不上班表）」和老闆才有的「自訂」身分（原本在「邀請成員」那一頁）。
+/// 老闆 2026-12-26（ops 0377）：選了身分，下面直接是這個身分的權限開關；可以只替他調，也可以設為這個身分的預設。
 /// 回傳 true＝有新增。
 class StaffAddScreen extends StatefulWidget {
   const StaffAddScreen({super.key, required this.current, this.takenNames = const []});
@@ -39,9 +40,11 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
   // 老闆 2026-12-16「新增員工的排不排班選項都移除、要不要讓他用 App 的開關也移除，改單純一點」：
   // 只填名字、選身分。每個人都上班表、都有打卡密碼、都產生 App 邀請碼。
   // 兼職→兼職、正職→正職、店長→正職（薪資照這個算）；排不排班之後在「班表 → 排班人員」改
-  Role _role = Role.parttime;
+  final _pick = RolePick();
+  final _bar = GlobalKey();
   String? _nameErr;
   bool _busy = false;
+  bool _started = false;
   StaffCreateResult? _done;
   StaffEntry? _payEntry;
   bool _rateSaved = false;
@@ -81,41 +84,46 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
-  // 自訂身分（ops 0275，只有老闆）：從兼職能看的開始，一塊一塊多開或關掉。
-  // 自訂的人多半不排班（例如會計），先放「只手動排班」：能打卡、自動排班不排他
-  bool _custom = false;
-  final _label = TextEditingController();
-  Map<String, bool> _customPerms = const {};
-  String? _preset;
-  String? _labelErr;
   // 自訂身分：人和打卡密碼建好了，邀請碼沒產生（回名單點他再邀一次）
   String? _inviteErr;
 
-  bool get _canCustom => widget.current.role == Role.owner;
-
-  /// 邀請店長：看得到大家的薪水嗎（只有公版的老闆能決定；測試報告 A-05）
-  bool _payroll = false;
-  bool get _askPayroll => AppConfig.selfSignup && _canCustom && !_useCustom && _role == Role.manager;
-
-  /// 真的用自訂身分（老闆、選了自訂）
-  bool get _useCustom => _canCustom && _custom;
+  bool get _owner => widget.current.role == Role.owner;
 
   /// 薪資上的正職兼職：兼職、自訂算兼職，正職、店長算正職（點人進去可以改）
-  String get _kind => _useCustom || _role == Role.parttime ? 'part' : 'full';
+  String get _kind => _pick.custom || _pick.role == Role.parttime ? 'part' : 'full';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _loadDefaults();
+  }
+
+  Future<void> _loadDefaults() async {
+    await _pick.load(AppScope.of(context).repo, widget.current.storeId);
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
     _name.dispose();
-    _label.dispose();
+    _pick.dispose();
     super.dispose();
   }
 
-  bool _dirty() => _done == null && (_name.text.trim().isNotEmpty || _role != Role.parttime || _custom);
+  /// 只是點別的身分看看、或開關已經存成預設，沒有東西會不見：直接離開（GPT 驗收 RP26-06）
+  bool _dirty() => _done == null && (_name.text.trim().isNotEmpty || _pick.touched);
+  bool _setDefault = false; // 這次有設過預設：那一份已經存好了
+
+  /// 替他另外調了什麼（自訂身分整組都是他自己的，不用比）
+  Perms get _adjusted => _owner && !_pick.custom ? _pick.draft?.changed(_pick.role) ?? const {} : const {};
+  String get _onlyHim => '只有他這樣，其他${roleLabel(_pick.role)}不變';
 
   Future<void> _create() async {
     if (_busy) return;
     final name = _name.text.trim();
-    final label = _label.text.trim();
+    final label = _pick.label.text.trim();
     var taken = widget.takenNames;
     if (taken.isEmpty && name.isNotEmpty) {
       setState(() => _busy = true); // 讀名單時按鈕先鎖住，連按不會建兩次（Codex P2）
@@ -128,16 +136,18 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       setState(() => _busy = false);
     }
     final store = widget.current.storeId;
-    final custom = _useCustom;
+    // 自訂的人多半不排班（例如會計），先放「只手動排班」：能打卡、自動排班不排他
+    final custom = _pick.custom;
     final problem = staffAddProblem(
         name: _name.text,
         stores: {store: custom ? StaffStoreMode.support : StaffStoreMode.schedule},
         taken: taken);
     setState(() {
       _nameErr = problem;
-      _labelErr = custom && label.isEmpty ? '請填稱呼' : null;
+      _pick.labelErr = custom && label.isEmpty ? '請填稱呼' : null;
     });
-    if (problem != null || _labelErr != null) return;
+    if (problem != null || _pick.labelErr != null) return;
+    final choice = _pick.choice(switches: _owner && !custom, askPayroll: AppConfig.selfSignup && _owner && !custom);
     return _send(() async {
       final repo = AppScope.of(context).repo;
       final r = await repo.staffCreate(
@@ -146,15 +156,16 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         stores: [if (!custom) store],
         support: [if (custom) store],
         // 自訂身分：先建班表上的人和打卡密碼，再產生一組對到這個人的自訂邀請碼
-        role: custom ? null : _role,
-        managerPayroll: _askPayroll ? _payroll : null,
+        role: custom ? null : _pick.role,
+        managerPayroll: choice.payroll,
+        perms: choice.perms,
       );
       if (!custom) return r;
       final person = r.people[store];
       try {
         if (person == null) throw Exception('message: 找不到剛新增的人，請回名單點他再邀請,');
-        final code = await repo.createCustomInvite([store], name, label, permsEffective(Role.parttime, _customPerms),
-            mode: 'person', personId: person);
+        final code =
+            await repo.createCustomInvite([store], name, label, _pick.customState, mode: 'person', personId: person);
         return StaffCreateResult(people: r.people, pin: r.pin, code: code);
       } catch (e) {
         _inviteErr = friendlyError(e);
@@ -172,14 +183,14 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       setState(() => _done = r);
       _offerRate(r);
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (mounted) showMessage(context, friendlyError(e), error: true, above: _bar);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   /// 邀請訊息上的身分：自訂的用稱呼
-  String get _roleText => _useCustom ? _label.text.trim() : roleLabel(_role);
+  String get _roleText => _pick.custom ? _pick.label.text.trim() : roleLabel(_pick.role);
 
   String get _storeNames => widget.current.storeName;
 
@@ -206,96 +217,51 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         child: Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, letterSpacing: 1)),
       );
 
-  /// 身分一句話：他在 App 裡看得到什麼
-  String get _roleNote => _useCustom
-      ? '自己決定他能看什麼，例如會計只看錢'
-      : switch (_role) {
-          Role.manager => '能排班、看出勤、看營收和進貨，帶大家${AppConfig.selfSignup && !_canCustom ? '。看不看得到大家的薪水，照老闆的設定' : ''}',
-          // 早餐店、飲料店的正職、兼職都站櫃檯。正職記日結、進貨，跟權限頁、改身分那頁同一句（測試報告 A-06）
-          Role.staff => '${posStoreOf(context) ? '點單、收錢，' : ''}記日結、記進貨，'
-              '${AppScope.of(context).staffMoney ? '看得到全店營收' : '只看得到昨天和今天的'}；看自己的班表、打卡、薪資單',
-          _ => '${posStoreOf(context) ? '點單、收錢，' : ''}看自己的班表、打卡、薪資單',
-        };
-
-  Widget _roleChips() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final r in invitableRolesIn(context, widget.current).reversed)
-            ChoiceChip(
-              key: Key('staff-add-role-${r.name}'),
-              label: Text(roleLabel(r)),
-              selected: !_useCustom && _role == r,
-              onSelected: (_) => setState(() {
-                _role = r;
-                _custom = false;
-              }),
-            ),
-          if (_canCustom)
-            ChoiceChip(
-              key: const Key('staff-add-role-custom'),
-              label: const Text('自訂'),
-              selected: _useCustom,
-              onSelected: (_) => setState(() => _custom = true),
-            ),
-        ]),
-        const SizedBox(height: 6),
-        Text(_roleNote,
-            key: const Key('staff-add-role-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-        if (_askPayroll)
-          ManagerPayrollSwitch(
-              keyPrefix: 'staff-add', value: _payroll, onChanged: _busy ? null : (v) => setState(() => _payroll = v)),
-        if (_useCustom) ...[
-          const SizedBox(height: 8),
-          CustomPermsEditor(
-            keyPrefix: 'staff-add',
-            label: _label,
-            perms: _customPerms,
-            preset: _preset,
-            labelErr: _labelErr,
-            onLabelChanged: () {
-              if (_labelErr != null) setState(() => _labelErr = null);
-            },
-            onToggle: (k, on) => setState(() {
-              _customPerms = customPermsToggle(_customPerms, k, on);
-              _preset = null;
-            }),
-            onPreset: (name, perms) => setState(() {
-              _customPerms = permsNormalize(Role.parttime, perms);
-              _preset = name;
-              if (_label.text.trim().isEmpty || isPresetName(_label.text.trim())) {
-                _label.text = name;
-                _labelErr = null;
-              }
-            }),
-            onReset: () => setState(() {
-              _customPerms = const {};
-              _preset = null;
-            }),
+  Widget _form() {
+    final role = _pick.role;
+    void changed() => setState(() {});
+    return Column(children: [
+      Expanded(
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+          TextField(
+            key: const Key('staff-add-name'),
+            controller: _name,
+            enabled: !_busy,
+            autofocus: true,
+            maxLength: 40,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(labelText: '名字（全名）', errorText: _nameErr, counterText: ''),
+            onChanged: (_) => setState(() => _nameErr = null),
           ),
-        ],
-      ]);
-
-  Widget _form() => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-        TextField(
-          key: const Key('staff-add-name'),
-          controller: _name,
-          enabled: !_busy,
-          autofocus: true,
-          maxLength: 40,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(labelText: '名字（全名）', errorText: _nameErr, counterText: ''),
-          onChanged: (_) {
-            if (_nameErr != null) setState(() => _nameErr = null);
-          },
-        ),
-        _section('身分'),
-        _roleChips(),
-        const SizedBox(height: 24),
-        const InfoLine(
-            icon: Icons.send_outlined,
-            text: '會產生打卡密碼和 App 邀請碼',
-            detail: '使用邀請碼加入後會自動連結。'),
-        const SizedBox(height: 12),
-        ReadOnlyGate(
+          const InfoLine(
+              icon: Icons.send_outlined,
+              text: '會產生打卡密碼和 App 邀請碼',
+              detail: '使用邀請碼加入後會自動連結。'),
+          _section('身分'),
+          RolePicker(
+            keyPrefix: 'staff-add',
+            pick: _pick,
+            current: widget.current,
+            roles: invitableRolesIn(context, widget.current).reversed.toList(),
+            askPayroll: AppConfig.selfSignup && _owner,
+            enabled: !_busy,
+            onChanged: changed,
+            onRetry: _loadDefaults,
+          ),
+        ]),
+      ),
+      RolePermsBar(
+        key: _bar,
+        role: role,
+        title: _onlyHim,
+        diff: _adjusted,
+        onReset: () => setState(() => _pick.draft!.reset(role)),
+        onDefault: () async {
+          final saved = await saveRoleDefault(context,
+              store: widget.current, draft: _pick.draft!, role: role, onReload: _loadDefaults, bar: _bar);
+          if (mounted) setState(() => _setDefault |= saved);
+        },
+        primary: ReadOnlyGate(
           label: '新增員工',
           child: FilledButton(
             key: const Key('staff-add-go'),
@@ -306,7 +272,9 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
                 : const Text('新增', style: TextStyle(fontSize: AppType.title)),
           ),
         ),
-      ]);
+      ),
+    ]);
+  }
 
   Widget _result(StaffCreateResult r) {
     final name = _name.text.trim();
@@ -322,9 +290,12 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
           [
             _storeNames,
             _roleText,
-            if (_useCustom) '$noAutoShiftLabel（自動排班不排他）',
+            if (_pick.custom) '$noAutoShiftLabel（自動排班不排他）',
           ].join('・'),
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      if (_adjusted.isNotEmpty)
+        Text('$_onlyHim\n${permSummary(_adjusted, pos: posStoreOf(context))}',
+            key: const Key('staff-add-adjusted'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
       if (r.pin != null) ...[
         _section('打卡密碼'),
         SectionCard(
@@ -420,6 +391,10 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         child: page,
       );
     }
-    return UnsavedGuard(dirty: _dirty, busy: _busy, child: page);
+    return UnsavedGuard(
+        dirty: _dirty,
+        busy: _busy,
+        ask: () => ('還沒新增這位員工，要離開嗎？', '剛剛填的不會留下來。${_setDefault ? '已經設好的預設會留著。' : ''}'),
+        child: page);
   }
 }

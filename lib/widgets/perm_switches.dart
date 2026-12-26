@@ -5,38 +5,31 @@ import '../data/models.dart';
 import '../theme.dart';
 import 'common.dart';
 
-/// 一個人的權限開關（ops 0275，老闆 2026-12-16「操作及解讀容易跟方便」）：
+/// 一排權限開關（ops 0275，老闆 2026-12-16「操作及解讀容易跟方便」；一個人的、一個身分的預設都用這個）：
 /// 分三組（每天的工作／排班與員工／錢），每個開關下面一句話講「現在這樣他能做什麼」；
-/// 跟身分預設不一樣的那幾個標「已調整」，一眼看出動過哪裡。
+/// 跟預設不一樣的那幾個標出來，一眼看出動過哪裡。
 /// [onChanged] 是 null＝只能看（店長、老闆自己、停權的人）。
 class PermSwitchList extends StatelessWidget {
   const PermSwitchList({
     super.key,
-    required this.values,
-    required this.adjusted,
+    required this.role,
+    required this.state,
+    this.adjusted = const {},
     this.onChanged,
     this.busyKey,
     this.adjustedText = '已調整',
-    this.recent = const {},
-    this.onRecent,
-    this.role,
   });
 
-  /// 這個人的身分：有的說明照身分多寫一句（店長的「訂位」，ops 0374）
-  final Role? role;
+  /// 誰的開關：公版正職的營收、進貨是三選一；有的說明照身分多寫一句（店長的「訂位」，ops 0374）
+  final Role role;
 
-  /// 11 塊現在開著還是關著
-  final Map<String, bool> values;
+  /// 11 塊現在的樣子（null＝只看昨天和今天）
+  final Perms state;
 
   /// 跟預設不一樣的那幾塊
   final Set<String> adjusted;
-  final void Function(String key, bool on)? onChanged;
-
-  /// 關著時分兩種的那幾塊（正職的營收、進貨）→ 現在是不是「只看昨天和今天」（false＝完全不給看）
-  final Map<String, bool> recent;
-
-  /// 選「只看昨天和今天」（true）或「完全不給看」（false）
-  final void Function(String key, bool recent)? onRecent;
+  /// 按了：true 開、false 關、null 只看昨天和今天
+  final void Function(String key, bool? v)? onChanged;
 
   /// 正在存的那一塊（轉圈、先不能再按）
   final String? busyKey;
@@ -60,7 +53,7 @@ class PermSwitchList extends StatelessWidget {
               child: Column(children: [
                 for (final (i, a) in permAreas.where((a) => a.group == g).indexed) ...[
                   if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
-                  _tile(a, pos),
+                  _tile(context, a, pos),
                 ],
               ]),
             ),
@@ -69,18 +62,13 @@ class PermSwitchList extends StatelessWidget {
       ]);
   }
 
-  Widget _tile(PermArea a, bool pos) {
-    final on = values[a.key] ?? false;
+  Widget _tile(BuildContext context, PermArea a, bool pos) {
+    final v = state[a.key], on = v == true;
+    final recent = state.containsKey(a.key) && v == null; // 只看昨天和今天
     final changed = adjusted.contains(a.key);
     final busy = busyKey == a.key;
-    final two = on ? null : recent[a.key];
-    final tile = MergeSemantics(
-      child: SwitchListTile(
-        key: Key('perm-switch-${a.key}'),
-        contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
-        value: on,
-        onChanged: onChanged == null || busyKey != null ? null : (v) => onChanged!(a.key, v),
-        title: Row(children: [
+    final locked = onChanged == null || busyKey != null;
+    final title = Row(children: [
           Flexible(child: Text(a.titleFor(pos: pos), style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.label))),
           if (changed) ...[
             const SizedBox(width: 8),
@@ -98,38 +86,52 @@ class PermSwitchList extends StatelessWidget {
             const SizedBox(width: 8),
             const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           ],
-        ]),
-        subtitle: Text(two == true ? a.recent! : a.textFor(on, pos: pos, role: role),
-            style: TextStyle(fontSize: AppType.small, color: on || two == true ? null : AppColors.muted, height: 1.4)),
-      ),
-    );
-    if (two == null || onRecent == null) return tile;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      tile,
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (v, text) in const [(true, '只看昨天和今天'), (false, '完全不給看')])
+        ]);
+    final text = Text(recent ? a.recent! : a.textFor(on, pos: pos, role: role),
+        style: TextStyle(
+            fontSize: AppType.small,
+            color: on || recent ? Theme.of(context).colorScheme.onSurfaceVariant : AppColors.muted, // 跟其他開關的說明同一個顏色
+            height: 1.4));
+    if (!recent && !permHasRecent(role, a.key)) {
+      return MergeSemantics(
+        child: SwitchListTile(
+          key: Key('perm-switch-${a.key}'),
+          contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
+          value: on,
+          onChanged: locked ? null : (x) => onChanged!(a.key, x),
+          title: title,
+          subtitle: text,
+        ),
+      );
+    }
+    // 三種的直接三選一：原本關著的開關下面再分兩種，灰色的看不出他還看不看得到（GPT 驗收 RP26-10）
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        MergeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, const SizedBox(height: 2), text])),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (x, k, t) in const [(true, 'all', '全部'), (null, 'recent', '只看昨天和今天'), (false, 'none', '完全不給看')])
             SelectChip(
-              key: Key('perm-${v ? 'recent' : 'none'}-${a.key}'),
-              label: Text(text),
-              selected: two == v,
-              onSelected: busyKey != null ? null : (_) => two == v ? null : onRecent!(a.key, v),
+              key: Key('perm-$k-${a.key}'),
+              label: Text(t),
+              selected: v == x,
+              onSelected: locked ? null : (_) => v == x ? null : onChanged!(a.key, x),
             ),
         ]),
-      ),
-    ]);
+      ]),
+    );
   }
 }
 
-/// 自訂成員的設定區塊（員工頁的「新增員工」和「邀請他用 App」共用）：稱呼、快速範本、開關。
-/// 狀態放在外面那一頁；這裡只負責畫、把按了什麼傳回去。
+/// 自訂成員的設定區塊：稱呼、快速範本、開關。狀態放在外面（RolePick）；這裡只負責畫、把按了什麼傳回去。
 class CustomPermsEditor extends StatelessWidget {
   const CustomPermsEditor({
     super.key,
     required this.keyPrefix,
     required this.label,
-    required this.perms,
+    required this.state,
+    required this.base,
     required this.preset,
     required this.onLabelChanged,
     required this.onToggle,
@@ -142,19 +144,21 @@ class CustomPermsEditor extends StatelessWidget {
   final String keyPrefix;
   final TextEditingController label;
 
-  /// 跟兼職預設不一樣的那幾塊
-  final Map<String, bool> perms;
+  /// 他 11 塊現在的樣子、這家店兼職的預設
+  final Perms state, base;
 
   /// 點了哪個快速範本（畫面標示用）
   final String? preset;
   final String? labelErr;
   final VoidCallback onLabelChanged;
-  final void Function(String key, bool on) onToggle;
+  final void Function(String key, bool? v) onToggle;
   final void Function(String name, Map<String, bool> perms) onPreset;
   final VoidCallback onReset;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final diff = permDiff(state, base);
+    return Container(
         key: Key('$keyPrefix-custom-section'),
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
         decoration: BoxDecoration(
@@ -170,7 +174,7 @@ class CustomPermsEditor extends StatelessWidget {
             decoration: InputDecoration(
                 labelText: '稱呼（名單上顯示，例如：會計）', prefixIcon: const Icon(Icons.sell_outlined), errorText: labelErr),
           ),
-          Text('常用的組合，點一下就套好，還可以自己改：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          Text('先選一個範本，再改需要的項目。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (name, p) in customPresetsFor(pos: posStoreOf(context)))
@@ -183,22 +187,21 @@ class CustomPermsEditor extends StatelessWidget {
             SelectChip(
               key: Key('$keyPrefix-preset-reset'),
               label: const Text('跟兼職一樣'),
-              selected: perms.isEmpty && preset == null,
+              selected: diff.isEmpty && preset == null,
               onSelected: (_) => onReset(),
             ),
           ]),
-          const SizedBox(height: 4),
-          Text('開關從兼職能看的開始；打開＝多給，關掉＝不讓他看。標「跟兼職不同」的是你調過的。',
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           PermSwitchList(
-            values: permsEffective(Role.parttime, perms),
-            adjusted: perms.keys.toSet(),
+            role: Role.parttime,
+            state: state,
+            adjusted: diff.keys.toSet(),
             adjustedText: '跟兼職不同',
             onChanged: onToggle,
           ),
           const SizedBox(height: 12),
         ]),
       );
+  }
 }
 
 /// 邀請店長、把人改成店長時的「看得到大家的薪水」：老闆當場決定，預設關

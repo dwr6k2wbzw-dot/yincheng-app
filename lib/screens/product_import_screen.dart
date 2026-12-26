@@ -623,7 +623,9 @@ class _ProductImportScreenState extends State<ProductImportScreen> {
               Text(
                   _owner
                       ? '品項（含成本價）、最後盤點量及進貨單價。首張工作表可匯入其他店。'
-                      : '品項、最後盤點量及進貨單價（不含成本價）。首張工作表可匯入其他店。',
+                      : widget.membership.sees('purchases')
+                          ? '品項、最後盤點量及進貨單價（不含成本價）。首張工作表可匯入其他店。'
+                          : '品項、最後盤點量，不含進貨單價和成本價。首張工作表可匯入其他店。',
                   style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,

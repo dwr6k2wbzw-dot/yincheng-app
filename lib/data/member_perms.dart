@@ -3,6 +3,10 @@ import 'dart:collection';
 import '../config.dart';
 import 'models.dart';
 
+/// 權限開關：true 開、false 關、null 只看昨天和今天（只有正職的營收、進貨；ops 0377）。
+/// 「跟原本不一樣的那幾塊」和「11 塊現在的樣子」都是這個
+typedef Perms = Map<String, bool?>;
+
 /// 成員的權限開關（ops 0275，老闆 2026-12-16）：每個人 11 個開關，一開始照身分；
 /// 打開＝這一塊當成至少 [grant] 的身分，關掉＝這一塊最多當成 [deny] 的身分（[deny] 是 null＝完全看不到）。
 /// 資料庫照 App 打的路徑判斷是哪一塊（app.req_areas），這裡只負責畫面上顯示、藏起來，真正擋的是資料庫。
@@ -25,9 +29,14 @@ class PermArea {
   bool _posArea(bool pos) => pos && key == 'reservations';
   String titleFor({bool pos = false}) => _posArea(pos) ? '點單' : title;
 
-  /// [role]：店長的「訂位」還管訂位設定、營業時間（ops 0374）；寫出來，老闆才知道關掉會一起不能改
+  /// [role]：店長的「訂位」還管訂位設定、營業時間（ops 0374），「進貨與成本」還管月結廠商，公版還有零用金、員工先墊的錢（ops 0366）；
+  /// 寫出來，老闆才知道關掉會一起不能看（原本只關「帳務」，以為零用金也看不到了；GPT 驗收 RP26-04）
   String textFor(bool open, {bool pos = false, Role? role}) {
     final base = _posArea(pos) ? (open ? '可以點單、收錢、看單' : '看不到點單') : (open ? on : off);
+    if (key == 'purchases' && role == Role.manager) {
+      const cash = AppConfig.selfSignup ? '、零用金、員工先墊的錢' : '';
+      return open ? '可以記進貨、核對月結廠商，看得到進貨和成本率$cash' : '完全看不到進貨和成本，也不能記進貨；月結廠商$cash也看不到';
+    }
     if (key != 'reservations' || role != Role.manager) return base;
     return '$base，${open ? '也能改' : '也不能改'}${pos ? '' : '訂位設定、'}營業時間';
   }
@@ -51,7 +60,7 @@ const permAreas = <PermArea>[
   PermArea('purchases', permGroupMoney, Role.staff, Role.parttime, '進貨與成本', '可以記進貨，看得到進貨和成本率', '完全看不到進貨和成本，也不能記進貨',
       recent: '可以記進貨，只看得到昨天和今天的'),
   PermArea('payroll', permGroupMoney, Role.manager, Role.staff, '薪資', '看得到、可以算別人的薪資', '只看得到自己的薪資單'),
-  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '支出、待匯款都看得到、可以改（營收會一起打開）。損益要「進貨與成本」也打開才看得到', '看不到支出、待匯款、損益'),
+  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '其他支出、待匯款都看得到、可以改（營收會一起打開）。要看損益，「進貨與成本」也要全部看得到', '看不到其他支出、待匯款、損益'),
 ];
 
 /// 一起動的開關：損益要用到營收，所以打開帳務＝營收也打開，關掉營收＝帳務也關掉
@@ -69,17 +78,12 @@ String permLinkedNote(String key, bool on, {bool otherWas = false}) => switch ((
       _ => '',
     };
 
-/// 這個身分的這一塊關著的時候，有沒有分「只看昨天和今天」「完全不給看」兩種（ops 0364，測試報告 A-06）。
-/// 正職沒打開營收、進貨時要記日結、記進貨，看得到最近兩天的；老闆選完全不給看，就把 false 存起來。
-/// 全店的「正職看得到營收和進貨成本」開著時沒有這一種（沒調過就是全看得到）
-bool permHasRecent(Role role, String key, {required bool staffMoney}) =>
-    !staffMoney &&
+/// 這個身分的這一塊關著的時候，有沒有分「只看昨天和今天」（null）「完全不給看」（false）兩種（ops 0364，測試報告 A-06）。
+/// 正職沒打開營收、進貨時要記日結、記進貨，看得到最近兩天的。兩家店（不是公版）只有開、關
+bool permHasRecent(Role role, String key, {bool saas = AppConfig.selfSignup}) =>
+    saas &&
     (key == 'revenue' && role == Role.staff ||
         key == 'purchases' && (role == Role.staff || role == Role.bartender));
-
-/// 現在是不是「只看昨天和今天」：有分兩種、老闆沒調過
-bool permIsRecent(Role role, Map<String, bool> perms, String key, {required bool staffMoney}) =>
-    !perms.containsKey(key) && permHasRecent(role, key, staffMoney: staffMoney);
 
 PermArea? permArea(String key) {
   for (final a in permAreas) {
@@ -100,43 +104,68 @@ int roleRank(Role r) => switch (r) {
 bool canInviteRole(Role mine, Role target) =>
     mine == Role.owner || mine == Role.manager || target == mine || roleRank(target) < roleRank(mine);
 
-/// 讀資料庫的開關：只留 11 塊裡的 true／false，其他（舊資料、亂塞的）丟掉
-Map<String, bool> parsePerms(Object? raw) {
+/// 讀資料庫的開關：只留 11 塊裡的開關，其他（舊資料、亂塞的）丟掉；null 只有營收、進貨有
+Perms parsePerms(Object? raw) {
   if (raw is! Map) return const {};
   return {
     for (final e in raw.entries)
-      if (e.value is bool && permArea('${e.key}') != null) '${e.key}': e.value as bool,
+      if (e.value is bool && permArea('${e.key}') != null ||
+          e.value == null && (e.key == 'revenue' || e.key == 'purchases'))
+        '${e.key}': e.value as bool?,
   };
 }
 
-/// 0313：仍能當成有效權限 Map 使用。下一次比對用伺服器實際保存的原始值。
+Map<String, bool> _onOff(Perms p) => {for (final e in p.entries) e.key: e.value == true};
+
+/// 0313：仍能當成有效權限 Map 使用。下一次比對用伺服器實際保存的原始值 [stored]；[state]＝他 11 塊現在的樣子（0377）
 class SavedMemberPerms extends UnmodifiableMapView<String, bool> {
-  final Map<String, bool> stored;
-  SavedMemberPerms(Map<String, bool> effective, this.stored) : super(effective);
+  final Perms stored;
+  final Perms? state;
+  SavedMemberPerms(super.effective, this.stored, [this.state]);
 
   static Map<String, bool> fromRpc(Object? raw) {
-    final effective = parsePerms(raw);
+    final effective = _onOff(parsePerms(raw));
     return raw is Map && raw['_stored'] is Map
-        ? SavedMemberPerms(effective, parsePerms(raw['_stored']))
+        ? SavedMemberPerms(effective, parsePerms(raw['_stored']), raw['_state'] is Map ? parsePerms(raw['_state']) : null)
         : effective;
   }
 }
 
-/// 開關怎麼一句話講完：沒調過＝照身分；調過＝打開了哪些、關掉了哪些
-String permSummary(Map<String, bool> perms, {bool pos = false}) {
-  if (perms.isEmpty) return '照身分預設';
-  final on = [
-    for (final a in permAreas)
-      if (perms[a.key] == true) a.titleFor(pos: pos)
-  ];
-  final off = [
-    for (final a in permAreas)
-      if (perms[a.key] == false) a.titleFor(pos: pos)
-  ];
+/// 跟預設（[base]）不一樣的那幾塊；兩份都是 11 塊的樣子
+Perms permDiff(Perms now, Perms base) => {
+      for (final a in permAreas)
+        if (now[a.key] != base[a.key]) a.key: now[a.key],
+    };
+
+/// 按一個開關之後 11 塊的樣子：true 開、false 關、null 只看昨天和今天（[permHasRecent] 的那幾塊才選得到）；連動的一起改
+Perms permSet(Perms state, String key, bool? v) => {...state, ...permLinked(key, v == true), key: v};
+
+List<String> _titles(Perms p, bool? v, {required bool pos}) => [
+      for (final a in permAreas)
+        if (p.containsKey(a.key) && p[a.key] == v) a.titleFor(pos: pos)
+    ];
+
+/// 跟預設差在哪一句話講完（[diff] 是 [permDiff]）：打開了哪些、關掉了哪些
+String permSummary(Perms diff, {bool pos = false}) {
+  if (diff.isEmpty) return '照身分預設';
+  final on = _titles(diff, true, pos: pos), recent = _titles(diff, null, pos: pos), off = _titles(diff, false, pos: pos);
   return [
     if (on.isNotEmpty) '多開：${on.join('、')}',
+    if (recent.isNotEmpty) '只看昨天和今天：${recent.join('、')}',
     if (off.isNotEmpty) '關掉：${off.join('、')}',
   ].join('；');
+}
+
+/// 這個樣子看得到什麼，一句話（選身分時寫在下面）：開得多就講哪些看不到
+String permStateLine(Perms state, {bool pos = false}) {
+  final on = _titles(state, true, pos: pos), recent = _titles(state, null, pos: pos), off = _titles(state, false, pos: pos);
+  if (on.isEmpty && recent.isEmpty) return '這些都看不到';
+  if (off.isEmpty && recent.isEmpty) return '全部都看得到';
+  final two = recent.isEmpty ? '' : '${recent.join('、')}只看昨天和今天';
+  if (off.length <= 3 && on.length > off.length) {
+    return '${[if (off.isNotEmpty) '看不到${off.join('、')}', if (two.isNotEmpty) two].join('；')}，其他都看得到';
+  }
+  return [if (on.isNotEmpty) '看得到${on.join('、')}', if (two.isNotEmpty) two].join('；');
 }
 
 /// 這個身分沒調開關時，畫面上看不看得到這一塊（照原本的寫法，兩家店不變）
@@ -193,26 +222,31 @@ bool permDefault(Role role, String area, {bool staffMoney = true, bool managerPa
   };
 }
 
-/// 11 塊實際開著還是關著（調過的照調的，其他照身分）
-Map<String, bool> permsEffective(Role role, Map<String, bool> perms,
-        {bool staffMoney = true, bool managerPayroll = true}) =>
+/// 11 塊的樣子（調過的照調的，其他照身分原本的）；跟資料庫 app.role_builtin 同一套
+Perms permsState(Role role, Perms perms,
+        {bool staffMoney = true, bool managerPayroll = true, bool saas = AppConfig.selfSignup}) =>
     {
       for (final a in permAreas)
         a.key: role == Role.owner
             ? true
-            : perms[a.key] ?? permDefault(role, a.key, staffMoney: staffMoney, managerPayroll: managerPayroll),
+            : perms.containsKey(a.key)
+                ? perms[a.key]
+                : permDefault(role, a.key, staffMoney: staffMoney, managerPayroll: managerPayroll)
+                    ? true
+                    : (permHasRecent(role, a.key, saas: saas) ? null : false),
     };
 
-/// 只留跟身分預設不一樣的那幾塊（存進資料庫的樣子）；「完全不給看」跟沒調過不一樣，要留著（ops 0364）
-Map<String, bool> permsNormalize(Role role, Map<String, bool> perms,
-        {bool staffMoney = true, bool managerPayroll = true}) =>
-    {
-      for (final e in perms.entries)
-        if (permArea(e.key) != null &&
-            (e.value != permDefault(role, e.key, staffMoney: staffMoney, managerPayroll: managerPayroll) ||
-                !e.value && permHasRecent(role, e.key, staffMoney: staffMoney)))
-          e.key: e.value,
+/// 資料庫還沒 0377（沒有回 11 塊的樣子）：用「開著還是關著」（[effective]）和存著的開關拼出來
+Perms permsFromEffective(Role role, Map<String, bool> effective, Perms stored, {bool saas = AppConfig.selfSignup}) => {
+      for (final a in permAreas)
+        a.key: effective[a.key] == true
+            ? true
+            : (!stored.containsKey(a.key) && permHasRecent(role, a.key, saas: saas) ? null : false),
     };
+
+/// 11 塊實際開著還是關著（只看昨天和今天算關著）
+Map<String, bool> permsEffective(Role role, Perms perms, {bool staffMoney = true, bool managerPayroll = true}) =>
+    _onOff(permsState(role, perms, staffMoney: staffMoney, managerPayroll: managerPayroll));
 
 /// 自訂成員的快速範本：點一下先幫忙勾好，再自己微調
 const customPresets = <(String, Map<String, bool>)>[
@@ -240,19 +274,6 @@ List<(String, Map<String, bool>)> customPresetsFor({bool pos = false}) => [
 /// 稱呼是不是照快速範本自動填的（換範本時才跟著換）
 bool isPresetName(String name) =>
     customPresetsFor().any((p) => p.$1 == name) || customPresetsFor(pos: true).any((p) => p.$1 == name);
-
-/// 自訂成員：按一個開關後要存的樣子（從兼職能看的開始；跟兼職一樣的拿掉，連動的一起改）
-Map<String, bool> customPermsToggle(Map<String, bool> current, String key, bool on) {
-  final next = Map<String, bool>.of(current);
-  for (final e in permLinked(key, on).entries) {
-    if (e.value == permDefault(Role.parttime, e.key)) {
-      next.remove(e.key);
-    } else {
-      next[e.key] = e.value;
-    }
-  }
-  return next;
-}
 
 /// 看不看得到營收的金額（GPT CR-DB-10／POS-10）：照「營收」那一塊的權限（被關掉就看不到）、身分和全店開關
 bool revenueMoneyVisible(Membership m, {required bool staffMoney, required bool saas}) {

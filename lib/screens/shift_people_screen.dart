@@ -75,8 +75,8 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
     }
   }
 
-  Future<void> _openStaff() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: widget.membership)));
+  Future<void> _openStaff(Membership staff) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: staff)));
     if (mounted) _load();
   }
 
@@ -113,7 +113,7 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final people = _people;
+    final people = _people, staff = AppScope.of(context).staffPage(widget.membership);
     return Scaffold(
       appBar: AppBar(title: Text(pageTitle('排班人員', widget.membership.storeName))),
       body: _error != null
@@ -126,10 +126,10 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
           : people == null
               ? const Center(child: CircularProgressIndicator())
               : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-                  const InfoLine(
+                  InfoLine(
                     icon: Icons.info_outline,
                     text: '只手動排班的員工仍可打卡',
-                    detail: '變更會立即儲存。正職、兼職身分請到「員工」修改。',
+                    detail: staff == null ? '變更會立即儲存。名字、正職兼職請老闆或店長修改。' : '變更會立即儲存。正職、兼職身分請到「員工」修改。',
                   ),
                   if (people.isNotEmpty)
                     SectionCard(
@@ -149,13 +149,15 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text('還沒有人。', style: TextStyle(color: AppColors.muted)),
                     ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    key: const Key('shift-people-staff'),
-                    onPressed: _openStaff,
-                    icon: const Icon(Icons.badge_outlined),
-                    label: const Text('改名字、正職兼職：到「員工」'),
-                  ),
+                  if (staff != null) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      key: const Key('shift-people-staff'),
+                      onPressed: () => _openStaff(staff),
+                      icon: const Icon(Icons.badge_outlined),
+                      label: const Text('改名字、正職兼職：到「員工」'),
+                    ),
+                  ],
                 ]),
     );
   }

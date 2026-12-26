@@ -105,11 +105,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
           VendorCheckService(repo: _repo, membership: checker, month: m)
               .vendors()
               .then<VendorTicks?>(VendorTicks.new, onError: (_) => null),
+        // 讀不到就照身分（按了資料庫會擋）
+        if (_raw.role == Role.owner)
+          Future.value(true)
+        else
+          _repo.payrollAccess(_sid).then<bool>((v) => v, onError: (_) => true),
       ]);
       if (!current()) return;
       final items = r[0] as List<PayableItem>;
       (List<Purchase>, List<CostCategory>, VendorRules)? ctx;
-      if (items.any((i) => i.kind == 'vendor')) {
+      if (_seesBuys && items.any((i) => i.kind == 'vendor')) {
         try {
           final x = await Future.wait<dynamic>([
             _repo.billPurchases(_sid, m),
@@ -128,6 +133,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
         _vendorCtx = ctx;
         _vendors = r[4] as VendorTicks?;
         _vendorsFailed = checker != null && _vendors == null;
+        _payrollOk = r[5] as bool;
       });
     } catch (e) {
       if (!current()) return;
@@ -501,14 +507,22 @@ class _PayablesScreenState extends State<PayablesScreen> {
     ].join();
   }
 
-  /// 看不看得到員工薪資：用這個人原本的身分判斷（從帳務分頁進來的是「帳務那一塊」的身分，會被當成老闆；Codex P2）
-  bool get _seesPayroll {
-    Membership m = widget.membership;
+  /// 這個人原本的身分（從帳務分頁進來的是「帳務那一塊」的身分，會被當成老闆；Codex P2）
+  Membership get _raw {
     try {
-      m = AppScope.of(context).memberships.where((x) => x.storeId == _sid).firstOrNull ?? m;
-    } catch (_) {}
-    return m.sees('payroll');
+      return AppScope.of(context).memberships.where((x) => x.storeId == _sid).firstOrNull ?? widget.membership;
+    } catch (_) {
+      return widget.membership;
+    }
   }
+
+  /// 看不看得到員工薪資。店長的薪資是整家店的設定，光看身分不知道，要問資料庫
+  /// （原本關掉了還放著開關，按了只說讀取失敗；GPT 複驗 RP26B-06）
+  bool _payrollOk = true;
+  bool get _seesPayroll => _payrollOk && _raw.sees('payroll');
+
+  /// 看不看得到整個月的進貨。看不到的人只有每一家要付多少：逐筆的讀回來是空的，原本寫「找不到這家的進貨」，像是漏登（GPT 複驗 RP26C-02）
+  bool get _seesBuys => AppScope.of(context).seesMonthBuys(_sid);
 
   List<Widget> _tabBody(List<PayableItem> items) {
     final list = payablesInTab(items, _tab);
@@ -1021,14 +1035,17 @@ class _PayablesScreenState extends State<PayablesScreen> {
               // 同一個收款人合併過來的（ops 0231），點進去分開看每一家
               if (it.kind == 'vendor')
                 Wrap(spacing: 4, children: [
-                  TextButton.icon(
-                    key: Key('vendor-detail-${it.key}'),
-                    onPressed: () => _vendorDetail(it),
-                    icon: const Icon(Icons.list_alt_outlined, size: 18),
-                    label: Text(_membersOf(it).isEmpty
-                        ? (it.detail.contains('照請款') ? '看進貨明細' : '看各類別明細')
-                        : '分開看各家明細'),
-                  ),
+                  if (_seesBuys || _membersOf(it).isNotEmpty)
+                    TextButton.icon(
+                      key: Key('vendor-detail-${it.key}'),
+                      onPressed: () => _vendorDetail(it),
+                      icon: const Icon(Icons.list_alt_outlined, size: 18),
+                      label: Text(!_seesBuys
+                          ? '看合併了哪幾家'
+                          : _membersOf(it).isEmpty
+                              ? (it.detail.contains('照請款') ? '看進貨明細' : '看各類別明細')
+                              : '分開看各家明細'),
+                    ),
                   if (_merges != null && (_items ?? const []).where((x) => x.kind == 'vendor').length > 1)
                     TextButton.icon(
                       key: Key('vendor-merge-${it.key}'),
@@ -1078,7 +1095,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   if ((it.account ?? '').trim().isNotEmpty)
                     CopyButton(text: it.account!.trim(), label: '複製帳號'),
                 ])
-              else if (it.kind == 'vendor' || it.kind == 'salary')
+              else if (_canFill(it))
                 // 沒有帳號：直接點過去填（重測 12/10：「到廠商資料填」只是字，點不了）
                 Align(
                   alignment: Alignment.centerLeft,
@@ -1223,7 +1240,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   /// 這家廠商這個月的月結進貨照類別分（跟帳務、進貨頁同一套：類別順序、舊類別合併、廠商認法）；
   /// 有別家併過來的（ops 0231），先分各家、各家再照類別分
   Future<void> _vendorDetail(PayableItem it) async {
-    final repo = _repo, month = _month;
+    final repo = _repo, month = _month, seesBuys = _seesBuys;
     final members = _membersOf(it);
     final names = {it.name, ...members}.map((n) => n.toLowerCase()).toSet();
     // 照請款付的那幾家：廠商 → 請款金額
@@ -1237,6 +1254,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
 
     final future = () async {
+      if (!seesBuys) return [for (final n in [it.name, ...members]) PayeePart(n, const [])];
       final list = await repo.billPurchases(_sid, month);
       final cats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
       final rules = await VendorRules.loadFor(repo, _sid, widget.membership.storeName, month);
@@ -1285,10 +1303,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
                           ? '同一家不分類別合併成一筆匯款；退貨照扣'
                           : '${[it.name, ...members].map((n) => '「$n」').join('')}匯給同一個人，合併成一筆；退貨照扣',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                  if (quick.isEmpty && vendors.every((v) => v.parts.isEmpty))
+                  if (!seesBuys || quick.isEmpty && vendors.every((v) => v.parts.isEmpty))
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
-                      child: Text('找不到這家的進貨', style: TextStyle(color: AppColors.muted)),
+                      child: Text(seesBuys ? '找不到這家的進貨' : '進貨沒有開放給你看，各家多少請問老闆。', style: TextStyle(color: AppColors.muted)),
                     ),
                   for (final v in vendors) ...[
                     if (members.isNotEmpty) ...[
@@ -1299,8 +1317,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
                               key: Key('payee-part-${v.vendor}'),
                               style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
                         ),
-                        Text(ntd(listedAmount(v)),
-                            style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
+                        if (seesBuys)
+                          Text(ntd(listedAmount(v)),
+                              style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
                       ]),
                       if (v.vendor.toLowerCase() != it.name.toLowerCase())
                         Align(
@@ -1353,6 +1372,13 @@ class _PayablesScreenState extends State<PayablesScreen> {
     );
   }
 
+  /// 填得了帳號的人才給按鈕：廠商資料照「進貨與成本」、員工資料照「員工資料」；只開帳務的人（會計）看得到要匯多少，填要請老闆
+  bool _canFill(PayableItem it) => switch (it.kind) {
+        'vendor' => _raw.sees('purchases') && _raw.inArea('purchases')!.isManager,
+        'salary' => _raw.sees('staff'),
+        _ => false,
+      };
+
   /// 還沒有帳號的那一筆：廠商打開那一家的廠商資料（沒建過就新建、先填好名字），薪資打開那個人的員工資料
   Future<void> _fillAccount(PayableItem it) async {
     try {
@@ -1382,8 +1408,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
   }
 
   static String _noAccountHint(String kind) => switch (kind) {
-        'salary' => '還沒有帳號：到員工資料填銀行代碼、帳號',
-        'vendor' => '還沒有帳號：到廠商資料填匯款帳號',
+        'salary' => '還沒有帳號，請老闆到員工資料補',
+        'vendor' => '還沒有帳號，請老闆到廠商資料補',
         'manual' => '還沒有收款帳號：按「改這一筆」填',
         _ => '還沒有收款帳號',
       };
