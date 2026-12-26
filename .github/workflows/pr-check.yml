@@ -42,6 +42,8 @@ jobs:
         run: dart run tool/month_compare_check.dart
       - name: 功能許願網址白名單檢查
         run: python3 tool/change_request/check_patch_test.py
+      - name: 哪些舊預覽不再放進網站的規則
+        run: python3 tool/change_request/closed_ui_branches_test.py
       - name: 內建中文字型有沒有少字（只提醒，不擋；少字剛打開會先變方框）
         run: |
           python3 -m pip install --quiet --break-system-packages fonttools || exit 0

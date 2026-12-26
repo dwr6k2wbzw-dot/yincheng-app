@@ -95,7 +95,7 @@ jobs:
           git fetch -q --depth 1 origin web-build
           mkdir -p "$RUNNER_TEMP/main" && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/main"
           bash tool/change_request/assemble_site.sh "$RUNNER_TEMP/main" "$RUNNER_TEMP/site"
-          test -f "$RUNNER_TEMP/site/preview/${{ needs.build.outputs.name }}/index.html" || { echo "::error::預覽沒有放進網站"; exit 1; }
+          test -f "$RUNNER_TEMP/site/preview/${{ needs.build.outputs.name }}/index.html" || { echo "::error::預覽沒有放進網站（PR 已經關閉、或沒開 PR 超過 14 天沒更新的分支不放；要再看就在分支上推一個新的提交）"; exit 1; }
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
