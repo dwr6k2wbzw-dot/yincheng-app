@@ -37,13 +37,10 @@ void main() {
         isFalse);
   });
 
-  test('兩家店：正職照舊看得到全部，開關不能設', () async {
+  test('兩家店：正職照舊看得到全部（要關掉改正職的預設，ops 0377，見 role_perms_test）', () async {
     if (AppConfig.selfSignup) return;
     final repo = await signIn('staff@demo');
     expect(await repo.staffMoneyVisible('yc'), isTrue);
-    final owner = await signIn('owner@demo');
-    await expectLater(
-        owner.setStaffMoneyVisible('yc', false), throwsA(isA<Exception>()));
   });
 
   test('公版正職、開關關著：日結只到昨天、進貨只看最近、月合計和單價看不到', () async {
@@ -64,14 +61,15 @@ void main() {
     final pur = await repo.recentPurchases('yc', limit: 200);
     expect(pur.every((p) => !p.purchaseDate.isBefore(yesterday)), isTrue);
     await expectLater(
-        repo.setStaffMoneyVisible('yc', true), throwsA(isA<Exception>()),
+        repo.setRoleDefault('yc', Role.staff, const {'revenue': true, 'purchases': true}, everyone: true),
+        throwsA(isA<Exception>()),
         reason: '正職不能自己打開');
   });
 
   test('公版老闆打開之後就看得到；老闆帳號在範例咖啡館是正職，那家沒打開就看不到月合計', () async {
     if (!AppConfig.selfSignup) return;
     final owner = await signIn('owner@demo');
-    await owner.setStaffMoneyVisible('yc', true);
+    await owner.setRoleDefault('yc', Role.staff, const {'revenue': true, 'purchases': true}, everyone: true);
     expect(await owner.staffMoneyVisible('yc'), isTrue);
     expect(await owner.staffMoneyVisible('xc'), isFalse);
     final now = DateTime.now();

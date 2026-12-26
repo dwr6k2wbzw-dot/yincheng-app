@@ -61,4 +61,9 @@ MemberInvite? pendingInviteFor(List<MemberInvite> invites, String personId, {Dat
 }
 
 /// 「已經發過邀請碼，12/20 到期」
-String pendingInviteNote(MemberInvite i) => '已經發過邀請碼，${i.expiresAt.month}/${i.expiresAt.day} 到期';
+String pendingInviteNote(MemberInvite i) => '已經發過邀請碼，${i.expiresAt.month}/${i.expiresAt.day} ${i.expired ? '過期了' : '到期'}';
+
+/// 給過班表上這個人、還沒用掉的那張邀請（過期的也算）：重發、重新邀請從它的身分、開關開始
+MemberInvite? lastInviteFor(List<MemberInvite> invites, String personId) =>
+    pendingInviteFor(invites, personId) ??
+    invites.where((i) => !i.kiosk && i.shiftMode == 'person' && i.shiftPersonId == personId).firstOrNull;

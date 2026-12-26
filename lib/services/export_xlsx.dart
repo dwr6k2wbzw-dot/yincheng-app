@@ -197,14 +197,14 @@ class LedgerMonth {
   final List<ExpenseItem> items;
 }
 
-/// 帳務（第 6 批 C-33）：支出、待匯款（和匯過的）、廠商資料、零用金，各一頁；看不到的（店長沒有帳務權限）給 null 就沒有那一頁。
+/// 帳務（第 6 批 C-33）：支出、待匯款（和匯過的）、廠商資料、零用金，各一頁；看不到的（店長沒有帳務權限、會計看不到廠商資料）給 null 就沒有那一頁。
 /// 員工的銀行帳號不匯出
 Uint8List buildLedgerXlsx({
   List<LedgerMonth>? months,
   List<RecurringExpenseItem> recurring = const [],
   List<PlAccount> accounts = const [],
   List<(DateTime, PayableItem)>? payables,
-  List<VendorContact> vendors = const [],
+  List<VendorContact>? vendors,
   PettyCash? petty,
 }) {
   final excel = Excel.createExcel();
@@ -251,8 +251,10 @@ Uint8List buildLedgerXlsx({
         ],
     ]);
   }
-  sheet('廠商資料', const [('名稱', 20), ('種類', 10), ('品項', 22), ('聯絡方式', 20), ('銀行', 14), ('帳號', 20), ('結帳日、幾號付款', 20), ('備註', 24)],
-      [for (final v in vendors) [v.name, v.kindLabel, v.items, v.contact, v.bank, v.account, v.billingDay, v.note]]);
+  if (vendors != null) {
+    sheet('廠商資料', const [('名稱', 20), ('種類', 10), ('品項', 22), ('聯絡方式', 20), ('銀行', 14), ('帳號', 20), ('結帳日、幾號付款', 20), ('備註', 24)],
+        [for (final v in vendors) [v.name, v.kindLabel, v.items, v.contact, v.bank, v.account, v.billingDay, v.note]]);
+  }
   if (petty != null && petty.used) {
     sheet('零用金', const [('日期', 12), ('做什麼', 20), ('金額', 10), ('說明', 26), ('誰記的', 12)], [
       for (final r in petty.rows)

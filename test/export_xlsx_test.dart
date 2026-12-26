@@ -104,6 +104,8 @@ void main() {
     expect(row(x['零用金'], 1, 5), ['2026-11-02', '放進去', '5000', '從收銀機拿', '老闆']);
     final manager = Excel.decodeBytes(buildLedgerXlsx(vendors: const [vendor]));
     expect(manager.tables.keys, ['廠商資料']);
+    // 開了帳務的正職、會計看不到廠商資料：沒有那一頁（原本留一頁空的，像沒有廠商）
+    expect(Excel.decodeBytes(buildLedgerXlsx(months: const [], payables: const [])).tables.keys, ['支出', '待匯款']);
   });
 
   test('班表：一個月一頁，一個人一列、一天一欄', () {

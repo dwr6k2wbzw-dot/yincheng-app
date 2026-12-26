@@ -168,8 +168,8 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
     await _load();
   }
 
-  void _staff() => Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => StaffScreen(membership: widget.membership)))
+  void _staff(Membership staff) => Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => StaffScreen(membership: staff)))
       .then((_) => _load());
 
   // 已經有進度、重新整理失敗時（例如設完密碼、產生邀請碼之後）：照樣顯示上一次的進度，
@@ -480,18 +480,21 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
   }
 
   Widget _pinsBody(AttendanceSetupStatus s) {
-    if (s.people == 0) return _note('還沒有員工。先到「員工」按「新增員工」。');
+    final staff = AppScope.of(context).staffPage(widget.membership);
+    if (s.people == 0) return _note(staff == null ? '還沒有員工，請老闆或店長先新增。' : '還沒有員工。先到「員工」按「新增員工」。');
     if (s.noPin.isEmpty) return _doneLine('${s.people} 個人都有密碼');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _note('還沒有密碼：${s.noPin.map((p) => p.name.isEmpty ? '（沒有名字）' : p.name).join('、')}'),
         const SizedBox(height: 8),
-        _note('按下面一次幫他們產生，一人一組、只顯示這一次；也可以到「員工」點那個人個別設。'),
+        _note('按下面一次幫他們產生，一人一組、只顯示這一次${staff == null ? '。' : '；也可以到「員工」點那個人個別設。'}'),
         const SizedBox(height: 10),
         _button('幫還沒有的人一次產生', Icons.pin_outlined, () => _pinsAll(s.noPin)),
-        const SizedBox(height: 8),
-        _button('到員工', Icons.badge_outlined, _staff, tonal: true),
+        if (staff != null) ...[
+          const SizedBox(height: 8),
+          _button('到員工', Icons.badge_outlined, () => _staff(staff), tonal: true),
+        ],
       ],
     );
   }

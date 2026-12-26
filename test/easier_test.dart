@@ -152,21 +152,12 @@ void main() {
   });
 
   group('正職「只看昨天和今天」「完全不給看」（A-06）', () {
-    test('全店開關關著：正職的營收、進貨和調酒師的進貨有分兩種', () {
-      expect(permHasRecent(Role.staff, 'revenue', staffMoney: false), isTrue);
-      expect(permHasRecent(Role.staff, 'purchases', staffMoney: false), isTrue);
-      expect(permHasRecent(Role.bartender, 'purchases', staffMoney: false), isTrue);
-      expect(permHasRecent(Role.bartender, 'revenue', staffMoney: false), isFalse);
-      expect(permHasRecent(Role.parttime, 'revenue', staffMoney: false), isFalse);
-      expect(permHasRecent(Role.staff, 'revenue', staffMoney: true), isFalse);
-      expect(permHasRecent(Role.staff, 'payroll', staffMoney: false), isFalse);
-    });
-    test('沒調過＝只看昨天和今天；選完全不給看要留得住', () {
-      expect(permIsRecent(Role.staff, const {}, 'revenue', staffMoney: false), isTrue);
-      expect(permIsRecent(Role.staff, const {'revenue': false}, 'revenue', staffMoney: false), isFalse);
-      expect(permsNormalize(Role.staff, const {'revenue': false}, staffMoney: false), {'revenue': false});
-      expect(permsNormalize(Role.staff, const {'revenue': true}, staffMoney: true), isEmpty);
-      expect(permsNormalize(Role.parttime, const {'revenue': false}, staffMoney: false), isEmpty);
+    test('沒調過＝只看昨天和今天；選完全不給看要留得住（哪幾塊有分在 role_perms_test）', () {
+      final s = permsState(Role.staff, const {}, staffMoney: false, saas: true);
+      expect((s['revenue'], s['purchases']), (null, null));
+      expect(permDiff(permSet(s, 'revenue', false), s), {'revenue': false});
+      expect(permsState(Role.staff, const {}, staffMoney: true, saas: true)['revenue'], isTrue);
+      expect(permsState(Role.parttime, const {}, staffMoney: false, saas: true)['revenue'], isFalse);
     });
   });
 

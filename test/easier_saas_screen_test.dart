@@ -296,7 +296,7 @@ void main() {
     expect(find.text('可以記日結，只看得到昨天和今天的'), findsOneWidget);
     await _tap(tester, find.byKey(const Key('perm-none-revenue')));
     expect(find.text('完全看不到營收，也不能記日結'), findsOneWidget);
-    Future<Map<String, bool>> saved() async =>
+    Future<Perms> saved() async =>
         (await tester.runAsync(() => repo.storeMembers('yc')))!
             .firstWhere((m) => m.userId == 'u3')
             .perms;

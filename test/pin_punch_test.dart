@@ -62,6 +62,14 @@ Future<DemoRepository> _staffWithoutPin(WidgetTester tester) async {
   return _signedIn(tester, 'staff@x', repo);
 }
 
+/// 店裡用密碼打的卡，換老闆看（平板的帳號讀不到大家的打卡紀錄，跟資料庫一樣），看完換回平板
+Future<List<String>> _pinTypes(WidgetTester tester, DemoRepository repo) async {
+  await _signedIn(tester, 'owner@x', repo);
+  final rows = await repo.attendanceExport('yc', DateTime(2000), DateTime(2100));
+  await _signedIn(tester, 'kiosk@x', repo);
+  return [for (final r in rows) if (r.source == 'pin') r.punchType];
+}
+
 Future<void> _type(WidgetTester tester, String pin) async {
   for (final d in pin.split('')) {
     await tester.tap(find.widgetWithText(OutlinedButton, d));
@@ -234,7 +242,7 @@ void main() {
       await tester.tap(find.byKey(const Key('punch-cancel')));
       await _settle(tester);
       expect(find.text('輸入你的 4 位數打卡密碼'), findsOneWidget, reason: '不是我：回鍵盤，沒有打卡');
-      expect((await repo.attendanceExport('yc', DateTime(2000), DateTime(2100))).where((r) => r.source == 'pin'), isEmpty);
+      expect(await _pinTypes(tester, repo), isEmpty);
       await _type(tester, '2580');
       await tester.pump(PinPunchScreen.choiceTimeout);
       await _settle(tester);
@@ -243,8 +251,7 @@ void main() {
       await tester.tap(find.byKey(const Key('punch-out')));
       await _settle(tester);
       expect(find.text('下班'), findsOneWidget);
-      final rows = (await repo.attendanceExport('yc', DateTime(2000), DateTime(2100))).where((r) => r.source == 'pin');
-      expect(rows.map((r) => r.punchType), ['out'], reason: '記成員工按的下班，不是系統猜的上班');
+      expect(await _pinTypes(tester, repo), ['out'], reason: '記成員工按的下班，不是系統猜的上班');
       await tester.pumpWidget(const SizedBox());
     });
 

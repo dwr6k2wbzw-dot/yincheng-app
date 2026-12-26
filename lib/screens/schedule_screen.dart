@@ -1230,9 +1230,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
 
   /// 排班人員（老闆 2026-12-06）：排班身份（正職／兼職）、加入排班；還沒有人時直接到員工資料新增
   Future<void> _managePeople(ShiftMonth d) async {
+    final staff = AppScope.of(context).staffPage(widget.membership);
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => d.people.isEmpty
-            ? StaffScreen(membership: widget.membership)
+        builder: (_) => d.people.isEmpty && staff != null
+            ? StaffScreen(membership: staff)
             : ShiftPeopleScreen(membership: widget.membership)));
     if (mounted) _reload();
   }

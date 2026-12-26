@@ -134,10 +134,9 @@ void main() {
       expect(o.sees('revenue'), isTrue);
     });
 
-    test('只存跟預設不一樣的；名單上一句話講調了什麼', () {
+    test('只算跟預設不一樣的；名單上一句話講調了什麼', () {
       expect(
-          permsNormalize(
-              Role.parttime, const {'reservations': true, 'revenue': true}),
+          permDiff(permsState(Role.parttime, const {'reservations': true, 'revenue': true}), permsState(Role.parttime, const {})),
           {'revenue': true});
       expect(permSummary(const {}), '照身分預設');
       expect(
@@ -244,7 +243,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('全部恢復成身分預設；稱呼保留', (tester) async {
+  testWidgets('全部恢復成這個身分的預設；稱呼保留', (tester) async {
     final repo = await _open(tester, 'owner@x', Role.owner);
     await _openPerms(tester, 'u-acct');
     expect(find.byKey(const Key('perm-adjusted-revenue')), findsOneWidget);

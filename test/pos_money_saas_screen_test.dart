@@ -57,7 +57,7 @@ class _Repo extends DemoRepository {
   Future<String> storeOrderMode(String storeId) async => 'pos';
 
   @override
-  bool booksManager(String storeId) => role == Role.owner || role == Role.manager;
+  bool booksManager(String storeId, [String? area]) => role == Role.owner || role == Role.manager;
 
   /// 資料庫只跟看得到營收的人說差多少，兼職只回自己點了多少
   @override

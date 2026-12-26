@@ -43,4 +43,18 @@ void main() {
     expect(i.label, '會計');
     expect(i.perms, {'revenue': true, 'reservations': false});
   });
+
+  test('示範版：重發是同一張換一組碼，稱呼、開關、班表怎麼辦都照原本，舊的不見', () async {
+    final repo = DemoRepository();
+    await repo.signUp('new@demo', 'password123');
+    final store = await repo.signupCreateStore('晨光咖啡', '阿光');
+    await repo.createCustomInvite([store], '林會計', '會計', {'revenue': true, 'reservations': false}, mode: 'new');
+    final old = (await repo.openInvites(store)).first;
+    await repo.reissueInvite(old.id);
+    final now = (await repo.openInvites(store)).where((i) => i.displayName == '林會計').single;
+    expect(now.id, isNot(old.id));
+    expect((now.label, now.shiftMode, now.role), ('會計', 'new', Role.parttime));
+    expect(now.perms, {'revenue': true, 'reservations': false});
+    expect(() => repo.reissueInvite(old.id), throwsA(anything), reason: '舊的已經作廢了');
+  });
 }

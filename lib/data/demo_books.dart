@@ -10,7 +10,12 @@ mixin DemoBooks {
   ({Purchase row, String storeId})? booksPurchase(String id);
   void booksWritable(); // 唯讀就丟錯
   bool booksOwner(String storeId);
-  bool booksManager(String storeId);
+
+  /// 老闆、店長（照這家店的身分）；給了 [area] 還要那一塊沒有被關掉
+  bool booksManager(String storeId, [String? area]);
+
+  /// 這一塊開著沒有（正職打開「帳務」也能鎖月份，同資料庫）
+  bool booksCan(String storeId, String area);
   String booksMe(String storeId);
   Future<List<ShiftPerson>> booksPeople(String storeId);
 
@@ -35,7 +40,7 @@ mixin DemoBooks {
   int _lockSeq = 0;
   Future<void> setMonthLock(String storeId, DateTime month, bool on, {MonthLock? seen}) async {
     booksWritable();
-    if (!booksManager(storeId)) throw _err('只有老闆、店長能把月份鎖起來');
+    if (!booksManager(storeId) && !booksCan(storeId, 'accounts')) throw _err('只有老闆、店長能把月份鎖起來');
     if (!on) {
       if (!booksOwner(storeId)) throw _err('已經鎖起來的月份只有老闆能解鎖');
       final now = _locks[storeId]?[_m(month)];
@@ -88,7 +93,7 @@ mixin DemoBooks {
       ];
 
   Future<List<StaffAdvance>?> staffAdvances(String storeId) async {
-    if (!booksManager(storeId)) throw _err('員工代墊只有老闆、店長看得到');
+    if (!booksManager(storeId, 'purchases')) throw _err('員工代墊只有老闆、店長看得到');
     final since = _today().subtract(const Duration(days: 62));
     return [
       for (final x in _staffRows(storeId))
@@ -113,7 +118,7 @@ mixin DemoBooks {
 
   Future<void> repayAdvances(String storeId, List<StaffAdvance> seen, CashFrom from) async {
     booksWritable();
-    if (!booksManager(storeId)) throw _err('只有老闆、店長能記還了');
+    if (!booksManager(storeId, 'purchases')) throw _err('只有老闆、店長能記還了');
     final want = {for (final x in seen) x.purchaseId: x.version};
     final rows = [
       for (final x in _staffRows(storeId))
@@ -130,7 +135,7 @@ mixin DemoBooks {
     booksWritable();
     final id = seen.purchaseId, p = booksPurchase(id), c = demoCash[id];
     if (p == null || c == null || c.repaidOn == null) return;
-    if (!booksManager(p.storeId)) throw _err('只有老闆、店長能改回還沒還');
+    if (!booksManager(p.storeId, 'purchases')) throw _err('只有老闆、店長能改回還沒還');
     if (_version(p.row, c) != seen.version) throw const StaleWrite('這一筆剛剛又有人記過，這次沒有改，請看一下再按');
     if (_repaid[id]?.from == CashFrom.drawer && monthLocked(p.storeId, c.repaidOn!)) {
       throw _err('ADVANCE：是 ${c.repaidOn!.month}/${c.repaidOn!.day} 從收銀機還的，那個月已月結鎖帳，不能取消');
@@ -154,7 +159,7 @@ mixin DemoBooks {
       ];
 
   void _pettyGuard(String storeId) {
-    if (!booksManager(storeId)) throw _err('零用金只有老闆、店長看得到');
+    if (!booksManager(storeId, 'purchases')) throw _err('零用金只有老闆、店長看得到');
   }
 
   Future<PettyCash?> pettyCash(String storeId, {DateTime? from}) async {

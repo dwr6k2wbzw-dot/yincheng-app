@@ -241,6 +241,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
       d.recurring = recurring;
       d.cardFeeRate = rate;
       d.payrollEst = repo.peekPayrollEstimate(id, _month);
+      d.payrollHidden = _payrollHidden;
       if (AppConfig.selfSignup) d.employerIns = repo.peekEmployerInsMonth(id, _month);
       // 公版：這個月自己的刷卡費率、課稅方式（ops 0288）沒記下來就不先畫，免得用現在的費率算錯舊月份（Codex P2）
       if (AppConfig.selfSignup) {
@@ -278,6 +279,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
           ? repo.employerInsMonth(id, _month).then<EmployerInsMonth?>((v) => v, onError: (_) => null)
           : Future<EmployerInsMonth?>.value(null);
       // 全部同時查（原本老闆要一個等一個查 5 次）
+      var payrollHidden = false;
       final r = await Future.wait<dynamic>([
         // 本月＋前 3 個月（上個月／近 3 個月平均用）一次查：原本每個月各查兩次、一共 8 個請求，現在 2 個
         repo.monthlySummaries(id, [for (var i = 0; i <= 3; i++) DateTime(_month.year, _month.month - i)]),
@@ -294,7 +296,10 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
           repo.recurringExpenseItems(id),
           repo.cardFeeRate(id),
           // 薪資預估：讀不到（例如資料庫還沒更新）就當沒有，人事基底照舊
-          repo.payrollEstimate(id, _month).then<PayrollEstimate?>((v) => v, onError: (_) => null),
+          repo.payrollEstimate(id, _month).then<PayrollEstimate?>((v) => v, onError: (Object e) {
+            payrollHidden = isDenied(e);
+            return null;
+          }),
           // 會計科目、損益表抬頭（ops 0142）：讀不到就用舊格式
           repo.plAccounts(id).then<List<PlAccount>>((v) => v, onError: (_) => const <PlAccount>[]),
           repo.plTitle(id).then<String?>((v) => v, onError: (_) => null),
@@ -321,6 +326,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
         d.recurring = r[5] as List<RecurringExpenseItem>;
         d.cardFeeRate = r[6] as double;
         d.payrollEst = r[7] as PayrollEstimate?;
+        d.payrollHidden = _payrollHidden = payrollHidden;
         d.accounts = r[8] as List<PlAccount>;
         d.plTitle = r[9] as String?;
         d.rentBar = r[10] as (double, DateTime)?;
@@ -334,7 +340,8 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
         _fbRent = d.rentAuto ? null : d.fixed.rent;
         _fbPayroll = d.fixed.payroll;
       }
-      if (_isOwner && d.lines != null && d.lines!.breakeven == null) {
+      // 看不到薪資的人算不出打平，不要跟他說「還沒填薪水」
+      if (_isOwner && !d.payrollHidden && d.lines != null && d.lines!.breakeven == null) {
         d.autoBreakeven = await _loadAutoBreakeven().then<BreakevenAuto?>((v) => v, onError: (Object e) {
           if (e is BreakevenAutoUnavailable && e.reason.startsWith('還沒填')) d.breakevenWhyNot = e.reason;
           return null;
@@ -349,6 +356,9 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   /// 只有老闆（支出、固定成本都只有老闆讀得到）。算不出來丟 [BreakevenAutoUnavailable]（設定視窗寫原因），總覽就不畫線
   /// 這個月已經填的租金、人事（讀總覽時記下來）：前幾個月沒記到的先用它算打平（掌櫃功能測試 #5）
   double? _fbRent, _fbPayroll;
+
+  /// 上次讀的時候，薪資沒有開放給這個人看（先畫手機裡存的那一份也照這個寫，不會先閃一下「尚未輸入」）
+  bool _payrollHidden = false;
 
   /// 損益的租金沿用最近填的（公版一直都有；隱城跟待匯款一起，小城外不用）
   bool get _carryRent => carriesRent(widget.membership.storeId);
@@ -1608,7 +1618,10 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
     final inputBack = _inputBack(d, s);
     final profit = revenue + inputBack - s.purchaseCost - misc - rent - payroll;
     // 帳務「其他支出」已經有租金（每月固定或這個月記的）就不算沒輸入（實測 12/10：扣了 $30,000 還寫尚未輸入租金）
-    final missing = [if (d.rentBase == null && d.rentFromExpenses == 0) '租金', if (d.payrollBase == null) '人事'];
+    final missing = [
+      if (d.rentBase == null && d.rentFromExpenses == 0) '租金',
+      if (d.payrollBase == null && !d.payrollMissing) '人事',
+    ];
     // 百分比＝占當月營業收入（老闆 2026-10-12）；營收 0 時顯示 —
     String ofRevenue(double v) => pct(revenue > 0 ? v / revenue : null);
     final lineStyle = TextStyle(color: AppColors.muted, fontSize: AppType.small);
@@ -1698,6 +1711,12 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
                   )
                 : Text('尚未輸入${missing.join('、')}，損益還不完整',
                     style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ),
+        if (d.payrollMissing)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(MonthBooks.payrollHiddenNote,
+                key: const Key('pl-payroll-hidden'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
         if (d.payrollAutoNote != null)
           Padding(
@@ -2805,18 +2824,22 @@ String _ratePct(double rate) {
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: () => _editPayrollBase(d),
+        onTap: d.payrollMissing ? null : () => _editPayrollBase(d),
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: AppColors.cardHigh, borderRadius: BorderRadius.circular(AppRadius.md)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: Text('人事薪資', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-              Icon(d.payrollAuto && v != null ? Icons.calculate_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
+              if (!d.payrollMissing)
+                Icon(d.payrollAuto && v != null ? Icons.calculate_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
             ]),
             const SizedBox(height: 4),
-            Text(v == null ? '尚未輸入' : ntd(v),
-                style: TextStyle(fontSize: v == null ? 14 : 18, fontWeight: FontWeight.w700, color: v == null ? AppColors.warn : null)),
+            Text(d.payrollMissing ? '看不到薪資' : v == null ? '尚未輸入' : ntd(v),
+                style: TextStyle(
+                    fontSize: v == null ? 14 : 18,
+                    fontWeight: FontWeight.w700,
+                    color: d.payrollMissing ? AppColors.muted : v == null ? AppColors.warn : null)),
             const SizedBox(height: 2),
             Text(v == null ? '' : '占營收 ${revenue > 0 ? pct(v / revenue) : '—'}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
