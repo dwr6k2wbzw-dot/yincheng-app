@@ -176,6 +176,13 @@ class AppState extends ChangeNotifier {
   /// （會以為賺很多；GPT 驗收 RP26-08）。早期的調酒師讀得到，只是不能勾「已核對」（A-12）
   bool readsMonthBuys(Membership m) => m.role == Role.bartender || canSeeMoney(m, area: 'purchases');
 
+  /// 從班表、打卡、薪資那幾頁要去「員工」：看得到員工資料的人才有，回那一塊的身分；沒有就回 null，按鈕不放。
+  /// 那幾頁拿到的 [m] 是排班（打卡…）那一塊的身分，要回原本那一筆看（原本點了是「只有老闆或店長可以查看成員」；GPT 複驗 RP26B）
+  Membership? staffPage(Membership m) {
+    final raw = memberships.where((x) => x.storeId == m.storeId).firstOrNull ?? m;
+    return raw.sees('staff') ? raw.inArea('staff') : null;
+  }
+
   /// 下方分頁放點單還是訂位（ops 0278，只在公版）：早餐店、小吃店沒設過線上訂位＝點單。
   /// 記在手機（`order_mode_<店>`），打開時先用上次的，不會先閃一下訂位
   final Map<String, String> _orderModes = {};

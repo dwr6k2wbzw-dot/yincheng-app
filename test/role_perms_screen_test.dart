@@ -3,6 +3,9 @@
 @TestOn('browser')
 library;
 
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -13,11 +16,15 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/data/staff_add.dart';
+import 'package:yincheng_ops/screens/attendance_setup_screen.dart';
 import 'package:yincheng_ops/screens/export_center_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
 import 'package:yincheng_ops/screens/member_perms_screen.dart';
 import 'package:yincheng_ops/screens/members_screen.dart';
+import 'package:yincheng_ops/screens/payables_screen.dart';
 import 'package:yincheng_ops/screens/role_perms_screen.dart';
+import 'package:yincheng_ops/screens/settings_screen.dart';
+import 'package:yincheng_ops/screens/shift_people_screen.dart';
 import 'package:yincheng_ops/screens/staff_add_screen.dart';
 import 'package:yincheng_ops/screens/staff_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -516,6 +523,174 @@ void main() {
       expect((role, payroll), (Role.staff, null));
       expect((perms!['schedule'], perms['stock']), (true, true));
     });
+
+    testWidgets('邀請過、還沒加入的人：點他可以重發，或從之前那張的身分、權限改起重新邀請；只留一組碼（GPT 複驗 RP26B）', (tester) async {
+      final repo = _Repo();
+      late ShiftPerson p;
+      Future<List<MemberInvite>> his() async =>
+          [for (final i in (await tester.runAsync(() => repo.openInvites('yc')))!) if (i.shiftPersonId == p.id) i];
+      await tester.runAsync(() async {
+        await repo.signIn('owner@x', 'x');
+        p = (await repo.shiftMonth('yc', DateTime.now())).people.firstWhere((p) => p.userId == null && !p.isFull);
+        final base = (await repo.roleDefaults('yc'))!.firstWhere((d) => d.role == Role.staff).base;
+        await repo.createStaffInvite(['yc'], Role.staff, p.label, mode: 'person', personId: p.id, perms: {...base, 'payroll': true, 'stock': false});
+      });
+      final first = (await his()).single.id;
+      repo.invited.clear();
+      await _pump(tester, repo, StaffScreen(membership: _me(Role.owner)), size: const Size(1200, 3000));
+      await _tap(tester, _k('staff-person-${p.id}'));
+      expect(find.text('邀請他用 App'), findsNothing, reason: '不會再多發一張');
+      expect(_text(tester, _k('staff-sheet-reissue')), contains('身分、權限不變'));
+      await _tap(tester, _k('staff-sheet-invite'));
+      expect(find.byType(InviteScreen), findsOneWidget);
+      expect(find.textContaining('之前那組馬上不能用'), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(_k('invite-role-staff')).selected, isTrue, reason: '從之前那張的身分開始，不是班表上的兼職');
+      expect((_sw(tester, 'payroll').value, _sw(tester, 'stock').value), (true, false), reason: '之前替他調的還在，不會默默換回預設');
+      await _tap(tester, _k('perm-switch-payroll'));
+      await _tap(tester, find.text('產生邀請碼'));
+      await _tap(tester, find.text('完成'));
+      expect(repo.invited.single.$4!['payroll'], isFalse);
+      expect([for (final i in await his()) (i.id == first, i.perms['payroll'] ?? false, i.perms['stock'])], [(false, false, false)],
+          reason: '只剩新的那張，薪資收回了');
+      // 重發：同一張的權限，換一組碼
+      await _tap(tester, _k('staff-person-${p.id}'));
+      await _tap(tester, _k('staff-sheet-reissue'));
+      await _tap(tester, find.widgetWithText(FilledButton, '重發'));
+      await _tap(tester, find.text('完成'));
+      expect([for (final i in await his()) i.perms['stock']], [false]);
+
+      // 店長：老闆發的不能換掉
+      await _pump(tester, repo, StaffScreen(key: UniqueKey(), membership: _me(Role.manager)), role: Role.manager, size: const Size(1200, 3000));
+      await _tap(tester, _k('staff-person-${p.id}'));
+      expect(find.textContaining('要重發請找老闆'), findsOneWidget);
+      expect((_k('staff-sheet-reissue').evaluate().length, _k('staff-sheet-invite').evaluate().length), (0, 0));
+    });
+
+    testWidgets('自訂身分的邀請：重新邀請也從原本的稱呼、開關開始', (tester) async {
+      final repo = _Repo();
+      late ShiftPerson p;
+      await tester.runAsync(() async {
+        await repo.signIn('owner@x', 'x');
+        p = (await repo.shiftMonth('yc', DateTime.now())).people.firstWhere((p) => p.userId == null);
+        final base = (await repo.roleDefaults('yc'))!.firstWhere((d) => d.role == Role.parttime).base;
+        await repo.createCustomInvite(['yc'], p.label, '外場', {...base, 'schedule': true}, mode: 'person', personId: p.id);
+      });
+      await _pump(tester, repo, StaffScreen(membership: _me(Role.owner)), size: const Size(1200, 3400));
+      await _tap(tester, _k('staff-person-${p.id}'));
+      await _tap(tester, _k('staff-sheet-invite'));
+      expect(find.widgetWithText(TextField, '外場'), findsOneWidget);
+      expect(_sw(tester, 'schedule').value, isTrue);
+    });
+  });
+
+  group('看不到員工資料的人：班表、打卡那幾頁沒有去「員工」的按鈕（原本點了是錯誤訊息；GPT 複驗 RP26B）', () {
+    for (final open in [true, false]) {
+      testWidgets(open ? '員工資料開著：有' : '關掉：沒有', (tester) async {
+        final repo = _Repo();
+        await tester.runAsync(() async {
+          await repo.signIn('owner@x', 'x');
+          await repo.setRoleDefault('yc', Role.manager, {'staff': open}, everyone: true);
+        });
+        final me = Membership(storeId: 'yc', storeName: '範例店', role: Role.manager, displayName: '示範', perms: {if (!open) 'staff': false});
+        // 班表、打卡頁拿到的是那一塊的身分，要回原本那一筆看
+        for (final (page, button) in [
+          (ShiftPeopleScreen(key: UniqueKey(), membership: me.withRole(Role.manager)), _k('shift-people-staff')),
+          (AttendanceSetupScreen(key: UniqueKey(), membership: me.withRole(Role.manager)), find.text('到員工')),
+        ]) {
+          final state = await _pump(tester, repo, page, role: Role.manager);
+          state.memberships = [me];
+          await tester.pump();
+          await _settle(tester);
+          if (page is AttendanceSetupScreen && open && button.evaluate().isEmpty) continue; // 大家都有密碼：這一步沒有按鈕
+          expect(button, open ? findsOneWidget : findsNothing, reason: '${page.runtimeType}');
+        }
+      });
+    }
+  });
+
+  group('匯出資料：看得到什麼就匯出什麼（GPT 複驗 RP26B）', () {
+    final files = <String>[];
+    setUp(() {
+      files.clear();
+      JSPromise<JSString> save(JSUint8Array bytes, JSString name, JSString mime) {
+        files.add(name.toDart);
+        return Future<JSString>.value('downloaded'.toJS).toJS;
+      }
+
+      globalContext['ycSaveFile'] = save.toJS;
+    });
+    Future<void> open(WidgetTester tester, Role role, Perms change) async {
+      final repo = _Repo();
+      await tester.runAsync(() async {
+        await repo.signIn('owner@demo.tw', 'x');
+        final base = (await repo.roleDefaults('yc'))!.firstWhere((d) => d.role == role).base;
+        await repo.setRoleDefault('yc', role, {...base, ...change}, everyone: true);
+        await repo.signOut();
+        await repo.signIn('${role == Role.manager ? 'manager' : 'staff'}@demo.tw', 'x');
+      });
+      tester.view.physicalSize = const Size(390, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final state = AppState(repo);
+      await tester.runAsync(state.loadMemberships);
+      final m = state.memberships.firstWhere((m) => m.storeId == 'yc');
+      await tester.pumpWidget(AppScope(
+          state: state, child: MaterialApp(theme: buildTheme(StorePalette.gold), home: ExportCenterScreen(key: UniqueKey(), membership: m))));
+      await _settle(tester);
+    }
+
+    testWidgets('開了帳務的正職：支出、待匯款匯得出來（原本被零用金擋下來，整份失敗）；沒有廠商資料那幾個字', (tester) async {
+      await open(tester, Role.staff, const {'accounts': true, 'revenue': true, 'purchases': true});
+      expect(find.text('支出、待匯款'), findsOneWidget);
+      expect(find.textContaining('廠商'), findsNothing);
+      await _tap(tester, find.text('支出、待匯款'), 40);
+      expect(files, hasLength(1));
+      expect(find.textContaining('匯出失敗'), findsNothing);
+    });
+
+    testWidgets('「進貨與成本」關掉的店長：沒有廠商資料，品項那一份不寫進貨單價；全部打包沒有讀取失敗', (tester) async {
+      await open(tester, Role.manager, const {'purchases': false});
+      expect(find.text('廠商資料'), findsNothing);
+      expect(find.text('品項、最後盤點量'), findsOneWidget);
+      expect(find.textContaining('進貨單價'), findsNothing);
+      await _tap(tester, _k('export-all'), 60);
+      expect(files, hasLength(1));
+      expect(find.textContaining('讀取失敗'), findsNothing);
+      await open(tester, Role.manager, const {'purchases': true});
+      expect(find.text('廠商資料'), findsOneWidget);
+      expect(find.text('品項、最後盤點量、進貨單價'), findsOneWidget);
+    });
+  });
+
+  testWidgets('設定頁：關掉哪一塊，那一塊的設定就不列（原本關了「訂位」的店長還進得去匯出訂位；GPT 複驗 RP26B）', (tester) async {
+    // 掌燈的點單店是同一格開關（reservations），這裡用有訂位的店
+    const rows = {
+      'reservations': ['訂位設定', '訂位頁的樣子', '桌位', '匯入、匯出訂位'],
+      'schedule': ['排班條件', '班別與上班時間'],
+      'attendance': ['打卡'],
+      'purchases': ['廠商資料'],
+      'staff': ['員工'],
+    };
+    Future<void> open(Perms perms) => _pump(
+        tester,
+        _Repo(),
+        SettingsScreen(
+            key: UniqueKey(),
+            membership: Membership(storeId: 'yc', storeName: '範例店', role: Role.manager, displayName: '示範', perms: perms)),
+        role: Role.manager);
+    await open(const {});
+    for (final t in rows.values.expand((x) => x)) {
+      expect(find.text(t), findsOneWidget, reason: '都沒關：$t');
+    }
+    for (final MapEntry(key: area, value: titles) in rows.entries) {
+      await open({area: false});
+      for (final MapEntry(key: a, value: ts) in rows.entries) {
+        for (final t in ts) {
+          expect(find.text(t), a == area ? findsNothing : findsOneWidget, reason: '關掉 $area：$t');
+        }
+      }
+      expect(titles, isNotEmpty);
+    }
   });
 
   group('員工頁：各身分的預設權限', () {
@@ -757,6 +932,27 @@ void main() {
       await _tap(tester, _k('ledger-report'), 40);
       expect(find.text('重試'), findsNothing, reason: '打得開，不是一頁錯誤');
       expect(find.textContaining('薪資沒有開放給你看'), findsWidgets);
+    });
+
+    testWidgets('店長看不到薪資：鎖帳前寫先問老闆，不說「該做的都做完了」（鎖了薪資就發不出去；GPT 複驗 RP26B）', (tester) async {
+      await home(tester, Role.manager, const {'payroll': false}, 'manager');
+      await tab(tester, '帳務');
+      await _tap(tester, _k('ledger-lock'), 20);
+      expect(find.textContaining('薪資沒有開放給你看。先問老闆'), findsOneWidget);
+      expect(_k('lock-ready'), findsNothing);
+    });
+
+    testWidgets('店長開了帳務、薪資沒開：待匯款的薪資頁沒有「列入待匯款」的開關，寫找老闆（原本按了一直說讀取失敗；GPT 複驗 RP26B-06）', (tester) async {
+      for (final open in [false, true]) {
+        final repo = await home(tester, Role.manager, {'accounts': true, 'payroll': open}, 'manager');
+        final m = (await tester.runAsync(repo.myMemberships))!.firstWhere((m) => m.storeId == 'yc');
+        final state = AppState(repo)..memberships = [m];
+        await tester.pumpWidget(AppScope(
+            state: state, child: MaterialApp(theme: buildTheme(StorePalette.gold), home: PayablesScreen(key: UniqueKey(), membership: m.inArea('accounts')!, openSalary: true))));
+        await _settle(tester, 12);
+        expect(_k('payable-confirm-salary'), open ? findsOneWidget : findsNothing, reason: '$open');
+        expect(_k('payable-salary-hidden'), open ? findsNothing : findsOneWidget, reason: '$open');
+      }
     });
   });
 }

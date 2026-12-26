@@ -98,7 +98,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<(String, List<_Item>)> _groups() {
     final features = StoreFeatures.ofStore(m.storeId);
     final mgr = m.isManager;
-    final booking = m.inArea('reservations')?.isManager ?? false; // 「訂位」被老闆關掉的店長不能改（ops 0374）
+    // 照老闆開的那一塊：關掉的店長，設定裡也不列（原本只看是不是店長，關了「訂位」還進得去匯出訂位；GPT 複驗 RP26B）
+    bool may(String area) => m.sees(area) && m.inArea(area)!.isManager;
+    final booking = may('reservations'); // 點單店也是這一塊
     return [
       (
         '店家',
@@ -134,14 +136,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         (
           '點單',
           [
+            if (m.sees('reservations'))
             (
               'posMenu',
               Icons.restaurant_menu,
               '菜單',
-              mgr ? '分類、餐點、價錢、加料這類選項' : '看菜單、標賣完',
+              booking ? '分類、餐點、價錢、加料這類選項' : '看菜單、標賣完',
               () => _push(PosMenuScreen(membership: m))
             ),
-            if (mgr)
+            if (booking)
               (
                 'posCounter',
                 Icons.point_of_sale_outlined,
@@ -149,7 +152,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 '先收後做或先做後收、收哪些錢、一滑結帳',
                 () => _push(PosCounterSettingsScreen(membership: m))
               ),
-            if (mgr)
+            if (booking)
               (
                 'posQr',
                 Icons.qr_code_2,
@@ -183,7 +186,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               () => _withBooking('bookingPage',
                   (rs) => BookingPageScreen(membership: m, settings: rs))
             ),
-          if (mgr)
+          if (booking)
             (
               'tables',
               Icons.table_restaurant_outlined,
@@ -192,7 +195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               () => _push(ReservationTablesScreen(
                   storeId: m.storeId, storeName: m.storeName))
             ),
-          if (mgr)
+          if (booking)
             (
               'bookingImport',
               Icons.import_export,
@@ -215,7 +218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 '新增員工、App 帳號、打卡密碼、時薪月薪',
                 () => _push(StaffScreen(membership: m.inArea('staff')!))
               ),
-            if (mgr && features.schedule)
+            if (may('schedule') && features.schedule)
               (
                 'rules',
                 Icons.event_note_outlined,
@@ -231,7 +234,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           options: d.options));
                     })
               ),
-            if (mgr && features.schedule)
+            if (may('schedule') && features.schedule)
               (
                 'marks',
                 Icons.schedule_outlined,
@@ -249,7 +252,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 '加班費算法',
                 () => _push(PayrollSettingsScreen(membership: m))
               ),
-            if (mgr)
+            if (may('attendance'))
               (
                 'attendance',
                 Icons.fingerprint,
@@ -279,7 +282,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               () => _push(CostCategoriesScreen(membership: m))
             ),
           // 廠商名稱（合併寫法）收進廠商資料：每一家的「也叫做」，進階設定在廠商資料最下面（重測 12/10）
-          if (mgr)
+          if (may('purchases'))
             (
               'vendors',
               Icons.contacts_outlined,

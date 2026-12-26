@@ -1290,7 +1290,10 @@ class _StaffScreenState extends State<StaffScreen> {
   /// 點人：班表、App 帳號、員工資料三段都在這裡
   Future<void> _openPerson(ShiftPerson p) async {
     final m = _memberOf(p.userId);
-    final pending = p.userId == null ? pendingInviteFor(_invites, p.id) : null;
+    // 給過他、還沒用掉的邀請；老闆發的（可能替他關掉了幾項），店長不能換掉，過期了才能自己再邀（資料庫同一套，ops 0377）
+    final last = p.userId == null ? lastInviteFor(_invites, p.id) : null;
+    final canReplace = _isOwner || last?.invitedBy == _me;
+    final pending = canReplace || last?.expired == false ? last : null;
     final e = _entryOf(p.id);
     final peers = _isOwner && _linkStores.isNotEmpty ? linkedPeers(p, _linkStores) : const <ShiftLinkPeer>[];
     final canLink = _isOwner && linkableStores(p, _linkStores).isNotEmpty;
@@ -1356,17 +1359,35 @@ class _StaffScreenState extends State<StaffScreen> {
             _sheetLabel('App 帳號'),
             if (p.userId == null && departed)
               Text('沒有 App 帳號', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
-            else if (p.userId == null) ...[
+            else if (p.userId == null && pending == null)
               ListTile(
                 key: const Key('staff-sheet-invite'),
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.send_outlined),
                 title: const Text('邀請他用 App'),
-                subtitle: Text(
-                    pending != null
-                        ? '${pendingInviteNote(pending)}；忘了碼到員工頁「等待加入」按「重發」'
-                        : swBind('產生邀請碼傳給他；他加入就自動對應到這個人'),
-                    style: TextStyle(fontSize: AppType.small)),
+                subtitle: Text(swBind('產生邀請碼傳給他；他加入就自動對應到這個人'), style: const TextStyle(fontSize: AppType.small)),
+                onTap: () => Navigator.pop(c, 'invite'),
+              )
+            else if (pending != null && !canReplace)
+              Text('${pendingInviteNote(pending)}；要重發請找老闆', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
+            else if (pending != null) ...[
+              // 同一個人只有一組碼能用：重發、重新邀請，之前那組馬上失效（GPT 複驗 RP26B）
+              ListTile(
+                key: const Key('staff-sheet-reissue'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.key_outlined),
+                title: const Text('重發邀請碼'),
+                subtitle: Text('${pendingInviteNote(pending)}；${_isOwner ? '身分、權限' : '身分'}不變',
+                    style: const TextStyle(fontSize: AppType.small)),
+                onTap: () => Navigator.pop(c, 'reissue'),
+              ),
+              ListTile(
+                key: const Key('staff-sheet-invite'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.tune),
+                title: Text(_isOwner ? '改身分或權限，重新邀請' : '改身分，重新邀請'),
+                subtitle: const Text('之前那組碼會馬上不能用', style: TextStyle(fontSize: AppType.small)),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.pop(c, 'invite'),
               ),
             ] else ...[
@@ -1475,6 +1496,8 @@ class _StaffScreenState extends State<StaffScreen> {
         await _link(p);
       case 'invite':
         await _invite(person: p);
+      case 'reissue':
+        await _reissue(pending!);
       case 'member':
         if (m != null) await _editMember(m);
       case 'owner':

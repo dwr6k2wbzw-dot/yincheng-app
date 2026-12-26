@@ -57,6 +57,8 @@ class _InviteScreenState extends State<InviteScreen> {
   late final Set<String> _stores = {widget.current.storeId};
   bool _busy = false;
   bool _started = false;
+  /// 名單上點進來的這個人，之前那張還沒用的邀請：身分、開關從它開始
+  late final MemberInvite? _old = widget.person == null ? null : lastInviteFor(widget.invites, widget.person!.id);
   bool get _owner => widget.current.role == Role.owner;
 
   /// 只邀目前這家店：可以單獨調開關；一次好幾家、別家店：每家店照自己的預設
@@ -83,6 +85,7 @@ class _InviteScreenState extends State<InviteScreen> {
 
   Future<void> _loadDefaults() async {
     await _pick.load(AppScope.of(context).repo, widget.current.storeId);
+    if (_old case final old? when _owner || old.label == null) _pick.startFrom(old);
     if (mounted) setState(() {});
   }
 
@@ -217,7 +220,7 @@ class _InviteScreenState extends State<InviteScreen> {
       if (_shift == 'person' && _person != null && _pendingFor(_person!) != null)
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 4),
-          child: Text('「${_person!.label}」${pendingInviteNote(_pendingFor(_person!)!)}。可在「等待加入」重發邀請碼。',
+          child: Text('「${_person!.label}」${pendingInviteNote(_pendingFor(_person!)!)}。產生新的之後，之前那組馬上不能用。',
               style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.4)),
         ),
       RadioListTile<String>(

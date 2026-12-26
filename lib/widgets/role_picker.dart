@@ -54,6 +54,17 @@ class RolePick {
     preset = null;
   }
 
+  /// 重新邀請還沒加入的人：從之前那張的身分、開關開始，不會默默換回預設、多給他（GPT 複驗 RP26B）
+  void startFrom(MemberInvite old) {
+    role = old.role;
+    custom = old.label != null;
+    final d = draft?.defaultOf(old.role);
+    if (custom) label.text = old.label!;
+    if (d == null) return;
+    final state = {...d.builtin, ...old.perms};
+    custom ? _customState = state : draft!.reset(old.role, state);
+  }
+
   Future<void> load(Repository repo, String storeId) async {
     try {
       final d = await repo.roleDefaults(storeId);

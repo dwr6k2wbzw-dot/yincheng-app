@@ -224,7 +224,8 @@
   - 看不看得到「全部」的營收、進貨一律問 `AppState.canSeeMoney(那一塊的身分, area:)`，不要只問 `sees()`：只看昨天和今天的 `sees()` 也是 true，但整月的讀回來是空的，拿去算損益會以為賺很多。帳務開、薪資沒開的人：`MonthBooks.payrollMissing`，寫「沒有扣薪水」，不能說「尚未輸入」、也不能點進去填。
   - 有沒有單獨調過看 `MemberInfo.adjusted`（跟這家店的預設比），不要看 `perms.isNotEmpty`：照著預設的人 `perms` 也會有東西。
   - 身分選項＋開關是 `RolePicker`／`RolePick`（`lib/widgets/role_picker.dart`），新增員工、邀請共用；最下面固定的那一條是 `RolePermsBar`。提示要放在那一條上面：`showMessage(above:)`。
-  - 重發邀請碼走 `reissueInvite`（資料庫一次換好，開關照原本那張），不要改回自己產生新的、再取消舊的：新的會帶現在的預設，可能默默多給。
+  - 重發邀請碼走 `reissueInvite`（資料庫一次換好，開關照原本那張），不要改回自己產生新的、再取消舊的：新的會帶現在的預設，可能默默多給。班表上同一個人只留一組能用的碼（資料庫 `create_staff_invite`）：名單上點他是「重發邀請碼」或「改身分或權限，重新邀請」（`RolePick.startFrom`，從之前那張的身分、開關開始）；老闆發的店長不能換掉。
+  - **從 A 頁打開 B 頁，要看 B 那一塊開不開**（GPT 驗收兩輪找到的幾乎都是這種）：傳進來的身分是 A 那一塊的，正職在那一塊可能是店長，要回 `AppState.memberships` 找原本那一筆。去「員工」用 `AppState.staffPage(m)`（null＝不放按鈕）；設定頁每一列用 `may('那一塊')`，不要只看 `isManager`；能不能讀整個月的進貨用 `readsMonthBuys`；店長看不看得到大家的薪資是整家店的設定，`sees('payroll')` 不準，要問 `repo.payrollAccess`。看不到的那一塊不能當成「沒有」或「都做完了」（`monthLockTodo` 寫先問老闆）。
   - `roleDefaults` 回 null＝資料庫還沒 0377：沒有開關、照原本的一句話，公版邀請店長照舊問看不看得到大家的薪水（`ManagerPayrollSwitch`）。
   - `perms` 有東西的人，下方分頁走 `home_shell.dart` 的 `_customTabs`。改了預設會一次影響整個身分，所以照預設的兼職（沒有稱呼）分頁先後要跟原本一樣；店長只關了薪資，帳務分頁還在（月結廠商要他核對）。`test/saas_nav_test.dart` 有檢查。
   - 規則有兩份：資料庫 `app.perms_rebase`、`app.role_builtin`，App `permsRebase`、`permsState`（示範版用），改一邊要改另一邊；LINE 會跟著變的那兩句在 `roleDefaultEffects`。

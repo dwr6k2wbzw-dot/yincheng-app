@@ -137,6 +137,18 @@ void main() {
     await expectLater(loadTaxPeriod(repo, 'yc', '示範酒吧', TaxPeriod.current(bizToday())), throwsA(predicate((e) => '$e'.contains('讀不到這兩個月的課稅方式'))));
   });
 
+  test('鎖帳前要看的事：沒有開放給他看的寫先問老闆、讀不到的寫重新整理，不會變成都做完了（GPT 複驗 RP26B）', () {
+    final m = DateTime(2026, 11);
+    expect(monthLockTodo(m, payrollStatus: 'published'), isEmpty);
+    expect(monthLockTodo(m), ['11 月薪資還沒建立，鎖了就不能再建立。']);
+    expect(monthLockTodo(m, payrollVisible: false, vendorsVisible: false), [
+      '薪資沒有開放給你看。先問老闆 11 月薪資發布了沒，鎖了就不能再改、也不能發布。',
+      '月結廠商沒有開放給你看。先問老闆核對好了沒，鎖了就不能再打勾。',
+    ]);
+    expect(monthLockTodo(m, payrollRead: false, vendorsRead: false), ['薪資的狀態讀不到，先重新整理再看一次。', '月結廠商的核對進度讀不到，先重新整理再看一次。']);
+    expect(monthLockTodo(m, payrollStatus: 'published', vendorsOpen: 2), ['還有 2 家月結廠商沒核對，鎖了就不能再打勾。']);
+  });
+
   test('解鎖月份帶畫面上看到的那一次：別台解鎖、改完又重新鎖起來的，舊畫面解不開（Codex P1）', () async {
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'demo');

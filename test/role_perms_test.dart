@@ -310,6 +310,27 @@ void main() {
       expect((i.shiftMode, i.shiftPersonId), ('person', r.people['yc']));
     });
 
+    test('班表上同一個人只留一組碼：再邀請一次，之前那組就沒了；老闆發的店長不能換掉（GPT 複驗 RP26B）', () async {
+      final repo = await signIn('owner@demo');
+      final p = (await repo.shiftMonth('yc', DateTime.now())).people.firstWhere((p) => p.userId == null);
+      Future<List<MemberInvite>> his() async => [for (final i in await repo.openInvites('yc')) if (i.shiftPersonId == p.id) i];
+      await repo.createStaffInvite(['yc'], Role.staff, p.label, mode: 'person', personId: p.id, perms: {'payroll': true});
+      expect((await his()).single.perms['payroll'], isTrue);
+      await repo.createStaffInvite(['yc'], Role.staff, p.label, mode: 'person', personId: p.id, perms: {'stock': false});
+      expect([for (final i in await his()) i.perms], [{'stock': false}], reason: '只剩新的那張，沒有薪資');
+      await repo.createCustomInvite(['yc'], p.label, '會計', {'revenue': true}, mode: 'person', personId: p.id);
+      expect([for (final i in await his()) i.label], ['會計']);
+      final other = (await repo.openInvites('yc')).length;
+      await repo.reissueInvite((await his()).single.id);
+      expect([for (final i in await his()) (i.label, i.perms['revenue'])], [('會計', true)], reason: '重發照舊');
+      expect((await repo.openInvites('yc')).length, other, reason: '別人的邀請不受影響');
+      await repo.signOut();
+      await repo.signIn('manager@demo.tw', 'x');
+      await expectLater(repo.createStaffInvite(['yc'], Role.parttime, p.label, mode: 'person', personId: p.id),
+          throwsA(predicate((e) => '$e'.contains('已經有邀請碼了'))));
+      expect((await his()).single.label, '會計', reason: '老闆那張還在');
+    });
+
     test('改身分＝換成新身分的預設', () async {
       final repo = await signIn('owner@demo');
       await repo.setRoleDefault('yc', Role.parttime, const {'docs': false}, everyone: true);
@@ -520,6 +541,31 @@ void main() {
       expect([for (final r in mine.rows) (r.name, r.rate, r.estimate)], [for (final r in whole.rows) (r.name, r.rate, r.estimate)]);
     });
 
+    test('關掉員工資料、只開排班：成員名單、等待加入的邀請讀不到（同資料庫 member_perm_list；GPT 複驗 RP26B）', () async {
+      await setDefault(Role.parttime, {'schedule': true});
+      await setDefault(Role.manager, {'staff': false});
+      for (final who in ['part', 'manager']) {
+        final m = await login(who);
+        expect((m.sees('schedule'), m.sees('staff')), (true, false), reason: who);
+        await expectLater(repo.storeMembers('yc'), throwsA(predicate((e) => '$e'.contains('可以查看成員'))), reason: who);
+      }
+      await login('part');
+      expect(await repo.openInvites('yc'), isEmpty);
+    });
+
+    test('關掉「進貨與成本」的店長：進貨單價、報價、廠商資料都讀不到（同資料庫 zz_perm_area_guard；GPT 複驗 RP26B）', () async {
+      await login('manager');
+      expect(await repo.purchaseQuoteLines('yc'), isNotEmpty);
+      expect(await repo.vendorContacts('yc'), isNotEmpty);
+      await login('owner');
+      await setDefault(Role.manager, {'purchases': false});
+      await login('manager');
+      expect(await repo.purchaseQuoteLines('yc'), isEmpty);
+      expect(await repo.purchaseQuoteEdits('yc'), isEmpty);
+      expect(await repo.vendorContacts('yc'), isEmpty);
+      expect(await repo.products('yc'), isNotEmpty, reason: '庫存照舊');
+    });
+
     test('帳務只開在這家店：另一家店的支出寫不進去（Codex #558）', () async {
       await setDefault(Role.staff, {'accounts': true, 'revenue': true});
       await login('staff');
@@ -571,6 +617,17 @@ void main() {
         expect(a, contains('看不到'), reason: q);
         expect(a, isNot(matches(RegExp(r'\d,\d{3}|\d+ ?[組元%]'))), reason: '$q → $a');
       }
+      // 報價單看得到（文件庫），上次實際進貨多少不說
+      expect((await repo.askAssistant('yc', '報價哪家的 gin 便宜', const [])).answer, allOf(contains('990'), isNot(contains('1,080'))));
+    });
+
+    test('看不到薪資的店長問小燈賺多少：講明沒有扣薪水，不拿 0 去扣', () async {
+      await setDefault(Role.manager, {'payroll': false});
+      await login('manager');
+      final a = (await repo.askAssistant('yc', '這個月賺多少', const [])).answer;
+      expect(a, contains('沒有扣薪水'));
+      expect(a, isNot(contains('人事預估')));
+      expect((await repo.askAssistant('yc', '誰工時最多', const [])).answer, contains('老闆或店長才看得到'));
     });
 
     test('正職的營收、進貨：開著看得到金額；公版關掉先只剩昨天和今天', () async {

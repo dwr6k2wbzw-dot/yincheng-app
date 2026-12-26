@@ -241,13 +241,17 @@ class _AttendanceCardState extends State<AttendanceCard> {
   List<Widget> _payrollButtons(AttendanceMe me) => [
         if (me.canManage && _payrollOk)
           OutlinedButton(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => PayrollScreen(
-                    membership: widget.membership,
-                    initialMonth: widget.data.month,
-                    attendanceEnabled: me.enabled,
-                    onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => StaffScreen(membership: widget.membership)))))),
+            onPressed: () {
+              final staff = AppScope.of(context).staffPage(widget.membership);
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => PayrollScreen(
+                      membership: widget.membership,
+                      initialMonth: widget.data.month,
+                      attendanceEnabled: me.enabled,
+                      onOpenStaff: staff == null
+                          ? null
+                          : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: staff))))));
+            },
             // 跟著班表正在看的月份（實測 1210 #20，老闆 2026-12-11；原本寫上個月）
             child: Text(payrollEntryLabel(widget.data.month)),
           ),

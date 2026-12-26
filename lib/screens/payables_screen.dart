@@ -105,6 +105,11 @@ class _PayablesScreenState extends State<PayablesScreen> {
           VendorCheckService(repo: _repo, membership: checker, month: m)
               .vendors()
               .then<VendorTicks?>(VendorTicks.new, onError: (_) => null),
+        // 讀不到就照身分（按了資料庫會擋）
+        if (_raw.role == Role.owner)
+          Future.value(true)
+        else
+          _repo.payrollAccess(_sid).then<bool>((v) => v, onError: (_) => true),
       ]);
       if (!current()) return;
       final items = r[0] as List<PayableItem>;
@@ -128,6 +133,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
         _vendorCtx = ctx;
         _vendors = r[4] as VendorTicks?;
         _vendorsFailed = checker != null && _vendors == null;
+        _payrollOk = r[5] as bool;
       });
     } catch (e) {
       if (!current()) return;
@@ -501,14 +507,19 @@ class _PayablesScreenState extends State<PayablesScreen> {
     ].join();
   }
 
-  /// 看不看得到員工薪資：用這個人原本的身分判斷（從帳務分頁進來的是「帳務那一塊」的身分，會被當成老闆；Codex P2）
-  bool get _seesPayroll {
-    Membership m = widget.membership;
+  /// 這個人原本的身分（從帳務分頁進來的是「帳務那一塊」的身分，會被當成老闆；Codex P2）
+  Membership get _raw {
     try {
-      m = AppScope.of(context).memberships.where((x) => x.storeId == _sid).firstOrNull ?? m;
-    } catch (_) {}
-    return m.sees('payroll');
+      return AppScope.of(context).memberships.where((x) => x.storeId == _sid).firstOrNull ?? widget.membership;
+    } catch (_) {
+      return widget.membership;
+    }
   }
+
+  /// 看不看得到員工薪資。店長的薪資是整家店的設定，光看身分不知道，要問資料庫
+  /// （原本關掉了還放著開關，按了只說讀取失敗；GPT 複驗 RP26B-06）
+  bool _payrollOk = true;
+  bool get _seesPayroll => _payrollOk && _raw.sees('payroll');
 
   List<Widget> _tabBody(List<PayableItem> items) {
     final list = payablesInTab(items, _tab);
@@ -1078,7 +1089,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   if ((it.account ?? '').trim().isNotEmpty)
                     CopyButton(text: it.account!.trim(), label: '複製帳號'),
                 ])
-              else if (it.kind == 'vendor' || it.kind == 'salary')
+              else if (_canFill(it))
                 // 沒有帳號：直接點過去填（重測 12/10：「到廠商資料填」只是字，點不了）
                 Align(
                   alignment: Alignment.centerLeft,
@@ -1353,6 +1364,13 @@ class _PayablesScreenState extends State<PayablesScreen> {
     );
   }
 
+  /// 填得了帳號的人才給按鈕：廠商資料照「進貨與成本」、員工資料照「員工資料」；只開帳務的人（會計）看得到要匯多少，填要請老闆
+  bool _canFill(PayableItem it) => switch (it.kind) {
+        'vendor' => _raw.sees('purchases') && _raw.inArea('purchases')!.isManager,
+        'salary' => _raw.sees('staff'),
+        _ => false,
+      };
+
   /// 還沒有帳號的那一筆：廠商打開那一家的廠商資料（沒建過就新建、先填好名字），薪資打開那個人的員工資料
   Future<void> _fillAccount(PayableItem it) async {
     try {
@@ -1382,8 +1400,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
   }
 
   static String _noAccountHint(String kind) => switch (kind) {
-        'salary' => '還沒有帳號：到員工資料填銀行代碼、帳號',
-        'vendor' => '還沒有帳號：到廠商資料填匯款帳號',
+        'salary' => '還沒有帳號，請老闆到員工資料補',
+        'vendor' => '還沒有帳號，請老闆到廠商資料補',
         'manual' => '還沒有收款帳號：按「改這一筆」填',
         _ => '還沒有收款帳號',
       };

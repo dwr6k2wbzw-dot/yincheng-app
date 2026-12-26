@@ -520,6 +520,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     return (mine.containsKey(area) ? mine[area] : _roleBuiltin(storeId, role)[area]) == true;
   }
 
+  /// 這一塊被關掉的正職、店長：資料庫整塊擋下來（zz_perm_area_guard），讀回來是空的
+  bool _closed(String area, String storeId) => (_isStaff || _isManager) && !_can(area, storeId);
+
   // ---------------- 自己開的新店：從空白開始（公版試用報告 2026-12-02） ----------------
   // 新帳號（網址 as=new@demo，或在示範版的登入頁「建立帳號」）只有自己開的那一家店，
   // 一開始就把內建的示範資料全部清掉，畫面上只有自己登記的東西。範例資料在老闆示範帳號的兩家店（標「範例」）。
@@ -2528,7 +2531,13 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       throw Exception('message: 對到班表上已經有的人，一次只能邀一家店,');
     }
     final stored = _invitePerms(storeIds.first, role, managerPayroll, perms);
+    // 班表上同一個人只留一組碼（同資料庫 0377 create_staff_invite）：之前那組馬上不能用；別人發的店長不能換掉
+    final old = [for (final i in _demoInvites) if (mode == 'person' && i.shiftMode == 'person' && i.shiftPersonId == personId) i];
+    if ((_isStaff || _isManager) && old.any((i) => !i.expired && i.invitedBy != currentUserId)) {
+      throw Exception('message: 「$name」已經有邀請碼了，要重發請找老闆,');
+    }
     final code = await createInvite(storeIds, role, name);
+    _demoInvites.removeWhere(old.contains);
     // 示範版沒有人真的用碼加入：只記在等待加入的那一張上，畫面看得到會怎麼對應
     final i = _demoInvites.first;
     _demoInvites[0] = MemberInvite(
@@ -2696,12 +2705,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<List<MemberInfo>> storeMembers(String storeId) async => [
-        for (final m in _demoMembers)
-          m.withPerms(m.perms, m.label,
-              state: m.role == Role.owner ? permsState(m.role, const {}) : {..._roleBuiltin(storeId, m.role), ...m.perms},
-              base: _roleBase(storeId, m.role)),
-      ];
+  Future<List<MemberInfo>> storeMembers(String storeId) async {
+    if (_closed('staff', storeId)) throw Exception('message: 只有這家店的老闆或店長可以查看成員, code: 42501,');
+    return [
+      for (final m in _demoMembers)
+        m.withPerms(m.perms, m.label,
+            state: m.role == Role.owner ? permsState(m.role, const {}) : {..._roleBuiltin(storeId, m.role), ...m.perms},
+            base: _roleBase(storeId, m.role)),
+    ];
+  }
 
   @override
   Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Perms? perms, {String? label, Perms? expect}) async {
@@ -2753,8 +2765,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @visibleForTesting
   void debugAddMember(MemberInfo m) => _demoMembers.add(m);
   @override
-  Future<List<MemberInvite>> openInvites(String storeId) async =>
-      List.of(_demoInvites);
+  Future<List<MemberInvite>> openInvites(String storeId) async => _isStaff ? [] : List.of(_demoInvites);
   @override
   Future<void> revokeInvite(String inviteId) async {
     _roGuard();
@@ -3357,7 +3368,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   };
 
   @override
-  Future<List<VendorContact>> vendorContacts(String storeId) async => _isStaff && !_whole ? [] : _contactsOf(storeId);
+  Future<List<VendorContact>> vendorContacts(String storeId) async =>
+      !_whole && (_isStaff || _closed('purchases', storeId)) ? [] : _contactsOf(storeId);
   List<VendorContact> _contactsOf(String storeId) {
     return [
       for (final v in _vendors[storeId] ?? const <VendorContact>[])
@@ -4767,7 +4779,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<List<QuoteLine>> purchaseQuoteLines(String storeId) async {
-    if (_moneyLimited(storeId, 'purchases')) return const []; // 公版的正職、開關關著看不到進貨單價（0209）
+    // 公版的正職、開關關著看不到進貨單價（0209）；「進貨與成本」關掉的店長也是
+    if (_moneyLimited(storeId, 'purchases') || _closed('purchases', storeId)) return const [];
     QuoteLine q(
       String n,
       String? u,
@@ -4833,7 +4846,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   final _quoteEdits = <String, QuoteEdit>{};
   @override
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId) async =>
-      _quoteEdits.values.toList();
+      _closed('purchases', storeId) ? [] : _quoteEdits.values.toList();
   @override
   Future<void> savePurchaseQuoteEdit(String storeId, QuoteEdit edit) async {
     _roGuard();
@@ -12252,9 +12265,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     DocSource src(String id, String title, {int? page, String? quote}) =>
         DocSource(kind: 'doc', docId: '$storeId-$id', title: title, page: page, quote: quote);
     if (q.contains('gin') || q.contains('琴酒') || q.contains('hendrick')) {
-      return DocAnswer('示範酒商A 最便宜，Hendrick\'s 一瓶 990 元；示範酒商B 是 1,030 元。上次實際進貨是 1,080 元，比報價貴 90 元，下次可以跟示範酒商A 叫。',
+      final buys = _can('purchases', storeId); // 沒開進貨與成本：報價單看得到，上次實際買多少不說
+      return DocAnswer('示範酒商A 最便宜，Hendrick\'s 一瓶 990 元；示範酒商B 是 1,030 元。${buys ? '上次實際進貨是 1,080 元，比報價貴 90 元，下次可以跟示範酒商A 叫。' : ''}',
           [src('qa', '示範酒商A 2026 酒類報價單', page: 2, quote: "Hendrick's Gin 700ml 990"), src('qb', '示範酒商B 酒類報價'),
-           DocSource(kind: 'purchases', title: '進貨紀錄')]);
+           if (buys) DocSource(kind: 'purchases', title: '進貨紀錄')]);
     }
     if (q.contains('租') || q.contains('續約') || q.contains('房東')) {
       if (_roleAt(storeId) != Role.owner) return DocAnswer('文件裡找不到你看得到的租約，這類合約通常只有老闆看得到。', []);
@@ -12303,16 +12317,16 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       if (s.revenue <= 0) {
         return DocAnswer('${today.month} 月還沒有營收，算不出賺多少。登記營收、進貨之後就能問。', [data('每月總表 ${today.year}-${today.month}')]);
       }
-      double pay = 0;
+      double? pay; // 看不到薪資：講明沒有扣，不能拿 0 去扣（會以為賺很多）
       try {
-        pay = (await payrollEstimate(storeId, m)).autoBase;
+        if (_can('payroll', storeId)) pay = (await payrollEstimate(storeId, m)).autoBase;
       } catch (_) {}
-      final left = s.revenue - s.purchaseCost - s.miscCost - pay;
+      final left = s.revenue - s.purchaseCost - s.miscCost - (pay ?? 0);
       return DocAnswer(
-          '${today.month} 月到今天，還沒扣租金和其他支出，大約${left >= 0 ? '賺' : '虧'} ${_n0(left.abs())} 元。\n'
-          '算法：營收 ${_n0(s.revenue)} − 進貨 ${_n0(s.purchaseCost)} − 雜項 ${_n0(s.miscCost)} − 人事預估 ${_n0(pay)}。\n'
+          '${today.month} 月到今天，還沒扣租金和其他支出${pay == null ? '，也沒有扣薪水（你看不到薪資）' : ''}，大約${left >= 0 ? '賺' : '虧'} ${_n0(left.abs())} 元。\n'
+          '算法：營收 ${_n0(s.revenue)} − 進貨 ${_n0(s.purchaseCost)} − 雜項 ${_n0(s.miscCost)}${pay == null ? '' : ' − 人事預估 ${_n0(pay)}'}。\n'
           '扣完租金、其他支出的淨利，看總覽的「本月損益」。',
-          [data('每月總表 ${today.year}-${today.month}'), data('薪資預估 ${today.month} 月')]);
+          [data('每月總表 ${today.year}-${today.month}'), if (pay != null) data('薪資預估 ${today.month} 月')]);
     }
     if (has(['工時', '時數', '上最多', '做最多', '工作最久'])) {
       final m = DateTime(today.year, today.month);

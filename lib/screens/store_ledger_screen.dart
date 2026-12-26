@@ -655,8 +655,11 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
     ]);
     return monthLockTodo(
       m,
-      payrollVisible: !d.payrollHidden && d.payroll != null,
+      payrollVisible: !d.payrollHidden,
+      payrollRead: d.payroll != null,
       payrollStatus: d.payroll?.status,
+      vendorsVisible: _checkMember != null,
+      vendorsRead: d.ticks != null,
       vendorsOpen: d.ticks?.rows.where((v) => !_ticked(v)).length ?? 0,
       noRevenue: daysWithoutRevenue(m,
           recorded: [for (final x in r[0] as List<DailyRevenue>) x.date],
@@ -875,13 +878,15 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> with FollowBizDay
     final month = _month, access = _access;
     final me = await _repo.attendanceMe(_sid).catchError((_) => null);
     if (!mounted || _month != month || _access != access || _pm == null) return;
+    final staff = AppScope.of(context).staffPage(_pm ?? _m);
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => PayrollScreen(
             membership: _pm ?? _m,
             attendanceEnabled: me?.enabled ?? false,
             initialMonth: _month,
-            onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => StaffScreen(membership: _pm ?? _m))))));
+            onOpenStaff: staff == null
+                ? null
+                : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: staff))))));
     if (mounted) _reload();
   }
 
