@@ -63,8 +63,8 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
   /// 能不能調：看的人是老闆、對象不是老闆、不是打卡平板、沒被停權
   bool get _editable => _viewerIsOwner && !_isOwnerTarget && !_m.kiosk && _m.active;
 
-  /// [next] null＝恢復成這家店這個身分的預設
-  Future<void> _save(Perms? next, {String? label, required String busy, String? okText}) async {
+  /// [next] null＝恢復成這家店這個身分的預設；[want]＝這次按的那幾塊要變成的樣子
+  Future<void> _save(Perms? next, {String? label, required String busy, String? okText, Perms want = const {}}) async {
     final repo = AppScope.of(context).repo;
     setState(() => _saving = busy);
     try {
@@ -78,7 +78,12 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
         _label = label;
         _changed = true;
       });
-      if (okText != null) showMessage(context, okText);
+      // 存好的跟按的不一樣（舊的資料庫留不住「完全不給看」，當成沒調過）：照實說，不要寫已儲存
+      if (want.entries.any((e) => _state[e.key] != e.value)) {
+        showMessage(context, '系統正在更新，請過幾分鐘再試一次', error: true);
+      } else if (okText != null) {
+        showMessage(context, okText);
+      }
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -91,10 +96,12 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
     final other = k == 'accounts' ? 'revenue' : 'accounts';
     final otherWas = _state[other] == true, on = next[k] == true;
     final a = permArea(k)!;
+    final want = permDiff(next, _state);
     // 依「現在這樣他能做什麼」講結果，不講技術名詞
-    _save({..._stored, ...permDiff(next, _state)},
+    _save({..._stored, ...want},
         label: _label,
         busy: k,
+        want: want,
         okText: '已儲存：$_name${on ? a.on : next[k] == null ? a.recent! : a.off}${permLinkedNote(k, on, otherWas: otherWas)}');
   }
 

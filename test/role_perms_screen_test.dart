@@ -26,6 +26,7 @@ class _Repo extends DemoRepository {
   bool fail = false; // 預設讀不到
   bool old = false; // 資料庫還沒更新（0377）
   bool plain = false; // 更舊的（0313 之前）：只回 11 塊開著還是關著
+  String? forgets; // 這一塊存不下來（0364 之前的資料庫會把「完全不給看」當成沒調過）
   Object? saveError;
   final created = <(Role?, bool?, Perms?)>[];
   final invited = <(List<String>, Role, bool?, Perms?)>[];
@@ -85,6 +86,7 @@ class _Repo extends DemoRepository {
   @override
   Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Perms? perms, {String? label, Perms? expect}) async {
     this.perms.add(perms);
+    if (forgets != null) perms = {...?perms}..remove(forgets);
     final r = await super.setMemberPerms(storeId, userId, old ? perms ?? const {} : perms, label: label, expect: expect);
     return plain
         ? Map.of(r)
@@ -513,6 +515,22 @@ void main() {
         expect(_text(tester, _k('perm-status')), contains('調過 2 項'));
       });
     }
+
+    testWidgets('存好的跟按的不一樣：照實說，不寫已儲存（舊的資料庫留不住這一塊；Codex #558）', (tester) async {
+      final repo = _Repo();
+      await _pump(tester, repo, StaffScreen(membership: _me(Role.owner)), size: const Size(1200, 3000));
+      await _tap(tester, _k('staff-person-f2'));
+      await _tap(tester, _k('staff-sheet-perms'));
+      final key = saas ? 'perm-none-revenue' : 'perm-switch-docs';
+      repo.forgets = saas ? 'revenue' : 'docs';
+      await _tap(tester, _k(key));
+      expect(find.text('系統正在更新，請過幾分鐘再試一次'), findsOneWidget);
+      expect(find.textContaining('已儲存'), findsNothing, reason: '他其實還看得到，不能寫收好了');
+      await tester.pump(const Duration(seconds: 8));
+      repo.forgets = null;
+      await _tap(tester, _k(key));
+      expect(find.textContaining('已儲存'), findsOneWidget);
+    });
 
     testWidgets('資料庫還沒更新、這家店的店長看不到薪資：沒調過的店長不會被標成調過', (tester) async {
       final repo = _Repo()..old = true;
