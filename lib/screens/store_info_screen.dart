@@ -202,15 +202,20 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                       ),
                       if (AppConfig.selfSignup) ...[
                         const SizedBox(height: 12),
-                        SectionCard(child: ListTile(
-                          key: const Key('store-home-icon'),
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.add_to_home_screen),
-                          title: const Text('桌面圖示'),
-                          subtitle: const Text('預覽店名、Logo 和底色'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: _saving ? null : () => _push(HomeIconScreen(membership: m)),
-                        )),
+                        SectionCard(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
+                              key: const Key('store-home-icon'),
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.add_to_home_screen),
+                              title: const Text('桌面圖示'),
+                              subtitle: const Text('預覽店名、Logo 和底色'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: _saving ? null : () => _push(HomeIconScreen(membership: m)),
+                            ),
+                          ),
+                        ),
                       ],
                       // 早餐店、小吃店放點單：沒有線上訂位，不顯示訂位頁的資料（ops 0278）
                       if (!AppScope.of(context).isPosMode(m.storeId)) ...[
