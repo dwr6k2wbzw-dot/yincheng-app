@@ -7806,16 +7806,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
   }
 
-  /// 範例訂位的那一天（營業日：早上 6 點前算前一天）
-  DateTime get _seedDay {
-    final n = DateTime.now().subtract(const Duration(hours: 6));
-    return DateTime(n.year, n.month, n.day);
-  }
+  /// 範例訂位的那一天＝台北的營業日，跟畫面同一個算法。
+  /// 原本照這台裝置的時間算：裝置不在台灣時區時會差一天，今天就看不到範例訂位
+  /// （GitHub 的機器是 UTC，台灣早上 6 點到下午 2 點跑檢查都會沒過，2026-12-26）
+  DateTime get _seedDay => bizToday();
 
   /// 示範用的今天訂位（時間軸、座位圖看得到東西；2026-11-01）
   List<Reservation> _seedReservations(String storeId) {
-    final n = DateTime.now().subtract(const Duration(hours: 6));
-    final day = DateTime(n.year, n.month, n.day);
+    final day = _seedDay;
     final now = DateTime.now();
     Reservation mk(
       int i,
