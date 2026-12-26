@@ -206,6 +206,7 @@
   - **瀏覽器測試要列進 pr-check.yml**（`check` 或 `screens` 那幾行；日期預演也照那幾行跑）：沒列的沒有人會跑到，`test/screen_tests_listed_test.dart` 會擋。2026-12-25 發現 48 支沒列，其中 9 支早就過時了、一支會卡住。測試沒過時，PR 上的註記會寫是哪一項、為什麼（`tool/test_fail_notes.py`，那幾行測試要帶 `--file-reporter json:tN.json`）。指休照日曆月、班表一打開是營業月：每月 1 號半夜兩個不同月，測試用 `rememberScheduleMonth` 先指定月份。
   - 畫面一打開看哪個月，一律 `bizMonth()`（營業日的月份），不要用日曆月：每月 1 號半夜還在上個月最後一天的班。
   - 停在「今天」「這個月」的畫面用 `FollowBizDay`（`lib/widgets/follow_biz_day.dart`）：App 開著過了換日，自己換到新的一天；`onBizDayChanged` 裡先看是不是停在原本的今天／這個月，自己切走的不要動。測試換 `followBizDayClock`。
+  - 訂位頁停在別天、10 分鐘沒有人碰，自己回到今天（老闆 2026-12-26，兩家店和公版；`_backIfIdle`，`lib/screens/reservations_screen.dart`）：上面開著別的頁面、對話框不算沒人碰；切到別的分頁、鎖著手機的時候不動，切回來那一下才看離開了多久。測試換 `reservationsIdleClock`（`test/scan_1225_screen_test.dart`）。
   - 複製一律走 `copyText`／`copyAndTell`（`lib/widgets/copy_text.dart`）或 `CopyButton`：手機不讓複製的時候會說，並把內容攤開來。不要直接用 `Clipboard.setData` 再寫「已複製」。
   - 「貼上」按鈕用 `pasteText()`：回 null＝這台裝置不讓 App 讀剪貼簿，要說 `pasteRefusedText`。
   - 新增進貨（`PurchaseFormScreen(onAdded:)`）存好會說記在哪一天，進貨清單跳到那個月。
