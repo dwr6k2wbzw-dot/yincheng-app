@@ -52,7 +52,7 @@ class _Repo extends DemoRepository {
     if (withEvents && eventFails) throw Exception('連不上');
     return [
       for (final e in entries)
-        if (!e.bizDate.isBefore(from) && !e.bizDate.isAfter(to)) DailyRevenue(e.bizDate, e.received, e.guests),
+        if (!e.bizDate.isBefore(from) && !e.bizDate.isAfter(to)) DailyRevenue(e.bizDate, e.netReceived, e.guests),
       if (withEvents && event != 0) DailyRevenue(from, event, 0, event: true),
     ];
   }
@@ -88,13 +88,14 @@ final _total = find.byKey(const Key('revenue-month-total'));
 int _listed(int amount) =>
     find.text(ntd(amount)).evaluate().length - find.descendant(of: _total, matching: find.text(ntd(amount))).evaluate().length;
 
-Future<_Repo> _pump(WidgetTester tester, {double event = 0, bool eventFails = false}) async {
+Future<_Repo> _pump(WidgetTester tester, {double event = 0, bool eventFails = false, RevenueEntry? firstDay}) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final repo = _Repo()
     ..event = event
     ..eventFails = eventFails;
+  if (firstDay != null) repo.entries[0] = firstDay;
   final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '測試');
   await tester.pumpWidget(AppScope(
     state: AppState(repo),
@@ -118,6 +119,18 @@ void main() {
     expect(find.text('${_init.month} 月銷售品項累計'), findsOneWidget);
     expect(_init, DateTime(_today.year, _today.month), reason: '1 號也是本月（老闆 2026-11-25）');
     expect(_arrow(tester, Icons.chevron_right).onPressed, isNull);
+  });
+
+  testWidgets('每日列表主金額、月合計與客單都用淨收，保留原收及退款', (tester) async {
+    await _pump(tester,
+        firstDay: RevenueEntry(
+            id: 'a', bizDate: _init, cash: 1000, creditCard: 500, drinks: 1500, guests: 2, refund: 100, refundCash: 100));
+    expect(find.descendant(of: _total, matching: find.text(ntd(1400))), findsOneWidget);
+    expect(find.text('淨收 ${ntd(1400)}'), findsOneWidget);
+    expect(find.text('原收 ${ntd(1500)}'), findsOneWidget);
+    expect(find.text('退款 ${ntdLess(100)}'), findsOneWidget);
+    expect(find.textContaining('客單 ${ntd(700)}'), findsOneWidget);
+    expect(find.textContaining('明細不符'), findsNothing);
   });
 
   testWidgets('◀ 切到上個月：每日清單、品項累計換成那個月；星期平均仍查近 12 週', (tester) async {

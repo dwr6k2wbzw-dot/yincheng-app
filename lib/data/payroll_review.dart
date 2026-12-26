@@ -39,9 +39,10 @@ List<PayrollChange> payrollScheduleChanges(List<PayrollRow> rows, PayrollEstimat
       continue;
     }
     final daily = r.payType == 'daily';
-    final previous = daily ? r.autoDays : r.autoHours;
+    // 舊草稿可能沒有自動帶入值。用草稿實際計薪數量比，不能把整列略過。
+    final auto = daily ? r.autoDays : r.autoHours;
+    final previous = auto ?? (daily ? r.days : r.hours) ?? 0.0;
     final manual = daily ? r.daysOverride : r.hoursOverride;
-    if (previous == null) continue;
     final scheduled = daily
         ? s.schedPaidDays ?? s.schedDays.toDouble()
         : ((s.schedHours * 3600).round() / 1800).round() / 2;
@@ -49,7 +50,7 @@ List<PayrollChange> payrollScheduleChanges(List<PayrollRow> rows, PayrollEstimat
     final extraChanged = extra != null && !r.lsa.sameAs(extra);
     // 時薪月中到職、離職：自提也照在職天數
     final self = payrollPensionDue(r.payType, month: pension, override: r.pensionOverride, empDays: (s.days ?? 0) == 0 ? null : s.days);
-    if (scheduled == previous && !extraChanged && self == r.pensionSelf) continue;
+    if (auto != null && scheduled == previous && !extraChanged && self == r.pensionSelf) continue;
     // 加給未取得時不猜金額。保留任何手動覆寫（包含 0），以草稿本身扣款試算。
     final projected = extra == null || s.rate == null || s.rate != r.baseAmount ||
             (settings != null && payrollOvertimeChanged(r, settings))

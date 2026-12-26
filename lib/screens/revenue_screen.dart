@@ -275,7 +275,7 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
   /// 整天沒做生意（全是 0）的日子不算進平均
   Widget _monthTotal(DateTime month, List<RevenueEntry> list, DateTime today, double? events) {
     final days = list.where((e) => !e.bizDate.isAfter(today) && (e.received != 0 || e.guests > 0)).length;
-    final sum = list.fold<double>(0, (a, e) => a + e.received - e.refundTotal);
+    final sum = list.fold<double>(0, (a, e) => a + e.netReceived);
     final now = bizMonth();
     final title = month.year == now.year && month.month == now.month ? '本月營收' : '${month.month} 月營收';
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5, fontFeatures: tabular);
@@ -474,14 +474,14 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
             if (!StoreFeatures.guestsOff(widget.membership.storeId))
               Text(_guestText(e.guests), style: TextStyle(color: AppColors.muted)),
             const Divider(height: 24),
-            row('收款合計', ntd(e.received), bold: true, key: const Key('day-received')),
+            row(e.refundTotal > 0 ? '原收' : '收款合計', ntd(e.received), bold: e.refundTotal == 0, key: const Key('day-received')),
             for (final (k, v) in pays) row('　$k', ntd(v)),
             // 退款／折讓（ops 0288，公版）：從這天的營收扣
             if (e.refundTotal > 0) ...[
               row('退款／折讓', ntdLess(e.refundTotal), color: AppColors.bad, key: const Key('day-refund')),
               if (e.posRefund > 0) row('　點單退款（自動）', ntdLess(e.posRefund)),
               if (e.posRefund > 0 && e.refund > 0) row('　手記', ntdLess(e.refund)),
-              row('這天營收', ntd(e.received - e.refundTotal), bold: true),
+              row('淨收', ntd(e.netReceived), bold: true),
             ],
             // 打烊實點現金（第 5 批 C-19）
             if (e.cashCounted != null) ...[
@@ -787,12 +787,15 @@ class _RevenueTile extends StatelessWidget {
               ]),
             ),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(ntd(e.received), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: AppType.title)),
+              Text(e.refundTotal > 0 ? '淨收 ${ntd(e.netReceived)}' : ntd(e.netReceived),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: AppType.title)),
               const SizedBox(height: 2),
               // 退款／折讓（ops 0288，公版）：記在退款那天、從當天營收扣
-              if (e.refundTotal > 0)
+              if (e.refundTotal > 0) ...[
+                Text('原收 ${ntd(e.received)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 Text('退款 ${ntdLess(e.refundTotal)}',
                     key: const Key('tile-refund'), style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
+              ],
               // 打烊點現金對不上的日子（第 5 批 C-19：原本要點進「修改」才看得到）
               if ((e.cashDiff ?? 0).abs() >= 1)
                 Text('${e.cashDiff! < 0 ? '短收' : '溢收'} ${ntd(e.cashDiff!.abs())}',
@@ -837,7 +840,7 @@ class _RevenueTile extends StatelessWidget {
 }
 
 /// 星期平均（老闆 2026-10-12）：週一～週日各自的平均營業額、平均來客數、客單價。
-/// 營業額＝收款合計（與列表大字相同）；客單＝合計營業額÷合計來客（小城外用調酒收入，與小城外 Excel 相同）。
+/// 營業額＝收款合計扣退款（與列表大字相同）；客單＝合計營業額÷合計來客（小城外用調酒收入，與小城外 Excel 相同）。
 class _WeekdayStats extends StatefulWidget {
   const _WeekdayStats({required this.entries, required this.month, required this.monthEntries, required this.multi, this.noGuests = false});
   final List<RevenueEntry> entries;
@@ -2090,7 +2093,11 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       const SizedBox(height: 16),
       SectionCard(
         child: Column(children: [
-          _sumRow('收款合計', ntd(d.received), bold: true),
+          _sumRow(d.refundTotal > 0 ? '原收' : '收款合計', ntd(d.received), bold: d.refundTotal == 0),
+          if (d.refundTotal > 0) ...[
+            _sumRow('退款合計', ntdLess(d.refundTotal), color: AppColors.bad),
+            _sumRow('淨收', ntd(d.netReceived), bold: true),
+          ],
           if (!_closingOnly || mismatch) _sumRow('明細合計', ntd(detail)),
           if (avg != null && d.received > 0 && !_noGuests) _sumRow(_multi ? '客單（酒吧）' : '客單價', ntd(avg)),
           if (mismatch) _sumRow('差額', ntd(diff), color: AppColors.warn),

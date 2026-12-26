@@ -183,6 +183,8 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
   ImageProvider? _image(PickedImage? picked, String? path, bool removed) {
     if (picked != null) return MemoryImage(picked.bytes);
     if (removed) return null;
+    final bytes = AppScope.of(context).repo.localBookingAsset(path);
+    if (bytes != null) return MemoryImage(bytes);
     final u = _url(path);
     return u == null ? null : NetworkImage(u);
   }
@@ -287,7 +289,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       );
       await repo.saveBookingProfile(store, p);
       // 公版：換了 logo，手機桌面的圖示也跟著換（之後加到桌面的就是新的）
-      if (logo != _orig.logoUrl) unawaited(syncHomeIcon(repo, AppScope.of(context).current));
+      if (mounted && logo != _orig.logoUrl) unawaited(syncHomeIcon(repo, AppScope.of(context).current, force: true));
       // 換掉的舊圖（自己上傳的）順手刪掉；內建的圖不動
       for (final old in [_orig.logoUrl, _orig.heroUrl]) {
         if (isUploadedBookingAsset(old) && old != logo && old != hero) {

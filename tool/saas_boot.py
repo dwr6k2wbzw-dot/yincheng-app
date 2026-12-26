@@ -61,7 +61,7 @@ SCRIPT = r"""<script id="zg-boot">
 })();
 (function () {
   // 加到手機桌面用店家自己的名字和 logo（老闆 2026-12-08：像獨立建置的那一份一樣）。
-  // App 選到店之後呼叫 ycSetHomeIcon(店名, logo 網址)；登出、沒有店叫 ycSetHomeIcon('', '') 回到掌櫃。
+  // App 選到店之後呼叫 ycSetHomeIcon(店名, logo 網址, 選填底色, 店家 ID)；登出、沒有店叫 ycSetHomeIcon('', '') 回到掌燈。
   // iPhone 加到主畫面讀當下頁面上的 apple-touch-icon、apple-mobile-web-app-title；Android Chrome 讀 manifest（這裡換成產生的）。
   var orig = null, gen = 0, baseManifest = null;
   function head(sel, make) {
@@ -77,70 +77,203 @@ SCRIPT = r"""<script id="zg-boot">
     orig = { title: document.title, appTitle: meta('apple-mobile-web-app-title').content || document.title,
              touch: link('apple-touch-icon').href, icon: link('icon').href, manifest: link('manifest').href };
   }
-  // logo 四個角的顏色：都不透明就回那個顏色（拿來當底色、滿版不留黑邊），有透明的回 null（老闆 2026-12-08）
-  function edgeColor(img) {
-    var n = 64, c = document.createElement('canvas'); c.width = c.height = n;
-    var x = c.getContext('2d');
-    x.drawImage(img, 0, 0, n, n);
-    var px = [[0, 0], [n - 1, 0], [0, n - 1], [n - 1, n - 1]].map(function (p) { return x.getImageData(p[0], p[1], 1, 1).data; });
-    if (px.some(function (d) { return d[3] < 250; })) return null;
-    var avg = [0, 1, 2].map(function (i) { return Math.round(px.reduce(function (a, d) { return a + d[i]; }, 0) / 4); });
-    return 'rgb(' + avg.join(',') + ')';
+  // 限制像素分析的記憶體用量。三種尺寸共用同一份取景。
+  function layout(img, bg) {
+    var scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+    var probe = document.createElement('canvas');
+    var w = probe.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    var h = probe.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    var ctx = probe.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    var px = ctx.getImageData(0, 0, w, h).data;
+    var left = w, right = -1, top = h, bottom = -1;
+    var solid = 0, weight = 0, light = 0, low = 255, high = 0;
+    for (var y = 0, i = 0; y < h; y++) {
+      for (var x = 0; x < w; x++, i += 4) {
+        var alpha = px[i + 3];
+        if (alpha < 16) continue; // 排除透明區幾乎看不見的雜點
+        left = Math.min(left, x); right = Math.max(right, x);
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+        var luma = 0.2126 * px[i] + 0.7152 * px[i+1] + 0.0722 * px[i+2];
+        light += luma * alpha;
+        weight += alpha;
+        if (alpha >= 240) {
+          solid++;
+          low = Math.min(low, luma);
+          high = Math.max(high, luma);
+        }
+      }
+    }
+    if (!weight) throw new Error('Empty logo');
+    var width = right - left + 1, height = bottom - top + 1;
+
+    // 有底色的矩形或圓角圖示放滿，從四條邊的中段找底色，避開透明圓角。
+    // 單色圖案即使接近矩形也要保留對比，否則會和自己延伸出的背景融在一起。
+    var full = solid === w * h || (solid >= width * height * 0.88 && high - low > 12);
+    var color = /^#[0-9a-f]{6}$/i.test(bg) ? bg : '';
+    if (full && !color) {
+      var colors = new Map(), best = 0;
+      function sample(x, y) {
+        var i = 4 * (y * w + x);
+        if (px[i + 3] < 240) return;
+        var rgb = px[i] + ',' + px[i + 1] + ',' + px[i + 2];
+        var count = (colors.get(rgb) || 0) + 1;
+        colors.set(rgb, count);
+        if (count > best) {
+          best = count;
+          color = 'rgb(' + rgb + ')';
+        }
+      }
+      for (var k = 4; k <= 16; k++) {
+        var sx = left + Math.round((width - 1) * k / 20);
+        var sy = top + Math.round((height - 1) * k / 20);
+        var dx = Math.floor(width / 50), dy = Math.floor(height / 50);
+        sample(sx, top + dy); sample(sx, bottom - dy);
+        sample(left + dx, sy); sample(right - dx, sy);
+      }
+    }
+    // 去背的字、線條要落在 Android 圓形遮罩的安全區內（半徑 40%）。
+    // 用實際圖案最遠點算大小，圓形圖案不會因外框四個空角而被縮得太小。
+    var span = Math.max(width, height);
+    if (!full) {
+      var radius2 = 0, cx = (left + right) / 2, cy = (top + bottom) / 2;
+      for (var y = top; y <= bottom; y++) {
+        var dy = Math.abs(y - cy) + 0.5;
+        for (var x = left; x <= right; x++) {
+          if (px[(y * w + x) * 4 + 3] < 16) continue;
+          var dx = Math.abs(x - cx) + 0.5;
+          radius2 = Math.max(radius2, dx * dx + dy * dy);
+        }
+      }
+      span = Math.sqrt(radius2) / 0.4;
+    }
+    return {
+      image: probe, left: left, top: top, width: width, height: height,
+      background: color || (light / weight < 130 ? '#F4EFE6' : '#20353B'),
+      span: span
+    };
   }
-  function draw(img, size, edge) {
-    var c = document.createElement('canvas'); c.width = c.height = size;
-    var x = c.getContext('2d');
-    // 不透明的 logo：底色用 logo 邊緣的顏色、整張放滿（長方形的上下或左右用同色補）；透明的 logo：深色底、放大到 84%
-    x.fillStyle = edge || '#0A0A09'; x.fillRect(0, 0, size, size);
-    var box = size * (edge ? 1 : 0.84), r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
-    var w = img.naturalWidth * r, h = img.naturalHeight * r;
-    x.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+
+  function draw(box, size) {
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = box.background;
+    ctx.fillRect(0, 0, size, size);
+    ctx.imageSmoothingQuality = 'high';
+    var scale = size / box.span;
+    var w = box.width * scale, h = box.height * scale;
+    ctx.drawImage(box.image, box.left, box.top, box.width, box.height,
+                  (size - w) / 2, (size - h) / 2, w, h);
     return c.toDataURL('image/png');
   }
-  function setManifest(name, icons) {
-    var done = function (base) {
-      var m = Object.assign({}, base || {});
-      m.name = name || m.name; m.short_name = name || m.short_name;
-      m.start_url = abs(m.start_url || '.'); m.scope = abs(m.scope || '.');
-      if (icons) m.icons = icons;
-      else if (m.icons) m.icons = m.icons.map(function (i) { return Object.assign({}, i, { src: abs(i.src) }); });
-      var blob = new Blob([JSON.stringify(m)], { type: 'application/manifest+json' });
-      link('manifest').href = URL.createObjectURL(blob);
-    };
-    if (baseManifest) return done(baseManifest);
-    fetch(orig.manifest).then(function (r) { return r.json(); }).then(function (j) { baseManifest = j; done(j); }).catch(function () { done(null); });
+  function loadLogo(url) {
+    return new Promise(function (resolve, reject) {
+      if (!url) return reject(new Error('Missing logo'));
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      var timer = setTimeout(function () { reject(new Error('Logo timeout')); }, 10000);
+      img.onload = function () { clearTimeout(timer); resolve(img); };
+      img.onerror = function () { clearTimeout(timer); reject(new Error('Cannot load logo')); };
+      img.src = url;
+    });
   }
-  window.ycSetHomeIcon = function (name, logoUrl) {
+  // 預覽只回傳 PNG，不換頁面上的名稱、圖示或安裝清單。
+  window.ycPreviewHomeIcon = async function (logoUrl, bg) {
+    return draw(layout(await loadLogo(logoUrl), bg), 512);
+  };
+  window.ycHomeIconData = function () { return link('apple-touch-icon').href; };
+
+  var manifestUrl = null;
+  function resetIcons() {
+    // 安裝提示可能仍指向前一份清單；等瀏覽器依新清單再次提供，期間由選單安裝。
+    window.ycInstallEvt = null;
+    link('apple-touch-icon').href = orig.touch;
+    link('icon').href = orig.icon;
+    link('manifest').href = orig.manifest;
+    if (manifestUrl) URL.revokeObjectURL(manifestUrl);
+    manifestUrl = null;
+  }
+  // iOS 加到主畫面可能直接使用目前網址，只換店家參數，保留頁面路徑、其他參數及錨點。
+  function updateHomeStore(storeId) {
+    try {
+      var u = new URL(window.location.href);
+      if (!storeId && !u.searchParams.has('homeStore')) return;
+      if (storeId) u.searchParams.set('homeStore', storeId);
+      else u.searchParams.delete('homeStore');
+      if (u.href !== window.location.href) window.history.replaceState(window.history.state, '', u.href);
+    } catch (e) { /* 嵌入頁面禁止修改網址時，仍更新圖示和安裝清單 */ }
+  }
+  async function readManifest() {
+    var timeout;
+    try {
+      return await Promise.race([
+        fetch(orig.manifest).then(function (r) { return r.json(); }),
+        new Promise(function (_, reject) { timeout = setTimeout(reject, 5000); })
+      ]);
+    } finally { clearTimeout(timeout); }
+  }
+  async function setManifest(my, name, icons, storeId) {
+    if (!baseManifest) baseManifest = readManifest().catch(function () {
+      baseManifest = null;
+      // 暫時讀不到清單時，沒有自訂圖示的店也要有完整的安裝資訊。
+      return { display: 'standalone', icons: [
+        { src: 'icons/Icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'icons/Icon-512.png', sizes: '512x512', type: 'image/png' }
+      ] };
+    });
+    var m = Object.assign({}, await baseManifest);
+    if (my !== gen) return; // 等待原始清單時可能已切店或登出
+    m.name = m.short_name = name;
+    m.start_url = abs(m.start_url || '.'); m.scope = abs(m.scope || '.');
+    if (storeId) {
+      // 安裝網址只帶店家 ID，不能把邀請碼或登入回傳資料記進桌面捷徑。
+      var start = new URL(m.start_url);
+      start.search = start.hash = '';
+      start.searchParams.set('homeStore', storeId);
+      m.id = start.href;
+      if (window.location && new URL(window.location.href).searchParams.get('auto') === '1') {
+        start.searchParams.set('auto', '1'); // 示範版自動登入
+      }
+      m.start_url = start.href;
+    }
+    if (icons) m.icons = icons;
+    else if (m.icons) m.icons = m.icons.map(function (i) { return Object.assign({}, i, { src: abs(i.src) }); });
+    var blob = new Blob([JSON.stringify(m)], { type: 'application/manifest+json' });
+    manifestUrl = URL.createObjectURL(blob);
+    link('manifest').href = manifestUrl;
+  }
+  window.ycSetHomeIcon = async function (name, logoUrl, bg, storeId) {
     try {
       remember();
       var my = ++gen;
       name = (name || '').trim();
+      storeId = name ? (storeId || '').trim() : '';
+      updateHomeStore(storeId);
+      resetIcons(); // 先清掉上家店的圖，避免新店名配到舊圖示
       document.title = name || orig.title;
       meta('apple-mobile-web-app-title').content = name || orig.appTitle;
-      if (!name) {
-        link('apple-touch-icon').href = orig.touch; link('icon').href = orig.icon; link('manifest').href = orig.manifest;
-        return;
-      }
-      var fallback = function () {
-        if (my !== gen) return;
-        link('apple-touch-icon').href = orig.touch; link('icon').href = orig.icon;
-        setManifest(name, null);
-      };
-      if (!logoUrl) return fallback();
-      var img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = function () {
-        if (my !== gen) return;
+      if (!name) return false;
+      var icons = null;
+      if (logoUrl) {
         try {
-          var edge = edgeColor(img);
-          var t180 = draw(img, 180, edge), t192 = draw(img, 192, edge), t512 = draw(img, 512, edge);
-          link('apple-touch-icon').href = t180; link('icon').href = t192;
-          setManifest(name, [{ src: t192, sizes: '192x192', type: 'image/png' }, { src: t512, sizes: '512x512', type: 'image/png' }]);
-        } catch (e) { fallback(); }
-      };
-      img.onerror = fallback;
-      img.src = logoUrl;
-    } catch (e) {}
+          var img = await loadLogo(logoUrl);
+          if (my !== gen) return false;
+          var box = layout(img, bg);
+          var t180 = draw(box, 180), t192 = draw(box, 192), t512 = draw(box, 512);
+          link('apple-touch-icon').href = t180;
+          link('icon').href = t192;
+          icons = [
+            { src: t192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: t512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ];
+        } catch (e) { /* 圖片讀不到或整張透明，保留預設圖示與目前的店名 */ }
+      }
+      if (my !== gen) return false;
+      await setManifest(my, name, icons, storeId);
+      // 未上傳 Logo 時，用預設圖示完成店名和網址設定也算成功。
+      return my === gen && (!logoUrl || icons !== null);
+    } catch (e) { return false; }
   };
 })();
 </script>"""

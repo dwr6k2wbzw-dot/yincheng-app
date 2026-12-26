@@ -39,6 +39,9 @@ void main() {
     test('每日：手記退款＋點單跨日退款都從那天扣', () {
       final d = dailyFromRow({'biz_date': '2026-11-03', 'revenue': 3000, 'guests': 5, 'refund': 200, 'pos_refund': 60});
       expect(d.revenue, 2740);
+      final e = RevenueEntry(bizDate: d.date, cash: 2000, creditCard: 1000, refund: 200, posRefund: 60);
+      expect(e.received, 3000);
+      expect(e.netReceived, d.revenue);
     });
     test('讀資料列：兩種退款分開、合計', () {
       final e = RevenueEntry.fromRow({
@@ -51,6 +54,7 @@ void main() {
         'pos_refund': 60,
       });
       expect((e.refund, e.posRefund, e.refundTotal), (300.0, 60.0, 360.0));
+      expect(e.netReceived, -360, reason: '只有退款的日子也要扣');
       // App 只送手記的，點單那一格不送（資料庫也擋）
       expect(e.gapValues().containsKey('pos_refund'), isFalse);
       expect(e.gapValues()['refund'], 300);

@@ -29,13 +29,16 @@ class OnboardingStatus {
     staffing: j['staffing'] == true,
   );
 
+  /// 建店時可能已有圖片或介紹，設好訂位網址與時段後，訂位頁才可使用。
+  bool get pageReady => booking && page;
+
   /// 精靈要做的三件事（排班人力在班表頁設，只當參考、不算在「還沒完成」）
-  int get done => [booking, page, members].where((x) => x).length;
+  int get done => taskDone.where((x) => x).length;
   static const total = 3;
   bool get complete => done == total;
 
   /// 三件事各自做完了沒（順序同 [onboardingTasks]）
-  List<bool> get taskDone => [booking, page, members];
+  List<bool> get taskDone => [booking, pageReady, members];
 
   /// 老闆說「沒有 logo，先用店名就好」：訂位頁這一項算做完（修改清單 #28，記在這支手機）
   OnboardingStatus withPageDone() =>

@@ -3,6 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/home_icon_settings.dart';
+import '../screens/home_icon_screen.dart';
+import '../services/home_icon.dart';
 import '../services/install_app.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -60,6 +63,37 @@ class _InstallSheetState extends State<InstallSheet> {
   bool _busy = false;
   late InstallWay _way = widget.way;
 
+  (String, String)? _store;
+  IconResult? _icon;
+  int _request = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!AppConfig.selfSignup || _way == InstallWay.installed) return;
+    final state = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier;
+    final m = state?.current;
+    final key = m == null ? null : (m.storeId, m.storeName);
+    if (key == _store) return;
+    _store = key;
+    _icon = null;
+    _request++;
+    if (state != null && m != null) _refresh(state);
+  }
+
+  Future<void> _refresh(AppState state) async {
+    final id = ++_request;
+    final result = await syncHomeIcon(state.repo, state.current, force: true);
+    if (mounted && id == _request) {
+      setState(() {
+        _icon = result;
+        if (_way == InstallWay.prompt || _way == InstallWay.android) {
+          _way = installWay() == InstallWay.prompt ? InstallWay.prompt : InstallWay.android;
+        }
+      });
+    }
+  }
+
   Future<void> _install() async {
     setState(() => _busy = true);
     final ok = await installPrompt();
@@ -108,6 +142,10 @@ class _InstallSheetState extends State<InstallSheet> {
     final url = installPageUrl(Uri.base);
     final muted = TextStyle(color: AppColors.muted, height: 1.5);
     final ios = w == InstallWay.ios || w == InstallWay.iosOther;
+    final state = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier;
+    final m = state?.current;
+    final waiting = _store != null && _icon == null;
+    final ready = !waiting && _icon?.failed != true;
     final body = <Widget>[
       switch (w) {
         InstallWay.installed => Text('已經在手機桌面上了，之後從桌面的圖示打開就好。', style: muted),
@@ -118,22 +156,41 @@ class _InstallSheetState extends State<InstallSheet> {
         InstallWay.desktop => Text('用手機打開這個網址，就能加到手機桌面。', style: muted),
         _ => Text('像一般 App 一樣從桌面點開，全螢幕、不用再找網址。', style: muted),
       },
-      if (homeIconNote(context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier?.current?.storeName,
-              saas: AppConfig.selfSignup) case final note?
-          when w != InstallWay.installed) ...[
+      if (waiting) ...[
+        const SizedBox(height: 12),
+        const LinearProgressIndicator(),
+        const Text('正在讀取店名和桌面圖示…'),
+      ] else if (_store != null && state != null && m != null && _icon != null) ...[
         const SizedBox(height: 8),
-        Text(note, key: const Key('install-home-icon-note'), style: muted.copyWith(fontSize: 13)),
+        if (_icon!.image != null)
+          Align(alignment: Alignment.centerLeft, child: ClipRRect(borderRadius: BorderRadius.circular(14),
+            child: Image.memory(_icon!.image!, width: 64, height: 64))),
+        Text(homeIconNote(m.storeName, saas: true, hasLogo: _icon!.image != null, failed: _icon!.failed) ?? '',
+            key: const Key('install-home-icon-note'), style: muted.copyWith(fontSize: 13)),
+        if (_icon!.failed) TextButton(onPressed: () {
+          setState(() => _icon = null);
+          _refresh(state);
+        }, child: const Text('重新讀取')),
+        if (mayEditHomeIcon(m)) TextButton(
+          onPressed: () async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HomeIconScreen(membership: m)));
+            if (!mounted || state.current == null) return;
+            setState(() => _icon = null);
+            _refresh(state);
+          },
+          child: const Text('設定桌面圖示'),
+        ),
       ],
       const SizedBox(height: 16),
-      if (w == InstallWay.prompt)
+      if (ready && w == InstallWay.prompt)
         FilledButton.icon(
           key: const Key('install-now'),
           onPressed: _busy ? null : _install,
           icon: const Icon(Icons.add_to_home_screen),
           label: const Text('安裝到手機桌面'),
         ),
-      if (installSteps(w).isNotEmpty) _steps(installSteps(w)),
-      if (ios)
+      if (ready && installSteps(w).isNotEmpty) _steps(installSteps(w)),
+      if (ready && ios)
         Text('從桌面打開的第一次要再登入一次（iPhone 的規定），之後就會記得。',
             style: muted.copyWith(fontSize: 13)),
       if (w == InstallWay.line) ...[
