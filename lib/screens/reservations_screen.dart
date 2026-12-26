@@ -39,6 +39,13 @@ import 'store_hours_screen.dart';
 import '../widgets/read_only.dart';
 import '../widgets/settings_path.dart';
 
+/// 訂位頁停在別天，這麼久沒有人碰就自己回到今天（老闆 2026-12-26）
+const reservationsIdleBack = Duration(minutes: 10);
+
+/// 算「多久沒有人碰」用的時鐘；測試換掉它就不用真的等
+@visibleForTesting
+DateTime Function() reservationsIdleClock = DateTime.now;
+
 /// 訂位管理（0050，老闆 2026-10-14）：老闆、店長、正職。客人在公開訂位頁訂位，這裡看清單、標到店／未到／取消、新增電話訂位。
 class ReservationsScreen extends StatefulWidget {
   const ReservationsScreen({super.key, required this.membership, this.initialDay, this.embedded = false, this.labeled = AppConfig.selfSignup});
@@ -99,6 +106,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   void initState() {
     super.initState();
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_backIfIdle()) return;
       if (mounted && _useList && _day == _today()) setState(() {});
     });
     settingsChanged.addListener(_onSettingsChanged);
@@ -132,7 +140,37 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     if (!mounted || !_started || !widget.embedded || shownTab.value != '訂位') return;
     final stale = _staleFromBell;
     _staleFromBell = false;
+    if (_backIfIdle()) return; // 已經重讀了
+    _touch();
     refreshNow(stale ? Duration.zero : const Duration(seconds: 5));
+  }
+
+  // 停在別天沒有人碰，自己回到今天（老闆 2026-12-26：小城外的平板停在前一天，新訂位記錯天、當天的客人也沒按到入座）。
+  // 切到別的分頁、鎖著手機的時候不動，切回來那一下才看離開了多久。
+  DateTime _touchedAt = reservationsIdleClock();
+  void _touch() => _touchedAt = reservationsIdleClock();
+
+  /// 該回今天就回今天（順便重讀）並回 true
+  bool _backIfIdle() {
+    if (!mounted || !_started || _tabHidden) return false;
+    // 上面開著別的頁面、對話框＝有人在做事（填訂位資料時不會碰到這一頁），關掉才開始算
+    if (ModalRoute.of(context)?.isCurrent == false) _touch();
+    checkBizDay(); // 本來就停在今天、只是過了換日的，安靜換過去就好
+    if (_day == _today() || reservationsIdleClock().difference(_touchedAt) < reservationsIdleBack) return false;
+    final was = _day;
+    _touch();
+    _shiftDay(0);
+    showMessage(context, '原本停在 ${dateText(was)}，${reservationsIdleBack.inMinutes} 分鐘沒有人碰，已回到今天');
+    return true;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_tabHidden) {
+      if (_backIfIdle()) return; // 已經重讀了
+      _touch();
+    }
+    super.didChangeAppLifecycleState(state);
   }
 
   /// 通知鈴鐺讀到新的訂位、取消：馬上重讀（看不到的時候等切回來再讀）
@@ -306,7 +344,16 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
+  Widget build(BuildContext context) => Listener(
+        // 碰一下、滑鼠動一下都算有人在用（_backIfIdle）
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _touch(),
+        onPointerHover: (_) => _touch(),
+        onPointerSignal: (_) => _touch(),
+        child: _page(),
+      );
+
+  Widget _page() => FutureBuilder(
         future: _future,
         builder: (context, snap) {
           final settings = snap.data?.$1;
