@@ -1,5 +1,6 @@
 // 第 6 批之 4「點單」的畫面（ops 0368；老闆 2026-12-24 選「點單（公版）」）：分開付、先放著、菜單沒有的東西、只退一樣改拿現金、
 // 改時間稱呼、交班點錢和打烊點現金（找零金自動扣）、銷售分析往前看、照另一家店的菜單；資料庫還沒更新時這些都不放出來。
+// 最後帶進 pos_table_bill_browser.dart：桌況、同一桌一起收、分開付一個一個收（ops 0375）。
 // 要用瀏覽器、公版的建置參數跑：
 //   flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/pos_money_saas_screen_test.dart
 @TestOn('browser')
@@ -19,6 +20,8 @@ import 'package:yincheng_ops/screens/pos_sales_screen.dart';
 import 'package:yincheng_ops/screens/pos_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
+import 'pos_table_bill_browser.dart';
+
 const _store = 'demo-new';
 
 /// 一家剛開好、套了手搖飲範本的飲料店；登入的人照 [role]。[old]＝資料庫還沒 0368；[second]＝同一個老闆還有第二家
@@ -26,6 +29,21 @@ class _Repo extends DemoRepository {
   _Repo(this.role, {this.old = false, this.second = false});
   final Role role;
   final bool old, second;
+
+  /// 資料庫還沒 0375（不能一個一個收）
+  bool noTakes = false;
+  List<PosOrder> _was(List<PosOrder> list) => !noTakes
+      ? list
+      : [
+          for (final o in list)
+            PosOrder(
+                id: o.id, bizDate: o.bizDate, paidBizDate: o.paidBizDate, paidAt: o.paidAt, number: o.number, status: o.status, makeStatus: o.makeStatus,
+                payStatus: o.payStatus, payMethod: o.payMethod, total: o.total, createdAt: o.createdAt, lines: o.lines, updatedAt: o.updatedAt, pays: o.pays)
+        ];
+  @override
+  Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async => _was(await super.posOrders(storeId, bizToday));
+  @override
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async => _was(await super.posOrdersChanged(storeId, since));
 
   @override
   Future<PosMenu> posMenu(String storeId) async {
@@ -130,13 +148,13 @@ Future<void> _inRow(WidgetTester tester, String row, String key, [int times = 3]
   await _tap(tester, f, times);
 }
 
-/// 點一杯中杯、半糖少冰（購物車是空的時候）
-Future<void> _addCup(WidgetTester tester, PosMenu m, String name) async {
+/// 點一杯中杯、半糖少冰；[at]＝購物車的第幾行（空的是 0）
+Future<void> _addCup(WidgetTester tester, PosMenu m, String name, {int at = 0}) async {
   final it = _item(m, name);
   await _key(tester, 'pos-item-${it.id}-${m.sizesOf(it).first.option.id}');
   for (final n in ['半糖', '少冰']) {
     final o = [for (final g in m.groups) ...g.options].firstWhere((o) => o.name == n);
-    await _key(tester, 'pos-opt-0-${o.id}');
+    await _key(tester, 'pos-opt-$at-${o.id}');
   }
 }
 
@@ -160,8 +178,32 @@ void main() {
     return;
   }
 
-  testWidgets('分開付：平分兩個人、一個現金一個行動支付；加起來不對不能收，找零只看現金那一筆', (tester) async {
+  testWidgets('櫃檯選分開付：先送出、接著一個一個收，每個人勾自己的（ops 0375）', (tester) async {
     final app = await _pump(tester);
+    await _addCup(tester, app.menu, '珍珠奶茶');
+    await _addCup(tester, app.menu, '紅茶', at: 1);
+    await _inRow(tester, 'pos-pay-row', 'pos-pick-split');
+    expect(find.text(r'送出，一個一個收 $80'), findsOneWidget);
+    await _key(tester, 'pos-checkout', 6);
+    final o = (await _orders(tester, app)).single;
+    expect(o.isUnpaid, isTrue, reason: '單子先送出去做，錢還沒收');
+    await _key(tester, 'pos-collect-${o.lines.firstWhere((l) => l.name == '紅茶').id}');
+    await _key(tester, 'pos-pay-mobile');
+    await _key(tester, 'pos-collect-go', 4);
+    await _key(tester, 'pos-collect-all');
+    await _key(tester, 'pos-collect-go', 5);
+    final done = (await _orders(tester, app)).single;
+    expect((done.isPaid, done.total), (true, 80));
+    expect([for (final p in done.pays) '${p.method} ${p.amount}'], unorderedEquals(['mobile 30', 'cash 50']));
+    expect(_total(tester), r'$0');
+    await _end(tester);
+  });
+
+  testWidgets('資料庫還沒 0375：分開付照舊先分好再送；加起來不對不能收，找零只看現金那一筆', (tester) async {
+    final app = await _pump(tester, before: (repo, menu) async {
+      repo.noTakes = true;
+      await repo.posCheckout(_store, clientKey: 'k', dine: 'out', pay: 'cash', lines: [_cup(menu, '紅茶')]);
+    });
     await _addCup(tester, app.menu, '珍珠奶茶');
     expect(_total(tester), r'$50');
     await _inRow(tester, 'pos-pay-row', 'pos-pick-split');
@@ -178,7 +220,7 @@ void main() {
     await _key(tester, 'pos-split-given-100');
     expect(find.text(r'找 $75'), findsOneWidget);
     await _key(tester, 'pos-split-go', 5);
-    final o = (await _orders(tester, app)).single;
+    final o = (await _orders(tester, app)).firstWhere((o) => o.number == 2);
     expect((o.isPaid, o.total), (true, 50));
     expect([for (final p in o.pays) '${p.method} ${p.amount}'], ['cash 25', 'mobile 25']);
     expect(_total(tester), r'$0', reason: '收好了，換下一位');
@@ -355,4 +397,6 @@ void main() {
     expect(find.byKey(const Key('pos-cancel-go')), findsOneWidget);
     await _end(tester);
   });
+
+  group('桌子、一起收（ops 0375）', tableBillScreens);
 }

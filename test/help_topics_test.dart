@@ -60,7 +60,7 @@ void main() {
       expect(helpShows(t, pos: false), isFalse, reason: t);
     }
     final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
-    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 30, reason: '點單的說明有幾篇，名單就要幾個');
+    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 32, reason: '點單的說明有幾篇，名單就要幾個');
     expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 14);
   });
 
@@ -77,6 +77,7 @@ void main() {
         if (pos) ...[
           ('拆帳', '一張單可以分開付嗎？'), ('交班', '早班、晚班怎麼各自點錢？'), ('換桌', '客人改時間來拿、換桌，怎麼改？'),
           ('掛單', '客人還在想，可以先幫下一位點嗎？'), ('外送費', '菜單上沒有的東西，怎麼點？'), ('第二家店', '開第二家店，菜單要重打一次嗎？'),
+          ('桌況', '哪一桌還沒收錢，在哪裡看？'), ('併單', '哪一桌還沒收錢，在哪裡看？'), ('拍菜單', '菜單可以用拍的嗎？'),
         ], ('權限', '不想讓某個人看到營收，權限怎麼設？'), ('解約', '不想用了，怎麼解約？'),
         ('頂讓', '怎麼加一位老闆？店頂讓給別人怎麼辦？'), ('合夥', '怎麼加一位老闆？店頂讓給別人怎麼辦？'), ('店型', '店的類型選錯了，可以改嗎？'),
       ]) {

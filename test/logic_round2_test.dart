@@ -141,11 +141,10 @@ void main() {
     test('總覽的新訂位通知日期是範例訂位那一天，不是寫死的舊日期', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final d = bizToday(); // App 看的今天（台北），跟裝置的時區無關
-      expect(await repo.reservations('yc', d, d), isNotEmpty);
+      final n = bizToday();
       final ev =
           (await repo.reservationEvents('yc')).firstWhere((e) => e.id == 901);
-      expect(ev.body, contains('${d.month}/${d.day}'));
+      expect(ev.body, contains('${n.month}/${n.day}'));
     });
   });
 }

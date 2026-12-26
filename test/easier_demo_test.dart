@@ -268,8 +268,7 @@ void main() {
     test('找客人：姓名中間有沒有空白都找得到；電話打幾個數字就好（B-23）', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      // 示範的訂位照手機的時間擺：手機時區不在台灣時會差一天，前後都看
-      final all = await repo.reservations('yc', bizToday().subtract(const Duration(days: 1)), bizToday().add(const Duration(days: 6)));
+      final all = await repo.reservations('yc', bizToday(), bizToday().add(const Duration(days: 6)));
       final r = all.firstWhere((x) => x.name.replaceAll(' ', '').length >= 3 && x.phone.replaceAll(RegExp(r'\D'), '').length >= 8);
       final bare = r.name.replaceAll(' ', '');
       for (final q in [bare, '${bare[0]} ${bare.substring(1)}', bare[0]]) {
