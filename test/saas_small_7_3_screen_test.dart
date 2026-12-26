@@ -10,6 +10,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -207,10 +208,17 @@ void main() {
         globalContext[e.key] = e.value;
         addTearDown(() { globalContext[e.key] = old; });
       }
-      final state = await _pump(tester, repo, (m) => StoreInfoScreen(membership: m), kind: 'other');
+      final state = await _pump(tester, repo, (m) => StoreInfoScreen(membership: m),
+          kind: 'other', size: const Size(360, 800));
       expect(state.isPosMode(_store), isTrue);
       await _key(tester, 'store-home-icon');
       expect(find.textContaining('尚未上傳 Logo'), findsOneWidget);
+      for (final notice in ['公開瀏覽', '重新加一次']) {
+        final text = find.textContaining(notice);
+        expect(text, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        expect(paragraph.didExceedMaxLines, isFalse, reason: '手機上應能完整讀到「$notice」的提示');
+      }
       await _key(tester, 'home-icon-pick');
       await _tap(tester, find.text('米色'));
       expect(find.byKey(const Key('home-icon-preview')), findsOneWidget);

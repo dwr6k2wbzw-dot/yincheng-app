@@ -171,6 +171,14 @@ class _HomeIconScreenState extends State<HomeIconScreen> {
     }
   }
 
+  // 這些提示沒有展開按鈕，窄螢幕也要能看完。
+  Widget _notice(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+        child: Text(text,
+            style: TextStyle(
+                color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
+      );
+
   @override
   Widget build(BuildContext context) {
     final m = widget.membership;
@@ -273,11 +281,10 @@ class _HomeIconScreenState extends State<HomeIconScreen> {
                         ]),
                       ],
                       const SizedBox(height: 8),
-                      const InfoLine(
-                          text: '會自動去掉透明留白。請用正方形圖，把文字留在中間。上傳的圖可透過網址公開瀏覽。'),
+                      _notice('上傳的圖可透過網址公開瀏覽。請用正方形圖，把文字留在中間。系統會自動去掉透明留白。'),
                     ] else if (_saved!.available == false)
-                      const InfoLine(text: '目前沿用訂位頁 Logo，暫時無法另存桌面圖示。'),
-                    const InfoLine(text: '不同手機會顯示圓形或圓角。已加過的圖示，改名或換圖後請刪掉重新加一次。'),
+                      _notice('目前沿用訂位頁 Logo，暫時無法另存桌面圖示。'),
+                    _notice('改名或換圖後，請刪掉桌面上的舊圖示，再重新加一次。不同手機會顯示圓形或圓角。'),
                   ],
                   if (_error != null) ...[
                     Text(_error!, style: TextStyle(color: AppColors.bad)),
