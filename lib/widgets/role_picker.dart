@@ -62,10 +62,14 @@ class RolePick {
     role = _from = old.role;
     custom = old.label != null;
     final d = draft?.defaultOf(old.role);
-    if (custom) label.text = old.label!;
-    if (d == null) return;
-    final state = {...d.builtin, ...old.perms};
-    custom ? _customState = state : draft!.reset(old.role, state);
+    // 自訂的那張自己帶著開關：讀不到這家店的預設也照它，不會退回兼職的預設多給他（Codex #558）
+    final state = {...(d?.builtin ?? permsState(old.role, const {})), ...old.perms};
+    if (custom) {
+      label.text = old.label!;
+      _customState = state;
+    } else if (d != null) {
+      draft!.reset(old.role, state);
+    }
   }
 
   Future<void> load(Repository repo, String storeId) async {

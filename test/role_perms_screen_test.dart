@@ -590,6 +590,30 @@ void main() {
       expect(find.widgetWithText(TextField, '外場'), findsOneWidget);
       expect(_sw(tester, 'schedule').value, isTrue);
     });
+
+    testWidgets('自訂身分重新邀請，預設讀不到、或資料庫還沒更新：照原本那張的開關，不會退回兼職的預設多給他（Codex #558）', (tester) async {
+      for (final old in [true, false]) {
+        final repo = _Repo();
+        late ShiftPerson p;
+        late Perms was;
+        await tester.runAsync(() async {
+          await repo.signIn('owner@x', 'x');
+          p = (await repo.shiftMonth('yc', DateTime.now())).people.firstWhere((p) => p.userId == null);
+          final base = (await repo.roleDefaults('yc'))!.firstWhere((d) => d.role == Role.parttime).base;
+          await repo.createCustomInvite(['yc'], p.label, '外場', was = {...base, 'reservations': false, 'stock': false}, mode: 'person', personId: p.id);
+        });
+        old ? repo.old = true : repo.fail = true;
+        repo.custom.clear();
+        await _pump(tester, repo, StaffScreen(key: UniqueKey(), membership: _me(Role.owner)), size: const Size(1200, 3400));
+        await _tap(tester, _k('staff-person-${p.id}'));
+        await _tap(tester, _k('staff-sheet-invite'));
+        expect(_sw(tester, 'reservations').value, isFalse, reason: 'old=$old');
+        expect(_sw(tester, 'stock').value, isFalse, reason: 'old=$old');
+        await _tap(tester, find.text('產生邀請碼'), 12);
+        expect(repo.custom.single, was, reason: 'old=$old');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   group('看不到員工資料的人：班表、打卡那幾頁沒有去「員工」的按鈕（原本點了是錯誤訊息；GPT 複驗 RP26B）', () {
