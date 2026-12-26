@@ -591,6 +591,33 @@ void main() {
       expect(_sw(tester, 'schedule').value, isTrue);
     });
 
+    testWidgets('一般身分重新邀請，權限讀不到：先擋下來、請他重試，不會照現在的預設多給他（Codex #558）', (tester) async {
+      final repo = _Repo();
+      late ShiftPerson p;
+      await tester.runAsync(() async {
+        await repo.signIn('owner@x', 'x');
+        p = (await repo.shiftMonth('yc', DateTime.now())).people.firstWhere((p) => p.userId == null);
+        final base = (await repo.roleDefaults('yc'))!.firstWhere((d) => d.role == Role.staff).base;
+        await repo.createStaffInvite(['yc'], Role.staff, p.label, mode: 'person', personId: p.id, perms: {...base, 'stock': false});
+      });
+      repo.invited.clear();
+      repo.fail = true;
+      await _pump(tester, repo, StaffScreen(membership: _me(Role.owner)), size: const Size(1200, 3400));
+      await _tap(tester, _k('staff-person-${p.id}'));
+      await _tap(tester, _k('staff-sheet-invite'));
+      Finder go() => find.widgetWithText(FilledButton, '產生邀請碼');
+      expect(find.textContaining('之前那張邀請的權限讀不到'), findsOneWidget);
+      expect(tester.widget<FilledButton>(go()).onPressed, isNull);
+      await _tap(tester, _k('invite-role-manager'));
+      expect(tester.widget<FilledButton>(go()).onPressed, isNotNull, reason: '換成別的身分就是照預設，不用等');
+      await _tap(tester, _k('invite-role-staff'));
+      repo.fail = false;
+      await _tap(tester, _k('role-perm-retry'), 12);
+      expect(_sw(tester, 'stock').value, isFalse, reason: '重試好了：照原本那張');
+      await _tap(tester, go(), 12);
+      expect(repo.invited.single.$4!['stock'], isFalse);
+    });
+
     testWidgets('自訂身分重新邀請，預設讀不到、或資料庫還沒更新：照原本那張的開關，不會退回兼職的預設多給他（Codex #558）', (tester) async {
       for (final old in [true, false]) {
         final repo = _Repo();

@@ -34,6 +34,10 @@ class RolePick {
   /// 讀不到開關時，公版邀請店長照舊問看不看得到大家的薪水，沒選就是看不到（測試報告 A-05）
   bool payroll = false;
 
+  /// 從之前那張邀請開始、身分沒換，但開關讀不到：不知道他原本看得到什麼，重試好了才能送，
+  /// 不然會照現在的預設、可能多給他（Codex #558）
+  bool get needRetry => !custom && draft == null && error != null && _from == role;
+
   Perms get customBase => draft?.defaultOf(Role.parttime)?.base ?? permsState(Role.parttime, const {});
   Perms get customState => _customState ?? customBase;
   bool get touched => custom || (draft?.touched ?? false);
@@ -202,7 +206,10 @@ class RolePicker extends StatelessWidget {
           padding: const EdgeInsets.only(top: 8),
           child: Row(children: [
             Expanded(
-              child: Text('權限開關讀不到（${friendlyError(pick.error!)}）。照樣可以新增，先照預設，之後點他的名字再調。',
+              child: Text(
+                  pick.needRetry
+                      ? '之前那張邀請的權限讀不到（${friendlyError(pick.error!)}）。先重試，才不會多給他。'
+                      : '權限開關讀不到（${friendlyError(pick.error!)}）。照樣可以新增，先照預設，之後點他的名字再調。',
                   style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.4)),
             ),
             TextButton(key: const Key('role-perm-retry'), onPressed: onRetry, child: const Text('重試')),

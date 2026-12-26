@@ -296,7 +296,7 @@ class _InviteScreenState extends State<InviteScreen> {
             if (mounted) setState(() {});
           },
           primary: FilledButton(
-            onPressed: _busy ? null : _create,
+            onPressed: _busy || (_owner && !_manyStores && _pick.needRetry) ? null : _create,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
             child: _busy
                 ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
