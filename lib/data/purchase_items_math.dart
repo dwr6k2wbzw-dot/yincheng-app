@@ -44,7 +44,15 @@ bool isDiffLine(String name) => name == diffItemName;
 /// 已存的明細讀回來時，把「其他差額」那一行拿掉（存檔時重新算）
 List<PurchaseItem> withoutDiffLine(List<PurchaseItem> items) => [for (final it in items) if (!isDiffLine(it.name)) it];
 
-String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s\-_.·・()（）/]'), '');
+final _marks = RegExp(r'[\s\-_.·・()（）/]+'), _digit = RegExp(r'\d');
+/// 兩個數字中間的符號要留著：拿掉的話「沙拉油 1.8L」跟「沙拉油 18L」是同一個鍵，會混成一項
+String _norm(String name, {bool numbers = true}) {
+  final s = name.toLowerCase();
+  return s.replaceAllMapped(_marks, (m) {
+    final between = numbers && m.start > 0 && m.end < s.length && _digit.hasMatch(s[m.start - 1]) && _digit.hasMatch(s[m.end]);
+    return !between ? '' : m[0]!.contains('.') ? '.' : '-';
+  });
+}
 
 // ---------------- 進貨報價（老闆 2026-11-13：本月進貨總表改成進貨報價）----------------
 // 每個品項最近一次的進貨單價，分酒類、餐食（雜項不列）。資料來自進貨的品項明細；
@@ -52,6 +60,14 @@ String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s\-_.·・()（�
 
 /// 報價的品項鍵：品名（去空白、符號、不分大小寫）＋單位。手動修改也用這個鍵對回去。
 String quoteKey(String name, String? unit) => '${_norm(name)}|${(unit ?? '').trim()}';
+/// 2026-12-27 以前存的鍵沒有留數字中間的符號
+String _oldKey(String name, String? unit) => '${_norm(name, numbers: false)}|${(unit ?? '').trim()}';
+
+/// 進貨的這一行在報價表的哪一項
+ItemQuote? quoteOf(Iterable<ItemQuote> quotes, QuoteLine line) {
+  ItemQuote? at(String key) => quotes.where((q) => q.keys.contains(key)).firstOrNull;
+  return at(quoteKey(line.name, line.unit)) ?? at(_oldKey(line.name, line.unit));
+}
 
 /// 進貨品項明細的一行（帶上那筆進貨的日期、廠商、類別）
 class QuoteLine {
@@ -219,13 +235,20 @@ class _Reading {
 List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits, String? Function(String code) groupOf,
     {DateTime? askSince, bool Function(String? vendor)? skipVendor, String Function(String? vendor)? vendorOf}) {
   final editOf = {for (final e in edits) e.key: e};
+  final taken = {for (final l in lines) quoteKey(l.name, l.unit)};
+  // 以前用舊的鍵存過修改的照舊用那個鍵，除非那個鍵現在是別樣東西（1.8L 的舊鍵是 18L）
+  String keyOf(QuoteLine l) {
+    final key = quoteKey(l.name, l.unit), old = _oldKey(l.name, l.unit);
+    return old == key || editOf.containsKey(key) || !editOf.containsKey(old) || taken.contains(old) ? key : old;
+  }
+
   final readings = <String, _Reading>{};
   for (final (i, l) in lines.indexed) {
     final price = l.unitPrice;
     if (isDiffLine(l.name) || l.name.trim().isEmpty || l.qty <= 0 || price == null || price <= 0) continue;
     final g = groupOf(l.categoryCode);
     if (g != 'drink' && g != 'food') continue;
-    final key = quoteKey(l.name, l.unit), ed = editOf[key];
+    final key = keyOf(l), ed = editOf[key];
     if ((ed == null || ed.hidden) && (unreadableItem(l.name) || (skipVendor?.call(l.vendor) ?? false))) continue;
     (readings[key] ??= _Reading(key, ed)).lines.add((i, l));
   }
@@ -239,9 +262,10 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
   for (final r in readings.values) {
     r.lines.sort(older);
     final vendor = vendorOf?.call(r.last.vendor) ?? r.last.vendor, renamed = r.edit?.name?.trim() ?? '';
-    ItemFace face(String name, {bool typed = false}) =>
-        ItemFace(name, unit: r.edit?.unit ?? r.last.unit, vendor: vendor, price: round2(r.last.unitPrice!), typed: typed);
-    r.faces = [face(r.last.name), if (renamed.isNotEmpty) face(renamed, typed: true)];
+    ItemFace face(String name, [ItemFace? slip]) =>
+        ItemFace(name, unit: r.edit?.unit ?? r.last.unit, vendor: vendor, price: round2(r.last.unitPrice!), slip: slip);
+    final slip = face(r.last.name);
+    r.faces = [slip, if (renamed.isNotEmpty) face(renamed, slip)];
   }
 
   // 按過「同一樣」的：一路找到底是哪一項；繞圈、那一項不見了就自己一項

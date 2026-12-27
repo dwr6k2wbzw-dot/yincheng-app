@@ -21,8 +21,8 @@ void main() {
   });
 
   group('兩個品名是不是同一樣', () {
-    ItemMatch m(String a, String b, {double? pa = 500, double? pb, String va = '甲酒商', String? vb, String ua = '瓶', String ub = '瓶', bool slip = false, bool typed = false}) =>
-        matchItems(ItemFace(a, unit: ua, vendor: va, price: pa, typed: typed), ItemFace(b, unit: ub, vendor: vb ?? va, price: pb ?? pa), sameSlip: slip);
+    ItemMatch m(String a, String b, {double? pa = 500, double? pb, String va = '甲酒商', String? vb, String ua = '瓶', String ub = '瓶', bool slip = false}) =>
+        matchItems(ItemFace(a, unit: ua, vendor: va, price: pa), ItemFace(b, unit: ub, vendor: vb ?? va, price: pb ?? pa), sameSlip: slip);
 
     test('讀錯字、包裝寫法、被裁掉、活動記號：同一樣', () {
       for (final (a, b) in const [
@@ -54,7 +54,6 @@ void main() {
       }
       expect(m('亨利琴酒 HENDRICKS GIN', '[B]亨利琴酒 HENDRICKS GIN', pa: 1000, pb: 900), ItemMatch.yes); // 名字一樣，漲跌一點
       expect(m('九層塔', '九層塔', ub: ''), ItemMatch.yes); // 有一張沒寫單位
-      expect(m('金巴利', '金巴利(報表) CAMPARI', typed: true), ItemMatch.yes); // 老闆自己改短的名字
     });
 
     // 老闆 2026-12-27：「Tanqueray」和「Tanqueray Ten」是不同的酒，其他類似的也不能併在一起
@@ -228,6 +227,28 @@ void main() {
       // 都一樣乾淨：常出現的，再來最近的
       expect(build([line('Zubrowka', 500, 1), line('ZUBROWKA ', 500, 2)]).single.name, 'ZUBROWKA');
     });
+    test('小數點不見就會撞在一起的：1.8L 和 18L 各自一項；以前用舊寫法記的修改照樣認得（GPT 驗收 PQ27）', () {
+      final oil = [line('沙拉油 1.8L', 150, 1), line('沙拉油 18L', 900, 2)];
+      expect({for (final q in build(oil)) q.name: q.price}, {'沙拉油 1.8L': 150, '沙拉油 18L': 900});
+      for (final (a, b) in const [('1.5L', '15L'), ('1/2 奶油', '12 奶油'), ('A 12 24', 'A 1224'), ('3/8 薯條', '3.8 薯條'), ('5-10 號', '510 號')]) {
+        expect(quoteKey(a, '瓶'), isNot(quoteKey(b, '瓶')), reason: '$a｜$b');
+      }
+      // 只差空格、符號的還是同一個
+      for (final (a, b) in const [('沙拉油 1.8L', '沙拉油1.8 L'), ('ZUBROWKA ', 'Zubrowka'), ('薯條（3/8）', '薯條 3/8'), ('St. Germain', 'ST GERMAIN')]) {
+        expect(quoteKey(a, '瓶'), quoteKey(b, '瓶'), reason: '$a｜$b');
+      }
+      // 2026-12-27 以前存的鍵沒有小數點：只有 1.8L 的時候認得，存回去也是同一列
+      const old = QuoteEdit(key: '沙拉油18l|瓶', name: '大瓶沙拉油');
+      final one = build([oil.first], const [old]).single;
+      expect([one.name, one.key, one.pending], ['大瓶沙拉油', '沙拉油18l|瓶', false]);
+      expect(one.toHide().single.key, '沙拉油18l|瓶');
+      // 兩種都有：那一列是 18L 的
+      expect({for (final q in build(oil, const [old])) q.price: q.name}, {150: '沙拉油 1.8L', 900: '大瓶沙拉油'});
+      // 剛進的那一行找得到自己是哪一項
+      expect([for (final l in oil) quoteOf(build(oil, const [old]), l)?.price], [150, 900]);
+      expect(quoteOf(build([oil.first], const [old]), oil.first)?.name, '大瓶沙拉油');
+      expect(quoteOf(build(oil), line('沒進過的', 1, 1)), isNull);
+    });
     // 「Campari」跟哪個容量都對得上：兩個容量不同的不能靠它混成一項
     test('容量、單位、一箱幾瓶不同的，不會靠中間沒寫的那個寫法併在一起', () {
       Map<String, int> sizes(List<QuoteLine> l) => {for (final q in build(l)) for (final k in q.keys) k.split('|').first: q.keys.length};
@@ -252,6 +273,10 @@ void main() {
     test('老闆改過名字的：之後讀到別的寫法照樣併進來，名字留老闆改的', () {
       final q = build([line(typo, 1000, 14), line(gin, 1000, 29)], [QuoteEdit(key: quoteKey(typo, '瓶'), name: '坦奎利 10 號')]).single;
       expect([q.name, q.price, q.date.day, q.pending], ['坦奎利 10 號', 1000, 29, false]);
+      // 名字改短了、沒寫英文：英文照原本單子上的比，粉紅的那一款不會併進來
+      final short = build([line('金巴利(餐酒) CAMPARI 12入/箱', 570, 1), line('金巴利(報表) CAMPARI 12人/箱', 570, 15), line('金巴利 CAMPARI PINK', 570, 16)],
+          [QuoteEdit(key: quoteKey('金巴利(餐酒) CAMPARI 12入/箱', '瓶'), name: '金巴利')]);
+      expect({for (final x in short) x.name: x.keys.length}, {'金巴利': 2, '金巴利 CAMPARI PINK': 1});
       // 改過的名字也拿來認：讀到的跟改過的一樣
       final r = build([line('冷凍水產', 60, 14), line('廣島生蠔', 60, 29)], [QuoteEdit(key: quoteKey('冷凍水產', '瓶'), name: '廣島生蠔')]).single;
       expect([r.name, r.date.day], ['廣島生蠔', 29]);

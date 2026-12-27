@@ -90,6 +90,83 @@ void main() {
     }
   });
 
+  // 只有列得出來的寫法差異才自動併。其他的，名字多一個字、少一個字、換一個字都不行（GPT 驗收 PQ27：葡萄柚併到葡萄、酒併到果汁、1.8L 併到 18L）
+  test('每一樣的名字多一個字、少一個字、換一個字：都不會自動併', () {
+    const words = ['Ten', 'Pink', 'Red', 'Zero', 'Light', 'Lite', 'Free', 'Reserve', 'Syrup', 'Liqueur', 'Wine', 'Beer', 'Ale', 'Rum', 'Gin', 'Vodka', 'Whisky', 'Cream', 'Juice', 'Spritz',
+      'XO', 'VS', 'PX', 'CS', 'S', 'L', 'A', 'B', 'II', 'III', 'X', 'A5', 'No.3', '0.0', '0%', '43%', '1998', '(B)', '+', 'ハイボール', '한정판'];
+    const chars = ['酒', '醋', '汁', '茶', '粉', '醬', '糖', '柚', '桃', '紅', '白', '大', '小', '無', '雙', '霜', '膏', '乾', '片', '條', 'ー', 'ん'];
+    void differ(String a, String b) {
+      for (final price in [500.0, null]) {
+        for (final unit in ['瓶', '包', '']) {
+          final m = matchItems(ItemFace(a, unit: unit, vendor: '甲酒商', price: price), ItemFace(b, unit: unit, vendor: '甲酒商', price: price));
+          if (m == ItemMatch.yes) fail('$a｜$b（$unit、$price）');
+        }
+      }
+    }
+
+    // 這幾種差別本來就算同一樣：苦艾酒／苦艾、年份的「年」、「12入」「(活動)」這種記號
+    final han = RegExp(r'^[\u4e00-\u9fff]+$'), english = RegExp(r"^[A-Za-z' ]+$");
+    for (final n in _names.where(han.hasMatch)) {
+      for (var i = 0; i <= n.length; i++) {
+        for (final c in chars) {
+          differ(n, n.replaceRange(i, i, c));
+          if (i < n.length && n[i] != c) differ(n, n.replaceRange(i, i + 1, c));
+        }
+        if (i < n.length && n.length > 1) differ(n, n.replaceRange(i, i + 1, ''));
+      }
+    }
+    for (final n in _names.where(english.hasMatch)) {
+      final w = n.split(' ');
+      for (final x in words) {
+        final more = x == '+' ? '$n+' : '$n $x';
+        differ(n, more);
+        differ('示範酒款 $n', '示範酒款 $more');
+      }
+      if (w.length > 2) {
+        for (var i = 1; i < w.length; i++) {
+          final less = [...w]..removeAt(i);
+          // 「Dry Gin」就是琴酒的一種叫法，不是另一款
+          if (!const {'The', 'de', 'La', 'Le', 'di', 'e'}.contains(w[i]) && !(w[i] == 'Dry' && w.last == 'Gin')) differ(n, less.join(' '));
+        }
+      }
+    }
+  });
+
+  test('差一點點就是另一樣東西的：同廠商、同單位、同價錢，也不自動併', () {
+    for (final (a, b) in const [
+      // GPT 驗收真的被併在一起的 14 組（2026-12-27）
+      ('沙拉油 1.8L', '沙拉油 18L'), ('紅茶 1.2L', '紅茶 12L'), ('大豆油 1.8L', '大豆油 18L'), ('MONIN Grape', 'MONIN Grapefruit'), ('MONIN Lemon', 'MONIN Lemonade'),
+      ('Fever-Tree Premium Indian Tonic Water', 'Fever-Tree Premium Indian Tonic Water Light'), ('Jack Daniels Tennessee Whiskey', 'Jack Daniels Tennessee Whiskey Honey'),
+      ('Johnnie Walker Black Label 12 Year', 'Johnnie Walker Black Label 12 Year Sherry Finish'), ('Suntory ほろよい もも', 'Suntory ほろよい ぶどう'), ('KIRIN 氷結 レモン', 'KIRIN 氷結 グレープフルーツ'),
+      ('Asahi もも', 'Asahi りんご'), ('蜂蜜檸檬', '蜂蜜檸檬酒'), ('桂花烏龍', '桂花烏龍酒'), ('白桃氣泡', '白桃氣泡酒'),
+      // 一個是酒、一個不是
+      ('莫林薄荷 MONIN MINT', '莫林薄荷酒 MONIN MINT'), ('黑醋栗', '黑醋栗酒'), ('葡萄', '葡萄酒'), ('薑汁汽水', '薑汁汽水酒'), ('荔枝 LYCHEE', '荔枝酒 LYCHEE'),
+      ('Monin Blue Curacao', 'Monin Blue Curacao Liqueur'), ('Monin Blue Curacao Syrup', 'Monin Blue Curacao'), ('Ginger Beer', 'Ginger Wine'), ('Ginger Beer', 'Ginger Ale'), ("Stone's Ginger", "Stone's Ginger Wine"),
+      ('莫林藍柑橘 MONIN BLUE CURACAO', '莫林藍柑橘 MONIN BLUE CURACAO LIQUEUR'), ('Luxardo Cherry', 'Luxardo Cherry Liqueur'), ('Coffee Liqueur', 'Coffee'), ('Bundaberg', 'Bundaberg Rum'), ("Gordon's", "Gordon's Vodka"),
+      ('海尼根 HEINEKEN', '海尼根零酒精 HEINEKEN'), ('海尼根 HEINEKEN', '海尼根 HEINEKEN 0.0'), ('無酒精啤酒', '啤酒'), ("Gordon's Alcohol Free Gin", "Gordon's Gin"),
+      // 前半段一樣
+      ('Monin Grape Syrup', 'Monin Grapefruit Syrup'), ('MONIN 莫林風味糖漿700毫升 葡萄', 'MONIN 莫林風味糖漿700毫升 葡萄柚'), ('MONIN 莫林經典風味糖漿 蘋果', 'MONIN 莫林經典風味糖漿 蘋果醋'),
+      ('法國莫林經典風味天然果露 玫瑰', '法國莫林經典風味天然果露 玫瑰果'), ('小農直送有機無毒栽培新鮮蕃茄', '小農直送有機無毒栽培新鮮蕃茄汁'), ('台灣契作非基改低溫烘焙咖啡', '台灣契作非基改低溫烘焙咖啡豆'),
+      ('MONIN 莫林風味糖漿 700ML GRAPE', 'MONIN 莫林風味糖漿 700ML GRAPEFRUIT'), ('莫林糖漿 MONIN COCO', '莫林糖漿 MONIN COCONUT'), ('莫林糖漿 MONIN COLA', '莫林糖漿 MONIN COLADA'), ('百富門 RESERVE PORT', '百富門 RESERVE PORTER'),
+      ('路易十三 LOUIS VII', '路易十三 LOUIS VIII'), ('LOUIS THE VERY OLD COGNAC XII', 'LOUIS THE VERY OLD COGNAC XIII'),
+      // 容量、編號、等級
+      ('Coke .5L', 'Coke 5L'), ('Campari 0.7L', 'Campari 0.75L'), ('苦精 118ml', '苦精 118.3ml'), ('苦精 29.5ml', '苦精 30ml'), ('可樂 1.25公升', '可樂 1.5公升'), ('Milk 7.5dl', 'Milk 75dl'),
+      ('V8', 'A8'), ('T10 琴酒', 'S10 琴酒'), ('Wagyu A5', 'Wagyu B5'), ('Aroma Bitters A1', 'Aroma Bitters B1'), ('和牛 A+', '和牛 A'), ('和牛', '和牛(B)'), ('手套 M', '手套 L'), ('可頌 3人份', '可頌 5人份'),
+      ('3M 無粉乳膠檢診手套 100入/盒 尺寸 L', '3M 無粉乳膠檢診手套 100入/盒 尺寸 M'), ('GLENALLACHIE 10 YEARS OLD PX', 'GLENALLACHIE 10 YEARS OLD'), ('GLENALLACHIE 10 YEARS OLD PX', 'GLENALLACHIE 10 YEARS OLD CS'),
+      ('格蘭艾樂奇10年單一麥芽 GLENALLACHIE PX', '格蘭艾樂奇10年單一麥芽 GLENALLACHIE'), ('可口可樂 6入', '可口可樂 24入'),
+      // 日文、韓文
+      ('ポッキー', 'プリッツ'), ('カルピス', 'カルピスソーダ'), ('참이슬', '처음처럼'), ('角瓶 ハイボール', '角瓶 ウイスキー'), ('麒麟 レモン', '麒麟 ライム'), ('咖啡豆①', '咖啡豆②'),
+      // 讀單的 AI 註記裡猜了是哪一樣
+      ('TANQUERAY（疑似 TEN）', 'TANQUERAY'), ('坦奎利琴酒（看不清楚，像是10號）', '坦奎利琴酒'), ('柳橙（模糊，疑似血橙）', '柳橙'),
+    ]) {
+      for (final price in [500.0, null]) {
+        for (final (x, y) in [(a, b), (b, a)]) {
+          expect(matchItems(face(x, price), face(y, price)), isNot(ItemMatch.yes), reason: '$x｜$y（$price）');
+        }
+      }
+    }
+  });
+
   test('報價表：一樣一項；換個寫法再進一次，還是回到自己那一項', () {
     QuoteLine line(String name, int i, int day) =>
         QuoteLine(name: name, unit: '瓶', unitPrice: 500, qty: 1, date: DateTime(2026, 11, day), at: DateTime(2026, 11, day, 8, i), vendor: '甲酒商', categoryCode: 'd');

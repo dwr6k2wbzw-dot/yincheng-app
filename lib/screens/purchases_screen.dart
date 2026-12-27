@@ -1265,13 +1265,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     } catch (_) {
       return; // 進貨已經存好了；讀不到就留在待確認
     }
-    final keys = [for (final l in mine) quoteKey(l.name, l.unit)];
-    final fresh = [for (final q in quotes) if (q.pending && keys.any(q.keys.contains)) q];
+    final at = [for (final l in mine) quoteOf(quotes, l)];
+    final fresh = {for (final q in at) if (q != null && q.pending) q}.toList();
     if (fresh.isEmpty || !mounted || !_sameSession) return;
     await showQuoteAsk(context,
         storeId: widget.membership.storeId,
         items: fresh,
-        updated: keys.where((k) => quotes.any((q) => q.listed && q.keys.contains(k))).length,
+        updated: at.where((q) => q != null && q.listed).length,
         unread: mine.where((l) => unreadableItem(l.name)).length);
   }
   // 每個月的課稅方式（照進貨日期那個月，ops 0288 費率／課稅方式照月份；Codex P2）
