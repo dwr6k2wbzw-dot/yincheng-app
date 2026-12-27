@@ -28,13 +28,6 @@ import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/format.dart';
 
 /// 公版示範店沒有缺薪率員工。僅在相關案例加入這筆測試資料，兩店版沿用原示範名單。
-/// 新同事先加進 App、這個月沒有班也還沒設薪資：預估不列他（資料庫 0172），「缺少薪資」的名單還在
-class _NotStartedRepo extends _MissingRateRepo {
-  @override
-  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async =>
-      PayrollEstimate([for (final r in (await super.payrollEstimate(storeId, month)).rows) if (r.basis != 'none') r]);
-}
-
 class _MissingRateRepo extends DemoRepository {
   static const _person = (id: 'demo-no-rate', name: '新來的（示範）', shifts: 3, hours: 24.0);
   bool _exempt = false;
@@ -78,6 +71,13 @@ class _MissingRateRepo extends DemoRepository {
         complete: report.complete, visibleTotal: report.visibleTotal, missingRate: report.missingRate + 1,
         missingNames: [...report.missingNames, _person.name]);
   }
+}
+
+/// 新同事先加進 App、這個月沒有班也還沒設薪資：預估不列他（資料庫 0172），「缺少薪資」的名單還在
+class _NotStartedRepo extends _MissingRateRepo {
+  @override
+  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async =>
+      PayrollEstimate([for (final r in (await super.payrollEstimate(storeId, month)).rows) if (r.basis != 'none') r]);
 }
 
 /// 指定月份的清單會卡住，直到測試放行
