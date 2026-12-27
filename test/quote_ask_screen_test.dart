@@ -122,6 +122,25 @@ void main() {
     expect(find.text(_syrup), findsNothing);
   });
 
+  testWidgets('改了單位、類別：併在一起的其他寫法跟著，不會又跑出一項（Codex #560）', (tester) async {
+    final (repo, m) = await _login(tester);
+    await _pump(tester, repo, m, _card(m));
+    final keys = {quoteKey("Hendrick's Gin 700ml", '瓶'), quoteKey('Hendricks Gin 700ml 12人/箱', '瓶')};
+    Future<List<ItemQuote>> gins() async => [for (final q in await _quotes(tester, repo, m)) if (q.keys.any(keys.contains)) q];
+    await tester.tap(find.text("Hendrick's Gin 700ml"));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '單位'), '支');
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect([for (final q in await gins()) (q.unit, q.keys.length)], [('支', 2)]);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.tap(find.text("Hendrick's Gin 700ml"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('搬到雜項'));
+    await tester.pumpAndSettle();
+    expect([for (final q in await gins()) (q.group, q.unit, q.keys.length)], [('misc', '支', 2)]);
+  });
+
   testWidgets('點開一項：看得到併了哪些寫法、可以拆開；也可以自己把兩項併起來', (tester) async {
     final (repo, m) = await _login(tester);
     await _pump(tester, repo, m, _card(m));

@@ -156,6 +156,8 @@ class ItemQuote {
   QuoteEdit get _own => edit ?? QuoteEdit(key: key);
   List<QuoteEdit> _with(QuoteEdit main) => [main, for (final k in keys) if (k != key) QuoteEdit(key: k, sameAs: key)];
 
+  /// 改品名、單位、單價、類別
+  List<QuoteEdit> toEdit(QuoteEdit changed) => _with(changed);
   /// 加入（放回去）；name＝順手改的品名
   List<QuoteEdit> toList({String? name}) => _with(name == null || name == rawName
       ? _own.copyWithHidden(false)

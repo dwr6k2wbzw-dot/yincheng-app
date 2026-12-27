@@ -3526,8 +3526,9 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId) async {
-    Future<List<Map<String, dynamic>>> read(String cols) =>
-        _db.from('purchase_quote_edits').select(cols).eq('store_id', storeId).limit(5000);
+    // 每一項決定過都有一列，會越積越多：讀到完
+    Future<List<Map<String, dynamic>>> read(String cols) => readAllPages((from, to) async =>
+        await _db.from('purchase_quote_edits').select(cols).eq('store_id', storeId).order('item_key', ascending: true).range(from, to));
     const base = 'item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name, grp, manual';
     try {
       List<Map<String, dynamic>> rows;

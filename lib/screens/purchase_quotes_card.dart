@@ -107,14 +107,14 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
       case _Act.split:
         await _run(() => repo.savePurchaseQuoteEdits(id, q.toSplit(r.other!.key)), '已拆開「${r.other!.name}」');
       case _Act.move:
-        await _run(() => repo.savePurchaseQuoteEdits(id, [r.edit!]), '已把「${q.name}」搬到${quoteGroupLabel(r.edit!.group!, _kind)}');
+        await _run(() => repo.savePurchaseQuoteEdits(id, q.toEdit(r.edit!)), '已把「${q.name}」搬到${quoteGroupLabel(r.edit!.group!, _kind)}');
       case _Act.save:
         final e = r.edit!;
         // 進貨算出來的品項：什麼都沒改（也沒搬類別）就等於還原
         if (!e.manual && e.name == null && e.unit == null && e.unitPrice == null && e.group == null) {
           await _run(() => repo.savePurchaseQuoteEdits(id, q.toRestore()), '已還原成進貨資料');
         } else {
-          await _run(() => repo.savePurchaseQuoteEdits(id, [e]), '已修改');
+          await _run(() => repo.savePurchaseQuoteEdits(id, q.toEdit(e)), '已修改');
         }
     }
   }
