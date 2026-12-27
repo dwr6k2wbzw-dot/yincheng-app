@@ -629,7 +629,8 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
       ? fmtReceiveQty(widget.initial!.qty!.abs()) : _new ? _originalQty : '');
   final _search = TextEditingController();
   bool _searching = false;
-  late bool _rename = _fill.name.isEmpty; // 品名看不清楚：直接打
+  // 品名看不清楚、AI 也沒把握是哪一樣（疑似 Ten）：品名直接打開來改，標題照單據寫的
+  late bool _rename = _fill.name.isEmpty || (widget.draft == null && guessedItem(widget.line.name));
   late String? _category = _fill.category.isEmpty ? null : _fill.category;
   String? _error;
 

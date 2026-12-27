@@ -21,7 +21,7 @@ Future<List<QuoteLine>> readQuoteLines(PostgrestClient db, String storeId, {requ
   for (var start = 0; start < page * 20; start += page) {
     final all = db
         .from('purchase_items')
-        .select('item_name, qty, unit, unit_price${AppConfig.selfSignup ? ', purchase_stock_lines(product_id)' : ''}, '
+        .select('item_name, qty, unit, unit_price${AppConfig.selfSignup ? ', purchase_stock_lines(product_id, products!purchase_stock_lines_product_fk(name))' : ''}, '
             'purchases!inner(store_id, purchase_date, created_at, category_code, vendor_name, suppliers!purchases_supplier_same_store(name))')
         .eq('purchases.store_id', storeId);
     final rows = await (past
@@ -31,7 +31,7 @@ Future<List<QuoteLine>> readQuoteLines(PostgrestClient db, String storeId, {requ
         .range(start, start + page - 1);
     for (final r in rows) {
       final p = r['purchases'] as Map;
-      final stock = r['purchase_stock_lines']; // 一行最多一筆
+      final received = r['purchase_stock_lines'], stock = received is List ? received.firstOrNull : received; // 一行最多一筆
       out.add(QuoteLine(
         name: r['item_name'] as String,
         qty: toDouble(r['qty']), // 退貨是負數
@@ -41,7 +41,8 @@ Future<List<QuoteLine>> readQuoteLines(PostgrestClient db, String storeId, {requ
         at: p['created_at'] == null ? null : DateTime.parse(p['created_at'] as String),
         vendor: (p['suppliers'] as Map?)?['name'] as String? ?? p['vendor_name'] as String?,
         categoryCode: p['category_code'] as String,
-        stocked: (stock is List ? stock.firstOrNull : stock)?['product_id'] != null,
+        stocked: stock?['product_id'] != null,
+        stockName: stock?['products']?['name'] as String?,
       ));
     }
     if (rows.length < page) break;

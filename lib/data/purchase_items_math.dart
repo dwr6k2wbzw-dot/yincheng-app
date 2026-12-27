@@ -72,7 +72,7 @@ ItemQuote? quoteOf(Iterable<ItemQuote> quotes, QuoteLine line) {
 /// 進貨品項明細的一行（帶上那筆進貨的日期、廠商、類別）
 class QuoteLine {
   const QuoteLine({required this.name, this.unit, required this.unitPrice, required this.qty, required this.date,
-      this.at, this.vendor, required this.categoryCode, this.stocked = false});
+      this.at, this.vendor, required this.categoryCode, this.stocked = false, this.stockName});
   final String name;
   final String? unit;
   final double? unitPrice;
@@ -82,6 +82,12 @@ class QuoteLine {
   final String? vendor;
   final String categoryCode;
   final bool stocked; // 掌燈：確認過要入庫存
+  final String? stockName; // …入到哪個庫存品項
+
+  /// 單子上沒把握是哪一樣（疑似 Ten）、入庫時人已經選好的：照他選的
+  QuoteLine get told => stockName == null || !guessedItem(name)
+      ? this
+      : QuoteLine(name: stockName!, unit: unit, unitPrice: unitPrice, qty: qty, date: date, at: at, vendor: vendor, categoryCode: categoryCode, stocked: stocked);
 }
 
 /// 手動改過的報價（purchase_quote_edits）
@@ -221,7 +227,7 @@ class _Reading {
   late final DateTime first = before || lines.isEmpty ? DateTime(2000) : lines.map((l) => l.$2.at ?? l.$2.date).reduce((a, b) => a.isBefore(b) ? a : b);
   late final bool stocked = lines.any((l) => l.$2.stocked);
   late final Set<DateTime> slips = {for (final (_, l) in lines) if (l.at != null) l.at!};
-  // 自己沒有進貨的，用掛過來的寫法。註記裡猜了是哪一樣的（疑似 Ten）照留，不然表上會有兩個同名的
+  // 自己沒有進貨的，用掛過來的寫法。註記裡猜了是哪一樣、還沒有人選過的（疑似 Ten）照留，不然表上會有兩個同名的
   late final String name = lines.isEmpty ? joined.first.name : guessedItem(last.name) ? last.name.trim() : tidyItemName(last.name);
   List<ItemFace> faces = []; // 進貨單上的名字；老闆改過的名字、按過「同一樣」的寫法也拿來認
 }
@@ -236,11 +242,13 @@ class _Reading {
 /// 老闆 2026-12-27：
 /// ・看不清楚的、運費這類費用、[skipVendor] 的廠商（手寫單）不進報價；老闆自己改過、加入過的留著。
 /// ・讀錯字、包裝寫法不同的併成一項（[matchItems]；按過「同一樣」「拆開」的照人說的）。
+/// ・單子上寫「（疑似 Ten）」、入庫時人選好是哪一樣的，用他選的庫存品名（[QuoteLine.told]）；還沒選的照單子上寫的。
 /// ・[askSince] 以後第一次進的先放待確認；加入、拿掉過的（資料庫有那一列）、掌燈確認入庫過的不再問。null＝都不問。
 ///   [past]＝askSince 之前、已經不在 lines 裡的進貨：只拿來知道不是第一次進，不列、單價也不看。
 List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits, String? Function(String code) groupOf,
     {DateTime? askSince, bool Function(String? vendor)? skipVendor, String Function(String? vendor)? vendorOf, Iterable<QuoteLine> past = const []}) {
   final editOf = {for (final e in edits) e.key: e};
+  lines = [for (final l in lines) editOf.containsKey(quoteKey(l.name, l.unit)) ? l : l.told];
   final taken = {for (final l in lines) quoteKey(l.name, l.unit)};
   // 以前用舊的鍵存過修改的照舊用那個鍵，除非那個鍵現在是別樣東西（1.8L 的舊鍵是 18L）
   String keyOf(QuoteLine l) {
@@ -266,7 +274,7 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
   }
 
   final old = {
-    for (final l in past)
+    for (final l in past.map((l) => l.told))
       if ((l.unitPrice ?? 0) > 0) quoteKey(l.name, l.unit): ItemFace(l.name, unit: l.unit, vendor: vendorOf?.call(l.vendor) ?? l.vendor, price: round2(l.unitPrice!))
   };
   for (final r in readings.values) {

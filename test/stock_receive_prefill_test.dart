@@ -315,6 +315,34 @@ void main() {
     expect(find.text('新品・加到「餐食」 5\u00a0顆\n品名用「柳橙」'), findsOneWidget);
   });
 
+  testWidgets('入庫時把「Tanqueray（疑似 Ten）」確認成 Tanqueray Ten：單價表也叫這個名字，跟 Tanqueray 各有各的價錢（GPT 第三輪）', (tester) async {
+    final repo = DemoRepository();
+    Future<Map<String, double>> prices() async =>
+        {for (final q in (await QuoteBook.load(repo, _owner)).quotes) if (q.listed && q.name.contains('Tanqueray')) q.name: q.price};
+    PurchaseItem gin(String name, double price) => PurchaseItem(name: name, qty: 1, unit: '瓶', unitPrice: price);
+    Future<void> receive(String name, double price, {String? as}) async {
+      final id = await _buy(repo, [gin(name, price)]);
+      await _open(tester, repo, id);
+      if (as != null) {
+        await _tap(tester, 'stock-receive-line-$id#0');
+        await _tap(tester, 'stock-receive-new-product');
+        await tester.enterText(find.widgetWithText(TextField, '庫存品名'), as);
+        await _tap(tester, 'stock-receive-line-ok');
+      } else {
+        await _tap(tester, 'stock-receive-check-$id#0');
+      }
+      await _tap(tester, 'stock-receive-save');
+      await tester.pump(const Duration(seconds: 5));
+    }
+
+    await receive('Tanqueray', 101);
+    await receive('Tanqueray（疑似 Ten）', 201, as: 'Tanqueray Ten');
+    expect(await prices(), {'Tanqueray': 101, 'Tanqueray Ten': 201});
+    expect({for (final p in await repo.products('yc')) if (p.name.contains('Tanqueray')) p.name}, {'Tanqueray', 'Tanqueray Ten'});
+    await receive('Tanqueray Ten', 260); // 下一張寫清楚了：同一項，只有價錢變
+    expect(await prices(), {'Tanqueray': 101, 'Tanqueray Ten': 260});
+  });
+
   testWidgets('讀不到以前的紀錄：照樣能入庫，只是不會先打勾', (tester) async {
     final repo = _NoHistory();
     final id = await _buy(repo, [_item("Hendrick's Gin", 2)]);

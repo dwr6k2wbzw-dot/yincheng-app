@@ -4876,6 +4876,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
               date: m.$1,
               at: m.$2,
               stocked: _stockLines['${e.key}#$i']?.$1 != null,
+              stockName: _productsOf(storeId).where((p) => p.id == _stockLines['${e.key}#$i']?.$1).firstOrNull?.name,
               vendor: _purchases
                   .where((p) => p.id == e.key)
                   .firstOrNull

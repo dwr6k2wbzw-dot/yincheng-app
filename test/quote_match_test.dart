@@ -220,8 +220,9 @@ void main() {
   group('報價表', () {
     String? group(String c) => {'d': 'drink', 'f': 'food', 'm': 'other'}[c];
     final since = DateTime(2026, 12, 28);
-    QuoteLine line(String name, double price, int day, {int month = 12, String? unit = '瓶', String? vendor = '甲酒商', String cat = 'd', int hour = 12, bool stocked = false}) =>
-        QuoteLine(name: name, unit: unit, unitPrice: price, qty: 1, date: DateTime(2026, month, day), at: DateTime(2026, month, day, hour), vendor: vendor, categoryCode: cat, stocked: stocked);
+    QuoteLine line(String name, double price, int day, {int month = 12, String? unit = '瓶', String? vendor = '甲酒商', String cat = 'd', int hour = 12, bool stocked = false, String? stockName}) =>
+        QuoteLine(name: name, unit: unit, unitPrice: price, qty: 1, date: DateTime(2026, month, day), at: DateTime(2026, month, day, hour), vendor: vendor, categoryCode: cat,
+            stocked: stocked || stockName != null, stockName: stockName);
     List<ItemQuote> build(List<QuoteLine> lines, [List<QuoteEdit> edits = const [], bool Function(String?)? skip]) =>
         buildQuotes(lines, edits, group, askSince: since, skipVendor: skip);
     const gin = '坦奎利10號琴酒 TANQUERAY TEN T10', typo = '坦奎利10號零酒 TANQUERAY TEN T10';
@@ -282,6 +283,17 @@ void main() {
       final same = build([line('Tanqueray', 100, 1), line(doubt, 100, 29)], [QuoteEdit(key: quoteKey(doubt, '瓶'), sameAs: quoteKey('Tanqueray', '瓶'))]).single;
       expect([same.name, same.also.single.name], ['Tanqueray', doubt]);
       expect(build([line('檸檬（手寫，字跡潦草）', 30, 1)]).single.name, '檸檬');
+    });
+    test('入庫時人選好是哪一樣的：用他選的庫存品名，之後寫清楚的也是同一項（GPT 第三輪）', () {
+      const doubt = 'Tanqueray（疑似 Ten）', ten = 'Tanqueray Ten';
+      final plain = line('Tanqueray', 100, 1, stockName: 'Tanqueray'), told = line(doubt, 200, 27, stockName: ten);
+      Map<String, double> prices(List<QuoteLine> l, [List<QuoteEdit> edits = const []]) => {for (final x in build(l, edits)) if (x.listed) x.name: x.price};
+      expect(prices([plain, told]), {'Tanqueray': 100, ten: 200});
+      expect(prices([plain, told, line(ten, 260, 28)]), {'Tanqueray': 100, ten: 260}, reason: '漲價也還是同一項，不會變兩個同名的');
+      expect(prices([plain, line(doubt, 110, 27, stockName: 'Tanqueray')]), {'Tanqueray': 110}, reason: '他選的是原本那一款');
+      // 沒有這種註記的照單子上寫的，不換成庫存的名字；老闆在單價表改過、加入過的照他改的
+      expect(prices([line('坦奎利琴酒', 300, 27, stockName: '琴酒')]), {'坦奎利琴酒': 300});
+      expect(prices([told], [QuoteEdit(key: quoteKey(doubt, '瓶'), name: '坦奎利十號')]), {'坦奎利十號': 200});
     });
     test('超過一年的那些，滿一年才開始讀、只讀開始問之前登記的', () async {
       final asked = <Uri>[];
