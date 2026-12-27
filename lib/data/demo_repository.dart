@@ -3416,7 +3416,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (list.any((x) => x.name == v.name.trim() && x.id != v.id))
       throw Exception('message: 已經有同名的廠商,');
     final saved = VendorContact(
-      id: v.id ?? 'v${++_seq}',
+      id: v.id ?? 'vendor-${++_seq}',
       kind: v.kind,
       name: v.name.trim(),
       items: v.items,
@@ -4767,7 +4767,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       return SlipReading(
         items: const [],
         demoOnly: true,
-        notes: '示範版不會真的讀照片。正式版拍照後會帶入廠商、日期、金額，品項的單價會存進進貨報價；這裡請照單據自己填。',
+        notes: sw('示範版不會真的讀照片。正式版拍照後會帶入廠商、日期、金額，品項的單價會存進進貨報價；這裡請照單據自己填。'),
       );
     }
     // 範例酒吧：假裝讀到一張酒商送貨單（第二行對不到庫存品項、第三行沒把握）
@@ -4811,22 +4811,29 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
+  Future<List<QuoteLine>> purchaseQuotePast(String storeId) async => const []; // 範例的進貨都是最近的
+
+  @override
   Future<List<QuoteLine>> purchaseQuoteLines(String storeId) async {
     // 公版的正職、開關關著看不到進貨單價（0209）；「進貨與成本」關掉的店長也是
     if (_moneyLimited(storeId, 'purchases') || _closed('purchases', storeId)) return const [];
+    var seed = 0;
+    // fresh＝這兩天第一次進的，列在最上面的待確認；其他的當成很早就在表上
     QuoteLine q(
       String n,
       String? u,
       double price,
       int daysAgo,
       String v,
-      String cat,
-    ) => QuoteLine(
+      String cat, {
+      bool fresh = false,
+    }) => QuoteLine(
       name: n,
       unit: u,
       unitPrice: price,
       qty: 1,
       date: _daysAgo(daysAgo),
+      at: fresh ? DateTime.now() : DateTime(2026, 1, 1, 0, seed++),
       vendor: v,
       categoryCode: cat,
     );
@@ -4839,9 +4846,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         q('燕麥奶 1L', '瓶', 145, 6, '示範乳品行', 'demo-cafe-milk'),
         q('可頌', '個', 45, 3, '示範烘焙坊', 'demo-cafe-food'),
         q('外帶紙杯 12oz', '條', 210, 5, '示範包材行', 'demo-cafe-misc'),
+        q('開心果醬 1kg', '罐', 680, 1, '示範烘焙坊', 'demo-cafe-food', fresh: true),
       ] else if (!_fresh) ...[
       q("Hendrick's Gin 700ml", '瓶', 1050, 20, '示範酒商A', 'yc_drink'),
-      q("Hendrick's Gin 700ml", '瓶', 1080, 3, '示範酒商A', 'yc_drink'),
+      q("Hendrick's Gin 700ml", '瓶', 1080, 6, '示範酒商A', 'yc_drink'),
+      q('Hendricks Gin 700ml 12人/箱', '瓶', 1080, 3, '示範酒商A', 'yc_drink'), // 寫法不同，併在同一項
       q('Bombay Sapphire', '瓶', 620, 9, '示範酒商B', 'yc_drink'),
       q('Campari', '瓶', 590, 12, '示範酒商A', 'yc_drink'),
       q('Campari', '瓶', 560, 2, '示範酒商B', 'yc_drink'),
@@ -4850,18 +4859,24 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       q('檸檬', '斤', 72, 1, '示範水果行', 'yc_food'),
       q('薯條', '包', 135, 4, '示範冷凍食品', 'yc_food'),
       q('垃圾袋', '包', 89, 4, '示範雜貨', 'yc_misc'),
+      q('薩丁尼亞香桃木利口酒 700ml', '瓶', 880, 15, '示範酒商B', 'yc_drink'),
+      q('薩丁尼亞香挑木利口酒 700ml', '瓶', 880, 1, '示範酒商B', 'yc_drink', fresh: true), // 很像，問是不是同一樣
+      q('接骨木花糖漿 750ml', '瓶', 320, 1, '示範酒商A', 'yc_drink', fresh: true),
       ],
       // 新增進貨時照片讀到的（示範）
       for (final e in _items.entries)
         if (_purchaseMeta[e.key] case final m?)
           if (_cafeDemo(storeId) == _cafePurchaseIds.contains(e.key))
-          for (final it in e.value)
+          for (final (i, it) in e.value.indexed)
             QuoteLine(
               name: it.name,
               unit: it.unit,
               unitPrice: it.unitPrice,
               qty: _itemNegate[e.key] == true ? -it.qty : it.qty,
               date: m.$1,
+              at: m.$2,
+              stocked: _stockLines['${e.key}#$i']?.$1 != null,
+              stockName: _productsOf(storeId).where((p) => p.id == _stockLines['${e.key}#$i']?.$1).firstOrNull?.name,
               vendor: _purchases
                   .where((p) => p.id == e.key)
                   .firstOrNull
@@ -4880,17 +4895,22 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId) async =>
       _closed('purchases', storeId) ? [] : _quoteEdits.values.toList();
+  var _quoteVersion = 0;
   @override
-  Future<void> savePurchaseQuoteEdit(String storeId, QuoteEdit edit) async {
+  Future<Map<String, String>> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits,
+      {Map<String, String?> seen = const {}, List<String> gone = const []}) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 只有老闆或店長可以修改進貨報價,');
-    _quoteEdits[edit.key] = edit;
-  }
-
-  @override
-  Future<void> deletePurchaseQuoteEdit(String storeId, String key) async {
-    _roGuard();
-    _quoteEdits.remove(key);
+    // 跟資料庫 purchase_quote_save 一樣：有一列跟看到的不一樣，整批不存
+    if ([for (final e in edits) e.key, ...gone].any((k) => _quoteEdits[k]?.seen != seen[k])) {
+      throw const StaleWrite('剛剛有人改過這一項，為了不蓋掉，這次沒有存');
+    }
+    gone.forEach(_quoteEdits.remove);
+    final version = '${++_quoteVersion}';
+    for (final e in edits) {
+      _quoteEdits[e.key] = e.copyWith(seen: version);
+    }
+    return {for (final e in edits) e.key: version};
   }
 
   @override
@@ -5237,8 +5257,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           (source.$2 == null && from.$3 != source.$3)) {
         continue;
       }
-      for (final (i, item) in (_items[p.id] ?? const <PurchaseItem>[]).indexed) {
-        if (!item.toStock) history.add(item.name, item.unit, _stockLines['${p.id}#$i']?.$1);
+      final decided = [
+        for (final (i, item) in (_items[p.id] ?? const <PurchaseItem>[]).indexed)
+          if (!item.toStock) if (_stockLines['${p.id}#$i'] case final d?) (item, d.$1, d.$2?.abs()),
+      ];
+      // 整張選「這張只記帳」的，不算每個品項都「不入庫存」（同 ops 0379）
+      if (decided.every((d) => d.$2 == null)) continue;
+      for (final (item, product, qty) in decided) {
+        history.add(item.name, item.unit, product, qty: qty, rate: qty == null || item.qty == 0 ? null : qty / item.qty.abs());
       }
     }
     return history;
@@ -5280,8 +5306,36 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     return lines.length;
   }
 
+  // 畫面預覽：網址加 &receive=1，待入庫就有一張單，入庫頁每一種樣子都看得到
+  late final Future<void> _receiveSeed = Uri.base.queryParameters['receive'] == '1' ? demoSeedReceive() : Future.value();
+  Future<void> demoSeedReceive() async {
+    for (final (name, unit) in const [('Tanqueray', '瓶'), ('君度橙酒 COINTREAU 700ML', '瓶'), ('白桃果汁', '瓶'), ('通寧水 200ml', '罐')]) {
+      await saveProduct('yc', Product('', name, '酒水', unit));
+    }
+    final ids = {for (final p in await products('yc')) p.name: p.id};
+    Future<String> buy(int daysAgo, List<(String, double, String)> items) => savePurchaseWithItems(
+          purchase: NewPurchase(
+              storeId: 'yc', purchaseDate: _daysAgo(daysAgo), categoryCode: 'yc_drink', vendorName: '示範酒商D',
+              amount: items.fold(0, (t, x) => t + x.$2 * 500), paidBy: 'vendor', clientRequestId: 'demo-receive-$daysAgo'),
+          items: [for (final (name, qty, unit) in items) PurchaseItem(name: name, qty: qty, unit: unit, unitPrice: 500, source: 'ai')],
+        );
+    final last = await buy(9, const [("Hendrick's Gin", 2, '瓶'), ('Campari 12入/箱', 3, '瓶'), ('通寧水 200ml', 1, '箱'), ('宅配運費', 1, '式')]);
+    await receiveStock(last, [
+      StockReceiveDecision('$last#0', ids["Hendrick's Gin"], 2),
+      StockReceiveDecision('$last#1', ids['Campari'], 3),
+      StockReceiveDecision('$last#2', ids['通寧水 200ml'], 24),
+      StockReceiveDecision('$last#3', null, null),
+    ]);
+    await buy(1, const [
+      ("Hendrick's Gin", 2, '瓶'), ('Campari 12人/箱', 2, '瓶'), ('通寧水 200ml', 2, '箱'), ('君度橙酒 COINTREAU', 1, '瓶'),
+      ('Tanqueray Ten', 1, '瓶'), ('勒薩多-杏桃 LUXARDO APRICOT', 1, '瓶'), ('(B)六號日本琴酒 ROKU 700ML 6人/', 1, '瓶'),
+      ('白桃汁', 6, '瓶'), ('宅配運費', 1, '式'),
+    ]);
+  }
+
   @override
   Future<List<PendingStockPurchase>> pendingStockPurchases(String storeId, DateTime since) async {
+    await _receiveSeed;
     final out = <PendingStockPurchase>[];
     for (final e in _items.entries) {
       final meta = _purchaseMeta[e.key];

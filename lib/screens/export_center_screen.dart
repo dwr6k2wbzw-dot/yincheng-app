@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../data/month_books.dart';
 import '../data/pos.dart';
 import '../data/purchase_items_math.dart';
+import '../data/quote_book.dart';
 import '../data/repository.dart';
 import '../data/store_features.dart';
 import '../data/tax_period_load.dart';
@@ -272,14 +273,11 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
       repo.products(_m.storeId),
       repo.stockLastCounts(_m.storeId),
       _m.role == Role.owner ? repo.productCosts(_m.storeId) : Future.value(null),
-      _pur ? repo.purchaseQuoteLines(_m.storeId) : Future.value(const <QuoteLine>[]),
-      _pur ? repo.purchaseQuoteEdits(_m.storeId) : Future.value(const <QuoteEdit>[]),
-      repo.costCategories(),
+      _pur ? QuoteBook.load(repo, _m) : Future.value(null),
     ]);
     final products = r[0] as List<Product>;
-    final quotes = buildQuotes(r[3] as List<QuoteLine>, r[4] as List<QuoteEdit>,
-        quoteGroupOf(r[5] as List<CostCategory>));
-    if (products.isEmpty && quotes.where((q) => !q.hidden).isEmpty) return null;
+    final quotes = (r[3] as QuoteBook?)?.quotes ?? const <ItemQuote>[];
+    if (products.isEmpty && quotes.where((q) => q.listed).isEmpty) return null;
     return _File(
         productsXlsxName(_m.storeName),
         buildProductsXlsx(

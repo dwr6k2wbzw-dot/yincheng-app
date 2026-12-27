@@ -467,6 +467,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
               onTap: () => _open(StockReceiveScreen(
                 membership: widget.membership,
                 purchaseId: x.id,
+                categoryCode: x.categoryCode,
                 title: '${(x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim()}・${DateFormat('M/d').format(x.date)}',
               )),
               child: ConstrainedBox(

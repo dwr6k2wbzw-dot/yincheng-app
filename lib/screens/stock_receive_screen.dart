@@ -1,17 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
+import '../data/quote_match.dart' show guessedItem, plainUnit, unreadableItem;
 import '../data/repository.dart' show friendlyError;
 import '../data/stock_math.dart';
 import '../data/stock_receive_history.dart';
+import '../data/stock_receive_plan.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/unsaved_guard.dart';
 
 /// 進貨品項加進庫存（ops 0203，只在公版；老闆 2026-12-06）：
-/// 拍單據讀出來的品項，店員一行一行確認「加進哪個庫存品項、加幾個」或「不入庫存」，確認過的才算。
+/// 拍單據讀出來的品項，店員確認「加進哪個庫存品項、加幾個」或「不入庫存」，打勾的才算。
+/// 以前同一家入過的先帶好、打好勾，新品先放這張單的類別（老闆 2026-12-27，見 [planReceive]）。
 /// 沒確認完的留在庫存頁的「待入庫」，之後再補。
 class StockReceiveScreen extends StatefulWidget {
   const StockReceiveScreen({
@@ -19,6 +24,7 @@ class StockReceiveScreen extends StatefulWidget {
     required this.membership,
     required this.purchaseId,
     this.title,
+    this.categoryCode,
     this.hints = const [],
     this.afterSave = false,
   });
@@ -27,6 +33,9 @@ class StockReceiveScreen extends StatefulWidget {
 
   /// 「示範酒商A・12/6」
   final String? title;
+
+  /// 這張進貨單的類別：新品先放這一類
+  final String? categoryCode;
 
   /// 拍照辨識的 (品名, 庫存品項 id, 加幾個)。品項吻合才使用換算數量。
   /// 照順序對、品名也要一樣才用（同一張單有兩行同名、數量不同時不會互相套用，Codex P2）
@@ -57,11 +66,26 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
   final _confirmed = <String>{};
   bool _saving = false;
   StockReceiveHistory _history = StockReceiveHistory();
-  final _candidates = <String, List<Product>>{};
+  String? _category; // 新品先放這一類（照這張單）
+  final _plans = <String, ReceivePlan>{};
   final _drafts = <String, Product>{};
+  final _off = <String>{}; // 自己拿掉勾的，「都打勾」不要又勾回來
+  bool _touched = false; // 一打開就打好的勾不算改過，離開不用問
+  Timer? _rest; // 剛按「都打勾」：按鈕收起來、那裡換成某一行，半秒內再按不算（連按兩下）
   int _sequence = 0;
 
-  // 讀不到歷史仍可入庫，但不能靠猜測配對。
+  // 讀不到以前的紀錄、這張單的類別，照樣能入庫，只是要自己選。
+  Future<String?> _loadCategory() async {
+    if (widget.categoryCode == null) return null;
+    final m = widget.membership;
+    try {
+      final all = await AppScope.of(context).repo.costCategories().timeout(const Duration(seconds: 5));
+      return stockCategoryFor(m, all.where((c) => c.code == widget.categoryCode && c.belongsTo(m.storeId, m.storeName)).firstOrNull);
+    } on Exception {
+      return null;
+    }
+  }
+
   Future<StockReceiveHistory> _loadHistory() async {
     try {
       return await AppScope.of(context).repo
@@ -86,43 +110,45 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       repo.stockReceiveLines(widget.purchaseId),
       repo.products(widget.membership.storeId),
       _loadHistory(),
+      _loadCategory(),
     ]);
     _lines = r[0] as List<StockReceiveLine>;
     _products = r[1] as List<Product>;
     _history = r[2] as StockReceiveHistory;
+    _category = r[3] as String?;
+    _plans.clear();
     _drafts.clear();
     _choice.clear();
     _confirmed.clear();
+    _off.clear();
+    _touched = false;
     _suggest(initial: true);
   }
 
+  /// 還沒確認的每一行先帶好；一打開的時候，以前入過的直接打勾
   void _suggest({bool initial = false}) {
-    _candidates.clear();
     for (final (i, l) in _lines.indexed) {
-      final confirmed = _confirmed.contains(l.itemId);
-      if (confirmed && _choice[l.itemId]?.skip != true) continue;
-      if (!confirmed) _choice.remove(l.itemId);
+      final id = l.itemId;
+      final confirmed = _confirmed.contains(id);
+      if (confirmed && _choice[id]?.skip != true) continue;
       if (l.done) {
         if (!confirmed) {
-          _choice[l.itemId] = _Choice(productId: l.productId, qty: l.stockQty, skip: l.productId == null);
-          if (initial) _confirmed.add(l.itemId);
+          _choice[id] = _Choice(productId: l.productId, qty: l.stockQty, skip: l.productId == null);
+          if (initial) _confirmed.add(id);
         }
         if (l.productId != null && _product(l.productId) != null) continue;
       }
       final h = i < widget.hints.length && widget.hints[i].$1 == l.name.trim() ? widget.hints[i] : null;
-      final prior = _history.matches(l);
-      final s = confirmed || l.done || prior.length > 1 ? null : suggestReceive(l, _products, hintProductId: h?.$2,
-          hintQty: h?.$3, rememberedProductId: prior.firstOrNull);
-      if (s != null) {
-        _choice[l.itemId] = _Choice(productId: s.$1, qty: s.$2);
+      final plan = _plans[id] = planReceive(l, _products, _history, hintProductId: h?.$2, hintQty: h?.$3, category: _category);
+      if (confirmed || l.done) continue;
+      if (plan.fill == ReceiveFill.skip || plan.fill == ReceiveFill.fee) {
+        _choice[id] = const _Choice(skip: true);
+      } else if (plan.productId != null) {
+        _choice[id] = _Choice(productId: plan.productId, qty: plan.qty);
       } else {
-        final options = {
-          for (final p in _products)
-            if (prior.contains(p.id)) p.id: p,
-          for (final p in similarStockProducts(l.name, _products, hintProductId: h?.$2)) p.id: p,
-        };
-        _candidates[l.itemId] = options.values.where((p) => stockFitsLine(l, p)).toList();
+        _choice.remove(id);
       }
+      if (initial && plan.fill == ReceiveFill.known) _confirmed.add(id);
     }
   }
 
@@ -143,14 +169,21 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
     _suggest();
   }
 
+  @override
+  void dispose() {
+    _rest?.cancel();
+    super.dispose();
+  }
+
+  bool get _wait => _saving || (_rest?.isActive ?? false);
+
   Future<void> _edit(StockReceiveLine l) async {
-    if (_saving) return;
+    if (_wait) return;
     final initial = _choice[l.itemId];
     final current = _product(initial?.productId);
-    final options = _candidates[l.itemId] ??
-        (initial?.skip == true
-            ? similarStockProducts(l.name, _products).where((p) => stockFitsLine(l, p)).toList()
-            : const <Product>[]);
+    final plan = _plans[l.itemId];
+    final planned = current == null ? _product(plan?.productId) : null; // 選了不入庫存又改回來：先帶的那一項還在
+    final options = [if (planned != null) planned, ...?plan?.candidates];
     final editDraft = _confirmed.contains(l.itemId) && _drafts.containsKey(initial?.productId) &&
         !_confirmed.any((id) => id != l.itemId && _choice[id]?.productId == initial?.productId);
     final draftToEdit = editDraft ? current : null;
@@ -164,6 +197,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
         line: l,
         products: editDraft ? _products.where((x) => x.id != draftToEdit?.id).toList() : _products,
         candidates: options,
+        preset: newStockProduct(l, _category),
         draft: draftToEdit,
         initial: initial,
         remembered: current != null && _history.matches(l).contains(current.id),
@@ -173,29 +207,76 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
     setState(() {
       final draft = r.$2;
       if (draft != null) {
-        final id = 'new:${_sequence++}';
-        final made = Product(id, draft.name, draft.category, draft.unit);
-        _drafts[id] = made;
-        _products = [..._products, made];
-        _choice[l.itemId] = _Choice(productId: id, qty: r.$1.qty);
+        _addNew(l, draft, r.$1.qty!);
       } else {
         _choice[l.itemId] = r.$1;
+        _check(l);
       }
-      _confirmed.add(l.itemId);
       _discardUnusedDrafts();
       if (draft != null) _suggest();
     });
   }
 
+  void _check(StockReceiveLine l) {
+    _confirmed.add(l.itemId);
+    _off.remove(l.itemId);
+    _touched = true;
+  }
+
+  void _addNew(StockReceiveLine l, Product draft, double qty) {
+    final id = 'new:${_sequence++}';
+    final made = Product(id, draft.name, draft.category, draft.unit);
+    _drafts[id] = made;
+    _products = [..._products, made];
+    _choice[l.itemId] = _Choice(productId: id, qty: qty);
+    _check(l);
+  }
+
+  /// 帶好、還沒打勾的：以前選過的、認得出來的、新品。數量突然變多的、自己拿掉勾的不算
+  bool _canCheck(StockReceiveLine l) {
+    final plan = _plans[l.itemId];
+    return plan != null && !plan.look && !_confirmed.contains(l.itemId) && !_off.contains(l.itemId) &&
+        (_ready(l.itemId) || plan.fill == ReceiveFill.fresh);
+  }
+
+  void _checkAll() {
+    _rest = Timer(const Duration(milliseconds: 500), () {});
+    setState(() {
+      for (final l in _lines.where(_canCheck).toList()) {
+        final draft = _ready(l.itemId) ? null : _plans[l.itemId]!.draft!;
+        if (draft == null) {
+          _check(l);
+          continue;
+        }
+        // 同一張單兩行同一個新品：用同一個。單位不同的留給人換算
+        final twin = _drafts.values.where((d) => normalizedStockName(d.name) == normalizedStockName(draft.name)).firstOrNull;
+        if (twin == null) {
+          _addNew(l, draft, _plans[l.itemId]!.qty!);
+        } else if (twin.unit == draft.unit) {
+          _choice[l.itemId] = _Choice(productId: twin.id, qty: _plans[l.itemId]!.qty);
+          _check(l);
+        }
+      }
+      _suggest();
+    });
+  }
+
   void _toggle(StockReceiveLine l) {
-    if (_saving) return;
+    if (_wait) return;
     if (_confirmed.contains(l.itemId)) {
       setState(() {
         _confirmed.remove(l.itemId);
+        _off.add(l.itemId);
+        _touched = true;
         _discardUnusedDrafts();
       });
     } else if (_ready(l.itemId)) {
-      setState(() => _confirmed.add(l.itemId));
+      setState(() => _check(l));
+    } else if (_plans[l.itemId] case ReceivePlan(fill: ReceiveFill.fresh, :final draft?, :final qty?)) {
+      setState(() {
+        _addNew(l, draft, qty);
+        _suggest(); // 同一張單的其他行也能用這個新品
+      });
     } else {
       _edit(l);
     }
@@ -297,7 +378,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
   @override
   Widget build(BuildContext context) => UnsavedGuard(
         busy: _saving,
-        dirty: () => _toSend().isNotEmpty,
+        dirty: () => _touched && _toSend().isNotEmpty,
         child: _screen(context),
       );
 
@@ -335,6 +416,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
               );
             }
             final returning = _lines.every((l) => l.qty < 0);
+            final known = _lines.where((l) => _plans[l.itemId]?.fill == ReceiveFill.known && _confirmed.contains(l.itemId)).length;
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
               if ((widget.title ?? '').isNotEmpty)
                 Padding(
@@ -343,10 +425,13 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
                 ),
               InfoLine(
                 icon: Icons.inventory_2_outlined,
-                text: returning ? '僅扣除已確認的品項' : '僅更新已確認的品項',
+                text: returning
+                    ? '打勾的才會從庫存扣掉'
+                    : known > 0 ? '以前入過的 $known 項已經打勾' : '打勾的才會加進庫存',
                 detail: returning
                     ? '單位不同時請先換算。不用扣除的品項選「不扣庫存」。'
-                    : '單位不同時請先換算。運費等費用選「不入庫存」。未確認的品項可稍後處理。',
+                    : '跟同一家廠商買過、入過庫存的會先帶好、打勾；新品先放這張單的類別，點那一行可以改。\n'
+                        '單位不同時請先換算。運費等費用選「不入庫存」，下次會記得。沒打勾的可以之後再處理。',
               ),
               const SizedBox(height: 8),
               for (final l in _lines) ...[_lineCard(l), const SizedBox(height: 8)],
@@ -360,54 +445,99 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
               return const SizedBox.shrink();
             }
             final n = _confirmed.length;
+            final more = _lines.where(_canCheck).length;
             final returning = _lines.every((l) => l.qty < 0);
             return SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton(
-                  key: const Key('stock-receive-save'),
-                  onPressed: _saving || n == 0 ? null : _save,
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                  child: Text(n == 0 ? '一行一行確認後就能存' : '${returning ? '從庫存扣掉' : '加進庫存'}・已確認 $n／${_lines.length} 行'),
-                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (more > 1) ...[
+                    OutlinedButton.icon(
+                      key: const Key('stock-receive-check-all'),
+                      onPressed: _saving ? null : _checkAll,
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                      icon: const Icon(Icons.done_all, size: 20),
+                      label: Text('帶好的 $more 項都打勾'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  FilledButton(
+                    key: const Key('stock-receive-save'),
+                    onPressed: _saving || n == 0 ? null : _save,
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                    child: Text(n == 0 ? '打勾後就能存' : '${returning ? '從庫存扣掉' : '加進庫存'}・已確認 $n／${_lines.length} 行'),
+                  ),
+                ]),
               ),
             );
           },
         ),
       );
 
-  Widget _lineCard(StockReceiveLine l) {
+  /// 這一行現在的決定，或還缺什麼
+  (String, Color?) _what(StockReceiveLine l) {
     final c = _choice[l.itemId];
-    final ok = _confirmed.contains(l.itemId);
     final p = _product(c?.productId);
-    final String what;
-    final Color? color;
-    if (c == null || !c.complete && !c.skip && p == null) {
-      what = (_candidates[l.itemId] ?? const []).isNotEmpty
-          ? '有相似品項，請確認'
-          : l.qty < 0 ? '請選擇扣除品項' : '選擇類別，新增品項';
-      color = AppColors.warn;
-    } else if (c.skip) {
-      what = l.qty < 0 ? '不扣庫存' : '不入庫存';
-      color = AppColors.muted;
-    } else if (p == null) {
-      what = '品項已經停用，請重新選';
-      color = AppColors.warn;
-    } else if (c.qty == null) {
-      what = l.qty < 0 ? '從「${p.name}」扣除幾${p.unit}？' : '加進「${p.name}」・要換算成幾${p.unit}';
-      color = AppColors.warn;
-    } else {
-      final q = c.qty!;
-      what = '${q < 0 ? '從' : '加進'}「${p.name}」${q < 0 ? '扣掉' : ''} ${fmtReceiveQty(q.abs())} ${p.unit}';
-      color = ok ? AppColors.good : null;
+    final plan = _plans[l.itemId];
+    final ok = _confirmed.contains(l.itemId);
+    final returning = l.qty < 0;
+    String amount(double q, String unit) => '${fmtReceiveQty(q)}\u00a0$unit'; // 數字和單位不拆成兩行
+    String added(Product p, double qty) => '新品・加到「${p.category}」 ${amount(qty, p.unit)}'
+        '${p.name == l.name.trim() ? '' : '\n品名用「${p.name}」'}';
+
+    if (c?.skip == true) {
+      final why = switch (plan?.fill) { ReceiveFill.skip => '・以前也是', ReceiveFill.fee => '・費用不算庫存', _ => '' };
+      return ('${returning ? '不扣庫存' : '不入庫存'}$why', AppColors.muted);
     }
+    if (p != null) {
+      final q = c!.qty;
+      if (q == null) {
+        return (returning ? '從「${p.name}」扣除幾${p.unit}？' : '加進「${p.name}」・要換算成幾${p.unit}', AppColors.warn);
+      }
+      if (_drafts.containsKey(p.id) && q > 0) return (added(p, q), ok ? AppColors.good : null);
+      final planned = c.productId == plan?.productId && q == plan?.qty;
+      final note = [
+        if (planned && plan?.rate != null) '\n照以前 1 ${plainUnit(l.unit ?? '').isEmpty ? '個' : plainUnit(l.unit!)}算 ${amount(plan!.rate!, p.unit)}',
+        if (planned && plan?.usual != null) '\n以前 1 ${plainUnit(l.unit!)}入 ${amount(plan!.usual!, p.unit)}',
+        if (planned && plan?.most != null) '\n以前一次最多 ${amount(plan!.most!, p.unit)}',
+      ].join();
+      return (
+        '${q < 0 ? '從' : '加進'}「${p.name}」${q < 0 ? '扣掉' : ''} ${amount(q.abs(), p.unit)}$note',
+        ok ? AppColors.good : planned && plan!.look ? AppColors.warn : null,
+      );
+    }
+    if (c?.productId != null) return ('品項已經停用，請重新選', AppColors.warn);
+    if (plan?.draft case final draft?) return (added(draft, plan!.qty!), null);
+    return (
+      (plan?.candidates ?? const []).isNotEmpty
+          ? '有相似品項，請確認'
+          : returning
+              ? '請選擇扣除品項'
+              : unreadableItem(l.name)
+                  ? '品名看不清楚，點開打品名'
+                  : _history.matches(l).isNotEmpty
+                      ? '以前入的品項停用了，請重新選'
+                      : guessedItem(l.name)
+                      ? '品名不確定，點開看一下'
+                      : _category == null
+                          ? '選擇類別，新增品項'
+                          : plainUnit(l.unit ?? '').isEmpty
+                              ? '新品・沒寫單位，點開填好'
+                              : '新品・整${plainUnit(l.unit!)}的，點開確認單位',
+      AppColors.warn,
+    );
+  }
+
+  Widget _lineCard(StockReceiveLine l) {
+    final ok = _confirmed.contains(l.itemId);
+    final (what, color) = _what(l);
     final unit = (l.unit ?? '').trim();
     return Material(
       color: Colors.transparent,
       child: Semantics(
         button: true,
         // 讀螢幕軟體：整行念「品名，單據幾個，決定」；打勾那顆另外是一個核取方塊
-        label: '${l.name}，單據${l.qty < 0 ? '退' : ''} ${fmtReceiveQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}，$what',
+        label: '${l.name}，單據${l.qty < 0 ? '退' : ''} ${fmtReceiveQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}，${what.replaceAll('\n', '，')}',
         child: InkWell(
           key: Key('stock-receive-line-${l.itemId}'),
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -468,6 +598,7 @@ class _ReceiveLineSheet extends StatefulWidget {
     required this.line,
     required this.products,
     required this.candidates,
+    required this.preset,
     required this.remembered,
     this.draft,
     this.initial,
@@ -476,6 +607,9 @@ class _ReceiveLineSheet extends StatefulWidget {
   final StockReceiveLine line;
   final List<Product> products;
   final List<Product> candidates;
+
+  /// 要新增的話先填好的品名、類別、單位
+  final Product preset;
   final bool remembered;
   final Product? draft;
   final _Choice? initial;
@@ -488,22 +622,24 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
   late bool _skip = widget.initial?.skip ?? false;
   late Product? _selected = widget.products.where((p) => p.id == widget.initial?.productId).firstOrNull;
   late bool _new = widget.draft != null || (_selected == null && widget.candidates.isEmpty && !_returning);
-  late final _name = TextEditingController(text: widget.draft?.name ?? widget.line.name.trim());
-  late final _unit = TextEditingController(text: widget.draft?.unit ?? _sourceUnit);
+  late final Product _fill = widget.draft ?? widget.preset;
+  late final _name = TextEditingController(text: _fill.name);
+  late final _unit = TextEditingController(text: _fill.unit);
   late final _qty = TextEditingController(text: widget.initial?.qty != null
       ? fmtReceiveQty(widget.initial!.qty!.abs()) : _new ? _originalQty : '');
   final _search = TextEditingController();
   bool _searching = false;
-  bool _rename = false;
-  late String? _category = widget.draft?.category;
+  // 品名看不清楚、AI 也沒把握是哪一樣（疑似 Ten）：品名直接打開來改，標題照單據寫的
+  late bool _rename = _fill.name.isEmpty || (widget.draft == null && guessedItem(widget.line.name));
+  late String? _category = _fill.category.isEmpty ? null : _fill.category;
   String? _error;
 
   bool get _returning => widget.line.qty < 0;
   String get _originalQty => fmtReceiveQty(widget.line.qty.abs());
-  String get _sourceUnit => (widget.line.unit ?? '').trim();
+  String get _sourceUnit => plainUnit(widget.line.unit ?? '');
   String get _targetUnit => _new ? _unit.text.trim() : _selected?.unit.trim() ?? '';
-  bool get _convert => _sourceUnit.isNotEmpty && _sourceUnit != _targetUnit;
-  late final _available = widget.products.where((p) => stockFitsLine(widget.line, p)).toList();
+  bool get _convert => _sourceUnit.isNotEmpty && _sourceUnit != plainUnit(_targetUnit);
+  late final _available = productsFitting(widget.line, widget.products);
 
   void _pick(Product? product) {
     setState(() {
@@ -618,6 +754,11 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
     ]),
   ];
 
+  void _unitChanged() => setState(() {
+        _error = null;
+        if (_sourceUnit.isNotEmpty) _qty.text = _convert ? '' : _originalQty;
+      });
+
   Widget _quantity() {
     final quantity = NumberField(
       key: const Key('stock-receive-qty'),
@@ -640,15 +781,27 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
             key: const Key('stock-receive-unit'),
             controller: _unit,
             decoration: const InputDecoration(labelText: '單位'),
-            onChanged: (_) => setState(() {
-              _error = null;
-              if (_sourceUnit.isNotEmpty) {
-                _qty.text = _convert ? '' : _originalQty;
-              }
-            }),
+            onChanged: (_) => _unitChanged(),
           )),
         ])
       else quantity,
+      // 單據沒寫單位、整箱進的：按一下選庫存用什麼單位算
+      if (_new && (_sourceUnit.isEmpty || isBulkUnit(_sourceUnit)))
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Wrap(spacing: 8, runSpacing: 6, children: [
+            for (final u in stockUnitsOf(widget.membership))
+              SelectChip(
+                key: Key('stock-receive-unit-$u'),
+                label: Text(u),
+                selected: _targetUnit == u,
+                onSelected: (_) {
+                  _unit.text = u;
+                  _unitChanged();
+                },
+              ),
+          ]),
+        ),
       if (_convert && _targetUnit.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 6),

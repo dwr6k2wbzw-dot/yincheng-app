@@ -13,7 +13,7 @@ List<PurchaseItem> _read() => [
     ];
 
 Future<List<PurchaseItem>> _pump(WidgetTester tester, List<PurchaseItem> start, TextEditingController amount,
-    {void Function(List<PurchaseItem>)? onChanged}) async {
+    {void Function(List<PurchaseItem>)? onChanged, bool returning = false}) async {
   var items = start;
   late StateSetter outer;
   await tester.pumpWidget(MaterialApp(
@@ -25,6 +25,7 @@ Future<List<PurchaseItem>> _pump(WidgetTester tester, List<PurchaseItem> start, 
           return SlipItemsReview(
             items: items,
             amount: amount,
+            returning: returning,
             onChanged: (v) {
               onChanged?.call(v);
               outer(() => items = v);
@@ -102,6 +103,42 @@ void main() {
     final rows = itemsForSave(last!, 5340);
     expect(rows.last.name, diffItemName);
     expect(itemsTotal(rows), 5340);
+  });
+
+  testWidgets('沒填的提醒，補好就不見（GPT 驗收 PQ27-12）', (tester) async {
+    await _pump(tester, _read(), TextEditingController(text: '5340'));
+    await tester.tap(find.byKey(const Key('slip-item-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('slip-item-qty')), '');
+    await tester.tap(find.byKey(const Key('slip-item-save')));
+    await tester.pumpAndSettle();
+    expect([find.text('請填品名').evaluate().length, find.text('請填數量').evaluate().length], [1, 1]);
+    await tester.enterText(find.byKey(const Key('slip-item-name')), '檸檬');
+    await tester.pump();
+    expect(find.text('請填品名'), findsNothing);
+    await tester.enterText(find.byKey(const Key('slip-item-qty')), '3');
+    await tester.pump();
+    expect(find.text('請填數量'), findsNothing);
+  });
+
+  testWidgets('品名太長放不下：說放不進來，不會默默切掉（GPT 驗收 PQ27-09）', (tester) async {
+    await _pump(tester, _read(), TextEditingController(text: '5340'));
+    await tester.tap(find.byKey(const Key('slip-item-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('slip-item-name')), '長' * 119);
+    await tester.pump();
+    expect(find.textContaining('再長的放不進來'), findsNothing);
+    await tester.enterText(find.byKey(const Key('slip-item-name')), '長' * 130);
+    await tester.pump();
+    expect(find.text('已經 120 字，再長的放不進來'), findsOneWidget);
+  });
+
+  testWidgets('退貨不會更新報價，不寫「會更新」（GPT 驗收 PQ27-13）', (tester) async {
+    await _pump(tester, _read(), TextEditingController(text: '5340'));
+    expect(find.textContaining('存檔後會更新'), findsOneWidget);
+    await _pump(tester, _read(), TextEditingController(text: '5340'), returning: true);
+    expect(find.textContaining('存檔後會更新'), findsNothing);
+    expect(find.textContaining('退貨不會動'), findsOneWidget);
   });
 
   testWidgets('取消不改任何東西', (tester) async {

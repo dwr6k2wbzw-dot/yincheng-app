@@ -1,5 +1,6 @@
 // 盤點的純計算（不碰畫面，可以直接單元測試；老闆 2026-11-13 進貨與庫存改善第一版）
 import 'models.dart';
+import 'quote_match.dart' show plainUnit;
 import 'store_features.dart';
 
 int _daysSince(DateTime d) => bizToday().difference(DateTime(d.year, d.month, d.day)).inDays;
@@ -109,6 +110,7 @@ class _StockName {
 
 // 同一張進貨單的每一行都要比對整份庫存。Product 的名稱不可變，跟著物件重用解析結果。
 final _productNames = Expando<_StockName>();
+final _productUnits = Expando<_StockName>();
 _StockName _nameOf(Product product) => _productNames[product] ??= _StockName(product.name);
 
 String normalizedStockName(String name) => _StockName(name).key;
@@ -116,13 +118,15 @@ String normalizedStockName(String name) => _StockName(name).key;
 bool stockSpecConflict(String a, String b) => _StockName(a).conflicts(_StockName(b));
 
 /// 有些單據把「700ml」寫在單位，另一些寫在品名。任一處有明確規格都要比。
-bool stockFitsLine(StockReceiveLine line, Product product) {
+bool stockFitsLine(StockReceiveLine line, Product product) => productsFitting(line, [product]).isNotEmpty;
+
+List<Product> productsFitting(StockReceiveLine line, Iterable<Product> products) {
   final source = _StockName(line.name);
   final unit = _StockName(line.unit ?? '');
-  final name = _nameOf(product);
-  final target = _StockName(product.unit);
-  return !source.conflicts(name) && !source.conflicts(target) &&
-      !unit.conflicts(name) && !unit.conflicts(target);
+  return [
+    for (final p in products)
+      if ([_nameOf(p), _productUnits[p] ??= _StockName(p.unit)].every((t) => !source.conflicts(t) && !unit.conflicts(t))) p,
+  ];
 }
 
 Set<String> _bigrams(String x) => {for (var i = 0; i + 1 < x.length; i++) x.substring(i, i + 2)};
@@ -187,8 +191,8 @@ List<Product> _rank(String name, List<Product> products, {int minimum = 0, Strin
   if (p == null) return null;
   final sign = l.qty < 0 ? -1 : 1;
   double? q = p.id == hintProductId && hintQty != null && hintQty.isFinite && hintQty != 0 ? hintQty.abs() * sign : null;
-  final unit = (l.unit ?? '').trim();
-  q ??= unit.isEmpty || unit == p.unit.trim() ? l.qty : null;
+  final unit = plainUnit(l.unit ?? '');
+  q ??= unit.isEmpty || unit == plainUnit(p.unit) ? l.qty : null;
   return (p.id, q);
 }
 

@@ -16,6 +16,8 @@ import '../widgets/follow_biz_day.dart';
 import '../widgets/month_lock_bar.dart';
 import '../data/sales_tax.dart';
 import '../data/purchase_items_math.dart';
+import '../data/quote_book.dart';
+import '../data/quote_match.dart';
 import '../data/purchase_slip.dart';
 import '../data/purchase_review.dart';
 import '../data/repository.dart';
@@ -31,6 +33,7 @@ import '../widgets/photo_thumb.dart';
 import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
+import 'quote_ask.dart';
 import '../data/vendor_check.dart' show billPeriod;
 import '../data/vendor_check_service.dart';
 import 'slip_items_review.dart';
@@ -366,7 +369,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> with FollowBizDay {
                             alignment: Alignment.centerRight,
                             child:
                                 Wrap(alignment: WrapAlignment.end, children: [
-                              // 廠商名稱設定收進廠商資料（重測 12/10）；回來重新分組（合併寫法可能改了）
+                              // 廠商名稱設定收進廠商資料（重測 12/10）；回來重新分組（合併寫法可能改了），報價也重算（哪一家不放）
                               TextButton.icon(
                                 onPressed: () async {
                                   await Navigator.push(
@@ -375,7 +378,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> with FollowBizDay {
                                         builder: (_) => VendorContactsScreen(
                                             membership: widget.membership)),
                                   );
-                                  if (mounted) _reload(quotes: false);
+                                  if (mounted) _reload();
                                 },
                                 icon: const Icon(Icons.contacts_outlined,
                                     size: 18),
@@ -1235,12 +1238,41 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   List<ItemQuote> _knownItems = const []; // 公版：以前進過的品項（補品項時挑，單位、單價自動帶入）
 
   /// 背景讀，不擋表單；讀不到（正職沒有看單價的權限、離線）就照舊自己打
-  Future<void> _loadKnownItems(Repository repo, String id, List<CostCategory> cats) async {
+  Future<void> _loadKnownItems(Repository repo) async {
     try {
-      final r = await Future.wait<dynamic>([repo.purchaseQuoteLines(id), repo.purchaseQuoteEdits(id)]);
-      final list = buildQuotes(r[0] as List<QuoteLine>, r[1] as List<QuoteEdit>, quoteGroupOf(cats));
+      final list = (await QuoteBook.load(repo, widget.membership)).quotes;
       if (mounted) setState(() => _knownItems = list);
     } catch (_) {}
+  }
+
+  /// 兩家店的老闆、店長：存好進貨，第一次進的品項問一次要不要放進進貨報價（老闆 2026-12-27）。
+  /// 掌燈存好要先問入庫，不再多跳一個；正職不能決定。這兩種都留在進貨報價最上面的待確認
+  bool get _asksQuotes => !_receive && widget.editing == null && widget.membership.isManager;
+  Future<QuoteBook>? _quoteBook; // 照片讀到品項就先在背後讀好，存檔時不用等
+
+  Future<void> _askQuotes(List<PurchaseItem> rows, String vendor) async {
+    final now = DateTime.now();
+    final mine = [
+      for (final it in rows)
+        if (!isDiffLine(it.name))
+          QuoteLine(name: it.name, unit: it.unit, unitPrice: it.unitPrice, qty: it.qty, date: _date!, at: now, vendor: vendor, categoryCode: _category!),
+    ];
+    if (mine.isEmpty) return;
+    final List<ItemQuote> quotes;
+    try {
+      final book = await (_quoteBook ??= QuoteBook.load(AppScope.of(context).repo, widget.membership)).timeout(const Duration(seconds: 6));
+      quotes = book.withLines(mine);
+    } catch (_) {
+      return; // 進貨已經存好了；讀不到就留在待確認
+    }
+    final at = [for (final l in mine) quoteOf(quotes, l)];
+    final fresh = {for (final q in at) if (q != null && q.pending) q}.toList();
+    if (fresh.isEmpty || !mounted || !_sameSession) return;
+    await showQuoteAsk(context,
+        storeId: widget.membership.storeId,
+        items: fresh,
+        updated: at.where((q) => q != null && q.listed).length,
+        unread: mine.where((l) => unreadableItem(l.name)).length);
   }
   // 每個月的課稅方式（照進貨日期那個月，ops 0288 費率／課稅方式照月份；Codex P2）
   final _taxByMonth = <DateTime, SalesTaxMode?>{};
@@ -1434,7 +1466,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     // ops 0165：只留這家店的類別（兩家店都有身分的人讀得到兩家的類別，同名的「酒水」不能混在一起）
     _cats = categoriesOfStore(
         r[0] as List<CostCategory>, id, widget.membership.storeName);
-    if (AppConfig.selfSignup) unawaited(_loadKnownItems(repo, id, r[0] as List<CostCategory>));
+    if (AppConfig.selfSignup) unawaited(_loadKnownItems(repo));
     if (e != null) {
       try {
         _items = withoutDiffLine(await repo.purchaseItems(e.id));
@@ -1967,6 +1999,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       ) == true;
       if (!mounted || seq != _readSeq || !_sameSession) return;
     }
+    if (_asksQuotes && r.items.isNotEmpty) (_quoteBook ??= QuoteBook.load(AppScope.of(context).repo, widget.membership)).ignore();
     setState(() {
       if (replace) {
         if (differentVendor) _vendor.clear();
@@ -2035,7 +2068,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         else if (r.items.isNotEmpty)
           AppConfig.selfSignup
               ? '讀到 ${r.items.length} 個品項。'
-              : sw('讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。'),
+              : '讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。${_asksQuotes ? '第一次進的，存好會問要不要放。' : ''}',
         if (dateNote != null) dateNote,
         if (slipNote != null) slipNote,
         if (r.notes != null && r.notes!.trim().isNotEmpty) r.notes!.trim(),
@@ -2341,7 +2374,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       builder: (c) => AlertDialog(
         scrollable: true,
         title: Text(isReturn ? '退貨已記帳，要扣庫存嗎？' : '進貨已記帳，要入庫嗎？'),
-        content: Text('共 ${lines.length} 項，逐項確認後才會${isReturn ? '扣除' : '增加'}庫存。'
+        content: Text('共 ${lines.length} 項，${isReturn ? '確認後才會扣除庫存。' : '以前入過的會先帶好，確認後才會增加庫存。'}'
             '\n\n${recent ? '稍後可到庫存頁的「$pending」繼續。' : '這張已超過 30 天，不會出現在「$pending」，請現在確認。'}'
             '選「這張只記帳」就不再提醒。'),
         actions: [
@@ -2377,6 +2410,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         builder: (_) => StockReceiveScreen(
           membership: widget.membership,
           purchaseId: purchaseId,
+          categoryCode: _category,
           title:
               '${vendor.isEmpty ? '沒寫廠商' : vendor}・${DateFormat('M/d').format(_date!)}',
           hints: [
@@ -2565,6 +2599,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         if (_review && stockLines.isNotEmpty) {
           await _askReceive(savedId, stockLines, isReturn, name);
           return;
+        }
+        if (_asksQuotes && !isReturn) {
+          await _askQuotes(rows, name);
+          if (!mounted) return;
         }
         Navigator.pop(context, true);
       }
@@ -2890,6 +2928,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     known: _knownItems,
                     items: withoutDiffLine(_items),
                     photo: _photo != null && !_itemsTouched,
+                    returning: _isReturn,
                     amount: _amount,
                     enabled: !_saving,
                     onChanged: (v) => setState(() {

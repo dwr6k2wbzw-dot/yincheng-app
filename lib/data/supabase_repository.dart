@@ -30,6 +30,7 @@ import 'product_import.dart';
 import 'polling.dart';
 import 'purchase_export.dart';
 import 'purchase_items_math.dart';
+import 'quote_book.dart';
 import 'stock_receive_history.dart';
 import 'row_cache.dart';
 import 'repository.dart';
@@ -3490,50 +3491,26 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<QuoteLine>> purchaseQuoteLines(String storeId) async {
-    final now = DateTime.now();
-    final from = DateTime(now.year - 1, now.month, 1);
-    final out = <QuoteLine>[];
-    const page = 1000;
-    for (var start = 0; start < page * 20; start += page) {
-      final rows = await _db
-          .from('purchase_items')
-          .select('item_name, qty, unit, unit_price, '
-              'purchases!inner(store_id, purchase_date, created_at, category_code, vendor_name, suppliers!purchases_supplier_same_store(name))')
-          .eq('purchases.store_id', storeId)
-          .gte('purchases.purchase_date', _day.format(from))
-          .order('id', ascending: true)
-          .range(start, start + page - 1);
-      for (final r in rows) {
-        final p = r['purchases'] as Map;
-        out.add(QuoteLine(
-          name: r['item_name'] as String,
-          qty: toDouble(r['qty']), // 退貨是負數
-          unit: r['unit'] as String?,
-          unitPrice: r['unit_price'] == null ? null : toDouble(r['unit_price']),
-          date: DateTime.parse(p['purchase_date'] as String),
-          at: p['created_at'] == null ? null : DateTime.parse(p['created_at'] as String),
-          vendor: (p['suppliers'] as Map?)?['name'] as String? ?? p['vendor_name'] as String?,
-          categoryCode: p['category_code'] as String,
-        ));
-      }
-      if (rows.length < page) break;
-    }
-    return out;
-  }
+  Future<List<QuoteLine>> purchaseQuoteLines(String storeId) => readQuoteLines(_db.rest, storeId, now: DateTime.now());
+
+  @override
+  Future<List<QuoteLine>> purchaseQuotePast(String storeId) => readQuoteLines(_db.rest, storeId, now: DateTime.now(), past: true);
 
   @override
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId) async {
-    Future<List<Map<String, dynamic>>> read(String cols) =>
-        _db.from('purchase_quote_edits').select(cols).eq('store_id', storeId).limit(5000);
-    const base = 'item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name';
+    // 每一項決定過都有一列，會越積越多：讀到完
+    Future<List<Map<String, dynamic>>> read(String cols) => readAllPages((from, to) async =>
+        await _db.from('purchase_quote_edits').select(cols).eq('store_id', storeId).order('item_key', ascending: true).range(from, to));
     try {
-      List<Map<String, dynamic>> rows;
-      try {
-        rows = await read('$base, grp, manual');
-      } on PostgrestException catch (e) {
-        if (e.code != '42703' && e.code != 'PGRST204') rethrow; // 資料庫還沒有 grp、manual（0107 之前）
-        rows = await read(base);
+      var rows = const <Map<String, dynamic>>[];
+      // 資料庫還沒更新的少讀幾欄：same_as（0379）、grp 和 manual（0107）
+      for (final more in const [', grp, manual, same_as', ', grp, manual', '']) {
+        try {
+          rows = await read('item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name, updated_at$more');
+          break;
+        } on PostgrestException catch (e) {
+          if (more.isEmpty || (e.code != '42703' && e.code != 'PGRST204')) rethrow;
+        }
       }
       return [
         for (final r in rows)
@@ -3548,6 +3525,8 @@ class SupabaseRepository implements Repository {
             by: r['updated_name'] as String?,
             group: r['grp'] as String?,
             manual: r['manual'] as bool? ?? false,
+            sameAs: r['same_as'] as String?,
+            seen: r['updated_at'] as String?,
           ),
       ];
     } on PostgrestException catch (e) {
@@ -3557,27 +3536,9 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> savePurchaseQuoteEdit(String storeId, QuoteEdit edit) async {
-    final rows = await _db.from('purchase_quote_edits').upsert({
-      'store_id': storeId,
-      'item_key': edit.key,
-      'name': edit.name,
-      'unit': edit.unit,
-      'unit_price': edit.unitPrice,
-      'as_of': edit.asOf == null ? null : _day.format(edit.asOf!),
-      'as_of_at': edit.asOfAt?.toUtc().toIso8601String(),
-      'hidden': edit.hidden,
-      // 0107 之前的資料庫沒有這兩欄：沒用到時不送，舊資料庫照樣能改價
-      if (edit.group != null || edit.manual) 'grp': edit.group,
-      if (edit.manual) 'manual': true,
-    }, onConflict: 'store_id,item_key').select('item_key');
-    if (rows.isEmpty) throw Exception('message: 只有老闆或店長可以修改進貨報價,');
-  }
-
-  @override
-  Future<void> deletePurchaseQuoteEdit(String storeId, String key) async {
-    await _db.from('purchase_quote_edits').delete().eq('store_id', storeId).eq('item_key', key);
-  }
+  Future<Map<String, String>> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits,
+          {Map<String, String?> seen = const {}, List<String> gone = const []}) =>
+      saveQuoteEdits(_db.rest, storeId, edits, seen: seen, gone: gone);
 
   @override
   Future<List<PurchaseItem>> purchaseItems(String purchaseId) async {
@@ -3644,7 +3605,7 @@ class SupabaseRepository implements Repository {
   // ---------------- 進貨加進庫存、叫貨單（0203） ----------------
   @override
   Future<StockReceiveHistory> stockReceiveHistory(String storeId, String purchaseId) =>
-      StockReceiveHistory.load(_db.rest, storeId, purchaseId);
+      StockReceiveHistory.load(_db.rest, purchaseId);
 
   @override
   Future<List<StockReceiveLine>> stockReceiveLines(String purchaseId) async {

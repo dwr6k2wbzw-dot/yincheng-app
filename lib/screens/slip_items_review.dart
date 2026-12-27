@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import '../data/models.dart';
 import '../data/purchase_items_math.dart';
 import '../data/purchase_review.dart';
+import '../data/saas_words.dart';
 import '../theme.dart';
 import '../widgets/format.dart';
+import '../widgets/limit_counter.dart';
 import '../widgets/number_field.dart';
 
 String _qtyText(double q) => q == q.roundToDouble() ? q.toInt().toString() : q.toString();
@@ -20,6 +22,7 @@ class SlipItemsReview extends StatelessWidget {
     required this.onChanged,
     this.enabled = true,
     this.photo = true,
+    this.returning = false,
     this.known = const [],
   });
 
@@ -34,6 +37,7 @@ class SlipItemsReview extends StatelessWidget {
   final ValueChanged<List<PurchaseItem>> onChanged;
   final bool enabled;
   final bool photo;
+  final bool returning; // 退貨：不拿來更新報價
 
   Future<void> _edit(BuildContext context, int? index) async {
     final old = index == null ? null : items[index];
@@ -75,7 +79,7 @@ class SlipItemsReview extends StatelessWidget {
         Text(photo ? '照片讀到的品項（${items.length} 項）' : '進貨品項（${items.length} 項）', style: const TextStyle(fontWeight: FontWeight.w600)),
         Padding(
           padding: const EdgeInsets.only(top: 2, bottom: 4),
-          child: Text('存檔後會更新進貨報價。',
+          child: Text(sw(returning ? '退貨不會動進貨報價。' : '存檔後會更新進貨報價。'),
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
         ),
         for (var i = 0; i < items.length; i++)
@@ -160,6 +164,18 @@ class _ItemDialogState extends State<_ItemDialog> {
   String? _nameErr, _qtyErr;
 
   @override
+  void initState() {
+    super.initState();
+    // 補好就把紅字拿掉
+    _name.addListener(() {
+      if (_nameErr != null) setState(() => _nameErr = null);
+    });
+    _qty.addListener(() {
+      if (_qtyErr != null) setState(() => _qtyErr = null);
+    });
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _qty.dispose();
@@ -221,9 +237,10 @@ class _ItemDialogState extends State<_ItemDialog> {
             key: const Key('slip-item-name'),
             controller: _name,
             autofocus: widget.item == null,
-            maxLength: 80,
+            maxLength: 120,
+            buildCounter: nameLimitCounter,
             onChanged: widget.known.isEmpty ? null : (_) => setState(() {}),
-            decoration: InputDecoration(labelText: '品名', errorText: _nameErr, counterText: ''),
+            decoration: InputDecoration(labelText: '品名', errorText: _nameErr),
           ),
           for (final q in _matches())
             ListTile(

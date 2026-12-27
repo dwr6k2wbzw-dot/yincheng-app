@@ -10,98 +10,66 @@ import 'package:yincheng_ops/data/stock_receive_history.dart';
 
 const _line = StockReceiveLine(itemId: 'new', name: '果汁 0.7L', unit: '瓶', qty: 3);
 
-/// 檢查實際送出的查詢條件，用假回應驗證回傳資料，不連線到正式資料庫。
-Future<StockReceiveHistory> _read(Map<String, String?> source, List Function(Map<String, String>) rows) async {
-  final client = MockClient((req) async {
-    final q = req.url.queryParameters;
-    expect(req.method, 'GET');
-    expect(q['store_id'], 'eq.store-a');
-    final List response;
-    if (req.url.path == '/purchases') {
-      expect(q['id'], 'eq.current');
-      response = [source];
-    } else {
-      expect(req.url.path, '/purchase_stock_lines');
-      expect(q['select'], contains('purchases!inner'));
-      expect(q['select'], contains('purchase_items!inner'));
-      expect(q['purchases.store_id'], 'eq.store-a');
-      expect(q['purchase_id'], 'neq.current');
-      expect(q['product_id'], 'not.is.null');
-      expect(q['purchases.superseded_by'], 'is.null');
-      expect(q['purchase_items.stock_qty'], 'is.null');
-      response = rows(q);
-    }
-    return http.Response.bytes(utf8.encode(jsonEncode(response)), 200, request: req, headers: {'content-type': 'application/json'});
-  });
-  final db = PostgrestClient('https://demo.invalid', httpClient: client);
-  try {
-    return await StockReceiveHistory.load(db, 'store-a', 'current');
-  } finally {
-    await db.dispose();
-    client.close();
-  }
-}
-
 void main() {
-  test('以廠商編號為準，翻頁後有不同配對時保留兩種選擇', () async {
-    const item = {'item_name': '果汁700ml', 'unit': '瓶'};
-    final history = await _read({'supplier_id': 's1', 'vendor_name': '舊名'}, (q) {
-      expect(q['purchases.supplier_id'], 'eq.s1');
-      expect(q.containsKey('purchases.vendor_name'), isFalse);
-      final limit = int.parse(q['limit']!);
-      final offset = int.parse(q['offset']!);
-      if (offset == 0) return List.filled(limit, {'product_id': 'a', 'purchase_items': item});
-      expect(offset, limit);
-      return [
-        {'product_id': 'b', 'purchase_items': [item]},
+  test('跟資料庫要這張單的廠商以前怎麼決定的（ops 0379），用假回應驗證', () async {
+    final client = MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/rpc/purchase_stock_history');
+      expect(jsonDecode(req.body), {'p_purchase': 'current'});
+      final rows = [
+        {'item_name': '果汁700ml', 'unit': '瓶', 'product_id': 'a', 'qty': 6, 'rate': 1},
+        {'item_name': '果汁700ml 6人/箱', 'unit': 'btl', 'product_id': 'b', 'qty': 2.5, 'rate': null},
+        {'item_name': '運費', 'unit': null, 'product_id': null, 'qty': null, 'rate': null},
       ];
+      return http.Response.bytes(utf8.encode(jsonEncode(rows)), 200, request: req, headers: {'content-type': 'application/json'});
     });
-    expect(history.matches(_line), {'a', 'b'});
-  });
-
-  test('手填廠商只找同名且沒有廠商編號的紀錄', () async {
-    final history = await _read({'supplier_id': null, 'vendor_name': ' 示範果汁行 '}, (q) {
-      expect(q['purchases.supplier_id'], 'is.null');
-      expect(q['purchases.vendor_name'], 'eq.示範果汁行');
-      return [
-        {'product_id': 'a', 'purchase_items': {'item_name': '果汁700ml', 'unit': '瓶'}},
-      ];
+    final db = PostgrestClient('https://demo.invalid', httpClient: client);
+    addTearDown(() async {
+      await db.dispose();
+      client.close();
     });
-    expect(history.matches(_line), {'a'});
+    final history = await StockReceiveHistory.load(db, 'current');
+    expect(history.matches(_line), {'a', 'b'}, reason: '容量、包裝、瓶的寫法不同都算同一個');
+    expect([for (final h in history.same(_line)) h.rate], [1, null]);
+    expect((history.most('a'), history.most('b'), history.most('c')), (6, 2.5, null));
+    expect(history.same(const StockReceiveLine(itemId: 'f', name: '運費', qty: 1)).single.productId, isNull);
   });
 
-  test('沒有廠商就不讀其他進貨', () async {
-    final history = await _read({'supplier_id': null, 'vendor_name': '  '}, (_) => fail('不該查詢歷史'));
-    expect(history.matches(_line), isEmpty);
-  });
-
-  test('示範店只沿用同店、同廠商、同單位且已入庫的配對，修改或取消入庫後跟著更新', () async {
+  test('示範店只沿用同店、同廠商、同單位的決定，修改或取消入庫後跟著更新', () async {
     final repo = DemoRepository();
     var sequence = 0;
-    Future<String> buy({String store = 'yc', String vendor = '示範甲'}) => repo.savePurchaseWithItems(
+    Future<String> buy({String store = 'yc', String vendor = '示範甲', String unit = '瓶'}) => repo.savePurchaseWithItems(
       purchase: NewPurchase(
         storeId: store, purchaseDate: bizToday(), categoryCode: 'yc_drink',
         vendorName: vendor, amount: 100, paidBy: 'vendor', clientRequestId: 'slip-${sequence++}',
       ),
-      items: [PurchaseItem(name: '果汁700ml', qty: 1, unit: '瓶', unitPrice: 100)],
+      items: [
+        PurchaseItem(name: '果汁700ml', qty: 2, unit: unit, unitPrice: 40),
+        PurchaseItem(name: '運費', qty: 1, unitPrice: 20),
+      ],
     );
     final first = await buy();
     final current = await buy();
-    final line = (await repo.stockReceiveLines(first)).single;
-    Future<int> decide(String? id) =>
-        repo.receiveStock(first, [StockReceiveDecision(line.itemId, id, id == null ? null : 1)]);
+    final lines = await repo.stockReceiveLines(first);
+    Future<int> decide(int line, String? id, [double qty = 2]) =>
+        repo.receiveStock(first, [StockReceiveDecision(lines[line].itemId, id, id == null ? null : qty)]);
     Future<StockReceiveHistory> read() => repo.stockReceiveHistory('yc', current);
 
-    expect((await read()).matches(_line), isEmpty);
-    await decide('p1');
-    expect((await read()).matches(_line), {'p1'});
-    expect((await read()).matches(const StockReceiveLine(itemId: 'x', name: '果汁700ml', qty: 1, unit: '箱')), isEmpty);
+    expect((await read()).past, isEmpty);
+    await decide(1, null);
+    expect((await read()).past, isEmpty, reason: '整張都不入庫存＝只記帳，不算每個品項的習慣');
+    await decide(0, 'p1', 12);
+    final h = await read();
+    expect(h.matches(_line), {'p1'});
+    expect((h.most('p1'), h.same(_line).single.rate), (12, 6));
+    expect([for (final x in h.past) if (x.productId == null) x.name], ['運費']);
+    expect(h.matches(const StockReceiveLine(itemId: 'x', name: '果汁700ml', qty: 1, unit: '箱')), isEmpty);
     expect((await repo.stockReceiveHistory('yc', first)).matches(_line), isEmpty);
     expect((await repo.stockReceiveHistory('yc', await buy(vendor: '示範乙'))).matches(_line), isEmpty);
     expect((await repo.stockReceiveHistory('other', await buy(store: 'other'))).matches(_line), isEmpty);
-    await decide('p3');
+    await decide(0, 'p3');
     expect((await read()).matches(_line), {'p3'});
-    await decide(null);
+    await decide(0, null);
     expect((await read()).matches(_line), isEmpty);
   });
 }
