@@ -139,7 +139,6 @@ ItemMatch matchItems(ItemFace a, ItemFace b, {bool sameSlip = false}) {
   final pa = a.price, pb = b.price, known = pa != null && pb != null;
   final gap = known ? (pa - pb).abs() / (pa > pb ? pa : pb) : 0.0;
   final samePrice = known && gap < 0.0001;
-  final misreadPrice = samePrice || !known; // 常讀錯的那幾個字：沒有價錢可以對時，英文對得上就夠了
   bool sure(_Words w) => switch (w) {
         _Words.same => gap <= 0.15,
         _Words.cut => gap <= 0.05,
@@ -156,17 +155,20 @@ ItemMatch matchItems(ItemFace a, ItemFace b, {bool sameSlip = false}) {
   }
   final n = x.length < y.length ? x.length : y.length;
   final letters = a.words.join().length < b.words.join().length ? a.words.join().length : b.words.join().length;
+  final diff = [for (var i = 0; i < n; i++) if (x[i] != y[i]) (x[i], y[i])];
+  // 只差一個常讀錯的字（琴酒、零酒），名字再短也算。沒有價錢可以對的（庫存品項），要英文也對得上
+  if (x.length == y.length && diff.length == 1 && _lookalikes.any((g) => g.contains(diff.single.$1) && g.contains(diff.single.$2))) {
+    final enough = samePrice || (!known && letters >= 3);
+    return enough && !sameSlip && (w == _Words.same || w == _Words.cut) ? ItemMatch.yes : ItemMatch.ask;
+  }
   if (n < 3 || (n == 3 && letters < 4)) return ItemMatch.no;
   if (x.length != y.length) {
     final extra = _oneExtra(x, y);
     return extra == null || _telling.contains(extra) ? ItemMatch.no : ItemMatch.ask;
   }
-  final diff = [for (var i = 0; i < x.length; i++) if (x[i] != y[i]) (x[i], y[i])];
   if (diff.length > 1) return diff.length == 2 && n >= 6 && letters >= 4 && samePrice && !diff.any((d) => _telling.contains(d.$1) || _telling.contains(d.$2)) ? ItemMatch.ask : ItemMatch.no;
   final (p, q) = diff.single;
-  if (_telling.contains(p) && _telling.contains(q)) return ItemMatch.no;
-  final misread = _lookalikes.any((g) => g.contains(p) && g.contains(q));
-  return misread && !sameSlip && misreadPrice && letters >= 3 && (w == _Words.same || w == _Words.cut) ? ItemMatch.yes : ItemMatch.ask;
+  return _telling.contains(p) && _telling.contains(q) ? ItemMatch.no : ItemMatch.ask;
 }
 
 /// 入庫頁用：名字看得出來是另一樣東西，不用問「是不是同一樣」：英文不同（Tanqueray、Tanqueray Ten）、數字不同、中文換了字（白可可、茉莉香）。

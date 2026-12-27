@@ -146,6 +146,16 @@ void main() {
       }
     });
 
+    test('名字很短、只寫中文，只差一個常讀錯的字：價錢一樣就是同一樣，對不起來的問人', () {
+      for (final (a, b) in const [('10號琴酒', '10號零酒'), ('琴酒', '零酒'), ('龐貝琴酒', '龐貝零酒'), ('T10 琴酒', 'T10 零酒'), ('伯朗咖啡', '怕朗咖啡'), ('干邑', '于邑')]) {
+        expect(m(a, b), ItemMatch.yes, reason: '$a｜$b');
+        expect(m(b, a), ItemMatch.yes, reason: '$b｜$a');
+        expect(m(a, b, pb: 520), ItemMatch.ask, reason: '價錢不一樣 $a｜$b');
+        expect(m(a, b, slip: true), ItemMatch.ask, reason: '同一張單 $a｜$b');
+        expect(matchItems(ItemFace(a, unit: '瓶', vendor: '甲'), ItemFace(b, unit: '瓶', vendor: '甲')), ItemMatch.ask, reason: '沒有價錢 $a｜$b');
+      }
+    });
+
     test('分不出來的：不自動併，讓人決定', () {
       expect(m('費拓卡門特級皮斯可 750ML', '奧拓卡門特級皮斯可 750ML'), ItemMatch.ask); // 差一個字、沒有英文可以對
       expect(m('普雷森三星蘭姆酒 PLANTATION', '睿雷森三星蘭姆酒 PLANTATION'), ItemMatch.ask); // 不是常讀錯的字
