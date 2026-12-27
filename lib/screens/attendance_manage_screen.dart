@@ -1521,7 +1521,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(_hire == null ? '到職日：未填' : '到職日：${DateFormat('yyyy/M/d').format(_hire!)}'),
-          subtitle: _hire == null && _canEditHire ? const Text('影響計薪名單') : null,
+          subtitle: _hire == null && _canEditHire ? const Text('影響計薪名單；先加進來、之後才上班的填第一天') : null,
           trailing: _hire == null || !_canEditHire
               ? null
               : IconButton(tooltip: '清除', onPressed: () => setState(() => _hire = null), icon: const Icon(Icons.clear)),
@@ -1529,7 +1529,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
               ? null
               : () async {
                   final d = await showDatePicker(
-                      context: context, initialDate: _hire ?? bizToday(), firstDate: DateTime(2010), lastDate: DateTime(bizToday().year + 1));
+                      context: context, initialDate: _hire ?? bizToday(), firstDate: DateTime(2010), lastDate: DateTime(bizToday().year + 1, 12, 31));
                   if (d != null) setState(() => _hire = d);
                 },
         ),
@@ -1576,7 +1576,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
             trailing: _leave == null ? null : IconButton(tooltip: '清除', onPressed: () => setState(() => _leave = null), icon: const Icon(Icons.clear)),
             onTap: () async {
               final d = await showDatePicker(
-                  context: context, initialDate: _leave ?? bizToday(), firstDate: DateTime(2020), lastDate: DateTime(bizToday().year + 1));
+                  context: context, initialDate: _leave ?? bizToday(), firstDate: DateTime(2020), lastDate: DateTime(bizToday().year + 1, 12, 31));
               if (d != null) setState(() => _leave = d);
             },
           ),

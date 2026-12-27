@@ -28,6 +28,13 @@ import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/format.dart';
 
 /// 公版示範店沒有缺薪率員工。僅在相關案例加入這筆測試資料，兩店版沿用原示範名單。
+/// 新同事先加進 App、這個月沒有班也還沒設薪資：預估不列他（資料庫 0172），「缺少薪資」的名單還在
+class _NotStartedRepo extends _MissingRateRepo {
+  @override
+  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async =>
+      PayrollEstimate([for (final r in (await super.payrollEstimate(storeId, month)).rows) if (r.basis != 'none') r]);
+}
+
 class _MissingRateRepo extends DemoRepository {
   static const _person = (id: 'demo-no-rate', name: '新來的（示範）', shifts: 3, hours: 24.0);
   bool _exempt = false;
@@ -777,6 +784,19 @@ void main() {
       expect(find.text('薪資總額：${ntd(report.total!)}'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('先加進來、還沒開始上班的人：不會寫「薪資已補上」，教他填到職日（老闆 2026-12-27）', (tester) async {
+      repo = _NotStartedRepo();
+      await phone(tester);
+      await io(tester, () async {
+        await repo.signIn('owner@x', 'x');
+        await repo.preparePayroll('yc', month);
+      });
+      await pump(tester, PayrollScreen(membership: owner, attendanceEnabled: true, onOpenStaff: () async {}));
+      expect(find.text('1 人缺少薪資，還不能發布'), findsOneWidget);
+      expect(find.byKey(const Key('payroll-refresh-draft')), findsNothing, reason: '根本沒有補過薪資，按了也不會變');
+      expect(find.textContaining('還沒開始上班的，到他的員工資料填到職日，就不會算進這個月'), findsOneWidget);
     });
 
     testWidgets('個人薪資：時數不合法不試算、不能存；改回合法才顯示實發', (tester) async {
