@@ -149,6 +149,8 @@ void main() {
       ('法國莫林經典風味天然果露 玫瑰', '法國莫林經典風味天然果露 玫瑰果'), ('小農直送有機無毒栽培新鮮蕃茄', '小農直送有機無毒栽培新鮮蕃茄汁'), ('台灣契作非基改低溫烘焙咖啡', '台灣契作非基改低溫烘焙咖啡豆'),
       ('MONIN 莫林風味糖漿 700ML GRAPE', 'MONIN 莫林風味糖漿 700ML GRAPEFRUIT'), ('莫林糖漿 MONIN COCO', '莫林糖漿 MONIN COCONUT'), ('莫林糖漿 MONIN COLA', '莫林糖漿 MONIN COLADA'), ('百富門 RESERVE PORT', '百富門 RESERVE PORTER'),
       ('路易十三 LOUIS VII', '路易十三 LOUIS VIII'), ('LOUIS THE VERY OLD COGNAC XII', 'LOUIS THE VERY OLD COGNAC XIII'),
+      // 剩下的太短，看不出是哪一個字裁掉的（CARAMEL、CARDAMOM）
+      ('莫林糖漿 MONIN CAR', '莫林糖漿 MONIN CARAMEL'), ('莫林糖漿 MONIN CHOC', '莫林糖漿 MONIN CHOCOLATE'), ('MONIN 莫林風味糖漿700毫升 CAR', 'MONIN 莫林風味糖漿700毫升 CARDAMOM'),
       // 容量、編號、等級
       ('Coke .5L', 'Coke 5L'), ('Campari 0.7L', 'Campari 0.75L'), ('苦精 118ml', '苦精 118.3ml'), ('苦精 29.5ml', '苦精 30ml'), ('可樂 1.25公升', '可樂 1.5公升'), ('Milk 7.5dl', 'Milk 75dl'),
       ('V8', 'A8'), ('T10 琴酒', 'S10 琴酒'), ('Wagyu A5', 'Wagyu B5'), ('Aroma Bitters A1', 'Aroma Bitters B1'), ('和牛 A+', '和牛 A'), ('和牛', '和牛(B)'), ('手套 M', '手套 L'), ('可頌 3人份', '可頌 5人份'),

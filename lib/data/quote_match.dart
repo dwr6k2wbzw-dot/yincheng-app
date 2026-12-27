@@ -163,7 +163,7 @@ const _single = {'瓶', '罐', '支'};
 enum ItemMatch { no, ask, yes }
 
 /// 英文比完的結果：same 一樣、cut 最後一個字只剩前半、tail 兩張都寫到欄位最後、一張多印出一個字母、typo 長的字差一個字母、
-/// unsure 少一個種類字（SYRUP、LIQUEUR）而且中文看不出來、more 寫到欄位最後、後面可能還有字、none 有一邊沒寫英文、no 不一樣
+/// unsure 少一個種類字（SYRUP、LIQUEUR）而且中文看不出來、裁剩的太短、more 寫到欄位最後、後面可能還有字、none 有一邊沒寫英文、no 不一樣
 enum _Words { same, cut, tail, typo, unsure, more, none, no }
 
 /// 兩個品名是不是同一樣東西。老闆 2026-12-27：「Tanqueray」和「Tanqueray Ten」是不同的酒——
@@ -293,10 +293,11 @@ _Words _compareWords(ItemFace a, ItemFace b) {
       i++;
       j++;
     } else if (i == x.length - 1 && q.startsWith(p) || j == y.length - 1 && p.startsWith(q)) {
-      final (short, side) = p.length < q.length ? (p, a) : (q, b);
+      final (short, long, side) = p.length < q.length ? (p, q, a) : (q, p, b);
       final whole = short.length < 3 || _whole.contains(short) || _roman.hasMatch(short);
       if (whole && !side.cutWord) return _Words.no;
-      slip(whole ? _Words.more : _Words.cut);
+      // 至少要剩四個字母、一半以上，才看得出是同一個字：CAR 可能是 CARAMEL，也可能是 CARDAMOM
+      slip(whole ? _Words.more : short.length >= 4 && short.length * 2 >= long.length ? _Words.cut : _Words.unsure);
       i++;
       j++;
     } else if ((p.length > q.length ? p : q).length >= 8 && _oneOff(p, q)) {
