@@ -129,11 +129,11 @@ void main() {
 
   // GPT 驗收 PQ27-06：第一次出現的配送費按「都打勾」就變成一項酒水庫存
   test('第一次出現的運費、服務費、押金：先帶「不入庫存」，不會變成新品', () {
-    for (final n in ['配送費', '宅配費', '低溫運費', '運費(冷藏)', '宅配費用', '服務費', '押瓶費', '空瓶押金', '折扣', '營業稅', 'SHIPPING', 'Delivery fee']) {
+    for (final n in ['配送費', '宅配費', '低溫 運費', '運費(冷藏)', '運費 x1', '宅配費用', '服務費', '押瓶費', '空瓶押金', '優惠折扣', '營業稅', 'SHIPPING', 'Delivery fee']) {
       expect(plan(n, unit: null), 'fee', reason: n);
       expect(plan(n, unit: '式'), 'fee', reason: n);
     }
-    for (final n in ['費列羅巧克力', '試飲包（免費）', '試飲包 免費', 'Coffee', '免稅菸酒']) {
+    for (final n in ['費列羅巧克力', '試飲包（免費）', '試飲包 免費', 'Coffee', '免稅菸酒', '愛文芒果 含運費', '生吐司 免運費', '食用冰塊 含稅', '檸檬原汁 未稅', '【貓咪姐妹】', 'Service Tray']) {
       expect(plan(n), startsWith('fresh'), reason: n);
     }
     // 自己選過要入庫的、庫存真的有這一項的，照他的

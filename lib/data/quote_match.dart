@@ -9,7 +9,7 @@ final _onlyMarks = RegExp(r'^[\s?？.…]*$');
 final _tail = RegExp(r'(?:[\s?？…]|\.{2,})+$');
 /// 沒有括號、整個品名就在講看不清楚（「手寫看不清，疑似生薑」）。「手寫卡片」是真的商品，不算
 final _unreadable = RegExp('看不清|看不到|看不出|無法辨識|無法判讀|難以?辨|字跡|潦草|疑似');
-final _letters = RegExp(r'[\u3040-\u30ff\u3400-\u9fffA-Za-zＡ-Ｚａ-ｚ]');
+final _letters = RegExp(r'\p{L}', unicode: true);
 final _placeholder = RegExp(r'^(?:商品|品項|貨品|不明|未知)[\s\d]*$');
 
 /// 照看得到的字寫：拿掉「（品名模糊，編號…）」這種註記，和最後的「?」「…」。(黑牌)、(綠) 這些照留
@@ -29,8 +29,9 @@ bool unreadableItem(String name) {
   return !_letters.hasMatch(s) || _unreadable.hasMatch(s) || _placeholder.hasMatch(s);
 }
 
-/// 運費、服務費、押金、折扣這種不是貨：不進報價，入庫頁先帶「不入庫存」。「免費」「免稅」不算
-final _fee = RegExp(r'運費|(?:^|[^免])(?:費用?|稅[金額]?)$|(?:押金|保證金|折扣|折讓)$|\b(?:shipping|freight|delivery|fee)$', caseSensitive: false);
+/// 運費、服務費、押金、折扣這種整行都不是貨的：不進報價，入庫頁先帶「不入庫存」。
+/// 貨的名字後面寫「免費」「含運費」「免運費」「含稅」的還是貨
+final _fee = RegExp(r'^(?!.*[免含]\S{0,3}費)[^\d]{0,12}(?:費用?|押金|保證金|折扣|折讓)[\s\dx×*.]*$|^(?:營業|加值型營業|進口)?稅[金額]?$|^(?:shipping|freight|delivery|handling)$|^[a-z ]{0,20}\b(?:fee|charge)s?$', caseSensitive: false);
 bool feeItem(String name) => _fee.hasMatch(name.replaceAll(_bracket, '').trim());
 
 String _half(String s) => String.fromCharCodes(s.runes.map((r) => r == 0x3000 ? 0x20 : r >= 0xff01 && r <= 0xff5e ? r - 0xfee0 : r));
@@ -59,7 +60,7 @@ const _accents = {'á': 'a', 'à': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'é': '
 final _kinds = {
   for (final MapEntry(:key, :value) in const {
     'gin': '琴', 'rum': '蘭姆', 'vodka': '伏特加', 'whisky': '威士忌', 'tequila': '龍舌蘭', 'brandy': '白蘭地',
-    'liqueur': '利口|香甜酒', 'wine': '[萄紅白泡]酒', 'beer': '啤酒', 'syrup': '糖漿|果露',
+    'liqueur': '利口|香甜', 'wine': '[萄紅白泡]酒', 'beer': '啤酒', 'syrup': '糖漿|果露',
   }.entries) key: RegExp(value),
 };
 const _little = {'the', 'de', 'la', 'le', 'el', 'of', 'and'};
@@ -112,7 +113,8 @@ class ItemFace {
       : unit = _unitOf(unit),
         vendor = (vendor ?? '').trim(),
         guessed = _bracket.allMatches(name).any((m) => _doubt.hasMatch(m[1]!) && m[1]!.replaceAll(_justBlur, '').isNotEmpty) {
-    var s = _half(tidyItemName(name)).toLowerCase().replaceAllMapped(RegExp('[${_accents.keys.join()}]'), (m) => _accents[m[0]]!).replaceAll('whiskey', 'whisky');
+    var s = _half(tidyItemName(name)).toLowerCase()
+        .replaceAllMapped(RegExp('[${_accents.keys.join()}]'), (m) => _accents[m[0]]!).replaceAll(RegExp('[\u0300-\u036f]'), '').replaceAll('whiskey', 'whisky');
     final cut = _isCut(name) && !_finished.hasMatch(s);
     cutWord = cut && _endsWord.hasMatch(s);
     cutHan = cut && _endsHan.hasMatch(s);

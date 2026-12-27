@@ -11,7 +11,7 @@ void main() {
     ]) {
       expect(unreadableItem(s), isTrue, reason: s);
     }
-    for (final s in ['坦奎利10號琴酒', '檸檬(?)', '黃檸檬(字跡難辨)', '帕干型法式苦艾?', '約翰走路(黑牌)', '薑', 'CO2（鋼瓶，手寫字跡難辨）', '手寫卡片']) {
+    for (final s in ['참이슬', 'カルピス', '坦奎利10號琴酒', '檸檬(?)', '黃檸檬(字跡難辨)', '帕干型法式苦艾?', '約翰走路(黑牌)', '薑', 'CO2（鋼瓶，手寫字跡難辨）', '手寫卡片']) {
       expect(unreadableItem(s), isFalse, reason: s);
     }
     expect(tidyItemName('黃金甜酒 18% 500（品名模糊，編號 00115-10）'), '黃金甜酒 18% 500');
@@ -48,6 +48,9 @@ void main() {
         ('Macallan 12年', 'Macallan 12'),
         ('Macallan 12年', 'MACALLAN 12 YEARS OLD'),
         ('百富12年', '百富 12'),
+        ('帕里尼檸檬香甜酒 PALLINI LIMONCELLO', '帕里尼檸檬香甜酒 PALLINI LIMONCELLO LIQUEUR'), // 中文寫了是哪一種
+        ('Jack Daniels Whiskey', 'JACK DANIELS WHISKY'),
+        ('Añejo Espadín', 'An\u0303ejo Espadi\u0301n'), // 聲調分開存的
       ]) {
         expect(m(a, b), ItemMatch.yes, reason: '$a｜$b');
         expect(m(b, a), ItemMatch.yes, reason: '$b｜$a');

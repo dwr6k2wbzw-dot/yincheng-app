@@ -233,9 +233,11 @@
   - **示範版讀店裡資料的方法，開頭都要照正式版擋**（GPT 驗收三輪，每一輪都找到一個只靠畫面藏起來、從別的頁面走得到的）：資料庫是一張表的，`if (_barred('哪一塊', storeId)) return 空的;`；是函式的，`_deny('哪一塊', storeId);`（丟 42501，跟正式版一樣）。哪一塊照 ops `app.perm_objects`。`test/demo_perm_reads_test.dart` 一塊一塊關掉、每個方法讀一次，新增讀的方法要加一行。
   - 測試 `test/role_perms_test.dart`、`test/demo_perm_reads_test.dart`、`test/role_perms_screen_test.dart`（瀏覽器），兩種建置都要跑。
 - 進貨報價只問第一次進的、讀錯字的併成一項；掌燈的入庫頁以前入過的先打勾（老闆 2026-12-27；ops 0379，兩家店和掌燈，全部在 ops `docs/handover/功能紀錄.md`「記住每個品項怎麼決定的」）。之後會踩到的：
-  - 兩個品名是不是同一樣一律問 `lib/data/quote_match.dart` 的 `matchItems`（yes 自動併、ask 問人、no 不是），報價和入庫頁共用，不要自己比字串。**英文多一個字就是另一樣東西**（老闆：「Tanqueray」和「Tanqueray Ten」是不同的酒）；`_lookalikes`（常讀錯的字）只放換了也不會變成另一樣東西的。改規則 `test/quote_match_test.dart` 要全部過。
-  - 讀進貨報價一律走 `QuoteBook`（`lib/data/quote_book.dart`），畫面、匯出、建議品項才會同一份；真的在表上的是 `listed`（不是 `!hidden`，還有「待確認」的）。要存的列用 `ItemQuote.toList／toHide／toMerge／toSplit／toRestore` 產生：其他寫法會跟著主要的那個走，只存一列的話拿掉之後會從別的寫法冒出來。存的時候一定要帶 `seen: q.seen`（讀到時每一列的版本）：別台剛改過就整批不存、丟 `StaleWrite`，畫面要換成最新的。
-  - 入庫頁每一行先帶什麼在 `planReceive`（`lib/data/stock_receive_plan.dart`，純函式）；打開時就打好的勾不算改過（`_touched`），自己拿掉勾的「都打勾」不會又勾回來（`_off`）。以前怎麼決定的由資料庫 `purchase_stock_history` 給（正職看不到以前的進貨，不要改回直接讀表）。
+  - 兩個品名是不是同一樣一律問 `lib/data/quote_match.dart` 的 `matchItems`（yes 自動併、ask 問人、no 不是），報價和入庫頁共用，不要自己比字串。**只有列得出來的寫法差異才自動併，其他一律問人或分開**（老闆：「Tanqueray」和「Tanqueray Ten」是不同的酒；GPT 驗收時葡萄柚併到葡萄、蜂蜜檸檬酒併到蜂蜜檸檬）；`_lookalikes`（常讀錯的字）只放換了也不會變成另一樣東西的。改規則 `test/quote_match_test.dart`、`test/quote_match_names_test.dart`（每一樣多一個字、少一個字、換一個字都不能自動併）要全部過。
+  - 找一行進貨在報價表的哪一項用 `quoteOf`，不要自己拿 `quoteKey` 去比：以前存的鍵沒有留小數點（「1.8L」跟「18L」一樣），`buildQuotes` 會認舊鍵。
+  - 讀進貨報價一律走 `QuoteBook`（`lib/data/quote_book.dart`），畫面、匯出、建議品項才會同一份；真的在表上的是 `listed`（不是 `!hidden`，還有第一次進、還沒決定的 `pending`）。要存的列用 `ItemQuote.toList／toHide／toMerge／toSplit／toRestore` 產生：其他寫法會跟著主要的那個走，只存一列的話拿掉之後會從別的寫法冒出來。存的時候一定要帶 `seen: q.seen`（讀到時每一列的版本）：別台剛改過就整批不存、丟 `StaleWrite`，畫面要換成最新的。
+  - 入庫頁每一行先帶什麼在 `planReceive`（`lib/data/stock_receive_plan.dart`，純函式）；打開時就打好的勾不算改過（`_touched`），自己拿掉勾的「都打勾」不會又勾回來（`_off`）。運費這類費用（`feeItem`）先帶「不入庫存」，也不進報價。以前怎麼決定的由資料庫 `purchase_stock_history` 給（正職看不到以前的進貨，不要改回直接讀表）。
+  - 按完按鈕會收起來、清單會往上移的地方，按完半秒內不收點按（`_resting`、`_wait`）：連按兩下的第二下會按到別項。測試按完要多 `pump` 半秒。
   - 測試 `quote_match_test`、`stock_receive_plan_test`、`stock_receive_history_test`、`purchase_items_test`，畫面 `quote_ask_screen_test`、`stock_receive_prefill_test`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
