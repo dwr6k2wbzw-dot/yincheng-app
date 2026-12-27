@@ -341,6 +341,16 @@ void main() {
       ]);
       expect(two.where((r) => r.pending).single.unit, isNull);
     });
+    test('按「是新的」記住：之後價錢變一樣也不會自己併過去（Codex #560）', () {
+      final lines = [line('Campari', 100, 1), line('Campari 12入/箱', 200, 29)];
+      final ask = build(lines).firstWhere((r) => r.pending);
+      expect(ask.like?.name, 'Campari');
+      final saved = ask.toList(alone: true);
+      final later = [...lines, line('Campari 12入/箱', 100, 30)];
+      expect(build(later, saved).map((r) => (r.name, r.price, r.listed)).toSet(), {('Campari', 100, true), ('Campari 12入/箱', 100, true)});
+      // 順手改了品名的也一樣
+      expect(build(later, ask.toList(name: '金巴利大瓶', alone: true)).map((r) => (r.name, r.listed)).toSet(), {('Campari', true), ('金巴利大瓶', true)});
+    });
     test('按「同一樣」記住：掛到那一項；拆開的自己一項，不再自動併', () {
       final white = quoteKey('MB 白可可 MARIE BRIZARD', '瓶'), dark = quoteKey('MB 黑可可 MARIE BRIZARD', '瓶');
       final lines = [line('MB 白可可 MARIE BRIZARD', 500, 1), line('MB 黑可可 MARIE BRIZARD', 520, 29)];

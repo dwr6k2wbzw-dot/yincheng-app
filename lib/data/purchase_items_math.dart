@@ -177,10 +177,13 @@ class ItemQuote {
 
   /// 改品名、單位、單價、類別
   List<QuoteEdit> toEdit(QuoteEdit changed) => _with(changed);
-  /// 加入（放回去）；name＝順手改的品名
-  List<QuoteEdit> toList({String? name}) => _with(name == null || name == rawName
-      ? _own.copyWithHidden(false)
-      : QuoteEdit(key: key, name: name, unit: _own.unit, group: _own.group, sameAs: _own.sameAs));
+  /// 加入（放回去）；name＝順手改的品名；alone＝有很像的、人說是新的：記住自己一項，之後不自動併過去
+  List<QuoteEdit> toList({String? name, bool alone = false}) {
+    final was = _own, renamed = name != null && name != rawName;
+    return _with(QuoteEdit(
+        key: key, name: renamed ? name : was.name, unit: was.unit, group: was.group, sameAs: alone ? key : was.sameAs, manual: was.manual,
+        unitPrice: renamed ? null : was.unitPrice, asOf: renamed ? null : was.asOf, asOfAt: renamed ? null : was.asOfAt));
+  }
   /// 不用、從報價表拿掉
   List<QuoteEdit> toHide() => _with(_own.copyWithHidden());
   /// 跟 target 是同一樣

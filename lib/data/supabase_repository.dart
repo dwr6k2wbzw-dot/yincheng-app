@@ -3529,14 +3529,16 @@ class SupabaseRepository implements Repository {
     // 每一項決定過都有一列，會越積越多：讀到完
     Future<List<Map<String, dynamic>>> read(String cols) => readAllPages((from, to) async =>
         await _db.from('purchase_quote_edits').select(cols).eq('store_id', storeId).order('item_key', ascending: true).range(from, to));
-    const base = 'item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name, updated_at, grp, manual';
     try {
-      List<Map<String, dynamic>> rows;
-      try {
-        rows = await read('$base, same_as');
-      } on PostgrestException catch (e) {
-        if (e.code != '42703' && e.code != 'PGRST204') rethrow; // 資料庫還沒有 same_as（0379 之前）
-        rows = await read(base);
+      var rows = const <Map<String, dynamic>>[];
+      // 資料庫還沒更新的少讀幾欄：same_as（0379）、grp 和 manual（0107）
+      for (final more in const [', grp, manual, same_as', ', grp, manual', '']) {
+        try {
+          rows = await read('item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name, updated_at$more');
+          break;
+        } on PostgrestException catch (e) {
+          if (more.isEmpty || (e.code != '42703' && e.code != 'PGRST204')) rethrow;
+        }
       }
       return [
         for (final r in rows)

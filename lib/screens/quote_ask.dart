@@ -72,7 +72,7 @@ class _AskListState extends State<_AskList> {
         for (final (q, p) in picks)
           ...switch (p) {
             null => const [],
-            _Pick.add => q.toList(name: name ?? _names[q.key]),
+            _Pick.add => q.toList(name: name ?? _names[q.key], alone: q.like != null),
             _Pick.same => q.toMerge(q.like!.key),
             _Pick.hide => q.toHide(),
           },
