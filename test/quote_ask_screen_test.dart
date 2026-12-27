@@ -266,7 +266,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('有 1 項第一次進'), findsNothing);
     expect(find.text('上一頁'), findsOneWidget); // 進貨已經存好、關掉表單
-    expect(find.textContaining('剩下的到進貨報價最上面選'), findsOneWidget);
+    expect(find.textContaining('為了不蓋掉，這次沒有存。剩下的到'), findsOneWidget);
     expect((await _quotes(tester, repo, m)).firstWhere((x) => x.name == '柑橘利口酒 700ml').hidden, isTrue);
     await tester.pump(const Duration(seconds: 5));
   });
