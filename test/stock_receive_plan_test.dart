@@ -75,6 +75,16 @@ void main() {
     expect(plan('有機檸檬', qty: 3, unit: '公斤', category: '餐食'), 'fresh 新 有機檸檬/餐食/公斤 3');
   });
 
+  test('沒寫單位的「手套 100入」：新品的名字照留，不會跟 200入的變成同一項；論瓶進的「12入/箱」照樣拿掉（GPT 第三輪）', () {
+    String made(String name, String? unit) => newStockProduct(_l(name, unit: unit), '雜項').name;
+    expect([made('手套 100入', null), made('手套 100入', '盒'), made('金巴利 CAMPARI 12入/箱', '瓶')], ['手套 100入', '手套 100入', '金巴利 CAMPARI']);
+    final gloves = [_p('g', '手套 100入', unit: '盒', category: '雜項')];
+    final h = StockReceiveHistory()..add('手套 100入', null, 'g', qty: 1, rate: 1);
+    expect(plan('手套 200入', unit: null, h: h, products: gloves, category: '雜項'), isNot(contains('加')), reason: '另一種');
+    expect(plan('手套 200入', unit: null, h: h, products: gloves, category: '雜項'), startsWith('ask'));
+    expect(plan('手套 100入', unit: null, h: h, products: gloves, category: '雜項'), 'known 手套 100入 1');
+  });
+
   test('看不出來是不是同一樣的才問', () {
     expect(plan('白桃汁', products: [_p('w', '白桃果汁')]), 'ask 像 白桃果汁');
     expect(plan('亨利爵士 HENDRICKS', products: [_p('h', "Hendrick's Gin")]), "ask 像 Hendrick's Gin");

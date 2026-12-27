@@ -27,7 +27,7 @@ class StockReceiveHistory {
   /// 「6人/箱」「6入/箱」、「btl」「瓶」算同一種寫法。註記裡猜了是哪一樣的（疑似 TEN）照原本的字，不會跟沒有註記的混在一起
   static (String, String) keyOf(String name, String? unit) {
     final u = plainUnit(unit ?? '');
-    return (normalizedStockName(guessedItem(name) ? name : cleanItemName(name, unit: u, keepPack: u.isEmpty)), u);
+    return (normalizedStockName(guessedItem(name) ? name : cleanItemName(name, unit: u)), u);
   }
 
   /// 品名、單位一樣的那幾行

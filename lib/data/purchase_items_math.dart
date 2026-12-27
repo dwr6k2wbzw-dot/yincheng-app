@@ -221,7 +221,8 @@ class _Reading {
   late final DateTime first = before || lines.isEmpty ? DateTime(2000) : lines.map((l) => l.$2.at ?? l.$2.date).reduce((a, b) => a.isBefore(b) ? a : b);
   late final bool stocked = lines.any((l) => l.$2.stocked);
   late final Set<DateTime> slips = {for (final (_, l) in lines) if (l.at != null) l.at!};
-  late final String name = lines.isEmpty ? joined.first.name : tidyItemName(last.name); // 自己沒有進貨的，用掛過來的寫法
+  // 自己沒有進貨的，用掛過來的寫法。註記裡猜了是哪一樣的（疑似 Ten）照留，不然表上會有兩個同名的
+  late final String name = lines.isEmpty ? joined.first.name : guessedItem(last.name) ? last.name.trim() : tidyItemName(last.name);
   List<ItemFace> faces = []; // 進貨單上的名字；老闆改過的名字、按過「同一樣」的寫法也拿來認
 }
 

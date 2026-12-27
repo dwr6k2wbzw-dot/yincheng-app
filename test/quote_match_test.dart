@@ -272,6 +272,17 @@ void main() {
       // 一年多沒進的不會跑回表上
       expect(read(later(gin), [line('高登琴酒 GORDON', 900, 14, month: 11)]).map((x) => x.name), [gin]);
     });
+    test('AI 自己沒把握是哪一樣的：名字照單子上寫的，不會變成兩個同名（GPT 第三輪）', () {
+      const doubt = 'Tanqueray（疑似 Ten）';
+      final kept = build([line('Tanqueray', 100, 1), line(doubt, 200, 29, stocked: true)]); // 入庫頁確認過，直接在表上
+      expect({for (final x in kept) x.name: (x.price, x.listed)}, {'Tanqueray': (100, true), doubt: (200, true)});
+      final ask = build([line('Tanqueray', 100, 1), line(doubt, 100, 29)]).firstWhere((x) => x.pending);
+      expect([ask.name, ask.like?.name], [doubt, 'Tanqueray']);
+      // 老闆說是同一樣的：名字用原本那一項；只是在說看不清楚的註記照樣拿掉
+      final same = build([line('Tanqueray', 100, 1), line(doubt, 100, 29)], [QuoteEdit(key: quoteKey(doubt, '瓶'), sameAs: quoteKey('Tanqueray', '瓶'))]).single;
+      expect([same.name, same.also.single.name], ['Tanqueray', doubt]);
+      expect(build([line('檸檬（手寫，字跡潦草）', 30, 1)]).single.name, '檸檬');
+    });
     test('超過一年的那些，滿一年才開始讀、只讀開始問之前登記的', () async {
       final asked = <Uri>[];
       final db = PostgrestClient('https://demo.invalid', httpClient: MockClient((req) async {

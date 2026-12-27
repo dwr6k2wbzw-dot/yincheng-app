@@ -36,9 +36,9 @@ bool feeItem(String name) => _fee.hasMatch(name.replaceAll(_bracket, '').trim())
 
 String halfWidth(String s) => String.fromCharCodes(s.runes.map((r) => r == 0x3000 ? 0x20 : r >= 0xff01 && r <= 0xff5e ? r - 0xfee0 : r));
 
-final _point = RegExp(r'(^|[^a-z\d.])\.(?=\d)');
-/// 「.5L」就是 0.5L，補上前面的 0 才不會跟 5L 混在一起。「No.5」的點不是小數點（s 是小寫）
-String leadingZero(String s) => s.replaceAllMapped(_point, (m) => '${m[1]}0.');
+final _point = RegExp(r'(^|[^a-z\d.])\.(?=\d)|([a-z])\.(?=\d+\s*(?:(?:ml|cl|dl|l|cc|kg|g)(?![a-z])|公升|毫升|公斤|台斤|升|斤|克))');
+/// 「.5L」就是 0.5L，補上前面的 0 才不會跟 5L 混在一起。「No.5」的點不是小數點，「Cola.5L」的是（s 是小寫）
+String leadingZero(String s) => s.replaceAllMapped(_point, (m) => '${m[1] ?? m[2]}0.');
 final _thousands = RegExp(r'(\d),(?=\d{3}(?!\d))');
 String _plainNumber(String n) => n.contains('.') ? n.replaceFirst(RegExp(r'\.?0+$'), '') : n; // 5.0 就是 5
 
@@ -94,12 +94,12 @@ final _roman = RegExp(r'^[ivx]+$');
 const _telling = '紅白黑藍綠金銀黃粉紫橙棕灰青褐雙單大中小新老陳特頂初高低全上下前後左右內外一二三四五六七八九十百千萬半有無生熟動植'
     '甜苦酸辣鹹淡乾濕冷熱冰溫軟硬濃薄粗細桃梨莓梅橘柑柚檸檬萊姆蕉蔗草椰莉薑蒜蔥茶咖可巧榛杏栗瓜芒鳳荔葡蘋櫻越焦蜜奶豆麥米粉果花葉根玫桂蘭菊艾香肉月骨腿胸排翅皮牛豬雞鴨羊魚蝦蟹貝男女公母';
 
-/// 名字拿掉包裝寫法（12入/箱）和活動、報表這類記號；整箱算的（箱、件、盒…）一箱幾瓶照留。
-/// keepPack：沒寫單位的也照留（手套 100入、200入）
-String cleanItemName(String name, {String? unit, bool keepPack = false}) {
+/// 名字拿掉活動、報表這類記號；論瓶、罐、支進的，「12入/箱」只是一箱幾瓶，也拿掉。
+/// 整箱算的（箱、盒…）和沒寫單位的照留：手套 100入、200入是兩樣
+String cleanItemName(String name, {String? unit}) {
   final tidy = tidyItemName(name);
   var s = tidy.replaceAll(RegExp(_mark.pattern, caseSensitive: false), ' ');
-  if (!keepPack && const {'瓶', '罐', '支', ''}.contains(plainUnit(unit ?? ''))) s = s.replaceAll(_pack, ' ');
+  if (_single.contains(plainUnit(unit ?? ''))) s = s.replaceAll(_pack, ' ');
   s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
   return s.isEmpty ? tidy : s;
 }
