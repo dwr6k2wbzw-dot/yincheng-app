@@ -6,7 +6,7 @@ import '../app_state.dart';
 import '../data/booking_import.dart';
 import '../data/models.dart';
 import '../data/product_import.dart';
-import '../data/purchase_items_math.dart';
+import '../data/quote_book.dart';
 import '../data/repository.dart';
 import '../services/file_pick.dart';
 import '../services/pl_export.dart' as pl;
@@ -210,13 +210,10 @@ class _ProductImportScreenState extends State<ProductImportScreen> {
         _repo.products(_store),
         _repo.stockLastCounts(_store),
         _owner ? _repo.productCosts(_store) : Future.value(null),
-        _repo.purchaseQuoteLines(_store),
-        _repo.purchaseQuoteEdits(_store),
-        _repo.costCategories(),
+        QuoteBook.load(_repo, widget.membership),
       ]);
       final products = r[0] as List<Product>;
-      final quotes = buildQuotes(r[3] as List<QuoteLine>,
-          r[4] as List<QuoteEdit>, quoteGroupOf(r[5] as List<CostCategory>));
+      final quotes = (r[3] as QuoteBook).quotes;
       final name = productsXlsxName(widget.membership.storeName);
       final saved = await pl.saveFile(
           buildProductsXlsx(
@@ -229,7 +226,7 @@ class _ProductImportScreenState extends State<ProductImportScreen> {
           productXlsxMime);
       if (mounted && saved == 'downloaded') {
         showMessage(context,
-            '已下載 $name（${products.length} 個品項、${quotes.where((q) => !q.hidden).length} 筆報價）');
+            '已下載 $name（${products.length} 個品項、${quotes.where((q) => q.listed).length} 筆報價）');
       }
     } catch (e) {
       if (mounted) {

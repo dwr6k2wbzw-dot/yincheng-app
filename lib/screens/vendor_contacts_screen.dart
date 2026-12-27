@@ -5,6 +5,7 @@ import '../config.dart';
 import '../data/billing_day.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
 import 'vendor_rules_screen.dart';
 import '../theme.dart';
@@ -321,9 +322,9 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   }
 
   // 改到一半按返回先問（A-09）：打開時的內容
-  late final String _start = _snap();
+  late String _start = _snap();
   String _snap() => [
-        _kind, _nextBill, _nextFrom, _newAliases.join(','), _removedAliases.length,
+        _kind, _nextBill, _nextFrom, _quoteSkip, _newAliases.join(','), _removedAliases.length,
         for (final c in [_name, _items, _contact, _bank, _account, _billing, _payDay, _note, _addAlias]) c.text,
       ].join('|');
 
@@ -333,6 +334,10 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   final _newAliases = <String>[];
   final _removedAliases = <VendorRule>[];
   bool _aliasesLoaded = false;
+
+  // 這家的品項不自動放進進貨報價（手寫單常常看不清楚；ops 0379 kind quote_skip，老闆 2026-12-27）
+  VendorRule? _skipRule;
+  bool _quoteSkip = false;
 
   @override
   void initState() {
@@ -351,10 +356,18 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
     if (old == null || old.isEmpty) return;
     AppScope.of(context).repo.vendorRules(widget.membership.storeId).then((rules) {
       if (!mounted) return;
-      setState(() => _aliases = [
-            for (final r in rules)
-              if (r.kind == 'alias' && (r.target ?? '').trim() == old) r
-          ]);
+      setState(() {
+        _aliases = [
+          for (final r in rules)
+            if (r.kind == 'alias' && (r.target ?? '').trim() == old) r
+        ];
+        _skipRule = rules.where((r) => r.kind == 'quote_skip' && (r.name ?? '').trim() == old).firstOrNull;
+        if (_skipRule != null) {
+          final untouched = _snap() == _start;
+          _quoteSkip = true;
+          if (untouched) _start = _snap();
+        }
+      });
     }).catchError((_) {});
   }
 
@@ -387,6 +400,11 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
     }
     for (final a in _newAliases) {
       await repo.saveVendorRule(sid, VendorRule(kind: 'alias', name: a, target: name));
+    }
+    if (!_quoteSkip && _skipRule != null) {
+      await repo.deleteVendorRule(_skipRule!.id!);
+    } else if (_quoteSkip && _skipRule?.name?.trim() != name) {
+      await repo.saveVendorRule(sid, VendorRule(id: _skipRule?.id, kind: 'quote_skip', name: name));
     }
   }
 
@@ -431,7 +449,7 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
         await _saveAliases(_name.text.trim());
       } catch (e) {
         if (!mounted) return;
-        showMessage(context, '廠商資料存好了，但「也叫做」沒存進去：${friendlyError(e)}', error: true);
+        showMessage(context, '廠商資料存好了，但「也叫做」或「不放進報價」沒存進去：${friendlyError(e)}', error: true);
         setState(() => _saving = false);
         return;
       }
@@ -594,6 +612,16 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
         _field(_account, '匯款帳號', maxLength: 40, keyboard: TextInputType.text),
         _field(_billing, '結帳日（選填）', hint: '例：每月 25 號、月底', maxLength: billingClosingMax),
         _nextBillSection(),
+        SwitchListTile(
+          key: const Key('vendor-quote-skip'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(sw('這家的品項不放進進貨報價')),
+          subtitle: Text('手寫單、品項常常看不清楚的可以打開。進貨照樣記帳，只是不列單價。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+          value: _quoteSkip,
+          onChanged: (v) => setState(() => _quoteSkip = v),
+        ),
+        const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: NumberField(

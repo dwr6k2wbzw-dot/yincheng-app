@@ -1,0 +1,301 @@
+// 進貨報價怎麼認品項（老闆 2026-12-27）：讀錯一個字變成兩項、看不清楚的手寫也進了報價、第一次進的先問
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/purchase_items_math.dart';
+import 'package:yincheng_ops/data/quote_match.dart';
+
+void main() {
+  test('看不清楚的品名：整個名字都在講看不清楚才算，旁邊有註記的照看得到的字', () {
+    for (final s in [
+      '（手寫品名看不清楚）', '(手寫看不清，疑似「生…」)', '（手寫看不清，疑似「葡萄柚(?)」）', '手寫看不清，疑似生薑', '（字跡潦草，無法辨識）',
+      '疑似「青蔥」類，無法辨識', '看不清楚', '看不清楚（像是葡萄柚）', '（疑似「橙」）', '？？', '…', '商品 1503（品名被摺住看不到）', '',
+    ]) {
+      expect(unreadableItem(s), isTrue, reason: s);
+    }
+    for (final s in ['坦奎利10號琴酒', '檸檬(?)', '黃檸檬(字跡難辨)', '帕干型法式苦艾?', '約翰走路(黑牌)', '薑', 'CO2（鋼瓶，手寫字跡難辨）', '手寫卡片']) {
+      expect(unreadableItem(s), isFalse, reason: s);
+    }
+    expect(tidyItemName('黃金甜酒 18% 500（品名模糊，編號 00115-10）'), '黃金甜酒 18% 500');
+    expect(tidyItemName('帕干型法式苦艾?'), '帕干型法式苦艾');
+    expect(tidyItemName('義大利苦艾酒 VER...'), '義大利苦艾酒 VER');
+    expect(tidyItemName('約翰走路(黑牌) JOHNNIE'), '約翰走路(黑牌) JOHNNIE');
+  });
+
+  group('兩個品名是不是同一樣', () {
+    ItemMatch m(String a, String b, {double? pa = 500, double? pb, String va = '甲酒商', String? vb, String ua = '瓶', String ub = '瓶', bool slip = false, bool typed = false}) =>
+        matchItems(ItemFace(a, unit: ua, vendor: va, price: pa, typed: typed), ItemFace(b, unit: ub, vendor: vb ?? va, price: pb ?? pa), sameSlip: slip);
+
+    test('讀錯字、包裝寫法、被裁掉、活動記號：同一樣', () {
+      for (final (a, b) in const [
+        ('坦奎利10號琴酒 TANQUERAY TEN T10', '坦奎利10號零酒 TANQUERAY TEN T10'),
+        ('金巴利 CAMPARI 12入/箱', '金巴利 CAMPARI 12人/箱'),
+        ('金巴利(報表) CAMPARI', '金巴利 CAMPARI 12入/'),
+        ('思美諾夫伏特加 SMIRNOFF', '思美諾夫伏特加 12人/箱 SMIRNOFF'),
+        ('軒尼斯HENNESSY [VS] VERY SPECIA', '軒尼斯 HENNESSY [VS] VERY SPECIAL'),
+        ('馬丁米勒琴酒(藍色) MARTIN MILL', '馬丁米勒琴酒 (藍色) MARTIN MILLER'),
+        ('尊美純愛爾蘭威士忌 JAME', '尊美醇愛爾蘭威士忌 JAMESON 12入/箱'),
+        ('西班牙堤歐雪莉酒 TIO PEPE FINO', '西班牙堤歐雪莉酒TIO PEPE FINO S'), // 後面被裁到剩一個字母
+        ('拉佛格10年 LAPHROAIG 10 YEARS', '拉佛格10年 LAPHROAIG 10 YEARS OL'),
+        ('聖杰曼接骨木花利口酒 6人/箱 ST.', '聖杰曼接骨木花利口酒 ST. GERMAIN'), // 寫到欄位最後，後面整個字被裁掉
+        ('約翰走路(黑牌) JOHNNIE WALKER-活', '約翰走路(黑牌)JOHNNIE WALKER'),
+        ('OLD PARR 老伯12年 0.75L', 'OLD PARR 老怕12年 750ML'),
+        ('帕干型法式苦艾 ORIGINAL', '帕于型法式苦艾酒 ORIGINAL'),
+        ('高登琴酒 GORDON\'S', '高登琴酒 GORDON\'S GIN'), // 只多一個「GIN」
+        ('Old Forester 86', 'OLD FORESTR 86'),
+        ('La Herencia Espadín', 'LA HERENCIA ESPADIN'),
+        ("GORDON'S LONDON DRY GIN", "GORDON'S GIN"), // 倫敦琴酒是種類，不是另一款
+        ('TANQUERAY LONDON DRY', 'TANQUERAY GIN'),
+        ('拉佛格10年 LAPHROAIG 10 YEARS OLD', '拉佛格10年 LAPHROAIG 10Y'), // 年數看數字，寫法不管
+      ]) {
+        expect(m(a, b), ItemMatch.yes, reason: '$a｜$b');
+        expect(m(b, a), ItemMatch.yes, reason: '$b｜$a');
+      }
+      expect(m('亨利琴酒 HENDRICKS GIN', '[B]亨利琴酒 HENDRICKS GIN', pa: 1000, pb: 900), ItemMatch.yes); // 名字一樣，漲跌一點
+      expect(m('九層塔', '九層塔', ub: ''), ItemMatch.yes); // 有一張沒寫單位
+      expect(m('金巴利', '金巴利(報表) CAMPARI', typed: true), ItemMatch.yes); // 老闆自己改短的名字
+    });
+
+    // 老闆 2026-12-27：「Tanqueray」和「Tanqueray Ten」是不同的酒，其他類似的也不能併在一起
+    test('名字很像、其實不同的東西：同廠商、同單位、同價錢也不自動併', () {
+      const different = [
+        ['Tanqueray', 'Tanqueray Ten', 'Tanqueray Sevilla', 'Tanqueray Rangpur', 'Tanqueray Blackcurrant Royale'],
+        ['坦奎利琴酒 TANQUERAY', '坦奎利琴酒 TANQUERAY TEN', '坦奎利10號琴酒 TANQUERAY TEN T10', '坦奎利琴酒 TANQUERAY SEVILLA'],
+        ['Bombay', 'Bombay Sapphire', 'Bombay Bramble', 'Bombay Sapphire Premier Cru'],
+        ['Smirnoff', 'Smirnoff Red', 'Smirnoff Black', 'Smirnoff Blue'],
+        ['Gordon\'s Gin', 'Gordon\'s Pink Gin', 'Gordon\'s Sloe Gin', 'Gordon\'s Vodka'],
+        ['高登琴酒 GORDON', '高登粉琴酒 GORDON', '高登琴酒 GORDON PINK', '高登琴酒 GORDON SLOE'],
+        ['Johnnie Walker', 'Johnnie Walker Red Label', 'Johnnie Walker Black Label', 'Johnnie Walker Double Black', 'Johnnie Walker Gold Label', 'Johnnie Walker Blue Label', 'Johnnie Walker Green Label'],
+        ['約翰走路(黑牌) JOHNNIE WALKER', '約翰走路(紅牌) JOHNNIE WALKER', '約翰走路(綠牌) JOHNNIE WALKER', '約翰走路(金牌) JOHNNIE WALKER', '約翰走路(藍牌) JOHNNIE WALKER', '約翰走路(雙黑) JOHNNIE WALKER'],
+        ['Jameson', 'Jameson Black Barrel', 'Jameson Caskmates', 'Jameson Crested'],
+        ['Bulleit Bourbon', 'Bulleit Rye', 'Bulleit'],
+        ['布雷特波本威士忌 BULLEIT', '布雷特裸麥威士忌 BULLEIT', '布雷特波本威士忌 BULLEIT RYE'],
+        ['美格波本威士忌 MAKER\'S MARK', '美格波本威士忌 MAKER\'S MARK 46', '美格波本威士忌 MAKER\'S MARK CASK'],
+        ['玫瑰波本 FOUR ROSES', '玫瑰波本 FOUR ROSES SINGLE BARREL', '玫瑰波本 FOUR ROSES SMALL BATCH'],
+        ['軒尼斯 HENNESSY VS', '軒尼斯 HENNESSY XO', '軒尼斯 HENNESSY VSOP', '軒尼斯 HENNESSY'],
+        ['Remy Martin VSOP', 'Remy Martin XO', 'Remy Martin', 'Remy Martin Tercet'],
+        ['格蘭菲迪12年 GLENFIDDICH', '格蘭菲迪15年 GLENFIDDICH', '格蘭菲迪18年 GLENFIDDICH'],
+        ['麥卡倫12年 MACALLAN DOUBLE CASK', '麥卡倫12年 MACALLAN SHERRY OAK', '麥卡倫12年 MACALLAN TRIPLE CASK'],
+        ['哈瓦那3年蘭姆酒 HAVANA CLUB', '哈瓦那7年蘭姆酒 HAVANA CLUB'],
+        ['Bacardi Carta Blanca', 'Bacardi Carta Oro', 'Bacardi Carta Negra', 'Bacardi 8', 'Bacardi 151'],
+        ['Martini Rosso', 'Martini Bianco', 'Martini Extra Dry', 'Martini Rosato'],
+        ['多林 紅香艾酒 DOLIN', '多林 白香艾酒 DOLIN', '多林 乾香艾酒 DOLIN'],
+        ['柯奇美國(白) COCCHI AMERICANO', '柯奇美國(粉) COCCHI AMERICANO', '柯奇美國(紅) COCCHI AMERICANO'],
+        ['希瑪寶龍舌蘭(金) EL JIMADOR', '希瑪寶龍舌蘭(銀) EL JIMADOR'],
+        ['Don Julio Blanco', 'Don Julio Reposado', 'Don Julio Anejo', 'Don Julio 1942'],
+        ['Patron Silver', 'Patron Reposado', 'Patron Anejo', 'Patron XO Cafe'],
+        ['修道院(綠) CHARTREUSE', '修道院(黃) CHARTREUSE'],
+        ['MB 白可可 MARIE BRIZARD', 'MB 黑可可 MARIE BRIZARD', 'MB 白薄荷 MARIE BRIZARD', 'MB 綠薄荷 MARIE BRIZARD', 'MB 茉莉香 MARIE BRIZARD', 'MB 香蕉 MARIE BRIZARD'],
+        ['MONIN 焦糖糖漿', 'MONIN 蔗糖糖漿', 'MONIN 香草糖漿', 'MONIN 香蕉糖漿', 'MONIN 艾草糖漿', 'MONIN 肉桂糖漿', 'MONIN 月桂糖漿', 'MONIN 桂花糖漿', 'MONIN 櫻花糖漿', 'MONIN 榛果糖漿', 'MONIN 芒果糖漿', 'MONIN 荔枝糖漿'],
+        ['MONIN 草莓 STRAWBERRY', 'MONIN 藍莓 BLUEBERRY', 'MONIN 黑莓 BLACKBERRY', 'MONIN 青蘋果 GREEN APPLE', 'MONIN 百香果 PASSION FRUIT'],
+        ['樂傑 水蜜桃 LEJAY', '樂傑 黑醋栗 LEJAY', '樂傑 紅醋栗 LEJAY', '樂傑 荔枝 LEJAY', '樂傑 草莓 LEJAY'],
+        ['勒薩多 杏桃 LUXARDO', '勒薩多 櫻桃 LUXARDO', '勒薩多 黑櫻桃 LUXARDO', '勒薩多 血橙 LUXARDO'],
+        ['芬味樹地中海通寧水 FEVER TREE', '芬味樹印度通寧水 FEVER TREE', '芬味樹頂級薑汁 FEVER TREE', '芬味樹接骨木花通寧水 FEVER TREE'],
+        ['紀凡花果香琴酒(綠) GVINE', '紀凡花果香琴酒(藍) GVINE'],
+        ['Fernet Branca', 'Branca Menta', 'Fernet Hunter'],
+        ['Luxardo Cherry', 'Luxardo Sherry', 'Luxardo Maraschino'],
+        ['Tanqueray 750ML', 'Tanqueray 1L'],
+        ['Plymouth Dry Gin', 'Plymouth Sloe Gin'], ['Dolin Dry', 'Dolin Rouge', 'Dolin'], ['Johnnie Walker 12Y', 'Johnnie Walker 18Y', 'Johnnie Walker'],
+        ['龍舌蘭酒', '龍舌蘭酒 PATRON', '龍舌蘭酒 CAZADORES'],
+        ['氣泡酒 PROSECCO', '氣泡酒 CAVA', '氣泡酒'],
+        ['無鹽奶油', '有鹽奶油', '發酵奶油', '鮮奶油'],
+        ['檸檬', '黃檸檬', '萊姆', '無籽檸檬', '香水檸檬'],
+        ['小黃瓜', '大黃瓜'], ['紅蘿蔔', '白蘿蔔'], ['青蔥', '洋蔥', '紅蔥'], ['紅葡萄', '白葡萄', '綠葡萄'],
+        ['牛五花肉片', '豬五花肉片', '牛梅花肉片'], ['無骨雞腿排', '帶骨雞腿排', '無骨雞胸排'],
+        ['高筋麵粉', '中筋麵粉', '低筋麵粉'], ['特級初榨橄欖油', '純橄欖油', '初榨橄欖油'],
+      ];
+      for (final group in different) {
+        for (final a in group) {
+          for (final b in group) {
+            if (a != b) expect(m(a, b), isNot(ItemMatch.yes), reason: '$a｜$b');
+            if (a != b) expect(m(a, b, pa: null), isNot(ItemMatch.yes), reason: '入庫頁沒有價錢可以對：$a｜$b');
+          }
+        }
+      }
+      // 多一個英文字的，連「很像」都不提：按錯一下就併在一起了
+      expect(m('Tanqueray', 'Tanqueray Ten'), ItemMatch.no);
+      expect(m('坦奎利琴酒 TANQUERAY', '坦奎利琴酒 TANQUERAY TEN'), ItemMatch.no);
+      expect(m('MB 白可可 MARIE BRIZARD', 'MB 黑可可 MARIE BRIZARD'), ItemMatch.no);
+    });
+
+    test('入庫頁：明顯是另一樣的不用問，看不出來的才問', () {
+      bool other(String a, String b) {
+        final x = ItemFace(a, unit: '瓶', vendor: '甲'), y = ItemFace(b, unit: '瓶', vendor: '甲');
+        expect(clearlyOther(x, y), clearlyOther(y, x), reason: '$a｜$b');
+        return clearlyOther(x, y);
+      }
+
+      for (final (a, b) in const [
+        ('Tanqueray', 'Tanqueray Ten'),
+        ('坦奎利琴酒 TANQUERAY', '坦奎利10號琴酒 TANQUERAY TEN T10'),
+        ('希瑪寶龍舌蘭(銀) EL JIMADOR BL', '希瑪寶龍舌蘭(金) JIMADOR REPOSA'),
+        ('MB 茉莉香 500ML MARIE BRIZARD', 'MB 白可可 MARIE BRIZARD'),
+        ('BULLEIT 布雷特波本威士忌', '布雷特裸麥威士忌 BULLEIT RYE'),
+        ('希琳櫻桃香甜酒', '希琳杏桃香甜酒'),
+      ]) {
+        expect(other(a, b), isTrue, reason: '$a｜$b');
+      }
+      for (final (a, b) in const [
+        ('白桃汁', '白桃果汁'),
+        ('聖杰曼接骨木花利口酒 ST. GERMAIN', '聖杰曼接骨木花利口酒 ST.'), // 中文一樣，英文可能被裁掉
+        ('軒尼斯 HENNESSY VS', '軒尼斯HENNESSY [VS] VERY SPECIA'),
+        ('諾利帕(ORIGINAL)帕干型法式苦香', '諾利帕(ORIGINAL) 帕于型法式苦艾'), // 寫到欄位最後那個字常常讀錯
+        ('BANHEZ ENSEMBLE 梅斯卡混合', 'BANHEZ ENSEMBLE 本赫梅斯卡混合'),
+        ('拉佛格10年 LAPHROAIG 10 YEARS OL', '拉弗格 10年(活動檔) LAPHROAIG 10Y ISLAY'),
+        ('亨利爵士琴酒', "Hendrick's Gin"),
+      ]) {
+        expect(other(a, b), isFalse, reason: '$a｜$b');
+      }
+    });
+
+    test('分不出來的：不自動併，讓人決定', () {
+      expect(m('費拓卡門特級皮斯可 750ML', '奧拓卡門特級皮斯可 750ML'), ItemMatch.ask); // 差一個字、沒有英文可以對
+      expect(m('普雷森三星蘭姆酒 PLANTATION', '睿雷森三星蘭姆酒 PLANTATION'), ItemMatch.ask); // 不是常讀錯的字
+      expect(m('坦奎利10號琴酒 TANQUERAY TEN T10', '坦奎利10號零酒 TANQUERAY TEN T10', pb: 520), ItemMatch.ask); // 價錢也不一樣
+      expect(m('坦奎利10號琴酒 TANQUERAY TEN T10', '坦奎利10號零酒 TANQUERAY TEN T10', slip: true), ItemMatch.ask); // 同一張單上兩行都有
+      expect(m('活勝獅蘇打水 SODA', '勝獅蘇打水 SODA'), ItemMatch.ask);
+      expect(m('高登琴酒 GORDON', '高登琴酒 GORDON', pb: 900), ItemMatch.ask); // 名字一樣、價錢差很多
+      expect(m('金巴利', '金巴利 CAMPARI'), ItemMatch.ask); // 有一張沒寫英文
+    });
+    test('單位、廠商、一箱幾瓶不同：不是同一樣', () {
+      expect(m('可口可樂', '可口可樂', ua: '罐', ub: '箱'), ItemMatch.no);
+      expect(m('朝日啤酒 ASAHI 24入/箱', '朝日啤酒 ASAHI 12入/箱', ua: '箱', ub: '箱'), ItemMatch.no);
+      expect(m('高登琴酒 GORDON', '高登琴酒 GORDON', vb: '乙酒商'), ItemMatch.no);
+      expect(m('高登琴酒 GORDON', '高登琴酒 GORDON', va: '', vb: ''), ItemMatch.no); // 不知道是哪一家
+    });
+  });
+
+  group('報價表', () {
+    String? group(String c) => {'d': 'drink', 'f': 'food', 'm': 'other'}[c];
+    final since = DateTime(2026, 12, 28);
+    QuoteLine line(String name, double price, int day, {int month = 12, String? unit = '瓶', String? vendor = '甲酒商', String cat = 'd', int hour = 12, bool stocked = false}) =>
+        QuoteLine(name: name, unit: unit, unitPrice: price, qty: 1, date: DateTime(2026, month, day), at: DateTime(2026, month, day, hour), vendor: vendor, categoryCode: cat, stocked: stocked);
+    List<ItemQuote> build(List<QuoteLine> lines, [List<QuoteEdit> edits = const [], bool Function(String?)? skip]) =>
+        buildQuotes(lines, edits, group, askSince: since, skipVendor: skip);
+    const gin = '坦奎利10號琴酒 TANQUERAY TEN T10', typo = '坦奎利10號零酒 TANQUERAY TEN T10';
+
+    test('讀錯字的併成一項：單價看最近一次，名字用沒讀錯、沒有包裝寫法的那個', () {
+      final q = build([line(typo, 1000, 14), line(gin, 1000, 21)]).single;
+      expect([q.name, q.price, q.date.day, q.also.map((a) => a.name).toList(), q.pending], [gin, 1000, 21, [typo], false]);
+      final late = build([line(gin, 1000, 1), line(typo, 1020 - 20, 2), line(typo, 1000, 20)]).single; // 讀錯的比較多、比較近
+      expect([late.name, late.date.day], [gin, 20]);
+      final pack = build([line('金巴利 CAMPARI 12人/箱', 570, 1), line('金巴利 CAMPARI 12入/箱', 570, 2), line('金巴利 CAMPARI', 570, 3), line('金巴利(活動) CAMPARI', 570, 4)]).single;
+      expect(pack.name, '金巴利 CAMPARI');
+      // 都一樣乾淨：常出現的，再來最近的
+      expect(build([line('Zubrowka', 500, 1), line('ZUBROWKA ', 500, 2)]).single.name, 'ZUBROWKA');
+    });
+    test('老闆改過名字的：之後讀到別的寫法照樣併進來，名字留老闆改的', () {
+      final q = build([line(typo, 1000, 14), line(gin, 1000, 29)], [QuoteEdit(key: quoteKey(typo, '瓶'), name: '坦奎利 10 號')]).single;
+      expect([q.name, q.price, q.date.day, q.pending], ['坦奎利 10 號', 1000, 29, false]);
+      // 改過的名字也拿來認：讀到的跟改過的一樣
+      final r = build([line('冷凍水產', 60, 14), line('廣島生蠔', 60, 29)], [QuoteEdit(key: quoteKey('冷凍水產', '瓶'), name: '廣島生蠔')]).single;
+      expect([r.name, r.date.day], ['廣島生蠔', 29]);
+    });
+    test('重複的有一項拿掉過、另一項還在：算還在；兩項都拿掉才是拿掉', () {
+      final lines = [line(typo, 1000, 14), line(gin, 1000, 21)];
+      final kept = build(lines, [QuoteEdit(key: quoteKey(typo, '瓶'), hidden: true)]).single;
+      expect([kept.hidden, kept.name, kept.also.length], [false, gin, 1]);
+      final gone = build(lines, [for (final n in [typo, gin]) QuoteEdit(key: quoteKey(n, '瓶'), hidden: true)]).single;
+      expect(gone.hidden, isTrue);
+    });
+    test('第一次進的放待確認；開始問之前就有的、決定過的不問；同一樣連買三次只問一次', () {
+      final lines = [line('舊的琴酒 OLD', 500, 20), line('新的琴酒 NEW', 600, 28), line('新的琴酒 NEW', 610, 29), line('新的琴酒 NEW 12入/箱', 610, 30)];
+      final rows = build(lines);
+      expect({for (final r in rows) r.name: r.pending}, {'新的琴酒 NEW': true, '舊的琴酒 OLD': false});
+      expect(rows.firstWhere((r) => r.pending).price, 610);
+      expect(build(lines, [QuoteEdit(key: quoteKey('新的琴酒 NEW', '瓶'))]).any((r) => r.pending), isFalse); // 按過「加入」
+      expect(buildQuotes(lines, const [], group).any((r) => r.pending), isFalse); // 沒給開始的時間：不問
+    });
+    test('掌燈確認入庫過的：看過了，不再問一次要不要放；拿掉過的照樣拿掉', () {
+      final lines = [line('新的琴酒 NEW', 600, 28, stocked: true), line('新的琴酒 NEW 12入/箱', 610, 29), line('沒入庫的酒 OTHER', 300, 29)];
+      expect({for (final r in build(lines)) r.name: r.pending}, {'新的琴酒 NEW': false, '沒入庫的酒 OTHER': true});
+      expect(build(lines, [QuoteEdit(key: quoteKey('新的琴酒 NEW', '瓶'), hidden: true)]).firstWhere((r) => r.name == '新的琴酒 NEW').hidden, isTrue);
+      // 後來那張才入庫的也算
+      expect(build([line('新的琴酒 NEW', 600, 28), line('新的琴酒 NEW 12入/箱', 610, 29, stocked: true)]).single.pending, isFalse);
+    });
+    test('按過「不用」的：之後再進、讀成別的寫法都不再問', () {
+      final rows = build([line('花束 FLOWER', 350, 28), line('花束 FLOWER', 360, 29), line('花束(活動) FLOWER', 360, 30)], [QuoteEdit(key: quoteKey('花束 FLOWER', '瓶'), hidden: true)]);
+      expect([rows.single.hidden, rows.single.pending], [true, false]);
+    });
+    test('跟現有的很像但不確定：放待確認，寫出像哪一項', () {
+      final rows = build([line('費拓卡門特級皮斯可 750ML', 500, 1), line('奧拓卡門特級皮斯可 750ML', 500, 29), line('MB 白可可 MARIE BRIZARD', 400, 1), line('MB 黑可可 MARIE BRIZARD', 400, 29)]);
+      final [ask, dark] = [for (final r in rows) if (r.pending) r];
+      expect([ask.name, ask.like?.name, ask.like?.key], ['奧拓卡門特級皮斯可 750ML', '費拓卡門特級皮斯可 750ML', quoteKey('費拓卡門特級皮斯可 750ML', '瓶')]);
+      expect([dark.name, dark.like], ['MB 黑可可 MARIE BRIZARD', null]);
+      // 兩項都符合：不猜，讓人決定
+      final two = build([
+        line('裸麥威士忌 BULLEIT RYE', 700, 1), line('裸麥威士忌 BULLEIT RYE', 700, 2, unit: '支'),
+        line('裸麥威士忌 BULLEIT RYE', 700, 29, unit: null),
+      ]);
+      expect(two.where((r) => r.pending).single.unit, isNull);
+    });
+    test('按「同一樣」記住：掛到那一項；拆開的自己一項，不再自動併', () {
+      final white = quoteKey('MB 白可可 MARIE BRIZARD', '瓶'), dark = quoteKey('MB 黑可可 MARIE BRIZARD', '瓶');
+      final lines = [line('MB 白可可 MARIE BRIZARD', 500, 1), line('MB 黑可可 MARIE BRIZARD', 520, 29)];
+      final q = build(lines, [QuoteEdit(key: dark, sameAs: white)]).single;
+      expect([q.key, q.price, q.previous, q.keys], [white, 520, 500, {white, dark}]);
+      final split = build([line(gin, 1000, 1), line(typo, 1000, 2)], [QuoteEdit(key: quoteKey(typo, '瓶'), sameAs: quoteKey(typo, '瓶'))]);
+      expect(split.map((r) => (r.name, r.pending, r.hidden)).toSet(), {(gin, false, false), (typo, false, false)});
+      // 掛過去的那一項最近一年沒進了：照舊用那一項的名字
+      final far = build([line('MB 黑可可 MARIE BRIZARD', 520, 29)], [QuoteEdit(key: dark, sameAs: white), QuoteEdit(key: white, name: '白可可')]).single;
+      expect([far.key, far.name, far.price], [white, '白可可', 520]);
+      // 互相指來指去、指到不見的：各自一項，不能不見
+      expect(build(lines, [QuoteEdit(key: dark, sameAs: white), QuoteEdit(key: white, sameAs: dark)]), hasLength(2));
+      expect(build([line('MB 黑可可 MARIE BRIZARD', 520, 29)], [QuoteEdit(key: dark, sameAs: white)]).single.pending, isFalse);
+    });
+    test('掛在別項上的寫法，那一項後來又自己併到另一項：三個都還在同一項裡', () {
+      const a = '坦奎利10號琴酒 TANQUERAY TEN T10', b = '坦奎利10號零酒 TANQUERAY TEN T10', c = 'T10 琴酒';
+      final q = build([line(a, 1000, 1), line(a, 1000, 2), line(b, 1000, 3), line(c, 1010, 4)], [QuoteEdit(key: quoteKey(c, '瓶'), sameAs: quoteKey(b, '瓶'))]).single;
+      expect([q.name, q.price, q.keys.length], [a, 1010, 3]);
+    });
+    test('看不清楚的、設定不進報價的廠商不列；老闆自己改過名字的留著', () {
+      final blur = line('（手寫品名看不清楚）', 53, 26, vendor: '乙水果行', cat: 'f'), melon = line('香瓜', 60, 26, unit: '顆', vendor: '乙水果行', cat: 'f');
+      expect(build([blur, melon]).map((r) => r.name), ['香瓜']);
+      expect(build([blur, melon], const [], (v) => v == '乙水果行'), isEmpty);
+      final fixed = build([blur, melon], [QuoteEdit(key: quoteKey(blur.name, '瓶'), name: '生薑')], (v) => v == '乙水果行').single;
+      expect([fixed.name, fixed.price], ['生薑', 53]);
+      expect(build([blur], [QuoteEdit(key: quoteKey(blur.name, '瓶'), hidden: true)]), isEmpty); // 拿掉過的看不清楚也不用再列在「已拿掉」
+      expect(build([line('帕干型法式苦艾?', 900, 1)]).single.name, '帕干型法式苦艾');
+    });
+    test('按下去記的那幾列：拿掉不會從別的寫法又冒出來，放回去整項回來', () {
+      final lines = [line(gin, 1000, 1), line(typo, 1000, 2), line(typo, 1000, 29)];
+      List<ItemQuote> after(List<QuoteEdit> e) => build(lines, e);
+      final q = after(const []).single;
+      final hid = after(q.toHide());
+      expect([hid.single.hidden, hid.single.keys.length], [true, 2]);
+      final back = {for (final e in [...q.toHide(), ...hid.single.toList()]) e.key: e}.values.toList();
+      expect([after(back).single.listed, after(back).single.keys.length], [true, 2]);
+      expect(after(q.toList(name: '十號琴酒')).single.name, '十號琴酒');
+      expect([after(q.toRestore()).single.edited, after(q.toRestore()).single.pending], [false, false]);
+    });
+    test('拆開：兩邊各一項、都不用再問；拆掉的是主要的那個，改過的名字和單價留給另一項', () {
+      final lines = [line(gin, 1000, 1), line(gin, 1000, 2), line(typo, 1000, 29)];
+      final q = build(lines).single;
+      final a = build(lines, q.toSplit(quoteKey(typo, '瓶')));
+      expect(a.map((r) => (r.name, r.listed)).toSet(), {(gin, true), (typo, true)});
+      // 主要的那個（先進的）是讀錯的，畫面上用的是比較常出現的
+      final odd = [line(typo, 1000, 1), line(gin, 1000, 28), line(gin, 1000, 29), line('坦奎利10號寧酒 TANQUERAY TEN T10', 1000, 30)];
+      final named = [QuoteEdit(key: quoteKey(typo, '瓶'), name: '十號琴酒', group: 'misc')];
+      final p = build(odd, named).single;
+      expect([p.key, p.shownKey, p.keys.length], [quoteKey(typo, '瓶'), quoteKey(gin, '瓶'), 3]);
+      final b = build(odd, p.toSplit(p.key));
+      expect(b.map((r) => (r.name, r.group, r.listed, r.keys.length)).toSet(), {('十號琴酒', 'misc', true, 2), (typo, 'drink', true, 1)});
+    });
+    test('併過去：這一項的每種寫法都跟著走；之後再讀到類似的也認得', () {
+      final lines = [
+        line('費拓卡門特級皮斯可 750ML', 750, 1), line('奧拓卡門特級皮斯可 750ML', 750, 28), line('奧拓卡門特級皮斯可 750ML 6入/箱', 750, 29),
+      ];
+      final ask = build(lines).firstWhere((r) => r.pending);
+      expect([ask.keys.length, ask.like?.name], [2, '費拓卡門特級皮斯可 750ML']);
+      final merged = [...ask.toMerge(ask.like!.key)];
+      expect([build(lines, merged).single.keys.length, build(lines, merged).single.pending, build(lines, merged).single.name], [3, false, '費拓卡門特級皮斯可 750ML']);
+      final later = build([...lines, line('奧拓卡門特級皮斯可 750ML 12人/箱', 760, 30)], merged).single;
+      expect([later.price, later.keys.length], [760, 4]);
+    });
+    test('英文單據的 btl 寫成瓶', () {
+      final q = build([line('Tanqueray Ten', 1000, 1, unit: 'btl'), line('Tanqueray Ten', 1000, 2), line('Zubrowka', 500, 3, unit: 'bt1')]);
+      expect(q.map((r) => (r.name, r.unit, r.keys.length)), [('Tanqueray Ten', '瓶', 2), ('Zubrowka', '瓶', 1)]);
+    });
+    test('同一張單上差一個字的兩行：不是同一樣', () {
+      expect(build([line(gin, 1000, 21), line(typo, 1000, 21)]), hasLength(2));
+    });
+  });
+}

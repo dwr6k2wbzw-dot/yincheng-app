@@ -3498,7 +3498,7 @@ class SupabaseRepository implements Repository {
     for (var start = 0; start < page * 20; start += page) {
       final rows = await _db
           .from('purchase_items')
-          .select('item_name, qty, unit, unit_price, '
+          .select('item_name, qty, unit, unit_price${AppConfig.selfSignup ? ', purchase_stock_lines(product_id)' : ''}, '
               'purchases!inner(store_id, purchase_date, created_at, category_code, vendor_name, suppliers!purchases_supplier_same_store(name))')
           .eq('purchases.store_id', storeId)
           .gte('purchases.purchase_date', _day.format(from))
@@ -3506,6 +3506,7 @@ class SupabaseRepository implements Repository {
           .range(start, start + page - 1);
       for (final r in rows) {
         final p = r['purchases'] as Map;
+        final stock = r['purchase_stock_lines']; // 一行最多一筆
         out.add(QuoteLine(
           name: r['item_name'] as String,
           qty: toDouble(r['qty']), // 退貨是負數
@@ -3515,6 +3516,7 @@ class SupabaseRepository implements Repository {
           at: p['created_at'] == null ? null : DateTime.parse(p['created_at'] as String),
           vendor: (p['suppliers'] as Map?)?['name'] as String? ?? p['vendor_name'] as String?,
           categoryCode: p['category_code'] as String,
+          stocked: (stock is List ? stock.firstOrNull : stock)?['product_id'] != null,
         ));
       }
       if (rows.length < page) break;
@@ -3526,13 +3528,13 @@ class SupabaseRepository implements Repository {
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId) async {
     Future<List<Map<String, dynamic>>> read(String cols) =>
         _db.from('purchase_quote_edits').select(cols).eq('store_id', storeId).limit(5000);
-    const base = 'item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name';
+    const base = 'item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name, grp, manual';
     try {
       List<Map<String, dynamic>> rows;
       try {
-        rows = await read('$base, grp, manual');
+        rows = await read('$base, same_as');
       } on PostgrestException catch (e) {
-        if (e.code != '42703' && e.code != 'PGRST204') rethrow; // 資料庫還沒有 grp、manual（0107 之前）
+        if (e.code != '42703' && e.code != 'PGRST204') rethrow; // 資料庫還沒有 same_as（0379 之前）
         rows = await read(base);
       }
       return [
@@ -3548,6 +3550,7 @@ class SupabaseRepository implements Repository {
             by: r['updated_name'] as String?,
             group: r['grp'] as String?,
             manual: r['manual'] as bool? ?? false,
+            sameAs: r['same_as'] as String?,
           ),
       ];
     } on PostgrestException catch (e) {
@@ -3557,20 +3560,32 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> savePurchaseQuoteEdit(String storeId, QuoteEdit edit) async {
-    final rows = await _db.from('purchase_quote_edits').upsert({
-      'store_id': storeId,
-      'item_key': edit.key,
-      'name': edit.name,
-      'unit': edit.unit,
-      'unit_price': edit.unitPrice,
-      'as_of': edit.asOf == null ? null : _day.format(edit.asOf!),
-      'as_of_at': edit.asOfAt?.toUtc().toIso8601String(),
-      'hidden': edit.hidden,
-      // 0107 之前的資料庫沒有這兩欄：沒用到時不送，舊資料庫照樣能改價
-      if (edit.group != null || edit.manual) 'grp': edit.group,
-      if (edit.manual) 'manual': true,
-    }, onConflict: 'store_id,item_key').select('item_key');
+  Future<void> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits) async {
+    if (edits.isEmpty) return;
+    final merging = edits.any((e) => e.sameAs != null);
+    Future<List<Map<String, dynamic>>> write(bool same) => _db.from('purchase_quote_edits').upsert([
+          for (final e in edits)
+            {
+              'store_id': storeId,
+              'item_key': e.key,
+              'name': e.name,
+              'unit': e.unit,
+              'unit_price': e.unitPrice,
+              'as_of': e.asOf == null ? null : _day.format(e.asOf!),
+              'as_of_at': e.asOfAt?.toUtc().toIso8601String(),
+              'hidden': e.hidden,
+              'grp': e.group,
+              'manual': e.manual,
+              if (same) 'same_as': e.sameAs,
+            },
+        ], onConflict: 'store_id,item_key').select('item_key');
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await write(true);
+    } on PostgrestException catch (e) {
+      if (merging || (e.code != '42703' && e.code != 'PGRST204')) rethrow; // 資料庫還沒有 same_as（0379 之前）：沒用到就照存
+      rows = await write(false);
+    }
     if (rows.isEmpty) throw Exception('message: 只有老闆或店長可以修改進貨報價,');
   }
 
@@ -3644,7 +3659,7 @@ class SupabaseRepository implements Repository {
   // ---------------- 進貨加進庫存、叫貨單（0203） ----------------
   @override
   Future<StockReceiveHistory> stockReceiveHistory(String storeId, String purchaseId) =>
-      StockReceiveHistory.load(_db.rest, storeId, purchaseId);
+      StockReceiveHistory.load(_db.rest, purchaseId);
 
   @override
   Future<List<StockReceiveLine>> stockReceiveLines(String purchaseId) async {

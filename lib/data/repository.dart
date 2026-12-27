@@ -579,7 +579,7 @@ abstract class Repository {
   /// 手動改過的進貨報價（0105；資料庫還沒更新時回傳空清單）
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId);
   /// 改報價（品名、單位、單價）或把那一項拿掉（hidden）；只有老闆、店長
-  Future<void> savePurchaseQuoteEdit(String storeId, QuoteEdit edit);
+  Future<void> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits);
   /// 還原成進貨資料（刪掉手動修改）
   Future<void> deletePurchaseQuoteEdit(String storeId, String key);
   /// 進貨的品項明細（0087；畫面不再顯示，存檔時在背後一起存，用來更新進貨報價）

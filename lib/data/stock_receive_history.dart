@@ -1,51 +1,55 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models.dart';
+import 'quote_match.dart';
 import 'stock_math.dart';
 
-/// 一張單只能使用同店、同廠商已經入庫的決定。只記品項，不沿用數量或換算比例。
-class StockReceiveHistory {
-  final _matches = <(String, String), Set<String>>{};
+/// 以前的一行：品名、單位，加進哪個庫存品項（空白＝不入庫存）、一次最多幾個、單據上的 1 個算庫存幾個（每次不一樣就沒有）
+class PastReceive {
+  PastReceive(this.name, this.unit, this.productId, this.qty, this.rate);
+  final String name;
+  final String? unit, productId;
+  final double? qty, rate;
+  late final face = ItemFace(name, unit: unit, vendor: sameVendor);
+  late final _key = StockReceiveHistory.keyOf(name, unit);
+}
 
-  void add(String name, String? unit, String? productId) {
-    final key = normalizedStockName(name);
-    if (key.isEmpty || productId == null) return;
-    (_matches[(key, (unit ?? '').trim())] ??= {}).add(productId);
+/// 紀錄已經先挑過是同一家廠商的，比名字時當成同一家
+const sameVendor = '同一家';
+
+/// 同一家廠商以前每一行怎麼決定的（ops 0379 purchase_stock_history）。
+/// 從實際入庫紀錄讀，不另存一份可能失效的對照表：刪單、改配對後會跟著更新
+class StockReceiveHistory {
+  final past = <PastReceive>[];
+
+  void add(String name, String? unit, String? productId, {double? qty, double? rate}) => past.add(PastReceive(name, unit, productId, qty, rate));
+
+  /// 「6人/箱」「6入/箱」、「btl」「瓶」算同一種寫法
+  static (String, String) keyOf(String name, String? unit) => (normalizedStockName(cleanItemName(name, unit: unit)), plainUnit(unit ?? ''));
+
+  /// 品名、單位一樣的那幾行
+  List<PastReceive> same(StockReceiveLine line) {
+    final key = keyOf(line.name, line.unit);
+    return key.$1.isEmpty ? const [] : [for (final h in past) if (h._key == key) h];
   }
 
-  Set<String> matches(StockReceiveLine line) =>
-      _matches[(normalizedStockName(line.name), (line.unit ?? '').trim())] ?? const {};
+  /// 品名、單位一樣的以前加進哪些庫存品項
+  Set<String> matches(StockReceiveLine line) => {for (final h in same(line)) if (h.productId != null) h.productId!};
 
-  /// 從實際入庫紀錄讀取，不另存一份可能失效的對照表。刪單、改配對後會跟著更新。
-  static Future<StockReceiveHistory> load(PostgrestClient db, String storeId, String purchaseId) async {
+  /// 這個庫存品項以前一次最多入幾個
+  double? most(String productId) {
+    double? max;
+    for (final h in past) {
+      if (h.productId == productId && h.qty != null && (max == null || h.qty! > max)) max = h.qty;
+    }
+    return max;
+  }
+
+  static Future<StockReceiveHistory> load(PostgrestClient db, String purchaseId) async {
     final history = StockReceiveHistory();
-    final source = await db.from('purchases').select('supplier_id,vendor_name')
-        .eq('store_id', storeId).eq('id', purchaseId).maybeSingle();
-    final supplier = source?['supplier_id'] as String?;
-    final vendor = (source?['vendor_name'] as String?)?.trim() ?? '';
-    if (supplier == null && vendor.isEmpty) return history;
-
-    const page = 500;
-    for (var offset = 0; ; offset += page) {
-      var query = db.from('purchase_stock_lines')
-          .select('product_id,purchase_items!inner(item_name,unit),purchases!inner(supplier_id,vendor_name)')
-          .eq('store_id', storeId).eq('purchases.store_id', storeId)
-          .neq('purchase_id', purchaseId)
-          .not('product_id', 'is', null)
-          .isFilter('purchases.superseded_by', null)
-          .isFilter('purchase_items.stock_qty', null);
-      query = supplier != null
-          ? query.eq('purchases.supplier_id', supplier)
-          : query.isFilter('purchases.supplier_id', null).eq('purchases.vendor_name', vendor);
-      final rows = await query.order('item_id', ascending: true).range(offset, offset + page - 1);
-      for (final row in rows) {
-        final related = row['purchase_items'];
-        final item = related is List ? related.firstOrNull : related;
-        if (item is Map) {
-          history.add(item['item_name'] as String, item['unit'] as String?, row['product_id'] as String?);
-        }
-      }
-      if (rows.length < page) break;
+    for (final r in await db.rpc('purchase_stock_history', params: {'p_purchase': purchaseId}) as List) {
+      history.add(r['item_name'] as String, r['unit'] as String?, r['product_id'] as String?,
+          qty: (r['qty'] as num?)?.toDouble(), rate: (r['rate'] as num?)?.toDouble());
     }
     return history;
   }

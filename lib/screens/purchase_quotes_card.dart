@@ -2,20 +2,24 @@
 // 每個品項最近一次的進貨單價，分酒類、餐食、雜項。資料來自拍照讀到的進貨品項（自動帶進來的只有酒類、餐食）；
 // 老闆、店長可以點一項修改品名／單位／單價、搬到別的類別，或把它從報價表拿掉（0105）；
 // 也可以手動新增品項（0107，老闆 2026-11-13 18:31）。
+// 老闆 2026-12-27：第一次進的先放最上面「待確認」；讀錯字的併成一項，點開看得到併了哪些寫法、可以拆開或自己併。
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/purchase_items_math.dart';
+import '../data/quote_book.dart';
 import '../data/repository.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/read_only.dart';
 import '../data/saas_words.dart';
+import 'quote_ask.dart';
 
 class PurchaseQuotesCard extends StatefulWidget {
   const PurchaseQuotesCard({super.key, required this.membership});
@@ -32,35 +36,35 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   final _search = TextEditingController();
   bool _all = false;
   bool _showHidden = false;
+  int _round = 0; // 重新整理、新增進貨後，待確認重新列（這裡剛選過的才收掉）
+  int? _left; // 待確認還有幾項沒選
+  ValueNotifier<int>? _stock; // 掌燈：確認入庫過的不用再問要不要放，入庫後跟著重讀
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _future ??= _load();
+    if (AppConfig.selfSignup) _stock ??= AppScope.of(context).stockRevision..addListener(reload);
   }
 
-  Future<List<ItemQuote>> _load() async {
-    final repo = AppScope.of(context).repo;
-    final id = widget.membership.storeId;
-    final r = await Future.wait<dynamic>([
-      repo.purchaseQuoteLines(id),
-      repo.purchaseQuoteEdits(id),
-      repo.costCategories()
-    ]);
-    return buildQuotes(r[0] as List<QuoteLine>, r[1] as List<QuoteEdit>,
-        quoteGroupOf(r[2] as List<CostCategory>));
-  }
+  Future<List<ItemQuote>> _load() async => (await QuoteBook.load(AppScope.of(context).repo, widget.membership)).quotes;
 
   @override
   void dispose() {
+    _stock?.removeListener(reload);
     _search.dispose();
     super.dispose();
   }
 
   /// 進貨頁下拉重新整理、新增進貨後呼叫
   void reload() => setState(() {
+        _round++;
+        _left = null;
         _future = _load();
       });
+
+  /// 待確認選了一項：下面的表跟著更新，選過的那一項先留在原地
+  void _refresh() => setState(() => _future = _load());
 
   bool get _canEdit => widget.membership.isManager;
 
@@ -78,34 +82,39 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
     }
   }
 
-  Future<void> _edit(ItemQuote q) async {
+  Future<void> _edit(ItemQuote q, List<ItemQuote> all) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context); // 只能看：先講，不讓人填完才說不能存（測試報告 A-25）
     final r = await showModalBottomSheet<_SheetResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppColors.card,
-      builder: (_) => _QuoteEditSheet(quote: q, storeKind: _kind),
+      builder: (_) => _QuoteEditSheet(
+          quote: q, storeKind: _kind, others: [for (final x in all) if (x.listed && !x.custom && x.key != q.key) x]),
     );
     if (r == null || !mounted) return;
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
     switch (r.action) {
       case _Act.hide:
-        await _run(() => repo.savePurchaseQuoteEdit(id, r.edit!), '已從報價表拿掉「${q.name}」');
+        await _run(() => repo.savePurchaseQuoteEdits(id, q.toHide()), '已從報價表拿掉「${q.name}」');
       case _Act.delete:
         await _run(() => repo.deletePurchaseQuoteEdit(id, q.key), '已刪除「${q.name}」');
       case _Act.restore:
-        await _run(() => repo.deletePurchaseQuoteEdit(id, q.key), '已還原成進貨資料');
+        await _run(() => repo.savePurchaseQuoteEdits(id, q.toRestore()), '已還原成進貨資料');
+      case _Act.merge:
+        await _run(() => repo.savePurchaseQuoteEdits(id, q.toMerge(r.other!.key)), '已併到「${r.other!.name}」');
+      case _Act.split:
+        await _run(() => repo.savePurchaseQuoteEdits(id, q.toSplit(r.other!.key)), '已拆開「${r.other!.name}」');
       case _Act.move:
-        await _run(() => repo.savePurchaseQuoteEdit(id, r.edit!), '已把「${q.name}」搬到${quoteGroupLabel(r.edit!.group!, _kind)}');
+        await _run(() => repo.savePurchaseQuoteEdits(id, [r.edit!]), '已把「${q.name}」搬到${quoteGroupLabel(r.edit!.group!, _kind)}');
       case _Act.save:
         final e = r.edit!;
         // 進貨算出來的品項：什麼都沒改（也沒搬類別）就等於還原
         if (!e.manual && e.name == null && e.unit == null && e.unitPrice == null && e.group == null) {
-          await _run(() => repo.deletePurchaseQuoteEdit(id, q.key), '已還原成進貨資料');
+          await _run(() => repo.savePurchaseQuoteEdits(id, q.toRestore()), '已還原成進貨資料');
         } else {
-          await _run(() => repo.savePurchaseQuoteEdit(id, e), '已修改');
+          await _run(() => repo.savePurchaseQuoteEdits(id, [e]), '已修改');
         }
     }
   }
@@ -121,7 +130,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
     );
     if (r == null || r.edit == null || !mounted) return;
     final repo = AppScope.of(context).repo;
-    await _run(() => repo.savePurchaseQuoteEdit(widget.membership.storeId, r.edit!), '已新增「${r.edit!.name}」');
+    await _run(() => repo.savePurchaseQuoteEdits(widget.membership.storeId, [r.edit!]), '已新增「${r.edit!.name}」');
     if (mounted && r.edit!.group != null && r.edit!.group != _group) {
       // 換到新增的那一類：搜尋字一起清掉（跟點類別一樣，Codex 審查）
       setState(() {
@@ -137,7 +146,8 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   Widget build(BuildContext context) => FutureBuilder<List<ItemQuote>>(
         future: _future,
         builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
+          // 重讀的時候先留著原本的，不要整張卡片閃一下（剛選的待確認也還在原地）
+          if (snap.connectionState != ConnectionState.done && !snap.hasData) {
             return const SizedBox(
                 height: 80,
                 child:
@@ -148,8 +158,10 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
       );
 
   Widget _card(List<ItemQuote> all, bool error) {
-    final live = all.where((r) => !r.hidden).toList();
+    final live = all.where((r) => r.listed).toList();
     final hidden = all.where((r) => r.hidden).toList();
+    final pending = _canEdit ? all.where((r) => r.pending).toList() : const <ItemQuote>[];
+    final left = _left ?? pending.length;
     int count(String g) => live.where((r) => r.group == g).length;
     final rows = live.where((r) => r.group == _group).toList();
     final q = _q.toLowerCase();
@@ -187,6 +199,24 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
           style: TextStyle(
               color: AppColors.muted, fontSize: AppType.small, height: 1.45),
         ),
+        if (pending.isNotEmpty || _left != null) ...[
+          const SizedBox(height: 14),
+          Text(left == 0 ? '都選好了' : '待確認 $left 項',
+              key: const Key('quote-pending-title'),
+              style: TextStyle(color: AppColors.primary, fontSize: AppType.body, fontWeight: AppFont.label)),
+          const SizedBox(height: 2),
+          Text('第一次進的品項，選過就記住，以後不再問。', style: muted),
+          const SizedBox(height: 10),
+          QuoteAskList(
+            key: ValueKey('quote-pending-$_round'),
+            storeId: widget.membership.storeId,
+            items: pending,
+            fold: 5,
+            onSaved: _refresh,
+            onLeft: (n) => setState(() => _left = n),
+          ),
+          Divider(height: 1, color: AppColors.line),
+        ],
         if (live.isNotEmpty || hidden.isNotEmpty || _canEdit) ...[
           const SizedBox(height: 12),
           Wrap(runSpacing: 8, children: [
@@ -231,7 +261,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
           ]),
           const SizedBox(height: 6),
           Divider(height: 1, color: AppColors.line),
-          for (final r in shown) _row(r),
+          for (final r in shown) _row(r, all),
           if (hit.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
@@ -288,14 +318,8 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
                   ),
                   TextButton(
                     onPressed: () {
-                      final repo = AppScope.of(context).repo;
-                      final id = widget.membership.storeId;
                       // 拿掉之前改過的品名、類別這些，放回去時照樣留著
-                      _run(
-                          () => r.edit != null && r.edit!.hasChanges
-                              ? repo.savePurchaseQuoteEdit(id, r.edit!.copyWithHidden(false))
-                              : repo.deletePurchaseQuoteEdit(id, r.key),
-                          '已放回報價表');
+                      _run(() => AppScope.of(context).repo.savePurchaseQuoteEdits(widget.membership.storeId, r.toList()), '已放回報價表');
                     },
                     child: const Text('放回去'),
                   ),
@@ -306,7 +330,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
     );
   }
 
-  Widget _row(ItemQuote r) {
+  Widget _row(ItemQuote r, List<ItemQuote> all) {
     final up = r.previous != null && r.price > r.previous!;
     final sub = [
       DateFormat('M/d').format(r.date),
@@ -314,7 +338,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
       if (r.custom) '手動新增' else if (r.manual) '手動改價' else if (r.edited) '已修改',
     ].join('・');
     return InkWell(
-      onTap: _canEdit ? () => _edit(r) : null,
+      onTap: _canEdit ? () => _edit(r, all) : null,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Padding(
@@ -373,18 +397,20 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   }
 }
 
-enum _Act { save, move, hide, restore, delete }
+enum _Act { save, move, hide, restore, delete, merge, split }
 
 class _SheetResult {
-  const _SheetResult(this.action, [this.edit]);
+  const _SheetResult(this.action, [this.edit, this.other]);
   final _Act action;
   final QuoteEdit? edit;
+  final QuoteRef? other; // 併到哪一項、拆開哪個寫法
 }
 
 /// 修改一項報價（品名、單位、單價、搬到別的類別；拿掉或還原），或手動新增一項（quote＝null）
 class _QuoteEditSheet extends StatefulWidget {
-  const _QuoteEditSheet({this.quote, this.group = 'drink', this.storeKind});
+  const _QuoteEditSheet({this.quote, this.group = 'drink', this.storeKind, this.others = const []});
   final ItemQuote? quote;
+  final List<ItemQuote> others; // 可以併過去的其他品項
   final String group; // 新增時預設的類別
   final String? storeKind; // 三類的名字照店型叫
   @override
@@ -450,9 +476,22 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
           asOf: q.date,
           asOfAt: q.at,
           group: q.edit?.group, // 搬過的類別保留
+          sameAs: q.edit?.sameAs, // 拆開過的照樣自己一項
         ),
       ),
     );
+  }
+
+  /// 其實跟別項是同一樣（讀錯字、寫法不同，自動認不出來的）：自己選要併到哪一項
+  Future<void> _merge() async {
+    final like = widget.quote!.like?.key;
+    final to = await showDialog<ItemQuote>(
+      context: context,
+      builder: (_) => _PickQuote(
+          title: '「${widget.quote!.name}」跟哪一項是同一樣？',
+          quotes: [...widget.others.where((q) => q.key == like), ...widget.others.where((q) => q.key != like)]),
+    );
+    if (to != null && mounted) Navigator.pop(context, _SheetResult(_Act.merge, null, (key: to.key, name: to.name, unit: to.unit)));
   }
 
   /// 搬到別的類別：其他修改照舊
@@ -542,6 +581,31 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
                   if (g != quoteGroupsFor(widget.storeKind).where((g) => g.$1 != q.group).last) const SizedBox(width: 10),
                 ],
               ]),
+              if (q.also.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                Text('這些寫法也算這一項', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                for (final a in q.also)
+                  Row(children: [
+                    Expanded(child: Text('${a.name}${a.unit == null || a.unit == q.unit ? '' : '／${a.unit}'}', style: const TextStyle(fontSize: AppType.small))),
+                    TextButton(
+                      key: Key('quote-split-${a.key}'),
+                      onPressed: () => Navigator.pop(context, _SheetResult(_Act.split, null, a)),
+                      child: const Text('拆開'),
+                    ),
+                  ]),
+              ],
+              if (!q.custom && widget.others.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const Key('quote-merge'),
+                    onPressed: _merge,
+                    icon: const Icon(Icons.call_merge, size: 18),
+                    label: const Text('跟別項是同一樣，併過去'),
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               Row(children: [
                 if (!q.custom && q.edited)
@@ -555,9 +619,7 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
                   child: TextButton(
                     onPressed: () => Navigator.pop(
                         context,
-                        q.custom
-                            ? const _SheetResult(_Act.delete)
-                            : _SheetResult(_Act.hide, (q.edit ?? QuoteEdit(key: q.key)).copyWithHidden())),
+                        _SheetResult(q.custom ? _Act.delete : _Act.hide)),
                     child: Text(q.custom ? '刪除這一項' : '從報價表拿掉', style: TextStyle(color: AppColors.bad)),
                   ),
                 ),
@@ -566,6 +628,55 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// 選一項：很像的排最前面，可以打字找
+class _PickQuote extends StatefulWidget {
+  const _PickQuote({required this.title, required this.quotes});
+  final String title;
+  final List<ItemQuote> quotes;
+  @override
+  State<_PickQuote> createState() => _PickQuoteState();
+}
+
+class _PickQuoteState extends State<_PickQuote> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final hit = [for (final q in widget.quotes) if (_q.isEmpty || q.name.toLowerCase().contains(_q)) q];
+    return AlertDialog(
+      title: Text(widget.title, style: const TextStyle(fontSize: AppType.title)),
+      contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      content: SizedBox(
+        width: 420,
+        height: 360,
+        child: Column(children: [
+          TextField(
+            key: const Key('quote-pick-search'),
+            textAlignVertical: TextAlignVertical.center,
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search, size: 20), hintText: '搜尋品項', isDense: true),
+            onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+          ),
+          Expanded(
+            child: hit.isEmpty
+                ? Center(child: Text('沒有符合的品項', style: TextStyle(color: AppColors.muted)))
+                : ListView.builder(
+                    itemCount: hit.length,
+                    itemBuilder: (_, i) => ListTile(
+                      key: Key('quote-pick-${hit[i].key}'),
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(hit[i].name, style: const TextStyle(fontSize: AppType.small)),
+                      trailing: Text(ntd(hit[i].price), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      onTap: () => Navigator.pop(context, hit[i]),
+                    ),
+                  ),
+          ),
+        ]),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消'))],
     );
   }
 }

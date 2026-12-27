@@ -84,7 +84,7 @@ Uint8List buildProductTemplate({bool withCost = false}) {
 }
 
 /// 匯出：第一頁「品項」（目前啟用中的品項＋最後盤點量；costs 有給才多一欄成本價），
-/// 第二頁「進貨報價」（拿掉的不列）。第一頁的格式就是匯入的格式，可以直接拿去另一家店匯入。
+/// 第二頁「進貨報價」（拿掉的、還沒確認的不列）。第一頁的格式就是匯入的格式，可以直接拿去另一家店匯入。
 Uint8List buildProductsXlsx({
   required List<Product> products,
   required Map<String, LastCount> lastCounts,
@@ -134,7 +134,7 @@ Uint8List buildProductsXlsx({
   _row(q, 0, [for (final c in qCols) TextCellValue(c)], style: _head);
   final shown = [
     for (final x in quotes)
-      if (!x.hidden) x,
+      if (x.listed) x,
   ];
   for (var i = 0; i < shown.length; i++) {
     final x = shown[i];

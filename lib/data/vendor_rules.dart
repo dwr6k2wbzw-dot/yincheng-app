@@ -12,6 +12,7 @@ import 'repository.dart';
 /// - hint_alias：常用廠商提示裡的 name 顯示成 target
 /// - hint_hide：類別 category 不顯示常用廠商提示
 /// - petty_hint_hide：零用金付款時，類別 category 不自動帶入廠商、不顯示提示
+/// - quote_skip：廠商 name 的品項不自動進進貨報價（手寫單常常看不清楚；ops 0379，在廠商資料裡開關）
 class VendorRule {
   const VendorRule({
     this.id,
@@ -43,6 +44,7 @@ class VendorRule {
     'hint_alias',
     'hint_hide',
     'petty_hint_hide',
+    'quote_skip',
   ];
 
   /// 這種規則要填哪些欄位（跟資料庫 vendor_name_rules_shape 一樣）
@@ -148,6 +150,10 @@ class VendorRules {
     for (final r in _of('petty_hint_hide'))
       if (r.userMade) r.category!,
   };
+
+  /// 品項不自動進進貨報價的廠商
+  late final Set<String> quoteSkip = {for (final r in _of('quote_skip')) normalizeVendorName(r.name!, this) ?? r.name!};
+  bool skipsQuotes(String? vendor) => quoteSkip.isNotEmpty && quoteSkip.contains(normalizeVendorName(vendor ?? '', this));
 
   // ---------------- 讀取與暫存 ----------------
   static final _cache = <String, VendorRules>{};
@@ -389,6 +395,7 @@ const vendorRuleLabels = <String, (String, String)>{
   'hint_alias': ('提示改名', '提示裡的這個名字換成另一個'),
   'hint_hide': ('這類不提示', '這個類別不顯示常用廠商'),
   'petty_hint_hide': ('現金不帶廠商', '用現金付款時，這個類別不自動帶入、不提示廠商'),
+  'quote_skip': ('不放進報價', '這家的品項不自動列進報價表，在那一家的廠商資料裡開關'),
 };
 
 /// 一條規則用一句話講出來（清單上顯示）
@@ -405,6 +412,7 @@ String describeVendorRule(VendorRule r, Map<String, String> catName) {
     'hint_alias' => '提示裡 ${r.name} → ${r.target}',
     'hint_hide' => '$cat：不顯示常用廠商',
     'petty_hint_hide' => '$cat：現金時不帶廠商',
+    'quote_skip' => '${r.name} 的品項不放進報價',
     _ => [r.category, r.name, r.target].whereType<String>().join(' '),
   };
 }

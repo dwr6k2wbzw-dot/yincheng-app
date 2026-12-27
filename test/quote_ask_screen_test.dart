@@ -1,0 +1,228 @@
+// 第一次進的品項要不要放進進貨報價、讀錯字的併成一項、這家不進報價（老闆 2026-12-27）
+//   flutter test --platform chrome test/quote_ask_screen_test.dart
+@TestOn('browser')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/purchase_items_math.dart';
+import 'package:yincheng_ops/data/quote_book.dart';
+import 'package:yincheng_ops/screens/purchase_quotes_card.dart';
+import 'package:yincheng_ops/screens/purchases_screen.dart';
+import 'package:yincheng_ops/screens/vendor_contacts_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+const _png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+class _Repo extends DemoRepository {
+  bool down = false; // 存報價的決定時斷線
+  List<PurchaseItem> slip = [];
+  double total = 6300;
+  @override
+  Future<void> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits) async {
+    if (down) throw Exception('message: 網路斷了，請再試一次,');
+    return super.savePurchaseQuoteEdits(storeId, edits);
+  }
+
+  @override
+  Future<SlipReading> readSlip(String storeId, String image) async => SlipReading(vendor: '示範酒商A', total: total, category: '酒水', items: slip);
+}
+
+Future<(_Repo, Membership)> _login(WidgetTester tester, [String who = 'owner@demo']) async {
+  SharedPreferences.setMockInitialValues({});
+  final repo = _Repo();
+  await tester.runAsync(() => repo.signIn(who, 'demo'));
+  final ms = (await tester.runAsync(() => repo.myMemberships()))!;
+  return (repo, ms.firstWhere((m) => m.storeId == 'yc'));
+}
+
+Future<void> _pump(WidgetTester tester, _Repo repo, Membership m, Widget w) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(390, 2600);
+  addTearDown(tester.view.reset);
+  final nav = GlobalKey<NavigatorState>();
+  await tester.pumpWidget(AppScope(
+      state: AppState(repo)..current = m,
+      child: MaterialApp(navigatorKey: nav, theme: buildTheme(StorePalette.gold), home: const Scaffold(body: Text('上一頁')))));
+  nav.currentState!.push(MaterialPageRoute(builder: (_) => w));
+  await tester.pumpAndSettle();
+}
+
+Widget _card(Membership m) => Scaffold(body: SingleChildScrollView(child: PurchaseQuotesCard(membership: m)));
+Finder _ask(String pick, String name, [String unit = '瓶']) => find.byKey(Key('quote-ask-$pick-${quoteKey(name, unit)}'));
+Future<List<ItemQuote>> _quotes(WidgetTester tester, _Repo repo, Membership m) async =>
+    (await tester.runAsync(() => QuoteBook.load(repo, m)))!.quotes;
+
+const _syrup = '接骨木花糖漿 750ml', _typo = '薩丁尼亞香挑木利口酒 700ml', _myrtle = '薩丁尼亞香桃木利口酒 700ml';
+
+void main() {
+  setUpAll(() => initializeDateFormatting('zh_TW'));
+
+  testWidgets('報價表最上面的待確認：選了馬上生效，選過的留在原地，再按一次可以反悔', (tester) async {
+    final (repo, m) = await _login(tester);
+    await _pump(tester, repo, m, _card(m));
+    expect(find.text('待確認 2 項'), findsOneWidget);
+    expect(find.text('跟「$_myrtle」很像'), findsOneWidget);
+    expect(_ask('same', _syrup), findsNothing); // 沒有很像的就只有加入、不用
+    await tester.tap(_ask('add', _syrup));
+    await tester.pumpAndSettle();
+    expect(find.text('待確認 1 項'), findsOneWidget);
+    expect(find.text(_syrup), findsNWidgets(2)); // 原地那一項＋下面的報價表
+    await tester.tap(_ask('add', _syrup));
+    await tester.pumpAndSettle();
+    expect(find.text('待確認 2 項'), findsOneWidget);
+    expect(find.text(_syrup), findsOneWidget);
+    await tester.tap(_ask('hide', _syrup));
+    await tester.pumpAndSettle();
+    await tester.tap(_ask('same', _typo));
+    await tester.pumpAndSettle();
+    expect(find.text('都選好了'), findsOneWidget);
+    final q = await _quotes(tester, repo, m);
+    expect(q.where((x) => x.pending), isEmpty);
+    expect(q.firstWhere((x) => x.name == _syrup).hidden, isTrue);
+    expect(q.firstWhere((x) => x.name == _myrtle).keys, contains(quoteKey(_typo, '瓶')));
+  });
+
+  testWidgets('順手改品名：改好就加入，用改過的名字', (tester) async {
+    final (repo, m) = await _login(tester);
+    await _pump(tester, repo, m, _card(m));
+    await tester.tap(find.byKey(Key('quote-ask-rename-${quoteKey(_syrup, '瓶')}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('quote-ask-name')), '接骨木糖漿');
+    await tester.tap(find.byKey(const Key('quote-ask-name-ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('接骨木糖漿'), findsNWidgets(2));
+    expect((await _quotes(tester, repo, m)).firstWhere((x) => x.name == '接骨木糖漿').listed, isTrue);
+  });
+
+  testWidgets('沒存到：原因寫在那一項下面，還是沒選的樣子', (tester) async {
+    final (repo, m) = await _login(tester);
+    await _pump(tester, repo, m, _card(m));
+    repo.down = true;
+    await tester.tap(_ask('add', _syrup));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('網路斷了'), findsOneWidget);
+    expect(find.text('待確認 2 項'), findsOneWidget);
+    repo.down = false;
+    await tester.tap(_ask('add', _syrup));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('網路斷了'), findsNothing);
+    expect(find.text('待確認 1 項'), findsOneWidget);
+  });
+
+  testWidgets('正職看不到待確認，也不會出現在他的報價表', (tester) async {
+    final (repo, m) = await _login(tester, 'staff@demo');
+    await _pump(tester, repo, m, _card(m));
+    expect(find.byKey(const Key('quote-pending-title')), findsNothing);
+    expect(find.text(_syrup), findsNothing);
+  });
+
+  testWidgets('點開一項：看得到併了哪些寫法、可以拆開；也可以自己把兩項併起來', (tester) async {
+    final (repo, m) = await _login(tester);
+    await _pump(tester, repo, m, _card(m));
+    await tester.tap(find.text("Hendrick's Gin 700ml"));
+    await tester.pumpAndSettle();
+    expect(find.text('這些寫法也算這一項'), findsOneWidget);
+    await tester.tap(find.byKey(Key('quote-split-${quoteKey('Hendricks Gin 700ml 12人/箱', '瓶')}')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hendricks Gin 700ml 12人/箱'), findsOneWidget);
+    // 再併回去
+    await tester.tap(find.text('Hendricks Gin 700ml 12人/箱'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quote-merge')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('quote-pick-search')), 'hendrick');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key("quote-pick-${quoteKey("Hendrick's Gin 700ml", '瓶')}")));
+    await tester.pumpAndSettle();
+    expect(find.text('Hendricks Gin 700ml 12人/箱'), findsNothing);
+    // 整項拿掉再放回去：每種寫法一起
+    await tester.tap(find.text("Hendrick's Gin 700ml"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('從報價表拿掉'));
+    await tester.pumpAndSettle();
+    expect(find.text("Hendrick's Gin 700ml"), findsNothing);
+    await tester.tap(find.text('已拿掉 1 項'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放回去'));
+    await tester.pumpAndSettle();
+    expect(find.text("Hendrick's Gin 700ml"), findsOneWidget);
+    expect((await _quotes(tester, repo, m)).firstWhere((x) => x.name == "Hendrick's Gin 700ml").keys, hasLength(2));
+  });
+
+  Future<void> add(WidgetTester tester, _Repo repo, Membership m, {bool? receive}) async {
+    repo.slip = [
+      PurchaseItem(name: '柑橘利口酒 700ml', qty: 2, unit: '瓶', unitPrice: 900, source: 'ai'),
+      PurchaseItem(name: 'Campari', qty: 1, unit: '瓶', unitPrice: 600, source: 'ai'),
+      PurchaseItem(name: '看不清楚（像是苦精）', qty: 1, unit: '瓶', unitPrice: 500, source: 'ai', sure: false),
+    ];
+    await _pump(tester, repo, m, PurchaseFormScreen(membership: m, stockReceive: receive, selectPhoto: (_) async => _png));
+    await tester.tap(find.text('拍照'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('purchase-save')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('兩家店存好進貨：第一次進的問一次，其他的只寫一句；沒選的留在待確認', (tester) async {
+    final (repo, m) = await _login(tester);
+    await add(tester, repo, m, receive: false);
+    expect(find.text('有 1 項第一次進'), findsOneWidget);
+    expect(find.text('柑橘利口酒 700ml'), findsOneWidget);
+    expect(find.textContaining('另外 1 項以前進過，單價已更新。'), findsOneWidget);
+    expect(find.textContaining('1 項看不清楚，沒有放進報價。'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quote-ask-later')));
+    await tester.pumpAndSettle();
+    expect(find.text('上一頁'), findsOneWidget); // 進貨已經存好、關掉表單
+    final q = await _quotes(tester, repo, m);
+    expect(q.firstWhere((x) => x.name == '柑橘利口酒 700ml').pending, isTrue);
+    expect(q.firstWhere((x) => x.name == 'Campari').price, 600);
+    expect(q.where((x) => x.name.contains('看不清楚')), isEmpty);
+  });
+
+  testWidgets('在那裡選好：按完成，報價表就有了；再進一次不再問', (tester) async {
+    final (repo, m) = await _login(tester);
+    await add(tester, repo, m, receive: false);
+    await tester.tap(_ask('add', '柑橘利口酒 700ml'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quote-ask-done')));
+    await tester.pumpAndSettle();
+    expect((await _quotes(tester, repo, m)).firstWhere((x) => x.name == '柑橘利口酒 700ml').listed, isTrue);
+    repo.total = 6400; // 金額不一樣，才不會先問是不是登記過了
+    await add(tester, repo, m, receive: false);
+    expect(find.text('上一頁'), findsOneWidget);
+    expect(find.textContaining('項第一次進'), findsNothing);
+  });
+
+  testWidgets('正職存進貨、掌燈存進貨：都不跳這一個', (tester) async {
+    final (repo, m) = await _login(tester, 'staff@demo');
+    await add(tester, repo, m, receive: false);
+    expect(find.textContaining('項第一次進'), findsNothing);
+    final (owner, om) = await _login(tester);
+    await add(tester, owner, om, receive: true);
+    expect(find.textContaining('項第一次進'), findsNothing);
+    expect((await _quotes(tester, owner, om)).firstWhere((x) => x.name == '柑橘利口酒 700ml').pending, isTrue);
+  });
+
+  testWidgets('廠商資料打開「不放進進貨報價」：那家的品項就不列，關掉又回來', (tester) async {
+    final (repo, m) = await _login(tester);
+    Future<bool> has() async => (await _quotes(tester, repo, m)).any((x) => x.name == '檸檬');
+    expect(await has(), isTrue);
+    for (final want in [false, true]) {
+      final v = (await tester.runAsync(() => repo.vendorContacts('yc')))!.firstWhere((v) => v.name == '示範水果行');
+      await _pump(tester, repo, m, VendorContactFormScreen(membership: m, vendor: v, kind: 'monthly'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('vendor-quote-skip'))).value, want);
+      await tester.tap(find.byKey(const Key('vendor-quote-skip')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('儲存'));
+      await tester.pumpAndSettle();
+      expect(await has(), want);
+    }
+  });
+}
