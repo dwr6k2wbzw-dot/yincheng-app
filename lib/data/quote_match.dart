@@ -35,7 +35,10 @@ final _pack = RegExp(r'(\d+)\s*[入人](?:\s*/\s*箱?)?');
 final _mark = RegExp(r'[(\[【]\s*(?:活動?|報表|現貨|b)\s*[)\]】]|-\s*活動?$');
 final _volume = RegExp(r'(\d+(?:\.\d+)?)\s*(ml|cl|l)(?![a-z])');
 final _han = RegExp(r'[\u3400-\u9fff]');
-final _endsHan = RegExp(r'[\u3400-\u9fff][)）\]】]?$');
+final _endsHan = RegExp(r'[\u3400-\u9fff]$');
+final _endsWord = RegExp(r'[a-z]\.?$');
+/// 最後是包裝、活動、容量、括號：名字寫完了，再長也不是被裁掉的
+final _finished = RegExp(r'(?:\d+\s*[入人](?:\s*/\s*箱?)?|\d+(?:\.\d+)?\s*(?:ml|cl|l)|[)\]】]|-\s*活動?)$');
 final _word = RegExp('[a-z]+');
 final _number = RegExp(r'\d+(?:\.\d+)?');
 const _accents = {'á': 'a', 'à': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'í': 'i', 'ì': 'i', 'î': 'i', 'ï': 'i',
@@ -47,11 +50,18 @@ const _generic = {'gin', 'rum', 'vodka', 'whisky', 'whiskey', 'tequila', 'liqueu
 final _dryGin = RegExp(r'\b(?:london\s+dry|london|dry)\s+gin\b|\blondon\s+dry\b');
 final _years = RegExp(r'(\d)\s*(?:年份?|(?:years?(?:\s+ol?d?)?|yrs?|y\.?o\.?|y)(?![a-z]))');
 
+/// 自己就是完整的字，不是「GRAPEFRUIT」裁剩的（Monin Grape、Monin Grapefruit 是兩樣東西）
+const _whole = {
+  'red', 'blue', 'black', 'white', 'gold', 'green', 'pink', 'rose', 'grape', 'lemon', 'lime', 'orange', 'apple', 'peach', 'pear', 'plum', 'pine', 'mango', 'melon',
+  'cherry', 'berry', 'cran', 'straw', 'elder', 'coco', 'corn', 'pea', 'egg', 'mint', 'pepper', 'ginger', 'water', 'honey', 'butter', 'milk', 'cream', 'coffee', 'tea',
+  'dry', 'sweet', 'sour', 'malt', 'rye', 'oak', 'old', 'new', 'single', 'double', 'sea', 'star', 'sun', 'beef', 'crab', 'fish', 'gin', 'rum', 'beer', 'wine',
+};
+
 /// 兩三個字母、但是在講是哪一支酒的
 const _grades = {'xo', 'vs', 'vo', 'no'};
 
 /// 換一個就是另一樣東西的字（顏色、口味、部位、大小、數字、有無）
-const _telling = '紅白黑藍綠金銀黃粉紫橙棕灰青褐雙單大中小新老陳特頂初高低上下前後左右內外一二三四五六七八九十百千半有無生熟'
+const _telling = '紅白黑藍綠金銀黃粉紫橙棕灰青褐雙單大中小新老陳特頂初高低全上下前後左右內外一二三四五六七八九十百千萬半有無生熟動植'
     '甜苦酸辣鹹淡乾濕冷熱冰溫軟硬濃薄粗細桃梨莓梅橘柑柚檸檬萊姆蕉蔗草椰莉薑蒜蔥茶咖可巧榛杏栗瓜芒鳳荔葡蘋櫻越焦蜜奶豆麥米粉果花葉根玫桂蘭菊艾香肉月骨腿胸排翅皮牛豬雞鴨羊魚蝦蟹貝男女公母';
 
 /// 名字拿掉包裝寫法（12入/箱）和活動、報表這類記號；整箱算的（箱、件、盒…）一箱幾瓶照留
@@ -77,10 +87,11 @@ int nameNoise(String name) {
 class ItemFace {
   ItemFace(String name, {String? unit, String? vendor, this.price, this.typed = false})
       : unit = _unitOf(unit),
-        vendor = (vendor ?? '').trim(),
-        cut = _isCut(name),
-        cutHan = _isCut(name) && _endsHan.hasMatch(tidyItemName(name)) {
+        vendor = (vendor ?? '').trim() {
     var s = _half(tidyItemName(name)).toLowerCase().replaceAllMapped(RegExp('[${_accents.keys.join()}]'), (m) => _accents[m[0]]!);
+    final cut = _isCut(name) && !_finished.hasMatch(s);
+    cutWord = cut && _endsWord.hasMatch(s);
+    cutHan = cut && _endsHan.hasMatch(s);
     pack = int.tryParse(_pack.firstMatch(s)?[1] ?? '');
     s = s.replaceAll(_pack, ' ').replaceAll(_mark, ' ');
     if (_volume.firstMatch(s) case final m?) {
@@ -92,17 +103,17 @@ class ItemFace {
     var h = _han.allMatches(s).map((m) => m[0]).join();
     if (h.length > 2 && h.endsWith('酒')) h = h.substring(0, h.length - 1); // 苦艾、苦艾酒
     han = h;
-    words = [for (final m in _word.allMatches(s.replaceAll(RegExp("['’.]"), ''))) m[0]!];
+    words = [for (final m in _word.allMatches(s.replaceAll(RegExp(r"['’.]|\b[a-z](?=\d)"), ''))) m[0]!]; // T10 的 T 是編號，不當成一個字
     // 裁到只剩一兩個字母的最後一個字（「FINO S」「YEARS OL」）看不出是什麼，不比
-    if (cut && words.length > 1 && words.last.length <= 2 && !_grades.contains(words.last)) words.removeLast();
+    if (cutWord && words.length > 1 && words.last.length <= 2 && !_grades.contains(words.last)) words.removeLast();
     numbers = _number.allMatches(s).map((m) => m[0]).join('|');
   }
 
   final String unit, vendor;
   final double? price;
   final bool typed;
-  final bool cut; // 寫到單據欄位的最後（中文算兩格，約 30 格），後面可能被裁掉
-  final bool cutHan; // 裁在中文：最後那個字常常只剩一半，看不準
+  /// 寫到單據欄位的最後（中文算兩格，約 30 格），後面可能被裁掉：裁在英文；裁在中文的，最後那個字常常只剩一半，看不準
+  late final bool cutWord, cutHan;
   late final String han, numbers;
   late final List<String> words;
   int? ml, pack;
@@ -123,7 +134,7 @@ const _single = {'瓶', '罐', '支'};
 /// yes＝同一樣，可以自動併；ask＝很像，但要人決定；no＝不是
 enum ItemMatch { no, ask, yes }
 
-/// 英文比完的結果：same 一樣、cut 最後一個字被裁掉一截、more 後面整個字被裁掉、typo 長的字差一個字母、none 有一邊沒寫英文、no 不一樣
+/// 英文比完的結果：same 一樣、cut 最後一個字只剩前半、more 寫到欄位最後、後面可能還有字、typo 長的字差一個字母、none 有一邊沒寫英文、no 不一樣
 enum _Words { same, cut, more, typo, none, no }
 
 /// 兩個品名是不是同一樣東西。老闆 2026-12-27：「Tanqueray」和「Tanqueray Ten」是不同的酒——
@@ -142,10 +153,12 @@ ItemMatch matchItems(ItemFace a, ItemFace b, {bool sameSlip = false}) {
   final pa = a.price, pb = b.price, known = pa != null && pb != null;
   final gap = known ? (pa - pb).abs() / (pa > pb ? pa : pb) : 0.0;
   final samePrice = known && gap < 0.0001;
+  final letters = a.words.join().length < b.words.join().length ? a.words.join().length : b.words.join().length;
   bool sure(_Words w) => switch (w) {
         _Words.same => gap <= 0.15,
-        _Words.cut => gap <= 0.05,
-        _Words.more || _Words.typo => samePrice,
+        _Words.cut => gap <= 0.05 && (a.han.length >= 3 || a.cutWord || b.cutWord),
+        _Words.typo => samePrice,
+        _Words.more => samePrice && a.han.length >= 5 && letters <= 3, // 「聖杰曼接骨木花利口酒 ST.」：英文幾乎沒印到，看中文
         _Words.none => samePrice && a.han.length >= 3 && (a.words.isEmpty ? a.typed : b.typed),
         _Words.no => false,
       };
@@ -153,11 +166,10 @@ ItemMatch matchItems(ItemFace a, ItemFace b, {bool sameSlip = false}) {
   final x = a.han, y = b.han;
   if (x == y) return sure(w) ? ItemMatch.yes : ItemMatch.ask;
   // 中文寫到欄位最後被裁掉：「…單一麥芽威士忌(雪莉」「…(雪莉桶)」
-  if ((a.cut && x.length >= 6 && y.startsWith(x)) || (b.cut && y.length >= 6 && x.startsWith(y))) {
+  if ((a.cutHan && x.length >= 6 && y.startsWith(x)) || (b.cutHan && y.length >= 6 && x.startsWith(y))) {
     return w == _Words.same && samePrice ? ItemMatch.yes : ItemMatch.ask;
   }
   final n = x.length < y.length ? x.length : y.length;
-  final letters = a.words.join().length < b.words.join().length ? a.words.join().length : b.words.join().length;
   final diff = [for (var i = 0; i < n; i++) if (x[i] != y[i]) (x[i], y[i])];
   // 只差一個常讀錯的字（琴酒、零酒），名字再短也算。沒有價錢可以對的（庫存品項），要英文也對得上
   if (x.length == y.length && diff.length == 1 && _lookalikes.any((g) => g.contains(diff.single.$1) && g.contains(diff.single.$2))) {
@@ -223,13 +235,20 @@ _Words _compareWords(ItemFace a, ItemFace b) {
   if (x.isEmpty || y.isEmpty) return x.isEmpty && y.isEmpty ? _Words.same : _Words.none;
   if (x.join() == y.join()) return _Words.same;
   var i = 0, j = 0, out = _Words.same;
+  var skipA = false, skipB = false; // 少寫了種類字（GIN）
   while (i < x.length && j < y.length) {
     final p = x[i], q = y[j];
     if (p == q) {
       i++;
       j++;
     } else if (i == x.length - 1 && p.length >= 3 && q.startsWith(p) || j == y.length - 1 && q.length >= 3 && p.startsWith(q)) {
-      if (out == _Words.same) out = _Words.cut;
+      final (short, side) = p.length < q.length ? (p, a) : (q, b);
+      if (_whole.contains(short)) {
+        if (!side.cutWord) return _Words.no;
+        out = _Words.more;
+      } else if (out == _Words.same) {
+        out = _Words.cut;
+      }
       i++;
       j++;
     } else if ((p.length > q.length ? p : q).length >= 8 && _oneOff(p, q)) {
@@ -238,16 +257,18 @@ _Words _compareWords(ItemFace a, ItemFace b) {
       j++;
     } else if (_generic.contains(p) && !_generic.contains(q)) {
       i++;
+      skipA = true;
     } else if (_generic.contains(q) && !_generic.contains(p)) {
       j++;
+      skipB = true;
     } else {
       return _Words.no;
     }
   }
   final left = [...x.skip(i), ...y.skip(j)].where((w) => !_generic.contains(w));
   if (left.isEmpty) return out;
-  // 剩下整個字：只有另一邊寫到欄位最後（被裁掉）才說得過去，不然就是另一樣東西（Tanqueray、Tanqueray Ten）
-  return (i < x.length ? b.cut : a.cut) ? _Words.more : _Words.no;
+  // 剩下整個字：另一邊是寫到欄位最後的，後面可能還有字；不然就是另一樣東西（Tanqueray、Tanqueray Ten）
+  return (i < x.length ? b.cutWord && !skipB : a.cutWord && !skipA) ? _Words.more : _Words.no;
 }
 
 /// 長的那個只多一個字：回傳多的是哪個字

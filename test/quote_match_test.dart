@@ -149,6 +149,36 @@ void main() {
       }
     });
 
+    test('名字很長不代表後面被裁掉：最後是包裝、活動、容量的，名字已經寫完了', () {
+      for (final (a, b) in const [
+        ("Jack Daniel's(報表) 750ml 12入/箱", "Jack Daniel's Honey"),
+        ('傑克丹尼威士忌 JACK DANIELS 750ML 12入/箱', '傑克丹尼威士忌 JACK DANIELS HONEY'),
+        ('坦奎利琴酒 TANQUERAY 750ML 12入/箱', '坦奎利琴酒 TANQUERAY TEN'),
+        ('Fever-Tree Ginger Beer 200ml', 'Fever-Tree Ginger Ale'),
+        ('Fever-Tree Ginger Beer(活動)', 'Fever-Tree Ginger Ale'),
+        ('台灣菸酒金牌啤酒330ML 24入/箱', '台灣菸酒金牌啤酒禮盒'),
+        // 短的那個字本身就是完整的字，不是裁剩的
+        ('Monin Grape', 'Monin Grapefruit'),
+        ('Monin Lemon', 'Monin Lemongrass'),
+        ('Monin Rose', 'Monin Rosemary'),
+        ('Monin Blue', 'Monin Blueberry'),
+        ('De Kuyper Peach', 'De Kuyper Peachtree'),
+        ('莫林糖漿 MONIN GRAPE', '莫林糖漿 MONIN GRAPEFRUIT'),
+      ]) {
+        expect(m(a, b), ItemMatch.no, reason: '$a｜$b');
+        expect(m(b, a), ItemMatch.no, reason: '$b｜$a');
+      }
+      // 真的寫到最後的，後面可能還有字：問人，不自己併
+      for (final (a, b) in const [
+        ("The Glenlivet Founder's Reserve", "The Glenlivet Founder's Reserve American Oak"),
+        ('坦奎利琴酒 750ML 12入/箱 TANQUERAY', '坦奎利琴酒 TANQUERAY TEN'),
+        ('Monin Rasp', 'Monin Raspberry'),
+      ]) {
+        expect(m(a, b), ItemMatch.ask, reason: '$a｜$b');
+        expect(m(b, a), ItemMatch.ask, reason: '$b｜$a');
+      }
+    });
+
     test('名字很短、只寫中文，只差一個常讀錯的字：價錢一樣就是同一樣，對不起來的問人', () {
       for (final (a, b) in const [('10號琴酒', '10號零酒'), ('琴酒', '零酒'), ('龐貝琴酒', '龐貝零酒'), ('T10 琴酒', 'T10 零酒'), ('伯朗咖啡', '怕朗咖啡'), ('干邑', '于邑')]) {
         expect(m(a, b), ItemMatch.yes, reason: '$a｜$b');

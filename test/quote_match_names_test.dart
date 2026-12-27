@@ -1,0 +1,115 @@
+// 認品名的規則拿六百多樣市售商品試（老闆 2026-12-27：Tanqueray 和 Tanqueray Ten 是不同的酒，其他類似的也不能併在一起）。
+// 每一樣都是不同的東西：不管怎麼寫，都不能自動併到別樣；同一樣的不同寫法要回到自己那一項。
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/purchase_items_math.dart';
+import 'package:yincheng_ops/data/quote_match.dart';
+import 'package:yincheng_ops/data/stock_receive_history.dart';
+import 'package:yincheng_ops/data/stock_receive_plan.dart';
+
+final _names = '''
+Tanqueray、Tanqueray Ten、Tanqueray Sevilla、Tanqueray Rangpur、Tanqueray 0.0、Hendrick's Gin、Hendrick's Orbium Gin、Hendrick's Midsummer Solstice
+Hendrick's Neptunia、Hendrick's Flora Adora、Bombay Sapphire、Bombay Sapphire East、Bombay Sapphire Premier Cru、Bombay Bramble、Bombay Dry Gin、Beefeater
+Beefeater 24、Beefeater Pink、Gordon's Gin、Gordon's Pink Gin、Gordon's Sloe Gin、Roku Gin、Roku Sakura Bloom、Monkey 47、Monkey 47 Sloe Gin、Ki No Bi、Ki No Tea
+Sipsmith、Sipsmith VJOP、Plymouth Gin、Plymouth Navy Strength、Absolut Vodka、Absolut Citron、Absolut Vanilia、Absolut Mandrin、Absolut Pears、Absolut Elyx
+Grey Goose、Grey Goose L'Orange、Grey Goose La Poire、Grey Goose Le Citron、Ketel One、Ketel One Citroen、Belvedere、Belvedere Heritage 176、Smirnoff Red
+Smirnoff Blue、Smirnoff Black、Stolichnaya、Stolichnaya Elit、Bacardi Carta Blanca、Bacardi Carta Oro、Bacardi Carta Negra、Bacardi Reserva Ocho、Bacardi 151
+Havana Club 3、Havana Club 7、Havana Club Especial、Havana Club Seleccion de Maestros、Diplomatico Planas、Diplomatico Mantuano
+Diplomatico Reserva Exclusiva、Appleton Estate Signature、Appleton Estate 8、Appleton Estate 12、Plantation 3 Stars、Plantation Pineapple、Plantation OFTD
+Plantation 5 Years、Ron Zacapa 23、Ron Zacapa XO、Captain Morgan White、Captain Morgan Spiced Gold、Captain Morgan Black、Myers's Rum、Patron Silver
+Patron Reposado、Patron Anejo、Patron XO Cafe、Don Julio Blanco、Don Julio Reposado、Don Julio Anejo、Don Julio 1942、Jose Cuervo Especial Silver
+Jose Cuervo Especial Gold、Jose Cuervo Tradicional、Herradura Plata、Herradura Reposado、Del Maguey Vida、Del Maguey Chichicapa、Montelobos Espadin
+Montelobos Tobala、Jack Daniel's、Jack Daniel's Honey、Jack Daniel's Fire、Jack Daniel's Apple、Jack Daniel's Single Barrel、Gentleman Jack、Jim Beam White
+Jim Beam Black、Jim Beam Rye、Maker's Mark、Maker's Mark 46、Woodford Reserve、Woodford Reserve Rye、Woodford Reserve Double Oaked、Buffalo Trace
+Bulleit Bourbon、Bulleit Rye、Wild Turkey 81、Wild Turkey 101、Wild Turkey Rare Breed、Four Roses、Four Roses Small Batch、Four Roses Single Barrel
+Rittenhouse Rye、Knob Creek 9、Knob Creek 12、Jameson、Jameson Black Barrel、Jameson Caskmates Stout、Jameson Caskmates IPA、Bushmills Original
+Bushmills Black Bush、Bushmills 10、Redbreast 12、Redbreast 15、Johnnie Walker Red Label、Johnnie Walker Black Label、Johnnie Walker Double Black
+Johnnie Walker Green Label、Johnnie Walker Gold Label Reserve、Johnnie Walker Blue Label、Chivas Regal 12、Chivas Regal 18、Chivas Regal Mizunara
+Dewar's White Label、Dewar's 12、Dewar's 15、Monkey Shoulder、Monkey Shoulder Smokey Monkey、The Macallan 12 Sherry Oak、The Macallan 12 Double Cask
+The Macallan 12 Triple Cask、The Macallan 15 Double Cask、The Macallan 18 Sherry Oak、Glenfiddich 12、Glenfiddich 15、Glenfiddich 18、The Glenlivet 12
+The Glenlivet 15、The Glenlivet Founder's Reserve、The Balvenie 12 DoubleWood、The Balvenie 14 Caribbean Cask、Laphroaig 10、Laphroaig Quarter Cask
+Laphroaig Lore、Ardbeg 10、Ardbeg Uigeadail、Ardbeg Corryvreckan、Ardbeg An Oa、Lagavulin 8、Lagavulin 16、Bowmore 12、Bowmore 15、Bowmore 18、Talisker 10
+Talisker Storm、Highland Park 12、Highland Park 18、Springbank 10、Springbank 15、Hibiki Harmony、Hibiki 17、Hibiki 21、Yamazaki 12、Yamazaki 18
+Yamazaki Distiller's Reserve、Hakushu 12、Hakushu Distiller's Reserve、Suntory Toki、Suntory Kakubin、Nikka From The Barrel、Nikka Coffey Grain
+Nikka Coffey Malt、Nikka Coffey Gin、Nikka Coffey Vodka、Nikka Taketsuru、Kavalan Classic、Kavalan Solist Vinho Barrique、Kavalan Solist Sherry
+Kavalan Concertmaster、Hennessy VS、Hennessy VSOP、Hennessy XO、Remy Martin VSOP、Remy Martin XO、Remy Martin 1738、Martell VSOP、Martell Cordon Bleu
+Martell Blue Swift、Pierre Ferrand 1840、Pierre Ferrand Ambre、Pierre Ferrand Dry Curacao、Campari、Aperol、Cynar、Cynar 70、Cointreau、Cointreau Noir
+Grand Marnier Cordon Rouge、Grand Marnier Cordon Jaune、Baileys Original、Baileys Almande、Baileys Salted Caramel、Kahlua、Kahlua Especial、Chartreuse Verte
+Chartreuse Jaune、Chartreuse VEP Verte、Benedictine DOM、Benedictine B&B、St Germain、Luxardo Maraschino、Luxardo Amaretto、Luxardo Apricot、Luxardo Triplum
+Luxardo Sambuca、Disaronno、Disaronno Velvet、Fernet Branca、Branca Menta、Montenegro、Averna、Lucano、Nonino、Suze、Lillet Blanc、Lillet Rouge、Lillet Rose
+Martini Rosso、Martini Bianco、Martini Extra Dry、Martini Prosecco、Cinzano Rosso、Cinzano Bianco、Carpano Antica Formula、Carpano Classico、Carpano Bianco
+Carpano Dry、Punt e Mes、Cocchi Americano、Cocchi Americano Rosa、Cocchi Vermouth di Torino、Noilly Prat Dry、Noilly Prat Rouge、Noilly Prat Ambre、Dolin Dry
+Dolin Rouge、Dolin Blanc、Angostura Aromatic Bitters、Angostura Orange Bitters、Angostura Cocoa Bitters、Peychaud's Bitters、Fee Brothers Orange Bitters
+Fee Brothers Peach Bitters、Fee Brothers Walnut Bitters、Fee Brothers Grapefruit Bitters、Monin Vanilla、Monin Hazelnut、Monin Caramel、Monin Grenadine
+Monin Blue Curacao、Monin Elderflower、Monin Rose、Monin Lavender、Monin Passion Fruit、Monin Lychee、Monin Green Apple、Giffard Banane du Bresil
+Giffard Pamplemousse、Giffard Creme de Violette、Giffard Creme de Cassis、Giffard Creme de Peche、Giffard Creme de Cacao White、Giffard Creme de Cacao Brown
+Marie Brizard Creme de Cacao White、Marie Brizard Creme de Cacao Brown、Marie Brizard Apry、Bols Blue Curacao、Bols Triple Sec、Bols Amaretto、Bols Genever
+Bols Genever Barrel Aged、De Kuyper Peachtree、De Kuyper Butterscotch、De Kuyper Triple Sec、Fever-Tree Indian Tonic Water
+Fever-Tree Mediterranean Tonic Water、Fever-Tree Elderflower Tonic Water、Fever-Tree Light Tonic Water、Fever-Tree Ginger Beer、Fever-Tree Ginger Ale
+Fever-Tree Soda Water、Schweppes Tonic Water、Schweppes Ginger Ale、Schweppes Soda Water、Perrier、Perrier Lime、Perrier Lemon、San Pellegrino、Acqua Panna
+Evian、Coca-Cola、Coca-Cola Zero、Coca-Cola Light、Sprite、Fanta Orange、Fanta Grape、Red Bull、Red Bull Sugarfree、Heineken、Heineken Silver、Heineken 0.0
+Budweiser、Corona Extra、Corona Light、Asahi Super Dry、Asahi Black、Kirin Ichiban、Sapporo Premium、Hoegaarden White、Hoegaarden Rosee、Stella Artois
+Guinness Draught、Guinness Extra Stout、Leffe Blonde、Leffe Brune、Chimay Blue、Chimay Red、Chimay White、Duvel、Duvel Tripel Hop、Erdinger Weissbier
+Erdinger Dunkel、Moet Chandon Brut Imperial、Moet Chandon Rose Imperial、Moet Chandon Ice Imperial、Veuve Clicquot Yellow Label、Veuve Clicquot Rose
+Dom Perignon 2012、Dom Perignon 2013、Cloudy Bay Sauvignon Blanc、Cloudy Bay Chardonnay、Cloudy Bay Pinot Noir、Penfolds Bin 389、Penfolds Bin 407
+Penfolds Bin 28、青島啤酒、台灣啤酒金牌、台灣啤酒經典、台灣啤酒18天、十八天生啤、百威啤酒、海尼根、可樂娜、麒麟一番搾、朝日啤酒、三得利啤酒、札幌啤酒、金門高粱58度、金門高粱38度、玉山高粱、米酒、紅標米酒、料理米酒、紹興酒、花雕酒、梅酒、柚子酒、荔枝酒、烏梅酒、清酒、獺祭23
+獺祭39、獺祭45、久保田千壽、久保田萬壽、八海山、白鶴、月桂冠、大關、黃檸檬、綠檸檬、檸檬、萊姆、柳橙、香吉士、葡萄柚、紅葡萄柚、金桔、百香果、鳳梨、蘋果、青蘋果、水梨、西洋梨、水蜜桃、草莓、藍莓、黑莓、覆盆莓、蔓越莓、櫻桃、香蕉、芒果、木瓜、西瓜、哈密瓜、奇異果、火龍果、紅火龍果、白火龍果、酪梨
+小黃瓜、大黃瓜、苦瓜、絲瓜、番茄、小番茄、牛番茄、洋蔥、紅洋蔥、青蔥、蒜頭、蒜苗、老薑、嫩薑、辣椒、朝天椒、青椒、紅椒、黃椒、薄荷、九層塔、羅勒、迷迭香、百里香、鼠尾草、香菜、巴西里、芹菜、西洋芹、高麗菜、大白菜、小白菜、青江菜、空心菜、地瓜葉、菠菜、萵苣、蘿蔓、美生菜、芝麻葉、花椰菜、青花菜、玉米
+玉米筍、馬鈴薯、地瓜、芋頭、南瓜、紅蘿蔔、白蘿蔔、蘆筍、茄子、秋葵、香菇、金針菇、杏鮑菇、鴻喜菇、洋菇、木耳、豆腐、板豆腐、嫩豆腐、豆干、豆皮、豆漿、無糖豆漿、牛奶、鮮奶、低脂鮮奶、全脂鮮奶、燕麥奶、椰奶、椰漿、椰子水、鮮奶油、動物性鮮奶油、植物性鮮奶油、奶油、無鹽奶油、有鹽奶油、奶油乳酪、馬斯卡彭
+莫札瑞拉、帕瑪森、切達起司、藍紋起司、優格、雞蛋、土雞蛋、洗選蛋、皮蛋、鹹蛋、雞胸、雞腿、雞翅、雞爪、雞里肌、豬五花、豬里肌、豬絞肉、豬排骨、豬腳、牛腱、牛五花、牛小排、牛絞肉、牛舌、羊小排、羊肉片、鴨胸、鴨腿、鮭魚、鮪魚、鯖魚、鱈魚、鯛魚、白蝦、草蝦、明蝦、透抽、花枝、章魚、小卷、蛤蜊、牡蠣、干貝
+淡菜、蟹肉、魚板、貢丸、魚丸、花枝丸、醬油、薄鹽醬油、醬油膏、蠔油、烏醋、白醋、米醋、巴薩米克醋、蘋果醋、味醂、番茄醬、美乃滋、黃芥末、第戎芥末、芥末籽醬、辣椒醬、是拉差、豆瓣醬、甜麵醬、沙茶醬、花生醬、芝麻醬、橄欖油、初榨橄欖油、沙拉油、葵花油、葡萄籽油、香油、麻油、辣油、鹽、海鹽、玫瑰鹽、黑胡椒
+白胡椒、白砂糖、二砂糖、黑糖、冰糖、糖粉、蜂蜜、楓糖、果糖、中筋麵粉、高筋麵粉、低筋麵粉、太白粉、玉米粉、地瓜粉、糯米粉、麵包粉、白米、糙米、糯米、義大利麵、筆管麵、烏龍麵、油麵、米粉、冬粉、泡麵、吐司、法國麵包、漢堡包、可頌、冰塊、碎冰、方冰、球冰、吸管、紙吸管、杯墊、紙巾、擦手紙、衛生紙、垃圾袋大
+垃圾袋中、垃圾袋小、保鮮膜、鋁箔紙、手套、口罩、洗碗精、漂白水、酒精、瓦斯桶、二氧化碳鋼瓶
+'''.trim().split(RegExp('[、\\n]'));
+
+/// 單子上常見的寫法
+final _forms = <String, String Function(String)>{
+  '全大寫': (n) => n.toUpperCase(),
+  '12入/箱': (n) => '$n 12入/箱',
+  '12人/箱': (n) => '$n 12人/箱',
+  '(活動)': (n) => '$n(活動)',
+  '[B]…(報表) 12入/箱': (n) => '[B]$n(報表) 12入/箱',
+  '700ml': (n) => '$n 700ml',
+};
+
+void main() {
+  ItemFace face(String n, double? price) => ItemFace(n, unit: '瓶', vendor: '甲酒商', price: price);
+
+  test('兩兩比：同廠商、同單位、同價錢（或沒有價錢），換了寫法也不會自動併到別樣', () {
+    expect(_names.toSet(), hasLength(_names.length));
+    for (final price in [500.0, null]) {
+      final plain = [for (final n in _names) face(n, price)];
+      for (final MapEntry(key: label, value: form) in {'原本的名字': (String n) => n, ..._forms}.entries) {
+        for (final (i, n) in _names.indexed) {
+          final f = face(form(n), price);
+          for (final (j, other) in plain.indexed) {
+            if (i != j && matchItems(f, other) == ItemMatch.yes) fail('$label：${form(n)}｜${_names[j]}');
+          }
+        }
+      }
+    }
+  });
+
+  test('報價表：一樣一項；換個寫法再進一次，還是回到自己那一項', () {
+    QuoteLine line(String name, int i, int day) =>
+        QuoteLine(name: name, unit: '瓶', unitPrice: 500, qty: 1, date: DateTime(2026, 11, day), at: DateTime(2026, 11, day, 8, i), vendor: '甲酒商', categoryCode: 'd');
+    for (final MapEntry(key: label, value: form) in _forms.entries) {
+      final rows = buildQuotes([
+        for (final (i, n) in _names.indexed) ...[line(n, i, 1), line(form(n), i, 20)],
+      ], const [], (_) => 'drink');
+      final home = {for (final q in rows) for (final k in q.keys) k: q};
+      expect(rows, hasLength(_names.length), reason: label);
+      for (final n in _names) {
+        expect(identical(home[quoteKey(n, '瓶')], home[quoteKey(form(n), '瓶')]), isTrue, reason: '$label：$n');
+      }
+    }
+  });
+
+  test('掌燈的入庫頁：庫存裡沒有的，不會先帶成別樣', () {
+    final stock = [for (final n in _names) Product(n, n, '酒水', '瓶')];
+    for (final n in _names) {
+      final plan = planReceive(StockReceiveLine(itemId: n, name: n, qty: 1, unit: '瓶'), [for (final p in stock) if (p.name != n) p], StockReceiveHistory(), category: '酒水');
+      expect(plan.fill, anyOf(ReceiveFill.fresh, ReceiveFill.ask), reason: '$n → ${plan.productId}');
+    }
+  });
+}

@@ -77,6 +77,7 @@ void main() {
   test('看不出來是不是同一樣的才問', () {
     expect(plan('白桃汁', products: [_p('w', '白桃果汁')]), 'ask 像 白桃果汁');
     expect(plan('亨利爵士 HENDRICKS', products: [_p('h', "Hendrick's Gin")]), "ask 像 Hendrick's Gin");
+    expect(plan('坦奎利10號琴酒 TANQUERAY TEN T10', products: [_p('t', 'Tanqueray Ten')], h: StockReceiveHistory()), 'ask 像 Tanqueray Ten'); // T10 是編號，不是多一個字
     // 讀單的時候認出來的（中文、英文對不上字）：列出來問，不直接當新品
     expect(plan('亨利爵士琴酒', products: [_p('h', "Hendrick's Gin")], hint: 'h', hintQty: 1), "ask 像 Hendrick's Gin");
     expect(plan('坦奎利琴酒 TANQUERAY', hint: 't10', hintQty: 1), 'fresh 新 坦奎利琴酒 TANQUERAY/酒水/瓶 1', reason: '明顯不同的，讀單說是也不聽');
