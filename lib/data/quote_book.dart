@@ -1,4 +1,4 @@
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient, PostgrestException;
 
 import '../config.dart';
 import 'models.dart';
@@ -46,6 +46,53 @@ Future<List<QuoteLine>> readQuoteLines(PostgrestClient db, String storeId, {requ
     }
     if (rows.length < page) break;
   }
+  return out;
+}
+
+/// 一次存好幾列（ops 0379 purchase_quote_save）：有一列剛被別台改過就整批不存。回傳存好之後每一列的版本
+Future<Map<String, String>> saveQuoteEdits(PostgrestClient db, String storeId, List<QuoteEdit> edits,
+    {Map<String, String?> seen = const {}, List<String> gone = const []}) async {
+  if (edits.isEmpty && gone.isEmpty) return const {};
+  Map<String, String> versions(dynamic rows) => {for (final r in rows as List) r['item_key'] as String: r['updated_at'] as String};
+  Map<String, Object?> columns(QuoteEdit e) => {
+        'name': e.name,
+        'unit': e.unit,
+        'unit_price': e.unitPrice,
+        'as_of': e.asOf?.toIso8601String().substring(0, 10),
+        'as_of_at': e.asOfAt?.toUtc().toIso8601String(),
+        'hidden': e.hidden,
+      };
+  try {
+    return versions(await db.rpc('purchase_quote_save', params: {
+      'p_store': storeId,
+      'p_rows': [
+        for (final e in edits) {...columns(e), 'key': e.key, 'seen': seen[e.key], 'grp': e.group, 'manual': e.manual, 'same_as': e.sameAs},
+        for (final k in gone) {'key': k, 'seen': seen[k], 'gone': true},
+      ],
+    }));
+  } on PostgrestException catch (e) {
+    if (staleWriteOf(e) case final s?) throw s;
+    if (e.code != 'PGRST202' && e.code != '42883') rethrow;
+  }
+  // 資料庫還沒更新：照原本的寫法一列一列存。沒有地方記「同一樣」，其他寫法只跟著拿掉，其餘讀的時候照名字併
+  bool follows(QuoteEdit e) => e.sameAs != null && e.sameAs != e.key;
+  if (edits.isNotEmpty && edits.every(follows)) throw Exception('message: 系統正在更新，請過幾分鐘再試一次,');
+  final hidden = {for (final e in edits) if (e.hidden) e.key};
+  final out = <String, String>{};
+  for (final e in edits) {
+    if (follows(e) && !hidden.contains(e.sameAs)) continue;
+    final rows = await db.from('purchase_quote_edits').upsert({
+      ...columns(e),
+      'store_id': storeId,
+      'item_key': e.key,
+      'hidden': e.hidden || follows(e),
+      if (e.group != null || e.manual) 'grp': e.group,
+      if (e.manual) 'manual': true,
+    }, onConflict: 'store_id,item_key').select('item_key, updated_at');
+    if (rows.isEmpty) throw Exception('message: 只有老闆或店長可以修改進貨報價,');
+    out.addAll(versions(rows));
+  }
+  if (gone.isNotEmpty) await db.from('purchase_quote_edits').delete().eq('store_id', storeId).inFilter('item_key', gone);
   return out;
 }
 

@@ -288,6 +288,43 @@ void main() {
       await read(DateTime(2027, 11, 1), past: false);
       expect([asked.last.queryParametersAll['purchases.purchase_date'], asked.last.queryParametersAll['purchases.created_at']], [['gte.2026-11-01'], null]);
     });
+    test('資料庫還沒更新（0379）：改價、拿掉、加回來照原本的寫法存；同一樣沒有地方記，請他晚點再試（Codex #560）', () async {
+      var updated = false; // 資料庫更新了沒
+      final sent = <String>[];
+      final db = PostgrestClient('https://demo.invalid', httpClient: MockClient((req) async {
+        final at = req.url.path.split('/').last, body = req.body.isEmpty ? null : jsonDecode(req.body);
+        http.Response reply(Object json, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(json)), status, request: req, headers: {'content-type': 'application/json'});
+        if (at == 'purchase_quote_save') {
+          if (!updated) return reply({'code': 'PGRST202', 'message': 'Could not find the function'}, 404);
+          sent.add('save ${[for (final r in body['p_rows']) '${r['key']} ${r['same_as']} ${r['gone'] ?? r['hidden']}'].join('、')}');
+          return reply([for (final r in body['p_rows']) if (r['gone'] == null) {'item_key': r['key'], 'updated_at': 'v2'}]);
+        }
+        if (req.method == 'DELETE') {
+          sent.add('delete ${req.url.queryParameters['item_key']}');
+          return reply(const []);
+        }
+        expect([at, req.url.queryParameters['on_conflict'], body['store_id'], body.containsKey('same_as')], ['purchase_quote_edits', 'store_id,item_key', 's', false]);
+        sent.add('${body['item_key']} ${body['name']} ${(body['unit_price'] as num?)?.toInt()} ${body['hidden']}');
+        return reply([{'item_key': body['item_key'], 'updated_at': 'v1'}]);
+      }));
+      final q = build([line(typo, 1000, 14), line(gin, 1000, 21)]).single;
+      final a = q.key, b = q.keys.firstWhere((k) => k != q.key);
+      Future<Object> save(List<QuoteEdit> rows, {List<String> gone = const []}) async {
+        sent.clear();
+        return saveQuoteEdits(db, 's', rows, seen: q.seen, gone: gone);
+      }
+      expect(await save(q.toEdit(QuoteEdit(key: a, name: '坦奎利', unitPrice: 990))), {a: 'v1'});
+      expect(sent, ['$a 坦奎利 990 false'], reason: '讀錯字的那個寫法，讀的時候會自己併進來');
+      expect(await save(q.toHide()), {a: 'v1', b: 'v1'});
+      expect(sent, ['$a null null true', '$b null null true'], reason: '兩種寫法都要拿掉，不然又從另一個冒出來');
+      await save(const [], gone: [a, b]);
+      expect(sent.single, startsWith('delete in.'));
+      await expectLater(save(q.toMerge('別項|瓶')), throwsA(predicate((e) => '$e'.contains('系統正在更新'))));
+      expect(sent, isEmpty);
+      updated = true;
+      expect(await save(q.toHide()), {a: 'v2', b: 'v2'});
+      expect(sent, ['save $a null true、$b $a false']);
+    });
     // 「Campari」跟哪個容量都對得上：兩個容量不同的不能靠它混成一項
     test('容量、單位、一箱幾瓶不同的，不會靠中間沒寫的那個寫法併在一起', () {
       Map<String, int> sizes(List<QuoteLine> l) => {for (final q in build(l)) for (final k in q.keys) k.split('|').first: q.keys.length};

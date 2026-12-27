@@ -3537,35 +3537,8 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<Map<String, String>> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits,
-      {Map<String, String?> seen = const {}, List<String> gone = const []}) async {
-    if (edits.isEmpty && gone.isEmpty) return const {};
-    try {
-      final rows = await _db.rpc('purchase_quote_save', params: {
-        'p_store': storeId,
-        'p_rows': [
-          for (final e in edits)
-            {
-              'key': e.key,
-              'seen': seen[e.key],
-              'name': e.name,
-              'unit': e.unit,
-              'unit_price': e.unitPrice,
-              'as_of': e.asOf == null ? null : _day.format(e.asOf!),
-              'as_of_at': e.asOfAt?.toUtc().toIso8601String(),
-              'hidden': e.hidden,
-              'grp': e.group,
-              'manual': e.manual,
-              'same_as': e.sameAs,
-            },
-          for (final k in gone) {'key': k, 'seen': seen[k], 'gone': true},
-        ],
-      }) as List;
-      return {for (final r in rows) r['item_key'] as String: r['updated_at'] as String};
-    } on PostgrestException catch (e) {
-      if (staleWriteOf(e) case final s?) throw s;
-      rethrow;
-    }
-  }
+          {Map<String, String?> seen = const {}, List<String> gone = const []}) =>
+      saveQuoteEdits(_db.rest, storeId, edits, seen: seen, gone: gone);
 
   @override
   Future<List<PurchaseItem>> purchaseItems(String purchaseId) async {
