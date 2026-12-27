@@ -519,7 +519,11 @@ void main() {
     final next = await tester.runAsync(() => slip(repo, 'fruit2', [name], unit: '顆'));
     await _pump(tester, repo, StockReceiveScreen(key: ValueKey(next), membership: _owner, purchaseId: next!));
     expect(find.text('加進「檸檬」 2\u00a0顆'), findsOneWidget);
-    expect(find.text('加進庫存・已確認 1／1 行'), findsOneWidget, reason: '以前入過的一打開就打好勾');
+    expect(find.text('打勾後就能存'), findsOneWidget, reason: '上次改過數量（單據 2、收 5），這次先看一眼');
+    await tapKey(tester, 'stock-receive-check-$next#0');
+    await tapKey(tester, 'stock-receive-save');
+    await tester.pump(const Duration(seconds: 5));
+    expect((await repo.stockReceiveLines(next)).single.stockQty, 2);
     final other = await tester.runAsync(() => slip(repo, 'fruit3', [name], unit: '顆', vendor: '其他水果行'));
     await _pump(tester, repo, StockReceiveScreen(key: ValueKey(other), membership: _owner, purchaseId: other!));
     expect(find.text('有相似品項，請確認'), findsOneWidget);

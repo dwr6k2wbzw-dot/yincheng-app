@@ -209,12 +209,15 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
               borderRadius: BorderRadius.circular(AppRadius.sm),
               onTap: () => _ask(pending),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 13, 6, 13),
-                child: Row(children: [
-                  Expanded(child: Text('第一次進的 ${pending.length} 項，要放進來嗎？', style: const TextStyle(fontSize: AppType.small, height: 1.4))),
-                  const SizedBox(width: 8),
-                  Text('選一下', style: TextStyle(color: AppColors.primary, fontSize: AppType.small, fontWeight: AppFont.label)),
-                  Icon(Icons.chevron_right, size: 18, color: AppColors.primary),
+                padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+                // 「選一下」放左邊：右下角的「新增進貨」剛好會蓋住右邊
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('第一次進的 ${pending.length} 項，要放進來嗎？', style: const TextStyle(fontSize: AppType.small, height: 1.4)),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Text('選一下', style: TextStyle(color: AppColors.primary, fontSize: AppType.small, fontWeight: AppFont.label)),
+                    Icon(Icons.chevron_right, size: 18, color: AppColors.primary),
+                  ]),
                 ]),
               ),
             ),

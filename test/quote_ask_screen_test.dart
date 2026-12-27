@@ -79,6 +79,8 @@ void main() {
     await _pump(tester, repo, m, _card(m));
     expect(find.text('第一次進的 2 項，要放進來嗎？'), findsOneWidget);
     expect(find.text(_syrup), findsNothing, reason: '還沒決定的不在報價表上');
+    expect(tester.getTopRight(find.text('選一下')).dx, lessThan(tester.view.physicalSize.width / tester.view.devicePixelRatio / 2),
+        reason: '放左邊：右邊剛好會被「新增進貨」蓋住（GPT 驗收第二輪）');
     await _choose(tester);
     expect(find.text('跟「$_myrtle」很像'), findsOneWidget);
     expect(_ask('same', _syrup), findsNothing); // 沒有很像的就只有加入、不用

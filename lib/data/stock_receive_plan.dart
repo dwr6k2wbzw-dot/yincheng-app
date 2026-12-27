@@ -15,14 +15,16 @@ enum ReceiveFill {
 }
 
 class ReceivePlan {
-  const ReceivePlan(this.fill, {this.productId, this.qty, this.rate, this.most, this.draft, this.candidates = const []});
+  const ReceivePlan(this.fill, {this.productId, this.qty, this.rate, this.most, this.usual, this.draft, this.candidates = const []});
   final ReceiveFill fill;
   final String? productId;
   final double? qty;
   final double? rate; // 照以前單據上的 1 個（箱）算庫存幾個（罐）
   final double? most; // 數量比以前多很多：以前一次最多幾個。不跟著一次打勾，要自己看一眼
+  final double? usual; // 單據、庫存都寫瓶，以前 1 瓶卻都入這麼多瓶（單子上其實是一箱）：同樣要自己看一眼
   final Product? draft; // 要新增的品項（還沒建）
   final List<Product> candidates; // 要人選的：可能是哪幾項
+  bool get look => most != null || usual != null;
 }
 
 /// 整箱進的，庫存多半一瓶一瓶算：單位要人決定
@@ -49,18 +51,18 @@ ReceivePlan planReceive(StockReceiveLine line, List<Product> products, StockRece
     final sameUnit = unit.isNotEmpty && unit == plainUnit(p.unit);
     final rates = {for (final h in rows) if (h.productId == p.id) h.rate};
     final steady = rates.length == 1 ? rates.single : null; // 以前每次都一樣
-    // 單位一樣就照單據的數量；以前 1 瓶都算 12 瓶的（單子上寫的其實是箱）照以前的算
-    final rate = !sameUnit || (steady ?? 1) > 1 ? steady : null;
+    final rate = sameUnit ? null : steady;
+    final usual = sameUnit && steady != null && steady > 1 && steady == steady.roundToDouble() ? steady : null;
     final qty = rate == null ? read : (line.qty * rate * 100).round() / 100;
     if (qty == null) return ReceivePlan(ReceiveFill.ask, productId: p.id);
     final most = history.most(p.id);
     final many = most != null && qty.abs() > 3 && qty.abs() > most * 3;
     // 單位不同、以前 1 個算 1 個的（支、瓶）不先打勾：庫存的單位後來可能改過
-    // 單位一樣、以前卻不是 1 個算 1 個的也要看一眼（Codex #560）
+    // 單位一樣、以前卻改過數量的也是（Codex #560）
     final known = exact && !many && qty > 0 &&
         (sameUnit ? qty == line.qty && rates.every((r) => r == 1) : rate != null && (unit.isEmpty || rate != 1));
     return ReceivePlan(known ? ReceiveFill.known : ReceiveFill.guess,
-        productId: p.id, qty: qty, rate: rate == 1 ? null : rate, most: many ? most : null);
+        productId: p.id, qty: qty, rate: rate == 1 ? null : rate, most: many ? most : null, usual: usual);
   }
 
   // 品名一模一樣的：以前入過，或庫存有同名的

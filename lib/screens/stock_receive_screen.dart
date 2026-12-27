@@ -235,7 +235,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
   /// 帶好、還沒打勾的：以前選過的、認得出來的、新品。數量突然變多的、自己拿掉勾的不算
   bool _canCheck(StockReceiveLine l) {
     final plan = _plans[l.itemId];
-    return plan != null && plan.most == null && !_confirmed.contains(l.itemId) && !_off.contains(l.itemId) &&
+    return plan != null && !plan.look && !_confirmed.contains(l.itemId) && !_off.contains(l.itemId) &&
         (_ready(l.itemId) || plan.fill == ReceiveFill.fresh);
   }
 
@@ -498,11 +498,12 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       final planned = c.productId == plan?.productId && q == plan?.qty;
       final note = [
         if (planned && plan?.rate != null) '\n照以前 1 ${plainUnit(l.unit ?? '').isEmpty ? '個' : plainUnit(l.unit!)}算 ${amount(plan!.rate!, p.unit)}',
+        if (planned && plan?.usual != null) '\n以前 1 ${plainUnit(l.unit!)}入 ${amount(plan!.usual!, p.unit)}',
         if (planned && plan?.most != null) '\n以前一次最多 ${amount(plan!.most!, p.unit)}',
       ].join();
       return (
         '${q < 0 ? '從' : '加進'}「${p.name}」${q < 0 ? '扣掉' : ''} ${amount(q.abs(), p.unit)}$note',
-        ok ? AppColors.good : planned && plan?.most != null ? AppColors.warn : null,
+        ok ? AppColors.good : planned && plan!.look ? AppColors.warn : null,
       );
     }
     if (c?.productId != null) return ('品項已經停用，請重新選', AppColors.warn);

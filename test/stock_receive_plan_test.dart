@@ -19,6 +19,7 @@ String _show(ReceivePlan p, List<Product> stock) {
     if (p.qty case final q?) q == q.roundToDouble() ? '${q.toInt()}' : '$q',
     if (p.most case final m?) '以前最多 ${m.toInt()}',
     if (p.rate case final r?) '1 算 ${r.toInt()}',
+    if (p.usual case final u?) '以前 1 入 ${u.toInt()}',
     if (p.candidates.isNotEmpty) '像 ${p.candidates.map((x) => x.name).join('、')}',
   ].join(' ');
 }
@@ -98,12 +99,13 @@ void main() {
     expect(plan('君度橙酒 COINTREAU 700ML', qty: 2, unit: '支', h: h), 'guess 君度橙酒 COINTREAU 700ML 2');
   });
 
-  test('單據、庫存都寫瓶，但以前 1 瓶都算 12 瓶：照以前的算、不先打勾；有時候不一樣的也要看一眼（Codex #560）', () {
+  test('單據、庫存都寫瓶，以前 1 瓶卻都入 12 瓶：寫出來讓人看，不先打勾；改過數量、每次不一樣的也不先打勾（Codex #560）', () {
     const name = '君度橙酒 COINTREAU 700ML';
     String past(double? rate) => plan(name, qty: 2, h: StockReceiveHistory()..add(name, '瓶', 'co', qty: 12, rate: rate));
-    expect(past(12), 'guess $name 24 1 算 12');
     expect(past(1), 'known $name 2');
+    expect(past(12), 'guess $name 2 以前 1 入 12');
     expect(past(null), 'guess $name 2', reason: '以前有時 1 有時 12，看不出這次是哪一種');
+    expect(past(2.5), 'guess $name 2', reason: '單據寫 2、實際收 5：那次是改數量，不是換算');
     expect(past(0.5), 'guess $name 2', reason: '以前少收過一次（破掉），這次還是照單據');
   });
 

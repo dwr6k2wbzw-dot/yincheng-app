@@ -251,6 +251,16 @@ void main() {
     expect(find.text('加進庫存・已確認 3／3 行'), findsOneWidget);
   });
 
+  testWidgets('單據寫瓶、以前 1 瓶卻入 12 瓶：寫出來，不先打勾、不跟著一次打勾（Codex #560）', (tester) async {
+    final repo = DemoRepository();
+    await _before(repo, qty: 1, stock: 12);
+    final id = await _buy(repo, [_item("Hendrick's Gin", 2), _item(_apricot, 1), _item('食用冰塊', 1, '包')]);
+    await _open(tester, repo, id);
+    expect(find.text("加進「Hendrick's Gin」 2\u00a0瓶\n以前 1 瓶入 12\u00a0瓶"), findsOneWidget);
+    await _tap(tester, 'stock-receive-check-all');
+    expect(find.text('加進庫存・已確認 2／3 行'), findsOneWidget);
+  });
+
   testWidgets('整箱的：以前 1 箱算幾瓶記得；第一次進的要點開確認單位', (tester) async {
     final repo = DemoRepository();
     await _before(repo, qty: 2, unit: '箱', stock: 12);
