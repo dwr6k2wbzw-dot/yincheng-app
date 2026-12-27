@@ -73,6 +73,13 @@ class _MissingRateRepo extends DemoRepository {
   }
 }
 
+/// 新同事先加進 App、這個月沒有班也還沒設薪資：預估不列他（資料庫 0172），「缺少薪資」的名單還在
+class _NotStartedRepo extends _MissingRateRepo {
+  @override
+  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async =>
+      PayrollEstimate([for (final r in (await super.payrollEstimate(storeId, month)).rows) if (r.basis != 'none') r]);
+}
+
 /// 指定月份的清單會卡住，直到測試放行
 class _SlowRepo extends _MissingRateRepo {
   DateTime? slowMonth;
@@ -777,6 +784,19 @@ void main() {
       expect(find.text('薪資總額：${ntd(report.total!)}'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('先加進來、還沒開始上班的人：不會寫「薪資已補上」，教他填到職日（老闆 2026-12-27）', (tester) async {
+      repo = _NotStartedRepo();
+      await phone(tester);
+      await io(tester, () async {
+        await repo.signIn('owner@x', 'x');
+        await repo.preparePayroll('yc', month);
+      });
+      await pump(tester, PayrollScreen(membership: owner, attendanceEnabled: true, onOpenStaff: () async {}));
+      expect(find.text('1 人缺少薪資，還不能發布'), findsOneWidget);
+      expect(find.byKey(const Key('payroll-refresh-draft')), findsNothing, reason: '根本沒有補過薪資，按了也不會變');
+      expect(find.textContaining('還沒開始上班的，到他的員工資料填到職日，就不會算進這個月'), findsOneWidget);
     });
 
     testWidgets('個人薪資：時數不合法不試算、不能存；改回合法才顯示實發', (tester) async {

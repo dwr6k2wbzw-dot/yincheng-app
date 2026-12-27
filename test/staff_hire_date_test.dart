@@ -56,6 +56,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('年底先加進來、明年才上班的：到職日選得到明年的日子（老闆 2026-12-27）', (tester) async {
+    final repo = await signedIn(tester, 'owner@x');
+    await open(tester, repo, Role.owner, await entry(tester, repo, 'f1'));
+    await tester.tap(find.text('到職日：未填'));
+    await tester.pumpAndSettle();
+    final last = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).lastDate;
+    expect(last.difference(bizToday()).inDays, greaterThan(180)); // 原本只到明年 1/1
+  });
+
   for (final (role, email) in [(Role.owner, 'owner@x'), (Role.manager, 'manager@x')]) {
     testWidgets('${role.name}：在職的人顯示「到職日：未填」、沒有離職日；選日期存檔後重開還在', (tester) async {
       final repo = await signedIn(tester, email);

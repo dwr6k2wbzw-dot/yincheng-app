@@ -823,10 +823,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 Text('請有權限的同事補上本月薪資。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
               else if (!AppConfig.selfSignup)
                 Text(
-                  '沒有薪資的先到「員工資料」點人新增，薪資是之後才加的按「$payrollPrepareLabel」${_owner ? '；不領薪的人可以在下面點他設為不計薪' : '；不領薪的人請老闆設為不計薪'}',
+                  '沒有薪資的先到「員工資料」點人新增，薪資是之後才加的按「$payrollPrepareLabel」；'
+                  '還沒開始上班的，到他的員工資料填到職日，就不會算進這個月；'
+                  '${_owner ? '不領薪的人可以在下面點他設為不計薪' : '不領薪的人請老闆設為不計薪'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               // 預估裡已經有薪率、草稿還寫缺（GPT63U #03）：直接更新草稿，不用找「$payrollPrepareLabel」
-              if (!r.published && (AppConfig.selfSignup ? ready.isNotEmpty : d.estimate != null && d.estimate!.missingNames.length < missingCount))
+              if (!r.published && (AppConfig.selfSignup ? ready.isNotEmpty : _newRates(d).isNotEmpty))
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: FilledButton.tonal(
