@@ -2,6 +2,7 @@
 // 由 payable_manual_note_test.dart（兩家店）、books_saas_screen_test.dart（掌燈）註冊；數字都是示範資料。
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -44,6 +45,7 @@ Widget _expenses(Membership m, DateTime month) =>
     Scaffold(body: SingleChildScrollView(child: DashboardScreen(membership: m, expensesMonth: month)));
 
 void registerExpenseSalaryBrowserTests() => group('其他支出「列入薪資」（ops 0381）', () {
+      setUpAll(() => initializeDateFormatting('zh_TW'));
       final now = bizMonth();
       final last = DateTime(now.year, now.month - 1);
       late DemoRepository repo;
