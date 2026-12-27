@@ -285,6 +285,8 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
     final same = <_Reading>[], maybe = <_Reading>[];
     if (r.edit?.sameAs != r.key) {
       for (final m in peers) {
+        final all = [...m.faces, for (final x in m.joined) ...x.faces];
+        if (!r.faces.every((f) => fitsGroup(f, all))) continue;
         final slip = m.slips.any(r.slips.contains);
         var best = ItemMatch.no;
         for (final f in m.faces) {

@@ -45,6 +45,9 @@ void main() {
         ("GORDON'S LONDON DRY GIN", "GORDON'S GIN"), // 倫敦琴酒是種類，不是另一款
         ('TANQUERAY LONDON DRY', 'TANQUERAY GIN'),
         ('拉佛格10年 LAPHROAIG 10 YEARS OLD', '拉佛格10年 LAPHROAIG 10Y'), // 年數看數字，寫法不管
+        ('Macallan 12年', 'Macallan 12'),
+        ('Macallan 12年', 'MACALLAN 12 YEARS OLD'),
+        ('百富12年', '百富 12'),
       ]) {
         expect(m(a, b), ItemMatch.yes, reason: '$a｜$b');
         expect(m(b, a), ItemMatch.yes, reason: '$b｜$a');
@@ -164,6 +167,9 @@ void main() {
       expect(m('活勝獅蘇打水 SODA', '勝獅蘇打水 SODA'), ItemMatch.ask);
       expect(m('高登琴酒 GORDON', '高登琴酒 GORDON', pb: 900), ItemMatch.ask); // 名字一樣、價錢差很多
       expect(m('金巴利', '金巴利 CAMPARI'), ItemMatch.ask); // 有一張沒寫英文
+      expect(m('Campari', '金巴利 CAMPARI'), ItemMatch.ask); // 有一張沒寫中文
+      expect(m("GORDON'S", "高登粉紅琴酒 GORDON'S"), ItemMatch.ask); // 中文才寫得出是哪一款
+      expect(m('Tanqueray', '坦奎利10號琴酒 TANQUERAY TEN T10'), ItemMatch.no);
     });
     test('單位、廠商、一箱幾瓶不同：不是同一樣', () {
       expect(m('可口可樂', '可口可樂', ua: '罐', ub: '箱'), ItemMatch.no);
@@ -191,6 +197,27 @@ void main() {
       expect(pack.name, '金巴利 CAMPARI');
       // 都一樣乾淨：常出現的，再來最近的
       expect(build([line('Zubrowka', 500, 1), line('ZUBROWKA ', 500, 2)]).single.name, 'ZUBROWKA');
+    });
+    // 「Campari」跟哪個容量都對得上：兩個容量不同的不能靠它混成一項
+    test('容量、單位、一箱幾瓶不同的，不會靠中間沒寫的那個寫法併在一起', () {
+      Map<String, int> sizes(List<QuoteLine> l) => {for (final q in build(l)) for (final k in q.keys) k.split('|').first: q.keys.length};
+      for (final (names, units) in const [
+        (['Campari', 'Campari 700ml', 'Campari 1000ml'], ['瓶', '瓶', '瓶']),
+        (['Campari 700ml', 'Campari', 'Campari 1000ml'], ['瓶', '瓶', '瓶']),
+        (['檸檬', '檸檬', '檸檬'], [null, '顆', '公斤']),
+        (['可口可樂 COCA COLA', '可口可樂 COCA COLA 24入/箱', '可口可樂 COCA COLA 12入/箱'], ['箱', '箱', '箱']),
+      ]) {
+        final q = build([for (var i = 0; i < 3; i++) line(names[i], 600, i + 1, unit: units[i])]);
+        expect(q.map((x) => x.keys.length).toList()..sort(), [1, 2], reason: '$names $units');
+        final last = q.firstWhere((x) => x.keys.contains(quoteKey(names[2], units[2])));
+        expect(last.keys, hasLength(1), reason: '${names[2]} 自己一項');
+        expect(last.like, isNull, reason: '看得出來不同，不用問');
+      }
+      expect(sizes([line('Campari 700ml', 600, 1), line('Campari 1000ml', 600, 2)]).values, [1, 1]);
+      // 老闆自己說是同一樣的照他說的，之後的寫法跟著
+      final mine = build([line('Campari 700ml', 600, 1), line('Campari 1000ml', 600, 2), line('Campari 1000ml 12入/箱', 600, 3)],
+          [QuoteEdit(key: quoteKey('Campari 700ml', '瓶')), QuoteEdit(key: quoteKey('Campari 1000ml', '瓶'), sameAs: quoteKey('Campari 700ml', '瓶'))]);
+      expect(mine.single.keys, hasLength(3));
     });
     test('老闆改過名字的：之後讀到別的寫法照樣併進來，名字留老闆改的', () {
       final q = build([line(typo, 1000, 14), line(gin, 1000, 29)], [QuoteEdit(key: quoteKey(typo, '瓶'), name: '坦奎利 10 號')]).single;

@@ -43,9 +43,9 @@ const _accents = {'á': 'a', 'à': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'é': '
 
 /// 只多這種字不算不同（GORDON'S、GORDON'S GIN）；兩邊都有但不一樣（GIN、VODKA）還是不同
 const _generic = {'gin', 'rum', 'vodka', 'whisky', 'whiskey', 'tequila', 'liqueur', 'brandy', 'wine', 'beer', 'syrup', 'the', 'de', 'la', 'le', 'el', 'of', 'and'};
-/// 倫敦琴酒是一種琴酒，不是另一款；年數看前面的數字就好（10 YEARS OLD、10Y）
+/// 倫敦琴酒是一種琴酒，不是另一款；年數看前面的數字就好（12年、10 YEARS OLD、10Y）
 final _dryGin = RegExp(r'\b(?:london\s+dry|london|dry)\s+gin\b|\blondon\s+dry\b');
-final _years = RegExp(r'(\d)\s*(?:years?(?:\s+ol?d?)?|yrs?|y\.?o\.?|y)(?![a-z])');
+final _years = RegExp(r'(\d)\s*(?:年份?|(?:years?(?:\s+ol?d?)?|yrs?|y\.?o\.?|y)(?![a-z]))');
 
 /// 兩三個字母、但是在講是哪一支酒的
 const _grades = {'xo', 'vs', 'vo', 'no'};
@@ -117,6 +117,9 @@ String plainUnit(String unit) {
   return const {'btl', 'bt', 'bt1', 'bottle'}.contains(u.toLowerCase()) ? '瓶' : u;
 }
 
+/// 一個一個算的單位：後面寫的「12入/箱」只是包裝說明
+const _single = {'瓶', '罐', '支'};
+
 /// yes＝同一樣，可以自動併；ask＝很像，但要人決定；no＝不是
 enum ItemMatch { no, ask, yes }
 
@@ -131,7 +134,7 @@ ItemMatch matchItems(ItemFace a, ItemFace b, {bool sameSlip = false}) {
   if (a.unit != b.unit && a.unit.isNotEmpty && b.unit.isNotEmpty) return ItemMatch.no;
   if (a.ml != b.ml && a.ml != null && b.ml != null) return ItemMatch.no;
   if (a.numbers != b.numbers) return ItemMatch.no; // 年份、型號
-  if (a.pack != b.pack && a.pack != null && b.pack != null && !const {'瓶', '罐', '支'}.contains(a.unit)) return ItemMatch.no; // 一箱 24 罐、一箱 12 罐
+  if (a.pack != b.pack && a.pack != null && b.pack != null && !_single.contains(a.unit)) return ItemMatch.no; // 一箱 24 罐、一箱 12 罐
   final w = _compareWords(a, b);
   if (w == _Words.no || (a.han.isEmpty && b.han.isEmpty && w == _Words.none)) return ItemMatch.no;
 
@@ -161,6 +164,8 @@ ItemMatch matchItems(ItemFace a, ItemFace b, {bool sameSlip = false}) {
     final enough = samePrice || (!known && letters >= 3);
     return enough && !sameSlip && (w == _Words.same || w == _Words.cut) ? ItemMatch.yes : ItemMatch.ask;
   }
+  // 有一張沒寫中文、英文一樣：是哪一款常常只寫在中文（GORDON'S、高登粉紅琴酒 GORDON'S）
+  if (n == 0 && letters >= 4 && w == _Words.same) return ItemMatch.ask;
   if (n < 3 || (n == 3 && letters < 4)) return ItemMatch.no;
   if (x.length != y.length) {
     final extra = _oneExtra(x, y);
@@ -169,6 +174,16 @@ ItemMatch matchItems(ItemFace a, ItemFace b, {bool sameSlip = false}) {
   if (diff.length > 1) return diff.length == 2 && n >= 6 && letters >= 4 && samePrice && !diff.any((d) => _telling.contains(d.$1) || _telling.contains(d.$2)) ? ItemMatch.ask : ItemMatch.no;
   final (p, q) = diff.single;
   return _telling.contains(p) && _telling.contains(q) ? ItemMatch.no : ItemMatch.ask;
+}
+
+/// 好幾種寫法算成一項之後，再來的這個合不合：容量、單位、一箱幾瓶，那一項裡有寫過的就要有一個一樣。
+/// 「Campari」跟哪個容量都對得上，「Campari 700ml」「Campari 1000ml」不能靠它混成一項
+bool fitsGroup(ItemFace a, Iterable<ItemFace> group, {bool unit = true}) {
+  bool ok(Object? mine, Iterable<Object?> told) => mine == null || told.nonNulls.isEmpty || told.contains(mine);
+  String? unitOf(ItemFace f) => f.unit.isEmpty ? null : f.unit;
+  return ok(a.ml, group.map((f) => f.ml)) &&
+      (!unit || ok(unitOf(a), group.map(unitOf))) &&
+      (_single.contains(a.unit) || ok(a.pack, group.where((f) => f.unit == a.unit).map((f) => f.pack)));
 }
 
 /// 入庫頁用：名字看得出來是另一樣東西，不用問「是不是同一樣」：英文不同（Tanqueray、Tanqueray Ten）、數字不同、中文換了字（白可可、茉莉香）。

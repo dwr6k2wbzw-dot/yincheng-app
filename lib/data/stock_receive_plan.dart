@@ -72,8 +72,9 @@ ReceivePlan planReceive(StockReceiveLine line, List<Product> products, StockRece
   if (prior.isEmpty) {
     final rows = [for (final h in history.past) if (h.productId != null && matchItems(mine, h.face) == ItemMatch.yes) h];
     final before = {for (final h in rows) h.productId};
-    var same = [for (final p in fits) if (before.contains(p.id)) p];
-    if (same.isEmpty) same = [for (final p in fits) if (matchItems(mine, _faceOf(p)) == ItemMatch.yes) p];
+    bool fitsPast(Product p) => fitsGroup(mine, [_faceOf(p), for (final h in history.past) if (h.productId == p.id) h.face], unit: false);
+    var same = [for (final p in fits) if (before.contains(p.id) && fitsPast(p)) p];
+    if (same.isEmpty) same = [for (final p in fits) if (matchItems(mine, _faceOf(p)) == ItemMatch.yes && fitsPast(p)) p];
     if (same.length == 1) {
       final p = same.single;
       return use(p, unit.isEmpty || unit == plainUnit(p.unit) ? line.qty : null, rows, exact: false);

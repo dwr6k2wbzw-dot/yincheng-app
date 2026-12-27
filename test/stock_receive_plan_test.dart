@@ -59,6 +59,16 @@ void main() {
     expect(plan("GORDON'S PINK GIN", products: [_p('g', "Gordon's Gin")]), "fresh 新 GORDON'S PINK GIN/酒水/瓶 1");
   });
 
+  test('以前入過 700ml 的，這次 1000ml：不會因為庫存只寫「Campari」就帶成同一個', () {
+    final products = [_p('c', 'Campari')];
+    final h = StockReceiveHistory()
+      ..add('Campari', '瓶', 'c', qty: 2, rate: 1)
+      ..add('Campari 700ml', '瓶', 'c', qty: 2, rate: 1);
+    expect(plan('Campari 1000ml', products: products, h: h), 'ask 像 Campari');
+    expect(plan('CAMPARI 700ML 12入/箱', products: products, h: h), 'known Campari 1');
+    expect(plan('Campari 1000ml', products: products, h: StockReceiveHistory()..add('Campari', '瓶', 'c', qty: 2, rate: 1)), 'guess Campari 1', reason: '以前沒寫過容量，看不出來不同');
+  });
+
   test('新品：照這張單的類別放，名字拿掉「6人/」「(B)」這些', () {
     expect(plan('(B)六號日本琴酒 ROKU 700ML 6人/'), 'fresh 新 六號日本琴酒 ROKU 700ML/酒水/瓶 1');
     expect(plan('有機檸檬', qty: 3, unit: '公斤', category: '餐食'), 'fresh 新 有機檸檬/餐食/公斤 3');
