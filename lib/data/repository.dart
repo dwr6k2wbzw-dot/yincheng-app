@@ -576,6 +576,8 @@ abstract class Repository {
   Future<SlipReading> readSlip(String storeId, String image);
   /// 進貨報價用：最近一年進貨的品項明細，帶進貨日期、廠商、類別（退貨的數量是負數）
   Future<List<QuoteLine>> purchaseQuoteLines(String storeId);
+  /// 開始問「要不要放進報價」之前就買過、但已經超過一年（上面讀不到）的品項：只拿來知道不是第一次進
+  Future<List<QuoteLine>> purchaseQuotePast(String storeId);
   /// 手動改過的進貨報價（0105；資料庫還沒更新時回傳空清單）
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId);
   /// 改報價（品名、單位、單價）、拿掉（hidden）、同一樣；只有老闆、店長。gone＝這幾列不要了（反悔、刪掉手動加的）。

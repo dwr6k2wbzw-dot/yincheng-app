@@ -98,6 +98,15 @@ void main() {
     expect(plan('君度橙酒 COINTREAU 700ML', qty: 2, unit: '支', h: h), 'guess 君度橙酒 COINTREAU 700ML 2');
   });
 
+  test('單據、庫存都寫瓶，但以前 1 瓶都算 12 瓶：照以前的算、不先打勾；有時候不一樣的也要看一眼（Codex #560）', () {
+    const name = '君度橙酒 COINTREAU 700ML';
+    String past(double? rate) => plan(name, qty: 2, h: StockReceiveHistory()..add(name, '瓶', 'co', qty: 12, rate: rate));
+    expect(past(12), 'guess $name 24 1 算 12');
+    expect(past(1), 'known $name 2');
+    expect(past(null), 'guess $name 2', reason: '以前有時 1 有時 12，看不出這次是哪一種');
+    expect(past(0.5), 'guess $name 2', reason: '以前少收過一次（破掉），這次還是照單據');
+  });
+
   test('單據一直都沒寫單位的（冰塊、超市的東西）：以前入過的一樣先打勾', () {
     final ice = [_p('ice', '冰塊', unit: '包'), _p('cola', '可樂', unit: '罐')];
     final h = StockReceiveHistory()..add('冰塊', null, 'ice', qty: 3, rate: 1)..add('可樂', null, 'cola', qty: 48, rate: 24);

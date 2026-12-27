@@ -1,6 +1,12 @@
 // 進貨報價怎麼認品項（老闆 2026-12-27）：讀錯一個字變成兩項、看不清楚的手寫也進了報價、第一次進的先問
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import 'package:yincheng_ops/data/purchase_items_math.dart';
+import 'package:yincheng_ops/data/quote_book.dart';
 import 'package:yincheng_ops/data/quote_match.dart';
 
 void main() {
@@ -251,6 +257,36 @@ void main() {
       expect([for (final l in oil) quoteOf(build(oil, const [old]), l)?.price], [150, 900]);
       expect(quoteOf(build([oil.first], const [old]), oil.first)?.name, '大瓶沙拉油');
       expect(quoteOf(build(oil), line('沒進過的', 1, 1)), isNull);
+    });
+    test('本來就在表上的，滿一年後舊的進貨看不到了，也不會變成「第一次進」（Codex #560）', () {
+      QuoteLine later(String name, {String vendor = '甲酒商', String unit = '瓶'}) => QuoteLine(
+          name: name, unit: unit, unitPrice: 1100, qty: 1, date: DateTime(2028, 1, 5), at: DateTime(2028, 1, 5, 12), vendor: vendor, categoryCode: 'd');
+      List<ItemQuote> read(QuoteLine now, List<QuoteLine> past) => buildQuotes([now], const [], group, askSince: since, past: past);
+      expect(read(later(gin), const []).single.pending, isTrue);
+      final q = read(later(gin), [line(gin, 900, 14, month: 11)]).single;
+      expect([q.pending, q.price, q.previous, q.date.year, q.also], [false, 1100, null, 2028, isEmpty], reason: '一年前的單價不拿來比');
+      expect(read(later(gin), [line(typo, 1100, 14, month: 11)]).single.pending, isFalse, reason: '以前那次讀錯字，一樣認得');
+      // 真的第一次進的還是要問
+      expect(read(later('Tanqueray'), [line('Tanqueray Ten', 1000, 14, month: 11)]).single.pending, isTrue);
+      expect(read(later(gin, vendor: '乙酒商'), [line(typo, 1100, 14, month: 11)]).single.pending, isTrue, reason: '另一家的');
+      // 一年多沒進的不會跑回表上
+      expect(read(later(gin), [line('高登琴酒 GORDON', 900, 14, month: 11)]).map((x) => x.name), [gin]);
+    });
+    test('超過一年的那些，滿一年才開始讀、只讀開始問之前登記的', () async {
+      final asked = <Uri>[];
+      final db = PostgrestClient('https://demo.invalid', httpClient: MockClient((req) async {
+        asked.add(req.url);
+        return http.Response(jsonEncode([
+          {'item_name': 'ROKU', 'qty': 2, 'unit': '瓶', 'unit_price': 710, 'purchases': {'store_id': 's', 'purchase_date': '2026-11-03', 'created_at': '2026-11-03T04:00:00+00:00', 'category_code': 'd', 'vendor_name': 'A', 'suppliers': null}},
+        ]), 200, request: req, headers: {'content-type': 'application/json'});
+      }));
+      Future<int> read(DateTime now, {bool past = true}) async => (await readQuoteLines(db, 's', now: now, past: past)).length;
+      expect([await read(DateTime(2026, 12, 28)), await read(DateTime(2027, 10, 31)), asked.length], [0, 0, 0]);
+      expect(await read(DateTime(2027, 11, 1)), 1);
+      final q = asked.single.queryParametersAll;
+      expect([q['purchases.purchase_date'], q['purchases.created_at']], [['lt.2026-11-01'], ['lt.2026-12-26T16:00:00.000Z']]);
+      await read(DateTime(2027, 11, 1), past: false);
+      expect([asked.last.queryParametersAll['purchases.purchase_date'], asked.last.queryParametersAll['purchases.created_at']], [['gte.2026-11-01'], null]);
     });
     // 「Campari」跟哪個容量都對得上：兩個容量不同的不能靠它混成一項
     test('容量、單位、一箱幾瓶不同的，不會靠中間沒寫的那個寫法併在一起', () {

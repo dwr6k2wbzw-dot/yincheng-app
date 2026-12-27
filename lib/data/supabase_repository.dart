@@ -30,6 +30,7 @@ import 'product_import.dart';
 import 'polling.dart';
 import 'purchase_export.dart';
 import 'purchase_items_math.dart';
+import 'quote_book.dart';
 import 'stock_receive_history.dart';
 import 'row_cache.dart';
 import 'repository.dart';
@@ -3490,39 +3491,10 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<QuoteLine>> purchaseQuoteLines(String storeId) async {
-    final now = DateTime.now();
-    final from = DateTime(now.year - 1, now.month, 1);
-    final out = <QuoteLine>[];
-    const page = 1000;
-    for (var start = 0; start < page * 20; start += page) {
-      final rows = await _db
-          .from('purchase_items')
-          .select('item_name, qty, unit, unit_price${AppConfig.selfSignup ? ', purchase_stock_lines(product_id)' : ''}, '
-              'purchases!inner(store_id, purchase_date, created_at, category_code, vendor_name, suppliers!purchases_supplier_same_store(name))')
-          .eq('purchases.store_id', storeId)
-          .gte('purchases.purchase_date', _day.format(from))
-          .order('id', ascending: true)
-          .range(start, start + page - 1);
-      for (final r in rows) {
-        final p = r['purchases'] as Map;
-        final stock = r['purchase_stock_lines']; // 一行最多一筆
-        out.add(QuoteLine(
-          name: r['item_name'] as String,
-          qty: toDouble(r['qty']), // 退貨是負數
-          unit: r['unit'] as String?,
-          unitPrice: r['unit_price'] == null ? null : toDouble(r['unit_price']),
-          date: DateTime.parse(p['purchase_date'] as String),
-          at: p['created_at'] == null ? null : DateTime.parse(p['created_at'] as String),
-          vendor: (p['suppliers'] as Map?)?['name'] as String? ?? p['vendor_name'] as String?,
-          categoryCode: p['category_code'] as String,
-          stocked: (stock is List ? stock.firstOrNull : stock)?['product_id'] != null,
-        ));
-      }
-      if (rows.length < page) break;
-    }
-    return out;
-  }
+  Future<List<QuoteLine>> purchaseQuoteLines(String storeId) => readQuoteLines(_db.rest, storeId, now: DateTime.now());
+
+  @override
+  Future<List<QuoteLine>> purchaseQuotePast(String storeId) => readQuoteLines(_db.rest, storeId, now: DateTime.now(), past: true);
 
   @override
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId) async {

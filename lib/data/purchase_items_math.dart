@@ -216,8 +216,9 @@ class _Reading {
   final joined = <_Reading>[]; // 算成這一項的其他寫法
   QuoteRef? like;
   late final QuoteLine last = lines.last.$2;
+  bool before = false; // 開始問之前就買過，只是那幾次已經不在最近一年的明細裡
   // 沒有自己的進貨（最近一年只剩別的寫法）：當成很早以前就有的
-  late final DateTime first = lines.isEmpty ? DateTime(2000) : lines.map((l) => l.$2.at ?? l.$2.date).reduce((a, b) => a.isBefore(b) ? a : b);
+  late final DateTime first = before || lines.isEmpty ? DateTime(2000) : lines.map((l) => l.$2.at ?? l.$2.date).reduce((a, b) => a.isBefore(b) ? a : b);
   late final bool stocked = lines.any((l) => l.$2.stocked);
   late final Set<DateTime> slips = {for (final (_, l) in lines) if (l.at != null) l.at!};
   late final String name = lines.isEmpty ? joined.first.name : tidyItemName(last.name); // 自己沒有進貨的，用掛過來的寫法
@@ -235,8 +236,9 @@ class _Reading {
 /// ・看不清楚的、運費這類費用、[skipVendor] 的廠商（手寫單）不進報價；老闆自己改過、加入過的留著。
 /// ・讀錯字、包裝寫法不同的併成一項（[matchItems]；按過「同一樣」「拆開」的照人說的）。
 /// ・[askSince] 以後第一次進的先放待確認；加入、拿掉過的（資料庫有那一列）、掌燈確認入庫過的不再問。null＝都不問。
+///   [past]＝askSince 之前、已經不在 lines 裡的進貨：只拿來知道不是第一次進，不列、單價也不看。
 List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits, String? Function(String code) groupOf,
-    {DateTime? askSince, bool Function(String? vendor)? skipVendor, String Function(String? vendor)? vendorOf}) {
+    {DateTime? askSince, bool Function(String? vendor)? skipVendor, String Function(String? vendor)? vendorOf, Iterable<QuoteLine> past = const []}) {
   final editOf = {for (final e in edits) e.key: e};
   final taken = {for (final l in lines) quoteKey(l.name, l.unit)};
   // 以前用舊的鍵存過修改的照舊用那個鍵，除非那個鍵現在是別樣東西（1.8L 的舊鍵是 18L）
@@ -262,6 +264,10 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
     return c != 0 ? c : a.$1.compareTo(b.$1);
   }
 
+  final old = {
+    for (final l in past)
+      if ((l.unitPrice ?? 0) > 0) quoteKey(l.name, l.unit): ItemFace(l.name, unit: l.unit, vendor: vendorOf?.call(l.vendor) ?? l.vendor, price: round2(l.unitPrice!))
+  };
   for (final r in readings.values) {
     r.lines.sort(older);
     final vendor = vendorOf?.call(r.last.vendor) ?? r.last.vendor, renamed = r.edit?.name?.trim() ?? '';
@@ -269,6 +275,7 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
         ItemFace(name, unit: r.edit?.unit ?? r.last.unit, vendor: vendor, price: round2(r.last.unitPrice!), slip: slip);
     final slip = face(r.last.name);
     r.faces = [slip, if (renamed.isNotEmpty) face(renamed, slip)];
+    r.before = old.containsKey(r.key) || old.values.any((o) => matchItems(slip, o) == ItemMatch.yes);
   }
 
   // 按過「同一樣」的：一路找到底是哪一項；繞圈、那一項不見了就自己一項

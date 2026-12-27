@@ -4811,6 +4811,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
+  Future<List<QuoteLine>> purchaseQuotePast(String storeId) async => const []; // 範例的進貨都是最近的
+
+  @override
   Future<List<QuoteLine>> purchaseQuoteLines(String storeId) async {
     // 公版的正職、開關關著看不到進貨單價（0209）；「進貨與成本」關掉的店長也是
     if (_moneyLimited(storeId, 'purchases') || _closed('purchases', storeId)) return const [];

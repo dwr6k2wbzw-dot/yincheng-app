@@ -1,3 +1,6 @@
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
+
+import '../config.dart';
 import 'models.dart';
 import 'purchase_items_math.dart';
 import 'repository.dart';
@@ -6,10 +9,51 @@ import 'vendor_rules.dart';
 /// 台北 2026-12-27 起第一次進的品項，先問要不要放進進貨報價；之前就在表上的照舊
 final quoteAskSince = DateTime.utc(2026, 12, 26, 16);
 
+/// 進貨報價要看的品項明細：最近一年的進貨。
+/// past＝開始問之前就買過、但已經超過一年的：只有那時候登記的（筆數固定，不會越讀越多）；
+/// 品項明細從 2026-10 才有，還沒滿一年以前不用讀
+Future<List<QuoteLine>> readQuoteLines(PostgrestClient db, String storeId, {required DateTime now, bool past = false}) async {
+  final from = DateTime(now.year - 1, now.month, 1);
+  if (past && !from.isAfter(DateTime(2026, 10))) return const [];
+  final day = from.toIso8601String().substring(0, 10);
+  final out = <QuoteLine>[];
+  const page = 1000;
+  for (var start = 0; start < page * 20; start += page) {
+    final all = db
+        .from('purchase_items')
+        .select('item_name, qty, unit, unit_price${AppConfig.selfSignup ? ', purchase_stock_lines(product_id)' : ''}, '
+            'purchases!inner(store_id, purchase_date, created_at, category_code, vendor_name, suppliers!purchases_supplier_same_store(name))')
+        .eq('purchases.store_id', storeId);
+    final rows = await (past
+            ? all.lt('purchases.purchase_date', day).lt('purchases.created_at', quoteAskSince.toIso8601String())
+            : all.gte('purchases.purchase_date', day))
+        .order('id', ascending: true)
+        .range(start, start + page - 1);
+    for (final r in rows) {
+      final p = r['purchases'] as Map;
+      final stock = r['purchase_stock_lines']; // 一行最多一筆
+      out.add(QuoteLine(
+        name: r['item_name'] as String,
+        qty: toDouble(r['qty']), // 退貨是負數
+        unit: r['unit'] as String?,
+        unitPrice: r['unit_price'] == null ? null : toDouble(r['unit_price']),
+        date: DateTime.parse(p['purchase_date'] as String),
+        at: p['created_at'] == null ? null : DateTime.parse(p['created_at'] as String),
+        vendor: (p['suppliers'] as Map?)?['name'] as String? ?? p['vendor_name'] as String?,
+        categoryCode: p['category_code'] as String,
+        stocked: (stock is List ? stock.firstOrNull : stock)?['product_id'] != null,
+      ));
+    }
+    if (rows.length < page) break;
+  }
+  return out;
+}
+
 /// 一家店的進貨報價：報價卡片、存好進貨後的詢問、匯出、補品項的建議都從這裡拿，認法才會一樣
 class QuoteBook {
-  QuoteBook(this.lines, this.edits, this.groupOf, this.rules);
+  QuoteBook(this.lines, this.edits, this.groupOf, this.rules, {this.past = const []});
   final List<QuoteLine> lines;
+  final List<QuoteLine> past; // 問之前就買過、超過一年的
   final List<QuoteEdit> edits;
   final String? Function(String code) groupOf;
   final VendorRules rules;
@@ -20,13 +64,15 @@ class QuoteBook {
       repo.purchaseQuoteEdits(m.storeId),
       repo.costCategories(),
       VendorRules.load(repo, m.storeId, m.storeName),
+      repo.purchaseQuotePast(m.storeId),
     ]);
-    return QuoteBook(r[0] as List<QuoteLine>, r[1] as List<QuoteEdit>, quoteGroupOf(r[2] as List<CostCategory>), r[3] as VendorRules);
+    return QuoteBook(r[0] as List<QuoteLine>, r[1] as List<QuoteEdit>, quoteGroupOf(r[2] as List<CostCategory>), r[3] as VendorRules,
+        past: r[4] as List<QuoteLine>);
   }
 
   late final List<ItemQuote> quotes = withLines(const []);
 
   /// 加上剛存好、還沒讀回來的那一張
   List<ItemQuote> withLines(Iterable<QuoteLine> more) => buildQuotes([...lines, ...more], edits, groupOf,
-      askSince: quoteAskSince, skipVendor: rules.skipsQuotes, vendorOf: (v) => normalizeVendorName(v ?? '', rules) ?? '');
+      askSince: quoteAskSince, past: past, skipVendor: rules.skipsQuotes, vendorOf: (v) => normalizeVendorName(v ?? '', rules) ?? '');
 }

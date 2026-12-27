@@ -48,13 +48,17 @@ ReceivePlan planReceive(StockReceiveLine line, List<Product> products, StockRece
   ReceivePlan use(Product p, double? read, Iterable<PastReceive> rows, {required bool exact}) {
     final sameUnit = unit.isNotEmpty && unit == plainUnit(p.unit);
     final rates = {for (final h in rows) if (h.productId == p.id) h.rate};
-    final rate = sameUnit || rates.length != 1 ? null : rates.single;
+    final steady = rates.length == 1 ? rates.single : null; // 以前每次都一樣
+    // 單位一樣就照單據的數量；以前 1 瓶都算 12 瓶的（單子上寫的其實是箱）照以前的算
+    final rate = !sameUnit || (steady ?? 1) > 1 ? steady : null;
     final qty = rate == null ? read : (line.qty * rate * 100).round() / 100;
     if (qty == null) return ReceivePlan(ReceiveFill.ask, productId: p.id);
     final most = history.most(p.id);
     final many = most != null && qty.abs() > 3 && qty.abs() > most * 3;
     // 單位不同、以前 1 個算 1 個的（支、瓶）不先打勾：庫存的單位後來可能改過
-    final known = exact && !many && qty > 0 && (sameUnit ? qty == line.qty : rate != null && (unit.isEmpty || rate != 1));
+    // 單位一樣、以前卻不是 1 個算 1 個的也要看一眼（Codex #560）
+    final known = exact && !many && qty > 0 &&
+        (sameUnit ? qty == line.qty && rates.every((r) => r == 1) : rate != null && (unit.isEmpty || rate != 1));
     return ReceivePlan(known ? ReceiveFill.known : ReceiveFill.guess,
         productId: p.id, qty: qty, rate: rate == 1 ? null : rate, most: many ? most : null);
   }
