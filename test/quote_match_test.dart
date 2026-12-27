@@ -303,6 +303,25 @@ void main() {
       // 後來那張才入庫的也算
       expect(build([line('新的琴酒 NEW', 600, 28), line('新的琴酒 NEW 12入/箱', 610, 29, stocked: true)]).single.pending, isFalse);
     });
+    test('運費、服務費、折扣不是貨：不列也不問；老闆自己加過、改過的留著（GPT 驗收 PQ27-06）', () {
+      final fee = line('宅配費', 150, 29, unit: null), gin29 = line(gin, 1000, 29);
+      expect(build([fee, gin29]).map((r) => r.name), [gin]);
+      final kept = build([fee], [QuoteEdit(key: quoteKey('宅配費', null), name: '黑貓宅配')]).single;
+      expect([kept.name, kept.listed], ['黑貓宅配', true]);
+    });
+    test('自己改了單位和單價（一箱改一罐）：不跟一箱的單價比漲跌；之後又整箱進，單位、單價一起換回來（GPT 驗收 PQ27-10）', () {
+      final box = [line('通寧水 200ml', 720, 1, unit: '箱')];
+      final can = QuoteEdit(key: quoteKey('通寧水 200ml', '箱'), unit: '罐', unitPrice: 30, asOf: DateTime(2026, 12, 1), asOfAt: DateTime(2026, 12, 1, 12));
+      final q = build(box, [can]).single;
+      expect([q.unit, q.price, q.previous], ['罐', 30, null]);
+      final again = build([...box, line('通寧水 200ml', 744, 20, unit: '箱')], [can]).single;
+      expect([again.unit, again.price, again.previous], ['箱', 744, 720]);
+      // 只改單價、只改單位的照舊
+      final price = build(box, [QuoteEdit(key: can.key, unitPrice: 700, asOf: can.asOf, asOfAt: can.asOfAt)]).single;
+      expect([price.unit, price.price, price.previous], ['箱', 700, 720]);
+      final unit = build([...box, line('通寧水 200ml', 744, 20, unit: '箱')], [QuoteEdit(key: can.key, unit: '件')]).single;
+      expect([unit.unit, unit.price, unit.previous], ['件', 744, 720]);
+    });
     test('按過「不用」的：之後再進、讀成別的寫法都不再問', () {
       final rows = build([line('花束 FLOWER', 350, 28), line('花束 FLOWER', 360, 29), line('花束(活動) FLOWER', 360, 30)], [QuoteEdit(key: quoteKey('花束 FLOWER', '瓶'), hidden: true)]);
       expect([rows.single.hidden, rows.single.pending], [true, false]);

@@ -29,6 +29,10 @@ bool unreadableItem(String name) {
   return !_letters.hasMatch(s) || _unreadable.hasMatch(s) || _placeholder.hasMatch(s);
 }
 
+/// 運費、服務費、押金、折扣這種不是貨：不進報價，入庫頁先帶「不入庫存」。「免費」「免稅」不算
+final _fee = RegExp(r'運費|(?:^|[^免])(?:費用?|稅[金額]?)$|(?:押金|保證金|折扣|折讓)$|\b(?:shipping|freight|delivery|fee)$', caseSensitive: false);
+bool feeItem(String name) => _fee.hasMatch(name.replaceAll(_bracket, '').trim());
+
 String _half(String s) => String.fromCharCodes(s.runes.map((r) => r == 0x3000 ? 0x20 : r >= 0xff01 && r <= 0xff5e ? r - 0xfee0 : r));
 
 final _pack = RegExp(r'(\d+)\s*[入人](?!份)(?:\s*/\s*箱?)?');

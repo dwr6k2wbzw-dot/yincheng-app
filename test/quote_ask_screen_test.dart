@@ -63,6 +63,9 @@ Future<void> _press(WidgetTester tester, Finder button) async {
   await tester.pump(const Duration(milliseconds: 500));
 }
 
+/// 報價表最上面那一行點下去，從下面滑出來選
+Future<void> _choose(WidgetTester tester) => _press(tester, find.byKey(const Key('quote-pending')));
+
 Future<List<ItemQuote>> _quotes(WidgetTester tester, _Repo repo, Membership m) async =>
     (await tester.runAsync(() => QuoteBook.load(repo, m)))!.quotes;
 
@@ -71,56 +74,73 @@ const _syrup = '接骨木花糖漿 750ml', _typo = '薩丁尼亞香挑木利口�
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
-  testWidgets('報價表最上面的待確認：選了馬上生效，選過的留在原地，再按一次可以反悔', (tester) async {
+  testWidgets('報價表最上面一行提醒，點了從下面選：選了馬上生效，再按一次可以反悔；選完那一行就不見', (tester) async {
     final (repo, m) = await _login(tester);
     await _pump(tester, repo, m, _card(m));
-    expect(find.text('待確認 2 項'), findsOneWidget);
+    expect(find.text('第一次進的 2 項，要放進來嗎？'), findsOneWidget);
+    expect(find.text(_syrup), findsNothing, reason: '還沒決定的不在報價表上');
+    await _choose(tester);
     expect(find.text('跟「$_myrtle」很像'), findsOneWidget);
     expect(_ask('same', _syrup), findsNothing); // 沒有很像的就只有加入、不用
+    Future<bool> listed() async => (await _quotes(tester, repo, m)).firstWhere((x) => x.name == _syrup).listed;
     await _press(tester, _ask('add', _syrup));
-    expect(find.text('待確認 1 項'), findsOneWidget);
-    expect(find.text(_syrup), findsNWidgets(2)); // 原地那一項＋下面的報價表
+    expect(find.text('剩下 1 項晚點再選'), findsOneWidget);
+    expect(await listed(), isTrue);
     await _press(tester, _ask('add', _syrup));
-    expect(find.text('待確認 2 項'), findsOneWidget);
-    expect(find.text(_syrup), findsOneWidget);
-    await _press(tester, _ask('hide', _syrup));
+    expect(find.text('晚點再選'), findsOneWidget);
+    expect(await listed(), isFalse);
+    await _press(tester, _ask('add', _syrup));
+    await tester.tap(find.byKey(const Key('quote-ask-later')));
+    await tester.pumpAndSettle();
+    expect(find.text('第一次進的 1 項，要放進來嗎？'), findsOneWidget);
+    expect(find.text(_syrup), findsOneWidget, reason: '選好的在報價表上了');
+    await _choose(tester);
     await _press(tester, _ask('same', _typo));
-    expect(find.text('都選好了'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quote-ask-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quote-pending')), findsNothing);
     final q = await _quotes(tester, repo, m);
     expect(q.where((x) => x.pending), isEmpty);
-    expect(q.firstWhere((x) => x.name == _syrup).hidden, isTrue);
     expect(q.firstWhere((x) => x.name == _myrtle).keys, contains(quoteKey(_typo, '瓶')));
   });
 
-  testWidgets('順手改品名：改好就加入，用改過的名字', (tester) async {
+  testWidgets('順手改品名：改好就加入，用改過的名字；空著按會說要填（GPT 驗收 PQ27-14）', (tester) async {
     final (repo, m) = await _login(tester);
     await _pump(tester, repo, m, _card(m));
+    await _choose(tester);
     await tester.tap(find.byKey(Key('quote-ask-rename-${quoteKey(_syrup, '瓶')}')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('quote-ask-name')), '接骨木糖漿');
+    await tester.enterText(find.byKey(const Key('quote-ask-name')), ' ');
     await tester.tap(find.byKey(const Key('quote-ask-name-ok')));
     await tester.pumpAndSettle();
-    expect(find.text('接骨木糖漿'), findsNWidgets(2));
+    expect(find.text('請填品名'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('quote-ask-name')), '接骨木糖漿');
+    await tester.pumpAndSettle();
+    expect(find.text('請填品名'), findsNothing);
+    await tester.tap(find.byKey(const Key('quote-ask-name-ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('接骨木糖漿'), findsOneWidget);
     expect((await _quotes(tester, repo, m)).firstWhere((x) => x.name == '接骨木糖漿').listed, isTrue);
   });
 
   testWidgets('沒存到：原因寫在那一項下面，還是沒選的樣子', (tester) async {
     final (repo, m) = await _login(tester);
     await _pump(tester, repo, m, _card(m));
+    await _choose(tester);
     repo.down = true;
     await _press(tester, _ask('add', _syrup));
     expect(find.textContaining('網路斷了'), findsOneWidget);
-    expect(find.text('待確認 2 項'), findsOneWidget);
+    expect(find.text('晚點再選'), findsOneWidget);
     repo.down = false;
     await _press(tester, _ask('add', _syrup));
     expect(find.textContaining('網路斷了'), findsNothing);
-    expect(find.text('待確認 1 項'), findsOneWidget);
+    expect(find.text('剩下 1 項晚點再選'), findsOneWidget);
   });
 
   testWidgets('正職看不到待確認，也不會出現在他的報價表', (tester) async {
     final (repo, m) = await _login(tester, 'staff@demo');
     await _pump(tester, repo, m, _card(m));
-    expect(find.byKey(const Key('quote-pending-title')), findsNothing);
+    expect(find.byKey(const Key('quote-pending')), findsNothing);
     expect(find.text(_syrup), findsNothing);
   });
 
@@ -163,18 +183,20 @@ void main() {
   testWidgets('待確認：別台先選好了，這台按下去不會蓋掉；自己選過的可以反悔再選別的', (tester) async {
     final (repo, m) = await _login(tester);
     await _pump(tester, repo, m, _card(m));
+    await _choose(tester);
     final q = (await _quotes(tester, repo, m)).firstWhere((q) => q.name == _syrup);
     await repo.savePurchaseQuoteEdits('yc', q.toHide(), seen: q.seen); // 別台按了不用
     await _press(tester, _ask('add', _syrup));
     expect(find.textContaining('剛剛有人改過這一項'), findsOneWidget);
-    expect(find.text('待確認 1 項'), findsOneWidget);
+    expect(find.text('第一次進的 1 項，要放進來嗎？'), findsOneWidget, reason: '面板關掉，換成最新的');
     expect((await _quotes(tester, repo, m)).firstWhere((q) => q.name == _syrup).hidden, isTrue);
     await tester.pump(const Duration(seconds: 5));
+    await _choose(tester);
     for (final pick in ['add', 'hide', 'hide', 'same']) {
       await _press(tester, _ask(pick, _typo)); // 加入 → 改成不用 → 反悔 → 同一樣
     }
     expect(find.textContaining('剛剛有人改過這一項'), findsNothing);
-    expect(find.text('都選好了'), findsOneWidget);
+    expect(find.byKey(const Key('quote-ask-done')), findsOneWidget);
     expect((await _quotes(tester, repo, m)).firstWhere((q) => q.name == _myrtle).keys, contains(quoteKey(_typo, '瓶')));
   });
 
@@ -222,6 +244,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('purchase-save')));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
   }
 
   testWidgets('兩家店存好進貨：第一次進的問一次，其他的只寫一句；沒選的留在待確認', (tester) async {
@@ -246,24 +269,31 @@ void main() {
     await tester.tap(find.byKey(const Key('quote-ask-later')));
     await tester.pumpAndSettle();
     await _pump(tester, repo, m, _card(m));
-    expect(find.text('待確認 3 項'), findsOneWidget);
+    // 面板剛滑出來那一下也不收：前一下的連按不會按到裡面的選項
+    await tester.tap(find.byKey(const Key('quote-pending')));
+    await tester.pumpAndSettle();
+    await tester.tap(_ask('hide', _typo));
+    await tester.tap(find.byKey(const Key('quote-ask-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('晚點再選'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
     final at = tester.getCenter(_ask('hide', _typo)), below = tester.getCenter(_ask('add', _syrup));
     for (var i = 0; i < 2; i++) {
       await tester.tapAt(at);
       await tester.pump(const Duration(milliseconds: 150));
     }
     await tester.pumpAndSettle();
-    expect(find.text('待確認 2 項'), findsOneWidget);
+    expect(find.text('剩下 2 項晚點再選'), findsOneWidget);
     expect((await _quotes(tester, repo, m)).firstWhere((q) => q.name == _typo).hidden, isTrue);
     expect(tester.getCenter(_ask('add', _syrup)), below, reason: '選好一項，下面的不會跟著移上來');
     // 全部選完，上面那一列還在，下面一樣不動
     await tester.tap(find.byKey(const Key('quote-ask-all')));
     await tester.pumpAndSettle();
-    expect(find.text('都選好了'), findsWidgets);
+    expect(find.text('都選好了'), findsOneWidget);
     expect(tester.getCenter(_ask('add', _syrup)), below);
     await tester.pump(const Duration(milliseconds: 500));
     await _press(tester, _ask('hide', _typo)); // 過一下再按同一顆才是反悔
-    expect(find.text('待確認 1 項'), findsOneWidget);
+    expect(find.text('剩下 1 項晚點再選'), findsOneWidget);
   });
 
   testWidgets('在那裡選好：按完成，報價表就有了；再進一次不再問', (tester) async {
@@ -320,5 +350,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(await has(), want);
     }
+  });
+
+  testWidgets('在進貨頁打開廠商資料、改了哪一家不放：回來報價表馬上換；新增廠商不會蓋掉原本的（GPT 驗收 PQ27-07、08）', (tester) async {
+    final (repo, m) = await _login(tester);
+    final before = (await tester.runAsync(() => repo.vendorContacts('yc')))!.map((v) => v.name).toSet();
+    await tester.runAsync(() => repo.saveVendorContact('yc', const VendorContact(kind: 'monthly', name: '新的酒商')));
+    expect((await tester.runAsync(() => repo.vendorContacts('yc')))!.map((v) => v.name).toSet(), {...before, '新的酒商'});
+
+    await _pump(tester, repo, m, PurchasesScreen(membership: m));
+    final row = find.descendant(of: find.byType(PurchaseQuotesCard), matching: find.text('檸檬'));
+    await tester.tap(find.text('餐食 ${(await _quotes(tester, repo, m)).where((q) => q.listed && q.group == 'food').length}'));
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    await tester.tap(find.text('廠商資料'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('示範水果行', findRichText: true).first);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('vendor-quote-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(PurchaseQuotesCard), findsOneWidget);
+    expect(row, findsNothing);
   });
 }

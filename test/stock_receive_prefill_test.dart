@@ -198,6 +198,23 @@ void main() {
     expect(find.text('加進庫存・已確認 23／24 行'), findsOneWidget);
   });
 
+  testWidgets('第一次出現的配送費：先帶「不入庫存」，按「都打勾」也不會變成庫存品項（GPT 驗收 PQ27-06）', (tester) async {
+    final repo = DemoRepository();
+    final id = await _buy(repo, [_item(_apricot, 1), _item('配送費', 1, null), _item('宅配費(冷藏)', 1, '式')]);
+    await _open(tester, repo, id);
+    expect(find.text('不入庫存・費用不算庫存'), findsNWidgets(2));
+    await _tap(tester, 'stock-receive-check-all');
+    await _tap(tester, 'stock-receive-save');
+    await tester.pump(const Duration(seconds: 5));
+    expect([for (final l in await repo.stockReceiveLines(id)) (l.done, l.stockQty)], [(true, 1.0), (true, null), (true, null)]);
+    expect((await repo.products('yc')).where((p) => p.name.contains('費')), isEmpty);
+    expect((await QuoteBook.load(repo, _owner)).quotes.where((q) => q.name.contains('費')), isEmpty);
+    // 下一次照自己選過的
+    final again = await _buy(repo, [_item('配送費', 1, null)]);
+    await _open(tester, repo, again);
+    expect(find.text('不入庫存・以前也是'), findsOneWidget);
+  });
+
   testWidgets('新品點開：類別已經選好，要改再點', (tester) async {
     final repo = DemoRepository();
     final id = await _buy(repo, [_item(_apricot, 1)], category: 'yc_food');

@@ -40,7 +40,7 @@ Future<String> _buy(DemoRepository repo) => repo.savePurchaseWithItems(
       ),
       items: [
         PurchaseItem(name: "Hendrick's Gin", qty: 3, unit: '瓶', unitPrice: 400),
-        PurchaseItem(name: '紙箱回收費', qty: 1, unitPrice: 50),
+        PurchaseItem(name: '大紙箱', qty: 1, unitPrice: 50),
         PurchaseItem(name: '其他差額（運費、稅、折讓）', qty: 1, unitPrice: 250),
       ],
     );
@@ -198,7 +198,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('加進庫存・已確認 1／2 行'), findsOneWidget);
 
-    // 紙箱回收費：不入庫存
+    // 大紙箱：不入庫存
     await tester.tap(find.byKey(Key('stock-receive-line-$id#1')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('不入庫存').last);

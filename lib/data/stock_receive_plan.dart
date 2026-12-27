@@ -10,6 +10,7 @@ enum ReceiveFill {
   guess, // 認得出是哪一項（這次讀法不同、庫存有同名的、數量突然變多）：帶好，點一下確認
   fresh, // 沒見過：照這張單的類別新增，點一下確認
   skip, // 以前選不入庫存：帶好，點一下確認
+  fee, // 第一次出現的運費、服務費：不是貨，帶「不入庫存」，點一下確認
   ask, // 很像但不確定、單位要換算、品名看不清楚：要人選
 }
 
@@ -65,6 +66,8 @@ ReceivePlan planReceive(StockReceiveLine line, List<Product> products, StockRece
   if (exact case (final String id, final read)) {
     return use(products.firstWhere((p) => p.id == id), read, past, exact: prior.contains(id));
   }
+
+  if (prior.isEmpty && feeItem(line.name)) return const ReceivePlan(ReceiveFill.fee);
 
   // 寫法不同、看得出來是同一樣：先看同一家以前入過的，再看庫存品項的名字
   final mine = ItemFace(line.name, unit: line.unit, vendor: sameVendor);

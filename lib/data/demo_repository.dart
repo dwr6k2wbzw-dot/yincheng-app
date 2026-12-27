@@ -3416,7 +3416,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (list.any((x) => x.name == v.name.trim() && x.id != v.id))
       throw Exception('message: 已經有同名的廠商,');
     final saved = VendorContact(
-      id: v.id ?? 'v${++_seq}',
+      id: v.id ?? 'vendor-${++_seq}',
       kind: v.kind,
       name: v.name.trim(),
       items: v.items,

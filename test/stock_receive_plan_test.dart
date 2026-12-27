@@ -116,7 +116,7 @@ void main() {
 
   test('整箱的新品、沒寫單位、看不清楚、不知道類別：不能自己決定', () {
     expect(plan('氣泡水 330ml', qty: 2, unit: '箱'), 'ask');
-    expect(plan('紙箱回收費', unit: null), 'ask');
+    expect(plan('大紙箱', unit: null), 'ask');
     expect(plan('看不清楚（像是葡萄柚）'), 'ask');
     expect(plan('有機檸檬', unit: '公斤', category: null), 'ask');
   });
@@ -125,6 +125,20 @@ void main() {
     expect(plan('宅配運費', unit: '式'), 'skip');
     final both = StockReceiveHistory()..add('宅配運費', '式', null)..add('宅配運費', '式', 'co', qty: 1, rate: 1);
     expect(plan('宅配運費', unit: '式', h: both), 'guess 君度橙酒 COINTREAU 700ML 1');
+  });
+
+  // GPT 驗收 PQ27-06：第一次出現的配送費按「都打勾」就變成一項酒水庫存
+  test('第一次出現的運費、服務費、押金：先帶「不入庫存」，不會變成新品', () {
+    for (final n in ['配送費', '宅配費', '低溫運費', '運費(冷藏)', '宅配費用', '服務費', '押瓶費', '空瓶押金', '折扣', '營業稅', 'SHIPPING', 'Delivery fee']) {
+      expect(plan(n, unit: null), 'fee', reason: n);
+      expect(plan(n, unit: '式'), 'fee', reason: n);
+    }
+    for (final n in ['費列羅巧克力', '試飲包（免費）', '試飲包 免費', 'Coffee', '免稅菸酒']) {
+      expect(plan(n), startsWith('fresh'), reason: n);
+    }
+    // 自己選過要入庫的、庫存真的有這一項的，照他的
+    expect(plan('配送費', unit: '式', h: StockReceiveHistory()..add('配送費', '式', 'co', qty: 1, rate: 1)), 'guess 君度橙酒 COINTREAU 700ML 1');
+    expect(plan('運費', products: [...stock, _p('ship', '運費', unit: '瓶')]), 'guess 運費 1');
   });
 
   test('數量突然比以前多很多：不先打勾，寫出以前最多幾個', () {

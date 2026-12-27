@@ -369,7 +369,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> with FollowBizDay {
                             alignment: Alignment.centerRight,
                             child:
                                 Wrap(alignment: WrapAlignment.end, children: [
-                              // 廠商名稱設定收進廠商資料（重測 12/10）；回來重新分組（合併寫法可能改了）
+                              // 廠商名稱設定收進廠商資料（重測 12/10）；回來重新分組（合併寫法可能改了），報價也重算（哪一家不放）
                               TextButton.icon(
                                 onPressed: () async {
                                   await Navigator.push(
@@ -378,7 +378,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> with FollowBizDay {
                                         builder: (_) => VendorContactsScreen(
                                             membership: widget.membership)),
                                   );
-                                  if (mounted) _reload(quotes: false);
+                                  if (mounted) _reload();
                                 },
                                 icon: const Icon(Icons.contacts_outlined,
                                     size: 18),
@@ -2928,6 +2928,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     known: _knownItems,
                     items: withoutDiffLine(_items),
                     photo: _photo != null && !_itemsTouched,
+                    returning: _isReturn,
                     amount: _amount,
                     enabled: !_saving,
                     onChanged: (v) => setState(() {

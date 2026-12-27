@@ -1,5 +1,5 @@
 // 第一次進的品項，要不要放進進貨報價（老闆 2026-12-27）：
-// 存好進貨後問一次；沒選的留在進貨報價最上面的「待確認」，老闆、店長之後再選。選過就記住，不再問。
+// 存好進貨後問一次；沒選的在進貨報價最上面留一行提醒，老闆、店長之後點進來再選。選過就記住，不再問。
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -11,46 +11,38 @@ import '../data/saas_words.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/format.dart';
+import '../widgets/limit_counter.dart';
 import '../widgets/read_only.dart';
 
 enum _Pick { add, same, hide }
 
-/// 一項一項選：加入、同一樣（有很像的才出現）、不用。按了馬上存，再按一次同一顆＝還沒決定
-class QuoteAskList extends StatefulWidget {
-  const QuoteAskList({super.key, required this.storeId, required this.items, required this.onStale, this.fold, this.onSaved, this.onLeft});
+/// 一項一項選：加入、同一樣（有很像的才出現）、不用。按了馬上存，再按一次同一顆＝還沒決定。
+/// 選過的留在原地（標出選了什麼），不會一按就換下一項遞補上來，手指下面突然變成別的東西
+class _AskList extends StatefulWidget {
+  const _AskList({required this.storeId, required this.items, required this.onStale, required this.onLeft});
   final String storeId;
   final List<ItemQuote> items;
   final ValueChanged<String> onStale; // 別台剛改過、這次沒有存：說原因，換成最新的
-  final int? fold; // 超過幾項先收起來
-  final VoidCallback? onSaved;
-  final ValueChanged<int>? onLeft; // 還有幾項沒選
+  final ValueChanged<int> onLeft; // 還有幾項沒選
   @override
-  State<QuoteAskList> createState() => _QuoteAskListState();
+  State<_AskList> createState() => _AskListState();
 }
 
-class _QuoteAskListState extends State<QuoteAskList> {
-  // 選過的留在原地（標出選了什麼），不會一按就換下一項遞補上來，手指下面突然變成別的東西
-  late final _shown = {for (final q in widget.items) q.key: q};
+class _AskListState extends State<_AskList> {
   final _picked = <String, _Pick>{};
   final _names = <String, String>{}; // 順手改的品名
   final _seen = <String, String?>{}; // 在這裡存過的那幾列現在的版本（改選別的、反悔要帶）
   final _busy = <String>{};
-  final _resting = <String>{}; // 剛選好、剛展開的那幾項：半秒內再按不算，連按兩下才不會變成反悔、按到別項
+  final _resting = <String>{}; // 面板剛滑出來、剛選好的那幾項：半秒內再按不算，連按兩下才不會按到別項、變成反悔
   Timer? _rest;
   (String, String)? _failed; // 哪一項沒存到、為什麼（提示條會被面板蓋住，寫在那一項下面）
-  bool _all = false;
 
-  List<ItemQuote> get _left => [for (final q in _shown.values) if (!_picked.containsKey(q.key)) q];
+  List<ItemQuote> get _left => [for (final q in widget.items) if (!_picked.containsKey(q.key)) q];
 
   @override
-  void didUpdateWidget(QuoteAskList old) {
-    super.didUpdateWidget(old);
-    final now = {for (final q in widget.items) q.key: q};
-    // 別台已經選好的拿掉；新出現的接在後面；這裡選過的留著
-    _shown.removeWhere((k, _) => !now.containsKey(k) && !_picked.containsKey(k) && !_busy.contains(k));
-    for (final q in now.values) {
-      _shown[q.key] = q;
-    }
+  void initState() {
+    super.initState();
+    _pause([for (final q in widget.items) q.key]);
   }
 
   void _pause(Iterable<String> keys) {
@@ -69,7 +61,7 @@ class _QuoteAskListState extends State<QuoteAskList> {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     final repo = AppScope.of(context).repo, id = widget.storeId;
     final keys = {for (final (q, _) in picks) q.key};
-    if (_busy.any(keys.contains)) return;
+    if (_busy.any(keys.contains) || (name == null && _resting.any(keys.contains))) return;
     setState(() {
       _busy.addAll(keys);
       _failed = null;
@@ -94,8 +86,7 @@ class _QuoteAskListState extends State<QuoteAskList> {
           if (name != null) _names[q.key] = name;
         }
       });
-      widget.onLeft?.call(_left.length);
-      widget.onSaved?.call();
+      widget.onLeft(_left.length);
     } on StaleWrite catch (e) {
       if (mounted) widget.onStale(friendlyError(e));
     } catch (e) {
@@ -108,17 +99,16 @@ class _QuoteAskListState extends State<QuoteAskList> {
   Future<void> _rename(ItemQuote q) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     final name = await showDialog<String>(context: context, builder: (_) => _RenameDialog(name: _names[q.key] ?? q.name));
-    if (name == null || name.isEmpty || !mounted) return;
+    if (name == null || !mounted) return;
     await _save([(q, _Pick.add)], name: name);
   }
 
   @override
   Widget build(BuildContext context) {
-    final rows = _shown.values.toList(), left = _left;
-    final fold = widget.fold, folded = fold != null && !_all && rows.length > fold;
+    final left = _left;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // 選到剩一兩項也留著這一列：拿掉的話下面整排往上移，連按兩下會按到別項
-      if (rows.length >= 3)
+      if (widget.items.length >= 3)
         Row(children: [
           Expanded(child: Text(left.isEmpty ? '都選好了' : '剩下 ${left.length} 項', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
           for (final (key, label, pick) in const [('quote-ask-all', '全部加入', _Pick.add), ('quote-ask-none', '全部不用', _Pick.hide)])
@@ -129,16 +119,7 @@ class _QuoteAskListState extends State<QuoteAskList> {
               child: Text(label),
             ),
         ]),
-      for (final q in folded ? rows.take(fold) : rows) _row(q),
-      if (folded)
-        TextButton(
-          key: const Key('quote-ask-more'),
-          onPressed: () => setState(() {
-            _all = true;
-            _pause([for (final q in rows.skip(fold)) q.key]);
-          }),
-          child: Text('看其他 ${rows.length - fold} 項'),
-        ),
+      for (final q in widget.items) _row(q),
     ]);
   }
 
@@ -156,11 +137,7 @@ class _QuoteAskListState extends State<QuoteAskList> {
           selected: on,
           child: OutlinedButton(
             key: Key('quote-ask-${p.name}-${q.key}'),
-            onPressed: busy
-                ? null
-                : () {
-                    if (!_resting.contains(q.key)) _save([(q, on ? null : p)]);
-                  },
+            onPressed: busy ? null : () => _save([(q, on ? null : p)]),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(44),
               padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -221,13 +198,18 @@ class _RenameDialog extends StatefulWidget {
 
 class _RenameDialogState extends State<_RenameDialog> {
   late final _name = TextEditingController(text: widget.name);
+  bool _empty = false;
   @override
   void dispose() {
     _name.dispose();
     super.dispose();
   }
 
-  void _done() => Navigator.pop(context, _name.text.trim());
+  void _done() {
+    final name = _name.text.trim();
+    if (name.isEmpty) return setState(() => _empty = true);
+    Navigator.pop(context, name);
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -237,7 +219,9 @@ class _RenameDialogState extends State<_RenameDialog> {
           controller: _name,
           autofocus: true,
           maxLength: 80,
-          decoration: const InputDecoration(labelText: '品名', counterText: '', helperText: '之後同一樣東西都用這個名字'),
+          buildCounter: nameLimitCounter,
+          decoration: InputDecoration(labelText: '品名', helperText: '之後同一樣東西都用這個名字', errorText: _empty ? '請填品名' : null),
+          onChanged: (_) => setState(() => _empty = false),
           onSubmitted: (_) => _done(),
         ),
         actions: [
@@ -289,7 +273,7 @@ class _QuoteAskSheetState extends State<_QuoteAskSheet> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                QuoteAskList(
+                _AskList(
                   storeId: widget.storeId,
                   items: widget.items,
                   onLeft: (n) => setState(() => _left = n),

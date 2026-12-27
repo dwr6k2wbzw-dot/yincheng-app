@@ -2,7 +2,7 @@
 // 每個品項最近一次的進貨單價，分酒類、餐食、雜項。資料來自拍照讀到的進貨品項（自動帶進來的只有酒類、餐食）；
 // 老闆、店長可以點一項修改品名／單位／單價、搬到別的類別，或把它從報價表拿掉（0105）；
 // 也可以手動新增品項（0107，老闆 2026-11-13 18:31）。
-// 老闆 2026-12-27：第一次進的先放最上面「待確認」；讀錯字的併成一項，點開看得到併了哪些寫法、可以拆開或自己併。
+// 老闆 2026-12-27：第一次進的在最上面留一行提醒，點進去選要不要放；讀錯字的併成一項，點開看得到併了哪些寫法、可以拆開或自己併。
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -17,6 +17,7 @@ import '../data/repository.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/limit_counter.dart';
 import '../widgets/read_only.dart';
 import '../data/saas_words.dart';
 import 'quote_ask.dart';
@@ -36,8 +37,6 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   final _search = TextEditingController();
   bool _all = false;
   bool _showHidden = false;
-  int _round = 0; // 重新整理、新增進貨後，待確認重新列（這裡剛選過的才收掉）
-  int? _left; // 待確認還有幾項沒選
   ValueNotifier<int>? _stock; // 掌燈：確認入庫過的不用再問要不要放，入庫後跟著重讀
 
   @override
@@ -58,15 +57,14 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
 
   /// 進貨頁下拉重新整理、新增進貨後呼叫
   void reload() => setState(() {
-        _round++;
-        _left = null;
         _future = _load();
       });
 
-  /// 待確認選了一項：下面的表跟著更新，選過的那一項先留在原地
-  void _refresh() => setState(() {
-        _future = _load();
-      });
+  /// 第一次進、還沒決定要不要放的：跟存好進貨時問的同一個面板
+  Future<void> _ask(List<ItemQuote> pending) async {
+    await showQuoteAsk(context, storeId: widget.membership.storeId, items: pending);
+    if (mounted) reload();
+  }
 
   bool get _canEdit => widget.membership.isManager;
 
@@ -149,7 +147,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   Widget build(BuildContext context) => FutureBuilder<List<ItemQuote>>(
         future: _future,
         builder: (context, snap) {
-          // 重讀的時候先留著原本的，不要整張卡片閃一下（剛選的待確認也還在原地）
+          // 重讀的時候先留著原本的，不要整張卡片閃一下
           if (snap.connectionState != ConnectionState.done && !snap.hasData) {
             return const SizedBox(
                 height: 80,
@@ -164,7 +162,6 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
     final live = all.where((r) => r.listed).toList();
     final hidden = all.where((r) => r.hidden).toList();
     final pending = _canEdit ? all.where((r) => r.pending).toList() : const <ItemQuote>[];
-    final left = _left ?? pending.length;
     int count(String g) => live.where((r) => r.group == g).length;
     final rows = live.where((r) => r.group == _group).toList();
     final q = _q.toLowerCase();
@@ -202,27 +199,26 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
           style: TextStyle(
               color: AppColors.muted, fontSize: AppType.small, height: 1.45),
         ),
-        if (pending.isNotEmpty || _left != null) ...[
-          const SizedBox(height: 14),
-          Text(left == 0 ? '都選好了' : '待確認 $left 項',
-              key: const Key('quote-pending-title'),
-              style: TextStyle(color: AppColors.primary, fontSize: AppType.body, fontWeight: AppFont.label)),
-          const SizedBox(height: 2),
-          Text('第一次進的品項，選過就記住，以後不再問。', style: muted),
-          const SizedBox(height: 10),
-          QuoteAskList(
-            key: ValueKey('quote-pending-$_round'),
-            storeId: widget.membership.storeId,
-            items: pending,
-            fold: 5,
-            onSaved: _refresh,
-            onLeft: (n) => setState(() => _left = n),
-            onStale: (why) {
-              showMessage(context, why, error: true);
-              reload();
-            },
+        if (pending.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Material(
+            key: const Key('quote-pending'),
+            color: AppColors.primary.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              onTap: () => _ask(pending),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 13, 6, 13),
+                child: Row(children: [
+                  Expanded(child: Text('第一次進的 ${pending.length} 項，要放進來嗎？', style: const TextStyle(fontSize: AppType.small, height: 1.4))),
+                  const SizedBox(width: 8),
+                  Text('選一下', style: TextStyle(color: AppColors.primary, fontSize: AppType.small, fontWeight: AppFont.label)),
+                  Icon(Icons.chevron_right, size: 18, color: AppColors.primary),
+                ]),
+              ),
+            ),
           ),
-          Divider(height: 1, color: AppColors.line),
         ],
         if (live.isNotEmpty || hidden.isNotEmpty || _canEdit) ...[
           const SizedBox(height: 12),
@@ -530,7 +526,8 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
                 controller: _name,
                 autofocus: _isNew,
                 maxLength: 80,
-                decoration: const InputDecoration(labelText: '品名', counterText: '')),
+                buildCounter: nameLimitCounter,
+                decoration: const InputDecoration(labelText: '品名')),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(

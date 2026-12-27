@@ -229,7 +229,7 @@ class _Reading {
 /// 從進貨自動帶進來的只有酒類、餐食（老闆 2026-11-13「雜項品項不用列」）。
 ///
 /// 老闆 2026-12-27：
-/// ・看不清楚的、[skipVendor] 的廠商（手寫單）不進報價；老闆自己改過、加入過的留著。
+/// ・看不清楚的、運費這類費用、[skipVendor] 的廠商（手寫單）不進報價；老闆自己改過、加入過的留著。
 /// ・讀錯字、包裝寫法不同的併成一項（[matchItems]；按過「同一樣」「拆開」的照人說的）。
 /// ・[askSince] 以後第一次進的先放待確認；加入、拿掉過的（資料庫有那一列）、掌燈確認入庫過的不再問。null＝都不問。
 List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits, String? Function(String code) groupOf,
@@ -249,7 +249,7 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
     final g = groupOf(l.categoryCode);
     if (g != 'drink' && g != 'food') continue;
     final key = keyOf(l), ed = editOf[key];
-    if ((ed == null || ed.hidden) && (unreadableItem(l.name) || (skipVendor?.call(l.vendor) ?? false))) continue;
+    if ((ed == null || ed.hidden) && (unreadableItem(l.name) || feeItem(l.name) || (skipVendor?.call(l.vendor) ?? false))) continue;
     (readings[key] ??= _Reading(key, ed)).lines.add((i, l));
   }
   // 依日期舊→新（同一天照登記時間，再照原本順序）
@@ -365,16 +365,18 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
     String? clean(String? unit) => (unit ?? '').trim().isEmpty ? null : plainUnit(unit!);
     final unit = clean(usual.last.unit) ?? all.map((x) => x.lines.isEmpty ? null : clean(x.last.unit)).nonNulls.firstOrNull;
     final edName = ed?.name?.trim() ?? '';
+    // 單位和單價一起改的（一箱 720 改成一罐 30）：之後又整箱進，單價換回來，單位也要一起換回來
+    final edUnit = newer && ed.unitPrice != null ? null : clean(ed?.unit);
     out.add(ItemQuote(
       key: r.key,
       name: edName.isNotEmpty ? edName : usual.name,
-      unit: clean(ed?.unit) ?? unit,
+      unit: edUnit ?? unit,
       group: ed?.group ?? groupOf(last.categoryCode)!,
       price: manual ? round2(ed!.unitPrice!) : lastPrice,
       date: last.date,
       at: last.at,
       vendor: last.vendor,
-      previous: manual ? (round2(ed!.unitPrice!) == lastPrice ? null : lastPrice) : prev,
+      previous: !manual ? prev : round2(ed!.unitPrice!) == lastPrice || (edUnit ?? unit) != unit ? null : lastPrice, // 單位不同的不能比漲跌
       manual: manual,
       edited: ed != null && !ed.hidden && (ed.name != null || ed.unit != null || manual || ed.group != null),
       hidden: ed != null && ed.hidden,

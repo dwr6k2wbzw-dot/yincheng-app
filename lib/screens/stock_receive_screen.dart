@@ -141,7 +141,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       final h = i < widget.hints.length && widget.hints[i].$1 == l.name.trim() ? widget.hints[i] : null;
       final plan = _plans[id] = planReceive(l, _products, _history, hintProductId: h?.$2, hintQty: h?.$3, category: _category);
       if (confirmed || l.done) continue;
-      if (plan.fill == ReceiveFill.skip) {
+      if (plan.fill == ReceiveFill.skip || plan.fill == ReceiveFill.fee) {
         _choice[id] = const _Choice(skip: true);
       } else if (plan.productId != null) {
         _choice[id] = _Choice(productId: plan.productId, qty: plan.qty);
@@ -486,7 +486,8 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
         '${p.name == l.name.trim() ? '' : '\n品名用「${p.name}」'}';
 
     if (c?.skip == true) {
-      return ('${returning ? '不扣庫存' : '不入庫存'}${plan?.fill == ReceiveFill.skip ? '・以前也是' : ''}', AppColors.muted);
+      final why = switch (plan?.fill) { ReceiveFill.skip => '・以前也是', ReceiveFill.fee => '・費用不算庫存', _ => '' };
+      return ('${returning ? '不扣庫存' : '不入庫存'}$why', AppColors.muted);
     }
     if (p != null) {
       final q = c!.qty;
