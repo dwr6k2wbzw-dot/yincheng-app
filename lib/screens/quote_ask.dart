@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/purchase_items_math.dart';
-import '../data/repository.dart' show friendlyError;
+import '../data/repository.dart' show StaleWrite, friendlyError;
 import '../data/saas_words.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 import '../widgets/format.dart';
 import '../widgets/read_only.dart';
 
@@ -14,9 +15,10 @@ enum _Pick { add, same, hide }
 
 /// 一項一項選：加入、同一樣（有很像的才出現）、不用。按了馬上存，再按一次同一顆＝還沒決定
 class QuoteAskList extends StatefulWidget {
-  const QuoteAskList({super.key, required this.storeId, required this.items, this.fold, this.onSaved, this.onLeft});
+  const QuoteAskList({super.key, required this.storeId, required this.items, required this.onStale, this.fold, this.onSaved, this.onLeft});
   final String storeId;
   final List<ItemQuote> items;
+  final ValueChanged<String> onStale; // 別台剛改過、這次沒有存：說原因，換成最新的
   final int? fold; // 超過幾項先收起來
   final VoidCallback? onSaved;
   final ValueChanged<int>? onLeft; // 還有幾項沒選
@@ -29,6 +31,7 @@ class _QuoteAskListState extends State<QuoteAskList> {
   late final _shown = {for (final q in widget.items) q.key: q};
   final _picked = <String, _Pick>{};
   final _names = <String, String>{}; // 順手改的品名
+  final _seen = <String, String?>{}; // 在這裡存過的那幾列現在的版本（改選別的、反悔要帶）
   final _busy = <String>{};
   (String, String)? _failed; // 哪一項沒存到、為什麼（提示條會被面板蓋住，寫在那一項下面）
   bool _all = false;
@@ -56,20 +59,17 @@ class _QuoteAskListState extends State<QuoteAskList> {
       _failed = null;
     });
     try {
-      if (picks.length == 1 && picks.first.$2 == null) {
-        for (final k in picks.first.$1.keys) {
-          await repo.deletePurchaseQuoteEdit(id, k);
-        }
-      } else {
-        await repo.savePurchaseQuoteEdits(id, [
-          for (final (q, p) in picks)
-            ...switch (p!) {
-              _Pick.add => q.toList(name: name ?? _names[q.key]),
-              _Pick.same => q.toMerge(q.like!.key),
-              _Pick.hide => q.toHide(),
-            },
-        ]);
-      }
+      final gone = [for (final (q, p) in picks) if (p == null) ...q.keys]; // 反悔：當成還沒決定
+      final now = await repo.savePurchaseQuoteEdits(id, [
+        for (final (q, p) in picks)
+          ...switch (p) {
+            null => const [],
+            _Pick.add => q.toList(name: name ?? _names[q.key]),
+            _Pick.same => q.toMerge(q.like!.key),
+            _Pick.hide => q.toHide(),
+          },
+      ], gone: gone, seen: {for (final (q, _) in picks) ...q.seen, ..._seen});
+      _seen.addAll({for (final k in gone) k: null, ...now});
       if (!mounted) return;
       setState(() {
         for (final (q, p) in picks) {
@@ -79,6 +79,8 @@ class _QuoteAskListState extends State<QuoteAskList> {
       });
       widget.onLeft?.call(_left.length);
       widget.onSaved?.call();
+    } on StaleWrite catch (e) {
+      if (mounted) widget.onStale(friendlyError(e));
     } catch (e) {
       if (mounted) setState(() => _failed = (keys.first, friendlyError(e)));
     } finally {
@@ -257,7 +259,15 @@ class _QuoteAskSheetState extends State<_QuoteAskSheet> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                QuoteAskList(storeId: widget.storeId, items: widget.items, onLeft: (n) => setState(() => _left = n)),
+                QuoteAskList(
+                  storeId: widget.storeId,
+                  items: widget.items,
+                  onLeft: (n) => setState(() => _left = n),
+                  onStale: (why) {
+                    showMessage(context, sw('$why。剩下的到進貨報價最上面選'), error: true);
+                    Navigator.pop(context); // 面板會蓋住提示；那邊讀到的是最新的
+                  },
+                ),
                 if (widget.updated > 0 || widget.unread > 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 4, bottom: 8),

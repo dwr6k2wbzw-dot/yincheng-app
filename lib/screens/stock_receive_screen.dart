@@ -519,7 +519,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       child: Semantics(
         button: true,
         // 讀螢幕軟體：整行念「品名，單據幾個，決定」；打勾那顆另外是一個核取方塊
-        label: '${l.name}，單據${l.qty < 0 ? '退' : ''} ${fmtReceiveQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}，$what',
+        label: '${l.name}，單據${l.qty < 0 ? '退' : ''} ${fmtReceiveQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}，${what.replaceAll('\n', '，')}',
         child: InkWell(
           key: Key('stock-receive-line-${l.itemId}'),
           borderRadius: BorderRadius.circular(AppRadius.lg),

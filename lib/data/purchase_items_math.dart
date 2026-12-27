@@ -81,7 +81,8 @@ class QuoteEdit {
       this.by,
       this.group,
       this.manual = false,
-      this.sameAs});
+      this.sameAs,
+      this.seen});
   final String key;
   final String? name;
   final String? unit;
@@ -94,6 +95,7 @@ class QuoteEdit {
   final bool manual; // 手動新增的品項（品項鍵 manual: 開頭，0107）
   /// 跟哪一項是同一樣（那一項的品項鍵，0379）；填自己的鍵＝自己一項，不要自動併到別項
   final String? sameAs;
+  final String? seen; // 讀到的時候這一列的版本（updated_at 原字串），存的時候帶回去比
 
   /// 拿掉（hidden）：品名、單位、類別這些修改照樣留著，放回去時還在
   QuoteEdit copyWithHidden([bool hidden = true]) => QuoteEdit(
@@ -102,9 +104,9 @@ class QuoteEdit {
   /// 除了「拿掉」以外有沒有其他修改
   bool get hasChanges => name != null || unit != null || unitPrice != null || group != null;
 
-  QuoteEdit copyWith({String? group}) => QuoteEdit(
+  QuoteEdit copyWith({String? group, String? seen}) => QuoteEdit(
       key: key, name: name, unit: unit, unitPrice: unitPrice, asOf: asOf, asOfAt: asOfAt,
-      hidden: hidden, by: by, group: group ?? this.group, manual: manual, sameAs: sameAs);
+      hidden: hidden, by: by, group: group ?? this.group, manual: manual, sameAs: sameAs, seen: seen ?? this.seen);
 }
 
 const quoteGroups = [('drink', '酒類'), ('food', '餐食'), ('misc', '雜項')];
@@ -126,7 +128,7 @@ class ItemQuote {
   ItemQuote({required this.key, required this.name, required this.unit, required this.group, required this.price,
       required this.date, this.at, this.vendor, this.previous, this.manual = false, this.edited = false, this.hidden = false,
       required this.rawName, required this.rawUnit, required this.rawPrice, this.custom = false, this.edit,
-      this.pending = false, Set<String>? keys, this.also = const [], this.like, String? shownKey})
+      this.pending = false, Set<String>? keys, this.also = const [], this.like, String? shownKey, this.seen = const {}})
       : keys = keys ?? {key}, shownKey = shownKey ?? key;
   final String key;
   final String name;
@@ -150,6 +152,7 @@ class ItemQuote {
   final String shownKey; // 名字、單位用的是哪個寫法
   final List<QuoteRef> also; // 其中跟畫面上不一樣的寫法（讀錯字、包裝寫法不同）
   final QuoteRef? like; // 很像但沒有自動併的那一項
+  final Map<String, String?> seen; // 每種寫法讀到時的版本；存的時候一起帶，別台剛改過就整批不存
   bool get listed => !hidden && !pending; // 真的在報價表上的
 
   // ---- 按下去要記哪幾列（purchase_quote_edits）。其他寫法一律跟著主要的那個走，才不會拿掉之後又從別的寫法冒出來 ----
@@ -358,6 +361,7 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
       shownKey: usual.key,
       also: [for (final x in all) if (x != usual && x.lines.isNotEmpty) (key: x.key, name: x.name, unit: clean(x.last.unit))],
       like: r.like,
+      seen: {for (final x in all) x.key: x.edit?.seen},
     ));
   }
   for (final ed in edits) {
@@ -377,6 +381,7 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
       rawPrice: round2(ed.unitPrice!),
       custom: true,
       edit: ed,
+      seen: {ed.key: ed.seen},
     ));
   }
   // 單價高的在上面（老闆 2026-11-13 18:37）；一樣價錢照品名

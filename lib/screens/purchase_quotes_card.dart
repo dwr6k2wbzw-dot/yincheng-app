@@ -71,14 +71,18 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   /// 公版照店型叫三類的名字（兩家店沒有店型，照舊）
   String? get _kind => StoreFeatures.ofStore(widget.membership.storeId).storeKind;
 
-  Future<void> _run(Future<void> Function() act, String done) async {
+  /// was＝改的是畫面上哪一項：帶著當時讀到的版本，別台剛改過就不存、換成最新的
+  Future<void> _save(ItemQuote? was, List<QuoteEdit> rows, String done, {List<String> gone = const []}) async {
     try {
-      await act();
+      await AppScope.of(context).repo
+          .savePurchaseQuoteEdits(widget.membership.storeId, rows, seen: was?.seen ?? const {}, gone: gone);
       if (!mounted) return;
       showMessage(context, done);
       reload();
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (!mounted) return;
+      showMessage(context, friendlyError(e), error: true);
+      if (e is StaleWrite) reload();
     }
   }
 
@@ -93,28 +97,26 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
           quote: q, storeKind: _kind, others: [for (final x in all) if (x.listed && !x.custom && x.key != q.key) x]),
     );
     if (r == null || !mounted) return;
-    final repo = AppScope.of(context).repo;
-    final id = widget.membership.storeId;
     switch (r.action) {
       case _Act.hide:
-        await _run(() => repo.savePurchaseQuoteEdits(id, q.toHide()), '已從報價表拿掉「${q.name}」');
+        await _save(q, q.toHide(), '已從報價表拿掉「${q.name}」');
       case _Act.delete:
-        await _run(() => repo.deletePurchaseQuoteEdit(id, q.key), '已刪除「${q.name}」');
+        await _save(q, const [], '已刪除「${q.name}」', gone: [q.key]);
       case _Act.restore:
-        await _run(() => repo.savePurchaseQuoteEdits(id, q.toRestore()), '已還原成進貨資料');
+        await _save(q, q.toRestore(), '已還原成進貨資料');
       case _Act.merge:
-        await _run(() => repo.savePurchaseQuoteEdits(id, q.toMerge(r.other!.key)), '已併到「${r.other!.name}」');
+        await _save(q, q.toMerge(r.other!.key), '已併到「${r.other!.name}」');
       case _Act.split:
-        await _run(() => repo.savePurchaseQuoteEdits(id, q.toSplit(r.other!.key)), '已拆開「${r.other!.name}」');
+        await _save(q, q.toSplit(r.other!.key), '已拆開「${r.other!.name}」');
       case _Act.move:
-        await _run(() => repo.savePurchaseQuoteEdits(id, q.toEdit(r.edit!)), '已把「${q.name}」搬到${quoteGroupLabel(r.edit!.group!, _kind)}');
+        await _save(q, q.toEdit(r.edit!), '已把「${q.name}」搬到${quoteGroupLabel(r.edit!.group!, _kind)}');
       case _Act.save:
         final e = r.edit!;
         // 進貨算出來的品項：什麼都沒改（也沒搬類別）就等於還原
         if (!e.manual && e.name == null && e.unit == null && e.unitPrice == null && e.group == null) {
-          await _run(() => repo.savePurchaseQuoteEdits(id, q.toRestore()), '已還原成進貨資料');
+          await _save(q, q.toRestore(), '已還原成進貨資料');
         } else {
-          await _run(() => repo.savePurchaseQuoteEdits(id, q.toEdit(e)), '已修改');
+          await _save(q, q.toEdit(e), '已修改');
         }
     }
   }
@@ -129,8 +131,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
       builder: (_) => _QuoteEditSheet(group: _group, storeKind: _kind),
     );
     if (r == null || r.edit == null || !mounted) return;
-    final repo = AppScope.of(context).repo;
-    await _run(() => repo.savePurchaseQuoteEdits(widget.membership.storeId, [r.edit!]), '已新增「${r.edit!.name}」');
+    await _save(null, [r.edit!], '已新增「${r.edit!.name}」');
     if (mounted && r.edit!.group != null && r.edit!.group != _group) {
       // 換到新增的那一類：搜尋字一起清掉（跟點類別一樣，Codex 審查）
       setState(() {
@@ -214,6 +215,10 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
             fold: 5,
             onSaved: _refresh,
             onLeft: (n) => setState(() => _left = n),
+            onStale: (why) {
+              showMessage(context, why, error: true);
+              reload();
+            },
           ),
           Divider(height: 1, color: AppColors.line),
         ],
@@ -317,10 +322,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
                             color: AppColors.muted, fontSize: AppType.small)),
                   ),
                   TextButton(
-                    onPressed: () {
-                      // 拿掉之前改過的品名、類別這些，放回去時照樣留著
-                      _run(() => AppScope.of(context).repo.savePurchaseQuoteEdits(widget.membership.storeId, r.toList()), '已放回報價表');
-                    },
+                    onPressed: () => _save(r, r.toList(), '已放回報價表'), // 拿掉之前改過的品名、類別這些照樣留著
                     child: const Text('放回去'),
                   ),
                 ]),

@@ -24,9 +24,10 @@ class _Repo extends DemoRepository {
   List<PurchaseItem> slip = [];
   double total = 6300;
   @override
-  Future<void> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits) async {
+  Future<Map<String, String>> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits,
+      {Map<String, String?> seen = const {}, List<String> gone = const []}) async {
     if (down) throw Exception('message: 網路斷了，請再試一次,');
-    return super.savePurchaseQuoteEdits(storeId, edits);
+    return super.savePurchaseQuoteEdits(storeId, edits, seen: seen, gone: gone);
   }
 
   @override
@@ -141,6 +142,43 @@ void main() {
     expect([for (final q in await gins()) (q.group, q.unit, q.keys.length)], [('misc', '支', 2)]);
   });
 
+  testWidgets('打開之後別台拆開了：這台存不進去、換成最新的，不會蓋掉（Codex #560）', (tester) async {
+    final (repo, m) = await _login(tester);
+    await _pump(tester, repo, m, _card(m));
+    await tester.tap(find.text("Hendrick's Gin 700ml"));
+    await tester.pumpAndSettle();
+    final other = quoteKey('Hendricks Gin 700ml 12人/箱', '瓶');
+    final now = (await _quotes(tester, repo, m)).firstWhere((q) => q.keys.contains(other));
+    await repo.savePurchaseQuoteEdits('yc', now.toSplit(other), seen: now.seen); // 別台
+    await tester.enterText(find.widgetWithText(TextField, '品名'), '亨利爵士');
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('剛剛有人改過這一項'), findsOneWidget);
+    expect(find.text('Hendricks Gin 700ml 12人/箱'), findsOneWidget, reason: '重讀了，看得到別台拆開的');
+    expect((await _quotes(tester, repo, m)).any((q) => q.name == '亨利爵士'), isFalse);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('待確認：別台先選好了，這台按下去不會蓋掉；自己選過的可以反悔再選別的', (tester) async {
+    final (repo, m) = await _login(tester);
+    await _pump(tester, repo, m, _card(m));
+    final q = (await _quotes(tester, repo, m)).firstWhere((q) => q.name == _syrup);
+    await repo.savePurchaseQuoteEdits('yc', q.toHide(), seen: q.seen); // 別台按了不用
+    await tester.tap(_ask('add', _syrup));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('剛剛有人改過這一項'), findsOneWidget);
+    expect(find.text('待確認 1 項'), findsOneWidget);
+    expect((await _quotes(tester, repo, m)).firstWhere((q) => q.name == _syrup).hidden, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    for (final pick in ['add', 'hide', 'hide', 'same']) {
+      await tester.tap(_ask(pick, _typo)); // 加入 → 改成不用 → 反悔 → 同一樣
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('剛剛有人改過這一項'), findsNothing);
+    expect(find.text('都選好了'), findsOneWidget);
+    expect((await _quotes(tester, repo, m)).firstWhere((q) => q.name == _myrtle).keys, contains(quoteKey(_typo, '瓶')));
+  });
+
   testWidgets('點開一項：看得到併了哪些寫法、可以拆開；也可以自己把兩項併起來', (tester) async {
     final (repo, m) = await _login(tester);
     await _pump(tester, repo, m, _card(m));
@@ -215,6 +253,22 @@ void main() {
     await add(tester, repo, m, receive: false);
     expect(find.text('上一頁'), findsOneWidget);
     expect(find.textContaining('項第一次進'), findsNothing);
+  });
+
+  testWidgets('問的時候別台先選好了：不蓋掉，關掉面板、說去哪裡選剩下的', (tester) async {
+    final (repo, m) = await _login(tester);
+    await add(tester, repo, m, receive: false);
+    final q = (await _quotes(tester, repo, m)).firstWhere((x) => x.name == '柑橘利口酒 700ml');
+    await repo.savePurchaseQuoteEdits('yc', q.toHide(), seen: q.seen); // 別台按了不用
+    await tester.pump(const Duration(seconds: 5)); // 面板後面的「已新增」先收掉
+    await tester.pumpAndSettle();
+    await tester.tap(_ask('add', '柑橘利口酒 700ml'));
+    await tester.pumpAndSettle();
+    expect(find.text('有 1 項第一次進'), findsNothing);
+    expect(find.text('上一頁'), findsOneWidget); // 進貨已經存好、關掉表單
+    expect(find.textContaining('剩下的到進貨報價最上面選'), findsOneWidget);
+    expect((await _quotes(tester, repo, m)).firstWhere((x) => x.name == '柑橘利口酒 700ml').hidden, isTrue);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('正職存進貨、掌燈存進貨：都不跳這一個', (tester) async {

@@ -578,10 +578,10 @@ abstract class Repository {
   Future<List<QuoteLine>> purchaseQuoteLines(String storeId);
   /// 手動改過的進貨報價（0105；資料庫還沒更新時回傳空清單）
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId);
-  /// 改報價（品名、單位、單價）或把那一項拿掉（hidden）；只有老闆、店長
-  Future<void> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits);
-  /// 還原成進貨資料（刪掉手動修改）
-  Future<void> deletePurchaseQuoteEdit(String storeId, String key);
+  /// 改報價（品名、單位、單價）、拿掉（hidden）、同一樣；只有老闆、店長。gone＝這幾列不要了（反悔、刪掉手動加的）。
+  /// seen＝每一列讀到時的版本（沒有那一列就不用帶）：有一列剛被別台改過就整批不存（[StaleWrite]）。回傳存好之後的版本
+  Future<Map<String, String>> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits,
+      {Map<String, String?> seen = const {}, List<String> gone = const []});
   /// 進貨的品項明細（0087；畫面不再顯示，存檔時在背後一起存，用來更新進貨報價）
   Future<List<PurchaseItem>> purchaseItems(String purchaseId);
   /// 新增或修改進貨主檔＋品項明細，一次存完，全部成功才算（0089 修復：原本分兩次存，中途斷線會變成

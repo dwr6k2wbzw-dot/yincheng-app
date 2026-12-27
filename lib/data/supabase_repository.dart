@@ -3529,7 +3529,7 @@ class SupabaseRepository implements Repository {
     // 每一項決定過都有一列，會越積越多：讀到完
     Future<List<Map<String, dynamic>>> read(String cols) => readAllPages((from, to) async =>
         await _db.from('purchase_quote_edits').select(cols).eq('store_id', storeId).order('item_key', ascending: true).range(from, to));
-    const base = 'item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name, grp, manual';
+    const base = 'item_key, name, unit, unit_price, as_of, as_of_at, hidden, updated_name, updated_at, grp, manual';
     try {
       List<Map<String, dynamic>> rows;
       try {
@@ -3552,6 +3552,7 @@ class SupabaseRepository implements Repository {
             group: r['grp'] as String?,
             manual: r['manual'] as bool? ?? false,
             sameAs: r['same_as'] as String?,
+            seen: r['updated_at'] as String?,
           ),
       ];
     } on PostgrestException catch (e) {
@@ -3561,14 +3562,17 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits) async {
-    if (edits.isEmpty) return;
-    final merging = edits.any((e) => e.sameAs != null);
-    Future<List<Map<String, dynamic>>> write(bool same) => _db.from('purchase_quote_edits').upsert([
+  Future<Map<String, String>> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits,
+      {Map<String, String?> seen = const {}, List<String> gone = const []}) async {
+    if (edits.isEmpty && gone.isEmpty) return const {};
+    try {
+      final rows = await _db.rpc('purchase_quote_save', params: {
+        'p_store': storeId,
+        'p_rows': [
           for (final e in edits)
             {
-              'store_id': storeId,
-              'item_key': e.key,
+              'key': e.key,
+              'seen': seen[e.key],
               'name': e.name,
               'unit': e.unit,
               'unit_price': e.unitPrice,
@@ -3577,22 +3581,16 @@ class SupabaseRepository implements Repository {
               'hidden': e.hidden,
               'grp': e.group,
               'manual': e.manual,
-              if (same) 'same_as': e.sameAs,
+              'same_as': e.sameAs,
             },
-        ], onConflict: 'store_id,item_key').select('item_key');
-    List<Map<String, dynamic>> rows;
-    try {
-      rows = await write(true);
+          for (final k in gone) {'key': k, 'seen': seen[k], 'gone': true},
+        ],
+      }) as List;
+      return {for (final r in rows) r['item_key'] as String: r['updated_at'] as String};
     } on PostgrestException catch (e) {
-      if (merging || (e.code != '42703' && e.code != 'PGRST204')) rethrow; // 資料庫還沒有 same_as（0379 之前）：沒用到就照存
-      rows = await write(false);
+      if (staleWriteOf(e) case final s?) throw s;
+      rethrow;
     }
-    if (rows.isEmpty) throw Exception('message: 只有老闆或店長可以修改進貨報價,');
-  }
-
-  @override
-  Future<void> deletePurchaseQuoteEdit(String storeId, String key) async {
-    await _db.from('purchase_quote_edits').delete().eq('store_id', storeId).eq('item_key', key);
   }
 
   @override

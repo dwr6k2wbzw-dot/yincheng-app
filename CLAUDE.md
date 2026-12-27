@@ -234,7 +234,7 @@
   - 測試 `test/role_perms_test.dart`、`test/demo_perm_reads_test.dart`、`test/role_perms_screen_test.dart`（瀏覽器），兩種建置都要跑。
 - 進貨報價只問第一次進的、讀錯字的併成一項；掌燈的入庫頁以前入過的先打勾（老闆 2026-12-27；ops 0379，兩家店和掌燈，全部在 ops `docs/handover/功能紀錄.md`「記住每個品項怎麼決定的」）。之後會踩到的：
   - 兩個品名是不是同一樣一律問 `lib/data/quote_match.dart` 的 `matchItems`（yes 自動併、ask 問人、no 不是），報價和入庫頁共用，不要自己比字串。**英文多一個字就是另一樣東西**（老闆：「Tanqueray」和「Tanqueray Ten」是不同的酒）；`_lookalikes`（常讀錯的字）只放換了也不會變成另一樣東西的。改規則 `test/quote_match_test.dart` 要全部過。
-  - 讀進貨報價一律走 `QuoteBook`（`lib/data/quote_book.dart`），畫面、匯出、建議品項才會同一份；真的在表上的是 `listed`（不是 `!hidden`，還有「待確認」的）。要存的列用 `ItemQuote.toList／toHide／toMerge／toSplit／toRestore` 產生：其他寫法會跟著主要的那個走，只存一列的話拿掉之後會從別的寫法冒出來。
+  - 讀進貨報價一律走 `QuoteBook`（`lib/data/quote_book.dart`），畫面、匯出、建議品項才會同一份；真的在表上的是 `listed`（不是 `!hidden`，還有「待確認」的）。要存的列用 `ItemQuote.toList／toHide／toMerge／toSplit／toRestore` 產生：其他寫法會跟著主要的那個走，只存一列的話拿掉之後會從別的寫法冒出來。存的時候一定要帶 `seen: q.seen`（讀到時每一列的版本）：別台剛改過就整批不存、丟 `StaleWrite`，畫面要換成最新的。
   - 入庫頁每一行先帶什麼在 `planReceive`（`lib/data/stock_receive_plan.dart`，純函式）；打開時就打好的勾不算改過（`_touched`），自己拿掉勾的「都打勾」不會又勾回來（`_off`）。以前怎麼決定的由資料庫 `purchase_stock_history` 給（正職看不到以前的進貨，不要改回直接讀表）。
   - 測試 `quote_match_test`、`stock_receive_plan_test`、`stock_receive_history_test`、`purchase_items_test`，畫面 `quote_ask_screen_test`、`stock_receive_prefill_test`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**

@@ -4891,19 +4891,22 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId) async =>
       _closed('purchases', storeId) ? [] : _quoteEdits.values.toList();
+  var _quoteVersion = 0;
   @override
-  Future<void> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits) async {
+  Future<Map<String, String>> savePurchaseQuoteEdits(String storeId, List<QuoteEdit> edits,
+      {Map<String, String?> seen = const {}, List<String> gone = const []}) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 只有老闆或店長可以修改進貨報價,');
-    for (final e in edits) {
-      _quoteEdits[e.key] = e;
+    // 跟資料庫 purchase_quote_save 一樣：有一列跟看到的不一樣，整批不存
+    if ([for (final e in edits) e.key, ...gone].any((k) => _quoteEdits[k]?.seen != seen[k])) {
+      throw const StaleWrite('剛剛有人改過這一項，為了不蓋掉，這次沒有存');
     }
-  }
-
-  @override
-  Future<void> deletePurchaseQuoteEdit(String storeId, String key) async {
-    _roGuard();
-    _quoteEdits.remove(key);
+    gone.forEach(_quoteEdits.remove);
+    final version = '${++_quoteVersion}';
+    for (final e in edits) {
+      _quoteEdits[e.key] = e.copyWith(seen: version);
+    }
+    return {for (final e in edits) e.key: version};
   }
 
   @override
