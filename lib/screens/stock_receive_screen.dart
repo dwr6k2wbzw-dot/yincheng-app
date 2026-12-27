@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -69,6 +71,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
   final _drafts = <String, Product>{};
   final _off = <String>{}; // 自己拿掉勾的，「都打勾」不要又勾回來
   bool _touched = false; // 一打開就打好的勾不算改過，離開不用問
+  Timer? _rest; // 剛按「都打勾」：按鈕收起來、那裡換成某一行，半秒內再按不算（連按兩下）
   int _sequence = 0;
 
   // 讀不到以前的紀錄、這張單的類別，照樣能入庫，只是要自己選。
@@ -166,8 +169,16 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
     _suggest();
   }
 
+  @override
+  void dispose() {
+    _rest?.cancel();
+    super.dispose();
+  }
+
+  bool get _wait => _saving || (_rest?.isActive ?? false);
+
   Future<void> _edit(StockReceiveLine l) async {
-    if (_saving) return;
+    if (_wait) return;
     final initial = _choice[l.itemId];
     final current = _product(initial?.productId);
     final plan = _plans[l.itemId];
@@ -228,27 +239,30 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
         (_ready(l.itemId) || plan.fill == ReceiveFill.fresh);
   }
 
-  void _checkAll() => setState(() {
-        for (final l in _lines.where(_canCheck).toList()) {
-          final draft = _ready(l.itemId) ? null : _plans[l.itemId]!.draft!;
-          if (draft == null) {
-            _check(l);
-            continue;
-          }
-          // 同一張單兩行同一個新品：用同一個。單位不同的留給人換算
-          final twin = _drafts.values.where((d) => normalizedStockName(d.name) == normalizedStockName(draft.name)).firstOrNull;
-          if (twin == null) {
-            _addNew(l, draft, _plans[l.itemId]!.qty!);
-          } else if (twin.unit == draft.unit) {
-            _choice[l.itemId] = _Choice(productId: twin.id, qty: _plans[l.itemId]!.qty);
-            _check(l);
-          }
+  void _checkAll() {
+    _rest = Timer(const Duration(milliseconds: 500), () {});
+    setState(() {
+      for (final l in _lines.where(_canCheck).toList()) {
+        final draft = _ready(l.itemId) ? null : _plans[l.itemId]!.draft!;
+        if (draft == null) {
+          _check(l);
+          continue;
         }
-        _suggest();
-      });
+        // 同一張單兩行同一個新品：用同一個。單位不同的留給人換算
+        final twin = _drafts.values.where((d) => normalizedStockName(d.name) == normalizedStockName(draft.name)).firstOrNull;
+        if (twin == null) {
+          _addNew(l, draft, _plans[l.itemId]!.qty!);
+        } else if (twin.unit == draft.unit) {
+          _choice[l.itemId] = _Choice(productId: twin.id, qty: _plans[l.itemId]!.qty);
+          _check(l);
+        }
+      }
+      _suggest();
+    });
+  }
 
   void _toggle(StockReceiveLine l) {
-    if (_saving) return;
+    if (_wait) return;
     if (_confirmed.contains(l.itemId)) {
       setState(() {
         _confirmed.remove(l.itemId);

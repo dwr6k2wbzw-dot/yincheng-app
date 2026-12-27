@@ -1,5 +1,7 @@
 // 第一次進的品項，要不要放進進貨報價（老闆 2026-12-27）：
 // 存好進貨後問一次；沒選的留在進貨報價最上面的「待確認」，老闆、店長之後再選。選過就記住，不再問。
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -33,6 +35,8 @@ class _QuoteAskListState extends State<QuoteAskList> {
   final _names = <String, String>{}; // 順手改的品名
   final _seen = <String, String?>{}; // 在這裡存過的那幾列現在的版本（改選別的、反悔要帶）
   final _busy = <String>{};
+  final _resting = <String>{}; // 剛選好、剛展開的那幾項：半秒內再按不算，連按兩下才不會變成反悔、按到別項
+  Timer? _rest;
   (String, String)? _failed; // 哪一項沒存到、為什麼（提示條會被面板蓋住，寫在那一項下面）
   bool _all = false;
 
@@ -47,6 +51,18 @@ class _QuoteAskListState extends State<QuoteAskList> {
     for (final q in now.values) {
       _shown[q.key] = q;
     }
+  }
+
+  void _pause(Iterable<String> keys) {
+    _resting.addAll(keys);
+    _rest?.cancel();
+    _rest = Timer(const Duration(milliseconds: 500), _resting.clear);
+  }
+
+  @override
+  void dispose() {
+    _rest?.cancel();
+    super.dispose();
   }
 
   Future<void> _save(List<(ItemQuote, _Pick?)> picks, {String? name}) async {
@@ -71,6 +87,7 @@ class _QuoteAskListState extends State<QuoteAskList> {
       ], gone: gone, seen: {for (final (q, _) in picks) ...q.seen, ..._seen});
       _seen.addAll({for (final k in gone) k: null, ...now});
       if (!mounted) return;
+      _pause(keys);
       setState(() {
         for (final (q, p) in picks) {
           p == null ? _picked.remove(q.key) : _picked[q.key] = p;
@@ -100,19 +117,28 @@ class _QuoteAskListState extends State<QuoteAskList> {
     final rows = _shown.values.toList(), left = _left;
     final fold = widget.fold, folded = fold != null && !_all && rows.length > fold;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (left.length >= 3)
+      // 選到剩一兩項也留著這一列：拿掉的話下面整排往上移，連按兩下會按到別項
+      if (rows.length >= 3)
         Row(children: [
-          Expanded(child: Text('剩下 ${left.length} 項', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-          TextButton(key: const Key('quote-ask-all'), onPressed: () => _save([for (final q in left) (q, _Pick.add)]), child: const Text('全部加入')),
-          TextButton(
-            key: const Key('quote-ask-none'),
-            onPressed: () => _save([for (final q in left) (q, _Pick.hide)]),
-            child: Text('全部不用', style: TextStyle(color: AppColors.text)),
-          ),
+          Expanded(child: Text(left.isEmpty ? '都選好了' : '剩下 ${left.length} 項', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+          for (final (key, label, pick) in const [('quote-ask-all', '全部加入', _Pick.add), ('quote-ask-none', '全部不用', _Pick.hide)])
+            TextButton(
+              key: Key(key),
+              style: pick == _Pick.add ? null : TextButton.styleFrom(foregroundColor: AppColors.text),
+              onPressed: left.isEmpty ? null : () => _save([for (final q in left) (q, pick)]),
+              child: Text(label),
+            ),
         ]),
       for (final q in folded ? rows.take(fold) : rows) _row(q),
       if (folded)
-        TextButton(key: const Key('quote-ask-more'), onPressed: () => setState(() => _all = true), child: Text('看其他 ${rows.length - fold} 項')),
+        TextButton(
+          key: const Key('quote-ask-more'),
+          onPressed: () => setState(() {
+            _all = true;
+            _pause([for (final q in rows.skip(fold)) q.key]);
+          }),
+          child: Text('看其他 ${rows.length - fold} 項'),
+        ),
     ]);
   }
 
@@ -130,7 +156,11 @@ class _QuoteAskListState extends State<QuoteAskList> {
           selected: on,
           child: OutlinedButton(
             key: Key('quote-ask-${p.name}-${q.key}'),
-            onPressed: busy ? null : () => _save([(q, on ? null : p)]),
+            onPressed: busy
+                ? null
+                : () {
+                    if (!_resting.contains(q.key)) _save([(q, on ? null : p)]);
+                  },
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(44),
               padding: const EdgeInsets.symmetric(horizontal: 6),

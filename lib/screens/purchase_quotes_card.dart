@@ -64,7 +64,9 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
       });
 
   /// 待確認選了一項：下面的表跟著更新，選過的那一項先留在原地
-  void _refresh() => setState(() => _future = _load());
+  void _refresh() => setState(() {
+        _future = _load();
+      });
 
   bool get _canEdit => widget.membership.isManager;
 

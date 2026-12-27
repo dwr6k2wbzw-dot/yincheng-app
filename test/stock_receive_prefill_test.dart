@@ -70,10 +70,14 @@ Future<void> _open(WidgetTester tester, DemoRepository repo, String id, {String?
   await tester.pumpAndSettle();
 }
 
-Future<void> _tap(WidgetTester tester, String key) async {
-  await tester.tap(find.byKey(Key(key)));
+/// 按一下、等畫面停下來；「都打勾」之後半秒內再按不算（連按兩下），所以多等一下
+Future<void> _press(WidgetTester tester, Finder at) async {
+  await tester.tap(at);
   await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 500));
 }
+
+Future<void> _tap(WidgetTester tester, String key) => _press(tester, find.byKey(Key(key)));
 
 const _all = Key('stock-receive-check-all');
 
@@ -92,8 +96,7 @@ void main() {
     expect(find.text('新品・加到「酒水」 1\u00a0瓶'), findsOneWidget);
     expect(find.text('新品・加到「酒水」 1\u00a0瓶\n品名用「六號日本琴酒 ROKU 700ML」'), findsOneWidget);
 
-    await tester.tap(find.text('帶好的 3 項都打勾'));
-    await tester.pumpAndSettle();
+    await _press(tester, find.text('帶好的 3 項都打勾'));
     expect(find.byKey(_all), findsNothing);
     expect(find.text('加進庫存・已確認 4／4 行'), findsOneWidget);
     expect((await repo.products('yc')).any((p) => p.name == _apricot), isFalse, reason: '按存之前還沒建');
@@ -166,11 +169,33 @@ void main() {
     final id = await _buy(repo, [_item("Hendrick's Gin", 2), _item(_apricot, 1), _item('食用冰塊', 1, '包')]);
     await _open(tester, repo, id);
     await _tap(tester, 'stock-receive-check-$id#0');
-    await tester.tap(find.text('帶好的 2 項都打勾'));
-    await tester.pumpAndSettle();
+    await _press(tester, find.text('帶好的 2 項都打勾'));
     expect(find.text('加進庫存・已確認 2／3 行'), findsOneWidget);
     await _tap(tester, 'stock-receive-check-$id#0');
     expect(find.text('加進庫存・已確認 3／3 行'), findsOneWidget);
+  });
+
+  testWidgets('「都打勾」連按兩下：第二下不會按到後面那一行（按鈕按完就收起來）', (tester) async {
+    final repo = DemoRepository();
+    final id = await _buy(repo, [for (var i = 1; i <= 24; i++) _item('示範新品$i號', 1)]);
+    await _open(tester, repo, id);
+    for (final x in [195.0, 40.0]) {
+      final at = Offset(x, tester.getTopLeft(find.byKey(_all)).dy + 4); // 收起來之後，這裡是某一行（右邊點開、左邊是打勾）
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('stock-receive-line-ok')), findsNothing, reason: '沒有打開某一行');
+      expect(find.text('加進庫存・已確認 24／24 行'), findsOneWidget, reason: '沒有拿掉勾');
+      await tester.pump(const Duration(milliseconds: 500));
+      if (x == 195) {
+        await _open(tester, repo, id);
+      }
+    }
+    // 過一下就能照常點
+    await tester.tapAt(tester.getCenter(find.byIcon(Icons.check_circle).first));
+    await tester.pumpAndSettle();
+    expect(find.text('加進庫存・已確認 23／24 行'), findsOneWidget);
   });
 
   testWidgets('新品點開：類別已經選好，要改再點', (tester) async {
