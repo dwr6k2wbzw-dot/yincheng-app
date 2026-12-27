@@ -4029,7 +4029,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     _payablesOwner(storeId);
     if (kind != null && !ExpenseItem.payableKindLabels.containsKey(kind)) {
-      throw Exception('message: PAYABLE_KIND：列入待匯款只能選租金或雜項,');
+      throw Exception('message: PAYABLE_KIND：列入待匯款只能選租金、薪資或雜項,');
     }
     final l = _recurring[storeId] ?? const <RecurringExpenseItem>[];
     final i = l.indexWhere((e) => e.id == itemId);
@@ -12000,8 +12000,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       final amt = r.amountFor(m);
       if (amt.round() <= 0) continue;
       final note = (r.note ?? '').trim();
-      out.add(item('rec:${r.id}', k == 'rent' ? 'rent' : 'fixed', r.name, '其他支出・每月固定${note.isEmpty ? '' : '・$note'}', amt,
-          _payDay(pay, r.payableDay ?? (k == 'rent' ? st.rentDay : st.fixedDay))));
+      out.add(item('rec:${r.id}', k == 'misc' ? 'fixed' : k, r.name, '其他支出・每月固定${note.isEmpty ? '' : '・$note'}', amt,
+          _payDay(pay, r.payableDay ?? st.dayOf(k))));
     }
     // 下個月付的（這個月的帳）＋同一個月就要付的（下個月的帳、下個月付；ops 0364）
     for (final (em, same) in [(m, false), (pay, true)]) {
@@ -12009,8 +12009,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         final k = x.payableKind;
         if (k == null || x.amount.round() <= 0 || x.payableThisMonth != same) continue;
         final note = (x.note ?? '').trim();
-        out.add(item('exp:${x.id}', k == 'rent' ? 'rent' : 'fixed', x.name, '其他支出・${em.month} 月${note.isEmpty ? '' : '・$note'}', x.amount,
-            _payDay(pay, x.payableDay ?? (k == 'rent' ? st.rentDay : st.fixedDay))));
+        out.add(item('exp:${x.id}', k == 'misc' ? 'fixed' : k, x.name, '其他支出・${em.month} 月${note.isEmpty ? '' : '・$note'}', x.amount,
+            _payDay(pay, x.payableDay ?? st.dayOf(k))));
       }
     }
     // 損益設定的租金每月金額（ops 0263，小城外不用）：這個月沒填就沿用最近填的那個月，填 0 之後不列

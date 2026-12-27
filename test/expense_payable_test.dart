@@ -173,7 +173,96 @@ void main() {
     expect(await _fromExpenses(repo, store, mar), isEmpty);
   });
 
-  testWidgets('列入待匯款的選單：不列入／列入租金／列入雜項', (tester) async {
+  // 老闆 2026-12-27：「其他支出明細的待匯款加入列入薪資」（ops 0381）。付款日四種都設不一樣，才看得出照的是哪一個
+  group('列入薪資（ops 0381）', () {
+    const days = PayableSettings(salaryDay: 7, rentDay: 3, fixedDay: 12, vendorDay: 20);
+    final mar = DateTime(2031, 3);
+
+    test('選單照順序多一個；舊資料、亂寫的照舊當不列入', () {
+      expect(ExpenseItem.payableKindLabels, {'rent': '列入租金', 'salary': '列入薪資', 'misc': '列入雜項'});
+      expect(ExpenseItem.payableKindLabels.values, ['列入租金', '列入薪資', '列入雜項']);
+      expect(ExpenseItem.fromRow({'id': 'e', 'name': 'x', 'category': 'payroll', 'amount': 1, 'payable_kind': 'salary'}).payableKind, 'salary');
+      final r = RecurringExpenseItem.fromRow({
+        'id': 'r', 'name': 'x', 'category': 'payroll', 'amount': 1, 'payable_kind': 'salary', 'payable_months': '{[2031-03-01,)}',
+      });
+      expect((r.payableIn(mar), r.payableIn(DateTime(2031, 2))), ('salary', null));
+      expect(ExpenseItem.payableKindOf('vendor'), isNull);
+    });
+
+    test('沒有自己選日期的，預設照薪資那天', () {
+      expect([for (final k in ExpenseItem.payableKindLabels.keys) days.dayOf(k)], [3, 7, 12]);
+    });
+
+    test('這個月記的：在薪資分頁，照薪資那天付；改金額跟著變，勾已匯款照樣記', () async {
+      final (repo, store) = await _owner();
+      await repo.savePayableSettings(store, days);
+      await repo.saveExpenseItem(store, mar, ExpenseItem(id: '', name: '活動支援', category: 'payroll', amount: 6000, payableKind: 'salary'),
+          isNew: true, withPayable: true);
+      final it = (await repo.expenseItems(store, mar)).firstWhere((e) => e.name == '活動支援');
+      final a = (await _fromExpenses(repo, store, mar)).single;
+      expect((a.key, a.kind, a.amount, a.dueDate, a.detail), ('exp:${it.id}', 'salary', 6000.0, DateTime(2031, 4, 7), '其他支出・3 月'));
+      expect((payableTabOf(a.kind), a.isStaffPay, a.kindLabel, a.payeeEditable), ('salary', false, '薪資（其他支出）', true));
+      await repo.saveExpenseItem(store, mar, ExpenseItem(id: it.id, name: '活動支援', category: 'payroll', amount: 6500), withPayable: false);
+      await repo.payableMark(store, mar, a.key, true);
+      final b = (await _fromExpenses(repo, store, mar)).single;
+      expect((b.amount, b.paid, b.kind), (6500.0, true, 'salary'));
+      await repo.saveExpenseItem(store, mar, ExpenseItem(id: it.id, name: '活動支援', category: 'payroll', amount: 6500, payableKind: 'salary', payableDay: 25),
+          withPayable: true, withPayableDay: true);
+      expect((await _fromExpenses(repo, store, mar)).single.dueDate, DateTime(2031, 4, 25), reason: '自己選了哪一天就照選的');
+    });
+
+    test('每月固定的：從這個月起每個月列，也能換成雜項、停掉', () async {
+      final (repo, store) = await _owner();
+      await repo.savePayableSettings(store, days);
+      await repo.saveRecurringExpenseItem(
+          store, RecurringExpenseItem(id: '', name: '外場顧問', category: 'payroll', amount: 12000, payableKind: 'salary'),
+          isNew: true, fromMonth: mar);
+      final id = (await repo.recurringExpenseItems(store)).firstWhere((e) => e.name == '外場顧問').id;
+      final a = (await _fromExpenses(repo, store, DateTime(2031, 5))).single;
+      expect((a.key, a.kind, a.dueDate, a.detail), ('rec:$id', 'salary', DateTime(2031, 6, 7), '其他支出・每月固定'));
+      await repo.setRecurringPayable(store, id, 'misc', DateTime(2031, 5));
+      final b = (await _fromExpenses(repo, store, DateTime(2031, 5))).single;
+      expect((b.kind, b.dueDate), ('fixed', DateTime(2031, 6, 12)));
+      await repo.setRecurringPayable(store, id, 'salary', DateTime(2031, 5));
+      await repo.setRecurringPayable(store, id, null, DateTime(2031, 6));
+      expect((await _fromExpenses(repo, store, DateTime(2031, 5))).single.kind, 'salary');
+      expect(await _fromExpenses(repo, store, DateTime(2031, 6)), isEmpty);
+      await expectLater(repo.setRecurringPayable(store, id, 'vendor', mar), throwsA(predicate((e) => '$e'.contains('只能選租金、薪資或雜項'))));
+    });
+
+    test('跟員工薪資各走各的：還沒校對完也列；看不到薪資的人只少了員工薪資', () async {
+      final (repo, store) = await _owner();
+      final b = bizMonth();
+      final last = DateTime(b.year, b.month - 1);
+      await repo.saveExpenseItem(store, last, ExpenseItem(id: '', name: '活動支援', category: 'payroll', amount: 6000, payableKind: 'salary'),
+          isNew: true, withPayable: true);
+      await repo.preparePayroll(store, last);
+      Future<List<PayableItem>> salaries() async => payablesInTab(await repo.payablesMonth(store, last), 'salary');
+      await repo.setPayableConfirm(store, last, 'salary', false);
+      expect([for (final i in await salaries()) i.name], ['活動支援']);
+      await repo.setPayableConfirm(store, last, 'salary', true);
+      final all = await salaries();
+      expect(all.length, greaterThan(1), reason: '上個月的薪資單也在');
+      expect(all.last.name, '活動支援', reason: '員工薪資在前，其他支出列進來的在後');
+      expect([for (final i in all.take(all.length - 1)) i.isStaffPay], everyElement(isTrue));
+      final staff = [for (final i in all) if (i.isStaffPay) i.amount];
+      expect(staff, [...staff]..sort((x, y) => y.compareTo(x)), reason: '員工薪資照舊金額從高到低');
+
+      await repo.setMemberPerms(store, 'u2', {'accounts': true, 'payroll': false});
+      await repo.signOut();
+      await repo.signIn('manager@demo', 'x');
+      expect([for (final i in await salaries()) i.name], ['活動支援'], reason: '帳務開、薪資關：員工薪資照舊看不到');
+    });
+
+    test('帳號那一行：員工寫銀行代碼，其他支出照自己填的收款帳號', () {
+      PayableItem item(String key) => PayableItem(key: key, kind: 'salary', name: 'x', amount: 1, dueDate: mar, bank: '808', account: '123');
+      expect(item('pay:1').accountText, '銀行代碼 808・123');
+      expect(item('exp:1').accountText, '808・123');
+      expect((item('rec:1').isStaffPay, item('pay:1').isStaffPay, item('pay:1').kindLabel), (false, true, '員工薪資'));
+    });
+  });
+
+  testWidgets('列入待匯款的選單：不列入／列入租金／列入薪資／列入雜項', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: DropdownButton<String?>(
@@ -189,6 +278,7 @@ void main() {
     await tester.tap(find.text('不列入'));
     await tester.pumpAndSettle();
     expect(find.text('列入租金'), findsWidgets);
+    expect(find.text('列入薪資'), findsWidgets);
     expect(find.text('列入雜項'), findsWidgets);
   });
 }

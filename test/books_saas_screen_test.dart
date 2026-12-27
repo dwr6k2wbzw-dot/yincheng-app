@@ -30,6 +30,8 @@ import 'package:yincheng_ops/screens/store_ledger_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/common.dart';
 
+import 'expense_salary_browser.dart';
+
 /// 匯出的檔案（頁面上的 ycSaveFile 換成記下來）
 final files = <(String, Uint8List)>[];
 void _catchFiles() {
@@ -102,6 +104,7 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  if (AppConfig.selfSignup) registerExpenseSalaryBrowserTests();
   group('公版', () {
     testWidgets('現金進貨選「員工先墊」：沒選是誰不給存；存了記得是誰', (tester) async {
       final repo = await _open(tester, (_) => const Scaffold(body: Text('首頁')));

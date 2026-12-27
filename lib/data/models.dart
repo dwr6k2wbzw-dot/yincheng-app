@@ -1036,9 +1036,9 @@ class ExpenseItem {
   /// 打平自動算怎麼算這筆（ops 0207）：normal 一般固定／one_off 一次性不算／
   /// bimonthly 兩個月繳一次攤一半／sales_tax 營業稅算變動、攤一半。資料庫還沒 0207 時一律 normal
   final String breakevenKind;
-  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。只列這筆所在那個月的帳
+  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／salary 薪資分頁（ops 0381）／misc 其他分頁（雜項）。只列這筆所在那個月的帳
   final String? payableKind;
-  /// 列入待匯款時下個月幾號匯（ops 0263，1–31，大於那個月天數＝月底）；null＝照待匯款設定的租金日／雜項日
+  /// 列入待匯款時下個月幾號匯（ops 0263，1–31，大於那個月天數＝月底）；null＝照待匯款設定的那天（[PayableSettings.dayOf]）
   final int? payableDay;
   /// 同一個月就要付（ops 0364，第 5 批 C-22）：11 月 15 日要繳的營業稅。false＝照舊下個月付
   final bool payableThisMonth;
@@ -1076,8 +1076,8 @@ class ExpenseItem {
   /// 匯款日（ops 0263）：1–31 才算，其他當沒填
   static int? payableDayOf(Object? v) => v is num && v >= 1 && v <= 31 ? v.toInt() : null;
   static const categoryLabels = {'rent': '租金', 'payroll': '人事', 'misc': '雜項'};
-  /// 「列入待匯款」的選項（ops 0262）：null＝不列入
-  static const payableKindLabels = {'rent': '列入租金', 'misc': '列入雜項'};
+  /// 「列入待匯款」的選項（ops 0262；列入薪資 ops 0381，老闆 2026-12-27）：null＝不列入
+  static const payableKindLabels = {'rent': '列入租金', 'salary': '列入薪資', 'misc': '列入雜項'};
   static String? payableKindOf(Object? v) => payableKindLabels.containsKey(v) ? v as String : null;
   static const breakevenKindLabels = {
     'normal': '一般',
@@ -1216,11 +1216,11 @@ class RecurringExpenseItem {
   final Map<DateTime, double> amountsFrom;
   final String? accountId; // 會計科目（ops 0142）
   final String? note; // 備註（損益表上看得到）
-  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。
+  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／salary 薪資分頁（ops 0381）／misc 其他分頁（雜項）。
   /// [payableMonths] 是哪幾個月的帳自動列進待匯款（可以中間停一段再接著列）
   final String? payableKind;
   final PayableMonths? payableMonths;
-  /// 列入待匯款時每個月幾號匯（ops 0263）；null＝照待匯款設定的租金日／雜項日
+  /// 列入待匯款時每個月幾號匯（ops 0263）；null＝照待匯款設定的那天
   final int? payableDay;
   /// 哪幾個月有進項發票（ops 0366）：從打勾的那個月起；null＝沒有
   final PayableMonths? invoiceMonths;
@@ -1256,7 +1256,7 @@ class RecurringExpenseItem {
   /// 這個月有沒有進項發票（ops 0366）
   bool invoiceIn(DateTime month) => invoiceMonths?.contains(month) ?? false;
 
-  /// 這個月的帳有沒有列進待匯款（ops 0262）：回租金／雜項，沒列回 null
+  /// 這個月的帳有沒有列進待匯款（ops 0262）：回租金／薪資／雜項，沒列回 null
   String? payableIn(DateTime month) {
     if (payableKind == null || payableMonths == null) return null;
     return payableMonths!.contains(month) ? payableKind : null;
