@@ -132,6 +132,17 @@ void main() {
     expect(plan('有機檸檬', unit: '公斤', category: null), 'ask');
   });
 
+  test('註記裡猜了是哪一樣的（疑似 TEN）：不會當成以前入過的打勾，也不直接建新品；看過一次，下次同樣的寫法就認得', () {
+    final both = [_p('t', 'Tanqueray'), _p('ten', 'Tanqueray Ten')];
+    const doubt = 'Tanqueray（疑似 Ten）';
+    final plain = StockReceiveHistory()..add('Tanqueray', '瓶', 't', qty: 1, rate: 1);
+    expect(plan(doubt, products: both, h: plain), startsWith('ask 像 Tanqueray'));
+    final once = StockReceiveHistory()..add(doubt, '瓶', 'ten', qty: 1, rate: 1);
+    expect(plan('Tanqueray', products: both, h: once), isNot(contains('Ten')), reason: '那次是 Ten，不會把原版也帶成 Ten');
+    expect(plan(doubt, products: both, h: once), 'known Tanqueray Ten 1');
+    expect(plan('柳橙（模糊，疑似血橙）', unit: '顆', products: const []), 'ask');
+  });
+
   test('以前選不入庫存的：記得，點一下就好；後來有入過的照入', () {
     expect(plan('宅配運費', unit: '式'), 'skip');
     final both = StockReceiveHistory()..add('宅配運費', '式', null)..add('宅配運費', '式', 'co', qty: 1, rate: 1);

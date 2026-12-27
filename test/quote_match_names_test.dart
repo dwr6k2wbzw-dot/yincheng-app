@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/purchase_items_math.dart';
 import 'package:yincheng_ops/data/quote_match.dart';
+import 'package:yincheng_ops/data/stock_math.dart';
 import 'package:yincheng_ops/data/stock_receive_history.dart';
 import 'package:yincheng_ops/data/stock_receive_plan.dart';
 
@@ -132,6 +133,24 @@ void main() {
     }
   });
 
+  test('兩個英文字連在一起寫的（ChocolateMint）：不是「Chocolate」裁剩的', () {
+    const tails = ['Mint', 'Cream', 'Berry', 'Nut', 'Fruit', 'Light', 'Zero', 'Gold', 'Rose', 'Latte', 'Tea', 'Milk', 'Juice', 'Cake', 'Smoke', 'Flower', 'Honey', 'Plus',
+      'Macchiato', 'Blossom', 'Truffle', 'Brulee']; // 最後四個沒有列在程式裡
+    for (final n in _names.where(RegExp(r"^[A-Za-z' ]+[A-Za-z]{3}$").hasMatch)) {
+      for (final (i, x) in tails.indexed) {
+        for (final price in [500.0, null]) {
+          for (final head in ['示範糖漿 ', '示範經典風味糖漿 ', '示範經典風味天然糖漿七百毫升 ', '']) {
+            void differ(String a, String b) {
+              if (matchItems(face(a, price), face(b, price)) == ItemMatch.yes) fail('$a｜$b（$price）');
+            }
+            differ('$head$n', '$head$n$x');
+            if (i < tails.length - 4) differ('$head$n'.toUpperCase(), '$head$n$x'.toUpperCase());
+          }
+        }
+      }
+    }
+  });
+
   test('差一點點就是另一樣東西的：同廠商、同單位、同價錢，也不自動併', () {
     for (final (a, b) in const [
       // GPT 驗收真的被併在一起的 14 組（2026-12-27）
@@ -139,6 +158,11 @@ void main() {
       ('Fever-Tree Premium Indian Tonic Water', 'Fever-Tree Premium Indian Tonic Water Light'), ('Jack Daniels Tennessee Whiskey', 'Jack Daniels Tennessee Whiskey Honey'),
       ('Johnnie Walker Black Label 12 Year', 'Johnnie Walker Black Label 12 Year Sherry Finish'), ('Suntory ほろよい もも', 'Suntory ほろよい ぶどう'), ('KIRIN 氷結 レモン', 'KIRIN 氷結 グレープフルーツ'),
       ('Asahi もも', 'Asahi りんご'), ('蜂蜜檸檬', '蜂蜜檸檬酒'), ('桂花烏龍', '桂花烏龍酒'), ('白桃氣泡', '白桃氣泡酒'),
+      // GPT 第二輪（2026-12-27）：英文連在一起寫、小數點開頭
+      ('巧克力糖漿 Chocolate', '巧克力糖漿 ChocolateMint'), ('莫林糖漿 MONIN VANILLA', '莫林糖漿 MONIN VANILLACREAM'), ('莫林經典風味糖漿 MONIN Caramel', '莫林經典風味糖漿 MONIN CaramelMacchiato'),
+      ('莫林經典風味糖漿 MONIN HAZELNUT', '莫林經典風味糖漿 MONIN HAZELNUTLATTE'), ('MONIN 莫林經典風味糖漿 700ML CHOCOLATE', 'MONIN 莫林經典風味糖漿 700ML CHOCOLATEMINT'),
+      ('風味糖漿 Caramel', '風味糖漿 CaramelApple'), ('檸檬汁 .5L', '檸檬汁 5L'), ('可樂 １.８L', '可樂 １８L'),
+      ('沙拉油 .5L', '沙拉油 5L'), ('可樂.5L', '可樂5L'), ('麵粉 .5kg', '麵粉 5kg'), ('砂糖 ．５公斤', '砂糖 5公斤'), ('可樂 12 .5L', '可樂 12.5L'),
       // 一個是酒、一個不是
       ('莫林薄荷 MONIN MINT', '莫林薄荷酒 MONIN MINT'), ('黑醋栗', '黑醋栗酒'), ('葡萄', '葡萄酒'), ('薑汁汽水', '薑汁汽水酒'), ('荔枝 LYCHEE', '荔枝酒 LYCHEE'),
       ('Monin Blue Curacao', 'Monin Blue Curacao Liqueur'), ('Monin Blue Curacao Syrup', 'Monin Blue Curacao'), ('Ginger Beer', 'Ginger Wine'), ('Ginger Beer', 'Ginger Ale'), ("Stone's Ginger", "Stone's Ginger Wine"),
@@ -149,6 +173,9 @@ void main() {
       ('法國莫林經典風味天然果露 玫瑰', '法國莫林經典風味天然果露 玫瑰果'), ('小農直送有機無毒栽培新鮮蕃茄', '小農直送有機無毒栽培新鮮蕃茄汁'), ('台灣契作非基改低溫烘焙咖啡', '台灣契作非基改低溫烘焙咖啡豆'),
       ('MONIN 莫林風味糖漿 700ML GRAPE', 'MONIN 莫林風味糖漿 700ML GRAPEFRUIT'), ('莫林糖漿 MONIN COCO', '莫林糖漿 MONIN COCONUT'), ('莫林糖漿 MONIN COLA', '莫林糖漿 MONIN COLADA'), ('百富門 RESERVE PORT', '百富門 RESERVE PORTER'),
       ('路易十三 LOUIS VII', '路易十三 LOUIS VIII'), ('LOUIS THE VERY OLD COGNAC XII', 'LOUIS THE VERY OLD COGNAC XIII'),
+      // 英文剩一兩個字，後面可能沒有了、也可能還有：只有「ST.」這種一定還有字的才靠中文認
+      ('莫林經典風味天然糖漿七百毫升 GR', '莫林經典風味天然糖漿七百毫升 GREEN MINT'), ('莫林經典風味天然糖漿七百毫升 RED', '莫林經典風味天然糖漿七百毫升 RED BERRY'),
+      ('軒尼詩干邑白蘭地特級珍藏禮盒 XO', '軒尼詩干邑白蘭地特級珍藏禮盒 XO GOLD'),
       // 剩下的太短，看不出是哪一個字裁掉的（CARAMEL、CARDAMOM）
       ('莫林糖漿 MONIN CAR', '莫林糖漿 MONIN CARAMEL'), ('莫林糖漿 MONIN CHOC', '莫林糖漿 MONIN CHOCOLATE'), ('MONIN 莫林風味糖漿700毫升 CAR', 'MONIN 莫林風味糖漿700毫升 CARDAMOM'),
       // 容量、編號、等級
@@ -166,6 +193,11 @@ void main() {
           expect(matchItems(face(x, price), face(y, price)), isNot(ItemMatch.yes), reason: '$x｜$y（$price）');
         }
       }
+      // 記在同一個鍵底下的話，根本不會走到上面的比對
+      expect(quoteKey(a, '瓶'), isNot(quoteKey(b, '瓶')), reason: '報價的鍵 $a｜$b');
+      expect(normalizedStockName(a), isNot(normalizedStockName(b)), reason: '庫存的鍵 $a｜$b');
+      // 入庫頁「以前入過的」一打開就打勾，靠的是這個鍵。論瓶進的，後面的「12入」只是一箱幾瓶
+      expect(StockReceiveHistory.keyOf(a, null), isNot(StockReceiveHistory.keyOf(b, null)), reason: '以前入過的鍵 $a｜$b');
     }
   });
 

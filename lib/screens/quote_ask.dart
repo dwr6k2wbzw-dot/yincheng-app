@@ -252,9 +252,29 @@ class _QuoteAskSheet extends StatefulWidget {
 
 class _QuoteAskSheetState extends State<_QuoteAskSheet> {
   late int _left = widget.items.length;
+  bool _open = false; // 剛滑出來的半秒內不關：連按兩下「選一下」，第二下剛好按到外面
+  late final Timer _opening;
 
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+    _opening = Timer(const Duration(milliseconds: 500), () => setState(() => _open = true));
+  }
+
+  @override
+  void dispose() {
+    _opening.cancel();
+    super.dispose();
+  }
+
+  void _close() {
+    if (_open) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(canPop: _open, child: _sheet(context));
+
+  Widget _sheet(BuildContext context) {
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.86),
@@ -301,13 +321,13 @@ class _QuoteAskSheetState extends State<_QuoteAskSheet> {
             child: _left == 0
                 ? FilledButton(
                     key: const Key('quote-ask-done'),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _close,
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                     child: const Text('完成'),
                   )
                 : OutlinedButton(
                     key: const Key('quote-ask-later'),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _close,
                     style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                     child: Text(_left == widget.items.length ? '晚點再選' : '剩下 $_left 項晚點再選'),
                   ),

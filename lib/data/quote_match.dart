@@ -34,12 +34,18 @@ bool unreadableItem(String name) {
 final _fee = RegExp(r'^(?!.*[免含]\S{0,3}費)[^\d]{0,12}(?:費用?|押金|保證金|折扣|折讓)[\s\dx×*.]*$|^(?:營業|加值型營業|進口)?稅[金額]?$|^(?:shipping|freight|delivery|handling)$|^[a-z ]{0,20}\b(?:fee|charge)s?$', caseSensitive: false);
 bool feeItem(String name) => _fee.hasMatch(name.replaceAll(_bracket, '').trim());
 
-String _half(String s) => String.fromCharCodes(s.runes.map((r) => r == 0x3000 ? 0x20 : r >= 0xff01 && r <= 0xff5e ? r - 0xfee0 : r));
+String halfWidth(String s) => String.fromCharCodes(s.runes.map((r) => r == 0x3000 ? 0x20 : r >= 0xff01 && r <= 0xff5e ? r - 0xfee0 : r));
 
-final _pack = RegExp(r'(\d+)\s*[入人](?!份)(?:\s*/\s*箱?)?');
+final _point = RegExp(r'(^|[^a-z\d.])\.(?=\d)');
+/// 「.5L」就是 0.5L，補上前面的 0 才不會跟 5L 混在一起。「No.5」的點不是小數點（s 是小寫）
+String leadingZero(String s) => s.replaceAllMapped(_point, (m) => '${m[1]}0.');
+final _thousands = RegExp(r'(\d),(?=\d{3}(?!\d))');
+String _plainNumber(String n) => n.contains('.') ? n.replaceFirst(RegExp(r'\.?0+$'), '') : n; // 5.0 就是 5
+
+final _pack = RegExp(r'(\d+)\s*[入人](?!份)(?:\s*[/／]\s*箱?)?');
 /// 廠商自己的記號：(活動)、(報表)、最前面或寫在「12入/箱」前面的 (B)
 final _mark = RegExp(r'^\s*[(\[【]\s*b\s*[)\]】]|[(\[【]\s*b\s*[)\]】](?=\s*\d+\s*[入人])|[(\[【]\s*(?:活動?|報表|現貨)\s*[)\]】]|-\s*活動?$');
-final _volume = RegExp(r'(\d+(?:\.\d+)?|\.\d+)\s*(ml|cl|dl|l)(?![a-z])');
+final _volume = RegExp(r'(\d+(?:\.\d+)?)\s*(ml|cl|dl|l)(?![a-z])');
 const _perMl = {'ml': 1, 'cl': 10, 'dl': 100, 'l': 1000};
 /// 英文以外的字，照順序比：中文、日文、韓文、①。只看漢字的話，「ポッキー」「プリッツ」是兩個空白，會變成同一樣
 final _han = RegExp(r'(?![a-zß-ɏ])[\p{L}\p{M}\p{Nl}\p{No}]', unicode: true);
@@ -64,15 +70,19 @@ final _kinds = {
   }.entries) key: RegExp(value),
 };
 const _little = {'the', 'de', 'la', 'le', 'el', 'of', 'and'};
+/// 名字只印到這裡的，後面一定還有字（ST. GERMAIN）；「XO」「RED」自己就是完整的
+const _opener = {'the', 'de', 'la', 'le', 'el', 'st', 'san', 'dr', 'mr'};
 /// 這幾種少寫最後的「酒」還是同一樣；「葡萄」「葡萄酒」、「薄荷」「薄荷酒」不是
 final _liquor = RegExp(r'(苦艾|香艾|威士忌|伏特加|蘭姆|龍舌蘭|白蘭地|利口|香甜)酒$');
 /// 倫敦琴酒是一種琴酒，不是另一款；年數看前面的數字就好（12年、10 YEARS OLD、10Y）
 final _dryGin = RegExp(r'\b(?:london\s+dry|london|dry)\s+gin\b|\blondon\s+dry\b');
 final _years = RegExp(r'(\d)\s*(?:年份?|(?:years?(?:\s+ol?d?)?|yrs?|y\.?o\.?|y)(?![a-z]))');
 
-/// 自己就是完整的字，不是「GRAPEFRUIT」裁剩的（Monin Grape、Monin Grapefruit 是兩樣東西）。
+/// 自己就是完整的字，不是「GRAPEFRUIT」裁剩的（Monin Grape、Monin Grapefruit 是兩樣東西）；多出來的那一段是這些字的（…MINT），也不自動併。
 /// 五百多個食物、酒的英文兩兩比，前半段剛好是另一個字的都在這裡
 const _whole = {
+  'fruit', 'ade', 'flower', 'grass', 'leaf', 'seed', 'bean', 'root', 'cake', 'bread', 'juice', 'sauce', 'powder', 'oil', 'latte', 'mocha', 'soda', 'tonic', 'light', 'lite', 'zero', 'free', 'plus',
+  'vanilla', 'caramel', 'chocolate', 'cocoa', 'hazelnut', 'coconut', 'banana', 'almond', 'maple', 'cinnamon', 'smoke', 'spice', 'ale', 'stout', 'lager', 'cider', 'spritz',
   'red', 'blue', 'black', 'white', 'gold', 'green', 'pink', 'rose', 'tan', 'grape', 'lemon', 'lime', 'orange', 'apple', 'peach', 'pear', 'plum', 'pine', 'mango', 'melon',
   'cherry', 'berry', 'cran', 'straw', 'elder', 'goose', 'star', 'dragon', 'jack', 'coco', 'cola', 'corn', 'pea', 'nut', 'oat', 'soy', 'beet', 'egg', 'yam', 'jam', 'mint', 'pepper',
   'ginger', 'nectar', 'water', 'honey', 'sugar', 'butter', 'milk', 'cream', 'cheese', 'coffee', 'tea', 'pie', 'dry', 'sweet', 'sour', 'bitter', 'bitters', 'malt', 'rye', 'oak', 'wood',
@@ -84,11 +94,12 @@ final _roman = RegExp(r'^[ivx]+$');
 const _telling = '紅白黑藍綠金銀黃粉紫橙棕灰青褐雙單大中小新老陳特頂初高低全上下前後左右內外一二三四五六七八九十百千萬半有無生熟動植'
     '甜苦酸辣鹹淡乾濕冷熱冰溫軟硬濃薄粗細桃梨莓梅橘柑柚檸檬萊姆蕉蔗草椰莉薑蒜蔥茶咖可巧榛杏栗瓜芒鳳荔葡蘋櫻越焦蜜奶豆麥米粉果花葉根玫桂蘭菊艾香肉月骨腿胸排翅皮牛豬雞鴨羊魚蝦蟹貝男女公母';
 
-/// 名字拿掉包裝寫法（12入/箱）和活動、報表這類記號；整箱算的（箱、件、盒…）一箱幾瓶照留
-String cleanItemName(String name, {String? unit}) {
+/// 名字拿掉包裝寫法（12入/箱）和活動、報表這類記號；整箱算的（箱、件、盒…）一箱幾瓶照留。
+/// keepPack：沒寫單位的也照留（手套 100入、200入）
+String cleanItemName(String name, {String? unit, bool keepPack = false}) {
   final tidy = tidyItemName(name);
   var s = tidy.replaceAll(RegExp(_mark.pattern, caseSensitive: false), ' ');
-  if (const {'瓶', '罐', '支', ''}.contains(plainUnit(unit ?? ''))) s = s.replaceAll(RegExp(r'\d+\s*[入人](?:\s*[/／]\s*箱?)?'), ' ');
+  if (!keepPack && const {'瓶', '罐', '支', ''}.contains(plainUnit(unit ?? ''))) s = s.replaceAll(_pack, ' ');
   s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
   return s.isEmpty ? tidy : s;
 }
@@ -98,7 +109,7 @@ const _lookalikes = ['琴零寧', '獅獨', '伯怕', '醇純銑', '干于', '�
 
 /// 同一樣東西有好幾種寫法時，名字挑乾淨的：讀錯字的最不要，再來是帶「12入/箱」「(活動)」、後面被裁掉的
 int nameNoise(String name) {
-  final s = _half(name).toLowerCase();
+  final s = halfWidth(name).toLowerCase();
   final wrong = _lookalikes.expand((g) => g.split('').skip(1)).where(s.contains).length;
   return wrong * 4 + (_pack.hasMatch(s) ? 1 : 0) + (_mark.hasMatch(s) ? 1 : 0) + (ItemFace._isCut(name) ? 1 : 0);
 }
@@ -106,15 +117,23 @@ int nameNoise(String name) {
 /// 讀單的 AI 註記裡這些只是在說看不清楚；還寫了別的（「疑似 TEN」「像是10號」），就是它自己也沒把握是哪一樣
 final _justBlur = RegExp(r'看不清楚?|看不到|看不出來?|無法辨識|無法判讀|難以?辨識?|字跡|潦草|模糊|疑似|像是|不太?確定|無法確定|手寫|截斷|[被有]?(?:遮住|裁掉)|品名|品項|文字|部分|[\s,，、。?？.…]');
 
+/// 註記裡猜了是哪一樣（疑似 TEN）：不能當成就是前面寫的那個
+bool guessedItem(String name) => _bracket.allMatches(name).any((m) => _doubt.hasMatch(m[1]!) && m[1]!.replaceAll(_justBlur, '').isNotEmpty);
+
 /// 一個品名拆好的樣子，比對時重複用。price 沒有就填 null（庫存品項）。
 /// slip：老闆改過的名字，原本單子上的樣子；他沒寫英文的，英文照單子上的比（改短成「高登琴酒」，也不會跟「高登琴酒 GORDON PINK」變同一樣）
 class ItemFace {
   ItemFace(String name, {String? unit, String? vendor, this.price, ItemFace? slip})
       : unit = _unitOf(unit),
         vendor = (vendor ?? '').trim(),
-        guessed = _bracket.allMatches(name).any((m) => _doubt.hasMatch(m[1]!) && m[1]!.replaceAll(_justBlur, '').isNotEmpty) {
-    var s = _half(tidyItemName(name)).toLowerCase()
-        .replaceAllMapped(RegExp('[${_accents.keys.join()}]'), (m) => _accents[m[0]]!).replaceAll(RegExp('[\u0300-\u036f]'), '').replaceAll('whiskey', 'whisky');
+        guessed = guessedItem(name) {
+    final raw = halfWidth(tidyItemName(name));
+    var s = leadingZero(_lower(raw)).replaceAllMapped(_thousands, (m) => m[1]!).replaceAll('whiskey', 'whisky');
+    heads = {
+      for (final m in _joined.allMatches(raw.replaceAll(RegExp("['’.]"), '')))
+        for (var i = 1; i < m[0]!.length; i++)
+          if (_isUpper(m[0]![i]) && !_isUpper(m[0]![i - 1])) _lower(m[0]!.substring(0, i)),
+    };
     final cut = _isCut(name) && !_finished.hasMatch(s);
     cutWord = cut && _endsWord.hasMatch(s);
     cutHan = cut && _endsHan.hasMatch(s);
@@ -128,7 +147,7 @@ class ItemFace {
     s = s.replaceAll(_dryGin, ' gin ').replaceAllMapped(_years, (m) => '${m[1]} ');
     han = _han.allMatches(s).map((m) => m[0]).join().replaceFirstMapped(_liquor, (m) => m[1]!);
     final n = _number.allMatches(s);
-    numbers = n.map((m) => m[2]).join('|');
+    numbers = n.map((m) => _plainNumber(m[2]!)).join('|');
     codes = [for (final m in n) m[1] ?? ''];
     final w = [for (final m in _word.allMatches(s.replaceAll(RegExp(r"['’.]|\b[a-z](?=\d)"), ''))) m[0]!];
     words = w.isEmpty ? slip?.words ?? w : w;
@@ -144,9 +163,14 @@ class ItemFace {
   late final bool open;
   late final String han, numbers;
   late final List<String> words, codes;
+  /// 英文兩個字連在一起寫的（ChocolateMint），前面那個字：是完整的字，不是裁剩的
+  late final Set<String> heads;
   int? size, pack; // 容量，百分之一毫升（118.3ml 和 118ml 不一樣）
 
-  static String _unitOf(String? unit) => plainUnit(_half(unit ?? '')).toLowerCase();
+  static final _joined = RegExp(r'\p{L}+', unicode: true), _accent = RegExp('[${_accents.keys.join()}]'), _marksOnly = RegExp('[\u0300-\u036f]');
+  static String _lower(String s) => s.toLowerCase().replaceAllMapped(_accent, (m) => _accents[m[0]]!).replaceAll(_marksOnly, '');
+  static bool _isUpper(String c) => c != c.toLowerCase();
+  static String _unitOf(String? unit) => plainUnit(halfWidth(unit ?? '')).toLowerCase();
   static bool _isCut(String s) => s.trim().runes.fold(0, (n, r) => n + (r > 0xff ? 2 : 1)) >= 28 || _tail.hasMatch(s.trim());
 }
 
@@ -195,7 +219,7 @@ ItemMatch _compare(ItemFace a, ItemFace b, bool sameSlip, {required bool blank})
   final pa = a.price, pb = b.price, known = pa != null && pb != null;
   final gap = known ? (pa - pb).abs() / (pa > pb ? pa : pb) : 0.0;
   final samePrice = known && gap < 0.0001;
-  final letters = a.words.join().length < b.words.join().length ? a.words.join().length : b.words.join().length;
+  final few = a.words.join().length < b.words.join().length ? a.words : b.words, letters = few.join().length;
 
   if (x == y) {
     final sure = switch (w) {
@@ -203,7 +227,7 @@ ItemMatch _compare(ItemFace a, ItemFace b, bool sameSlip, {required bool blank})
       _Words.cut => samePrice && (x.length >= 3 || a.cutWord || b.cutWord) || !known && x.length >= 5,
       _Words.tail => (samePrice || !known) && x.length >= 5,
       _Words.typo => samePrice,
-      _Words.more => samePrice && x.length >= 5 && letters <= 3, // 「聖杰曼接骨木花利口酒 ST.」：英文幾乎沒印到，看中文
+      _Words.more => samePrice && x.length >= 5 && few.length == 1 && _opener.contains(few.single), // 「聖杰曼接骨木花利口酒 ST.」：英文幾乎沒印到，看中文
       _ => false,
     };
     return sure ? ItemMatch.yes : ItemMatch.ask;
@@ -293,11 +317,20 @@ _Words _compareWords(ItemFace a, ItemFace b) {
       i++;
       j++;
     } else if (i == x.length - 1 && q.startsWith(p) || j == y.length - 1 && p.startsWith(q)) {
-      final (short, long, side) = p.length < q.length ? (p, q, a) : (q, p, b);
-      final whole = short.length < 3 || _whole.contains(short) || _roman.hasMatch(short);
-      if (whole && !side.cutWord) return _Words.no;
-      // 至少要剩四個字母、一半以上，才看得出是同一個字：CAR 可能是 CARAMEL，也可能是 CARDAMOM
-      slip(whole ? _Words.more : short.length >= 4 && short.length * 2 >= long.length ? _Words.cut : _Words.unsure);
+      final (short, long, side, other) = p.length < q.length ? (p, q, a, b) : (q, p, b, a);
+      final rest = long.substring(short.length);
+      if (rest.length == 1 && long.length >= 8) {
+        slip(_Words.typo);
+      } else if (rest == 's') {
+        slip(_Words.unsure); // ROSE、ROSES
+      } else {
+        final whole = short.length < 3 || _whole.contains(short) || other.heads.contains(short) || _roman.hasMatch(short);
+        if (whole && !side.cutWord) return _Words.no;
+        // 要看得出真的是被裁掉的：寫到欄位最後，或中文夠長、對得上；多出來的不是另一個字（…MINT）；
+        // 而且至少剩四個字母、一半以上：CAR 可能是 CARAMEL，也可能是 CARDAMOM
+        final cut = (side.cutWord || side.han.length >= 6) && !_whole.contains(rest) && short.length >= 4 && short.length * 2 >= long.length;
+        slip(whole ? _Words.more : cut ? _Words.cut : _Words.unsure);
+      }
       i++;
       j++;
     } else if ((p.length > q.length ? p : q).length >= 8 && _oneOff(p, q)) {

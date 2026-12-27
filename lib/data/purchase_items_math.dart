@@ -47,7 +47,7 @@ List<PurchaseItem> withoutDiffLine(List<PurchaseItem> items) => [for (final it i
 final _marks = RegExp(r'[\s\-_.·・()（）/]+'), _digit = RegExp(r'\d');
 /// 兩個數字中間的符號要留著：拿掉的話「沙拉油 1.8L」跟「沙拉油 18L」是同一個鍵，會混成一項
 String _norm(String name, {bool numbers = true}) {
-  final s = name.toLowerCase();
+  final s = numbers ? leadingZero(halfWidth(name).toLowerCase()) : name.toLowerCase();
   return s.replaceAllMapped(_marks, (m) {
     final between = numbers && m.start > 0 && m.end < s.length && _digit.hasMatch(s[m.start - 1]) && _digit.hasMatch(s[m.end]);
     return !between ? '' : m[0]!.contains('.') ? '.' : '-';

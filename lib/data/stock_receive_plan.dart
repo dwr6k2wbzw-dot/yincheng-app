@@ -97,7 +97,7 @@ ReceivePlan planReceive(StockReceiveLine line, List<Product> products, StockRece
     for (final p in fits) if (prior.contains(p.id) || (!other(p) && (p.id == hintProductId || maybeSame(mine, _faceOf(p))))) p,
   }.toList();
   final draft = newStockProduct(line, category);
-  if (candidates.isNotEmpty || prior.isNotEmpty || line.qty <= 0 ||
+  if (candidates.isNotEmpty || prior.isNotEmpty || mine.guessed || line.qty <= 0 ||
       draft.name.isEmpty || draft.category.isEmpty || draft.unit.isEmpty || _bulk.contains(draft.unit)) {
     return ReceivePlan(ReceiveFill.ask, candidates: candidates);
   }

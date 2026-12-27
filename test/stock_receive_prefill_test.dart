@@ -302,6 +302,19 @@ void main() {
     expect(find.text('新品・加到「餐食」 5\u00a0顆\n品名用「葡萄柚」'), findsOneWidget);
   });
 
+  testWidgets('AI 自己也沒把握是哪一樣的（疑似 …）：不打勾、不直接當新品，點開看一下', (tester) async {
+    final repo = DemoRepository();
+    await _before(repo);
+    final id = await _buy(repo, [_item("Hendrick's Gin（疑似 Orbium）", 1), _item('柳橙（模糊，疑似血橙）', 5, '顆'), _item(_apricot, 1)], category: 'yc_food');
+    await _open(tester, repo, id, category: 'yc_food');
+    expect(find.text('有相似品項，請確認'), findsOneWidget);
+    expect(find.text('品名不確定，點開看一下'), findsOneWidget);
+    expect(find.text('打勾後就能存'), findsOneWidget);
+    await _tap(tester, 'stock-receive-line-$id#1');
+    await _tap(tester, 'stock-receive-line-ok');
+    expect(find.text('新品・加到「餐食」 5\u00a0顆\n品名用「柳橙」'), findsOneWidget);
+  });
+
   testWidgets('讀不到以前的紀錄：照樣能入庫，只是不會先打勾', (tester) async {
     final repo = _NoHistory();
     final id = await _buy(repo, [_item("Hendrick's Gin", 2)]);

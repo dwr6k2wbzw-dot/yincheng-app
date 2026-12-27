@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
-import '../data/quote_match.dart' show plainUnit, unreadableItem;
+import '../data/quote_match.dart' show guessedItem, plainUnit, unreadableItem;
 import '../data/repository.dart' show friendlyError;
 import '../data/stock_math.dart';
 import '../data/stock_receive_history.dart';
@@ -517,6 +517,8 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
                   ? '品名看不清楚，點開打品名'
                   : _history.matches(l).isNotEmpty
                       ? '以前入的品項停用了，請重新選'
+                      : guessedItem(l.name)
+                      ? '品名不確定，點開看一下'
                       : _category == null
                           ? '選擇類別，新增品項'
                           : plainUnit(l.unit ?? '').isEmpty

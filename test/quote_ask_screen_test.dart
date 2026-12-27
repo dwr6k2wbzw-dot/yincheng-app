@@ -106,6 +106,22 @@ void main() {
     expect(q.firstWhere((x) => x.name == _myrtle).keys, contains(quoteKey(_typo, '瓶')));
   });
 
+  testWidgets('連按兩下「選一下」：第二下按到外面變暗的地方，不會打開又馬上關掉（GPT 第二輪 PQ27-R2-04）', (tester) async {
+    final (repo, m) = await _login(tester);
+    await _pump(tester, repo, m, _card(m));
+    final at = tester.getCenter(find.byKey(const Key('quote-pending')));
+    await tester.tapAt(at);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quote-ask-later')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tapAt(at); // 過一下再點外面，照樣可以關
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quote-ask-later')), findsNothing);
+  });
+
   testWidgets('順手改品名：改好就加入，用改過的名字；空著按會說要填（GPT 驗收 PQ27-14）', (tester) async {
     final (repo, m) = await _login(tester);
     await _pump(tester, repo, m, _card(m));
