@@ -161,6 +161,27 @@ void registerExpenseSalaryBrowserTests() => group('其他支出「列入薪資�
         await close(tester);
       });
 
+      testWidgets('這個月就要付的：表單寫在待匯款哪一頁看得到，跟真的列在哪一頁一樣（GPT 驗收 2026-12-28）', (tester) async {
+        await start(tester);
+        final prev = DateTime(last.year, last.month - 1);
+        await tester.runAsync(() => repo.saveExpenseItem(
+            _store, last,
+            ExpenseItem(id: '', name: '活動支援', category: 'payroll', amount: 6000,
+                payableKind: 'salary', payableDay: 15, payableThisMonth: true),
+            isNew: true, withPayable: true, withPayableDay: true));
+        final shown = (await tester.runAsync(() => repo.payablesMonth(_store, prev)))!.singleWhere((i) => i.name == '活動支援');
+        expect(shown.dueDate, DateTime(last.year, last.month, 15));
+        await _show(tester, repo, (m) => _expenses(m, last));
+        await _tap(tester, find.text('活動支援').first);
+        final page = '${prev.month} 月的帳，${last.month} 月付';
+        expect(find.textContaining('「$page」'), findsOneWidget, reason: '跟待匯款那一頁上面寫的一樣');
+        expect(find.textContaining('列進 ${last.month} 月的帳'), findsNothing);
+        // 改回照待匯款設定：下個月付，列在這個月的帳
+        await _tap(tester, find.byTooltip('改回照待匯款設定'));
+        expect(find.textContaining('列進 ${last.month} 月的帳（${now.month} 月付）'), findsOneWidget);
+        await close(tester);
+      });
+
       testWidgets('每月固定的改成列入薪資：從正在看的月份起，每月幾號先照薪資那天', (tester) async {
         await start(tester);
         await tester.runAsync(() => repo.saveRecurringExpenseItem(

@@ -2036,7 +2036,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   Widget _payableField(DateTime month, String? value,
       {required bool recurring, bool payThisMonth = false, String? was, DateTime? resumes, required ValueChanged<String?> onChanged}) {
     final m = month.month;
-    final pay = DateTime(month.year, month.month + (payThisMonth ? 0 : 1)).month;
+    final pay = DateTime(month.year, month.month + 1).month;
     final r = resumes == null ? '' : '${resumes.year != month.year ? '${resumes.year} 年 ' : ''}${resumes.month} 月';
     final help = value == _payableStopLater
         ? '從 $m 月的帳起都不列（$r起那段也拿掉），之前的月份照舊'
@@ -2048,7 +2048,10 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
                     : '待匯款只提醒付款，不會多算一筆損益')
         : recurring
             ? '從 $m 月的帳起每個月自動列（$pay 月起付）；改金額待匯款跟著變'
-            : '列進 $m 月的帳（$pay 月付）；改金額、刪除，待匯款跟著變';
+            : payThisMonth
+                // 待匯款一頁是「某個月的帳，下個月付」：這個月就要付的排在上個月那一頁（ops 0364；GPT 驗收 2026-12-28）
+                ? '$m 月就要付，排在待匯款「${DateTime(month.year, month.month - 1).month} 月的帳，$m 月付」那一頁；損益照舊算 $m 月'
+                : '列進 $m 月的帳（$pay 月付）；改金額、刪除，待匯款跟著變';
     return DropdownButtonFormField<String?>(
       key: ValueKey('payable-$value'),
       value: value,
