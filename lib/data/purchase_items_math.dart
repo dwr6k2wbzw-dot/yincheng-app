@@ -196,7 +196,7 @@ class _Reading {
   late final DateTime first = lines.isEmpty ? DateTime(2000) : lines.map((l) => l.$2.at ?? l.$2.date).reduce((a, b) => a.isBefore(b) ? a : b);
   late final bool stocked = lines.any((l) => l.$2.stocked);
   late final Set<DateTime> slips = {for (final (_, l) in lines) if (l.at != null) l.at!};
-  late final String name = tidyItemName(last.name);
+  late final String name = lines.isEmpty ? joined.first.name : tidyItemName(last.name); // 自己沒有進貨的，用掛過來的寫法
   List<ItemFace> faces = []; // 進貨單上的名字；老闆改過的名字、按過「同一樣」的寫法也拿來認
 }
 
@@ -267,7 +267,7 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
   // 其他的照先後：決定要放的 → 本來就在表上的 → 拿掉的 → 還沒決定的；後面的跟前面某一項是同一樣就併過去
   int rank(_Reading r) => r.edit == null
       ? (askSince == null || r.first.isBefore(askSince) || r.stocked ? 1 : 3)
-      : r.edit!.hidden && r.edit!.sameAs == null ? 2 : 0;
+      : r.edit!.hidden ? 2 : 0;
   waiting.sort((a, b) {
     final c = rank(a).compareTo(rank(b));
     if (c != 0) return c;
@@ -346,7 +346,7 @@ List<ItemQuote> buildQuotes(Iterable<QuoteLine> lines, Iterable<QuoteEdit> edits
       previous: manual ? (round2(ed!.unitPrice!) == lastPrice ? null : lastPrice) : prev,
       manual: manual,
       edited: ed != null && !ed.hidden && (ed.name != null || ed.unit != null || manual || ed.group != null),
-      hidden: ed != null && ed.hidden && ed.sameAs == null,
+      hidden: ed != null && ed.hidden,
       rawName: usual.name,
       rawUnit: unit,
       rawPrice: lastPrice,

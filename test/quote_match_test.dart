@@ -279,6 +279,25 @@ void main() {
       final b = build(odd, p.toSplit(p.key));
       expect(b.map((r) => (r.name, r.group, r.listed, r.keys.length)).toSet(), {('十號琴酒', 'misc', true, 2), (typo, 'drink', true, 1)});
     });
+    test('拆開之後照樣可以拿掉、放回去；拿掉的不會又被別的寫法帶回來（Codex #560）', () {
+      final lines = [line(gin, 1000, 1), line(gin, 1000, 2), line(typo, 1000, 29)];
+      final saved = {for (final e in build(lines).single.toSplit(quoteKey(typo, '瓶'))) e.key: e};
+      ItemQuote alone() => build(lines, saved.values.toList()).firstWhere((r) => r.key == quoteKey(typo, '瓶'));
+      for (final e in alone().toHide()) {
+        saved[e.key] = e;
+      }
+      expect([alone().hidden, alone().listed, alone().keys.length], [true, false, 1]);
+      for (final e in alone().toList()) {
+        saved[e.key] = e;
+      }
+      expect([alone().hidden, alone().listed, alone().keys.length], [false, true, 1]);
+    });
+    test('主要的那一項最近一年沒進、又沒改過名字：很像的新寫法照樣問，不會整張表讀不出來（Codex #560）', () {
+      final main = quoteKey('金巴利 CAMPARI 1L裝', '瓶'), old = quoteKey('金巴利 CAMPARI', '瓶');
+      final rows = build([line('金巴利 CAMPARI', 500, 20), line('金巴利 CAMPARI 12入/箱', 900, 29)],
+          [QuoteEdit(key: main), QuoteEdit(key: old, sameAs: main)]);
+      expect(rows.map((r) => (r.name, r.pending, r.like?.name)).toSet(), {('金巴利 CAMPARI', false, null), ('金巴利 CAMPARI 12入/箱', true, '金巴利 CAMPARI')});
+    });
     test('併過去：這一項的每種寫法都跟著走；之後再讀到類似的也認得', () {
       final lines = [
         line('費拓卡門特級皮斯可 750ML', 750, 1), line('奧拓卡門特級皮斯可 750ML', 750, 28), line('奧拓卡門特級皮斯可 750ML 6入/箱', 750, 29),

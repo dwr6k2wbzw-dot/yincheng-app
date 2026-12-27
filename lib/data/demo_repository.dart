@@ -4767,7 +4767,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       return SlipReading(
         items: const [],
         demoOnly: true,
-        notes: '示範版不會真的讀照片。正式版拍照後會帶入廠商、日期、金額，品項的單價會存進進貨報價；這裡請照單據自己填。',
+        notes: sw('示範版不會真的讀照片。正式版拍照後會帶入廠商、日期、金額，品項的單價會存進進貨報價；這裡請照單據自己填。'),
       );
     }
     // 範例酒吧：假裝讀到一張酒商送貨單（第二行對不到庫存品項、第三行沒把握）
