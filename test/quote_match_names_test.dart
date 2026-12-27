@@ -161,7 +161,10 @@ void main() {
       // GPT 第二輪（2026-12-27）：英文連在一起寫、小數點開頭
       ('巧克力糖漿 Chocolate', '巧克力糖漿 ChocolateMint'), ('莫林糖漿 MONIN VANILLA', '莫林糖漿 MONIN VANILLACREAM'), ('莫林經典風味糖漿 MONIN Caramel', '莫林經典風味糖漿 MONIN CaramelMacchiato'),
       ('莫林經典風味糖漿 MONIN HAZELNUT', '莫林經典風味糖漿 MONIN HAZELNUTLATTE'), ('MONIN 莫林經典風味糖漿 700ML CHOCOLATE', 'MONIN 莫林經典風味糖漿 700ML CHOCOLATEMINT'),
-      ('風味糖漿 Caramel', '風味糖漿 CaramelApple'), ('檸檬汁 .5L', '檸檬汁 5L'), ('可樂 １.８L', '可樂 １８L'),
+      ('特調糖漿 Chocolate', '特調糖漿 ChocolateMint'), ('風味糖漿 Caramel', '風味糖漿 CaramelApple'), ('檸檬汁 .5L', '檸檬汁 5L'), ('冷泡茶 .5L', '冷泡茶 5L'), ('可樂 １.８L', '可樂 １８L'),
+      ('Heineken', 'Heineken 0.0'), ('Asahi Super Dry', 'Asahi Super Dry Zero'), ('梅乃宿 あらごしみかん', '梅乃宿 あらごしりんご'), ('참이슬 자몽', '참이슬 자두'), ('森永いちごミルク', '森永いちごミルクティー'),
+      ('獺祭 純米大吟釀 23', '獺祭 純米大吟釀 39'), ('金萱烏龍無糖', '金萱烏龍微糖'), ('山崎 12年', '山崎 18年'), ('Barolo 2018', 'Barolo 2019'), ('梅酒 1.5L', '梅酒 15L'), ('葡萄果醋', '葡萄果醋酒'),
+      ('Giffard Blue Curacao Syrup', 'Giffard Blue Curacao Liqueur'), ('Rémy Martin XO', 'Rémy Martin XO Club'), ('金桔原汁', '金桔原汁濃縮'), ('茉莉氣泡茶 5%', '茉莉氣泡茶 0.5%'), ('Kahlua Original', 'Kahlua Salted Caramel'),
       ('沙拉油 .5L', '沙拉油 5L'), ('可樂.5L', '可樂5L'), ('麵粉 .5kg', '麵粉 5kg'), ('砂糖 ．５公斤', '砂糖 5公斤'), ('可樂 12 .5L', '可樂 12.5L'),
       // 一個是酒、一個不是
       ('莫林薄荷 MONIN MINT', '莫林薄荷酒 MONIN MINT'), ('黑醋栗', '黑醋栗酒'), ('葡萄', '葡萄酒'), ('薑汁汽水', '薑汁汽水酒'), ('荔枝 LYCHEE', '荔枝酒 LYCHEE'),
@@ -198,6 +201,21 @@ void main() {
       expect(normalizedStockName(a), isNot(normalizedStockName(b)), reason: '庫存的鍵 $a｜$b');
       // 入庫頁「以前入過的」一打開就打勾，靠的是這個鍵。論瓶進的，後面的「12入」只是一箱幾瓶
       expect(StockReceiveHistory.keyOf(a, null), isNot(StockReceiveHistory.keyOf(b, null)), reason: '以前入過的鍵 $a｜$b');
+    }
+  });
+
+  test('同一樣貨換個寫法（GPT 第二輪的 10 組）：認得回來，不會多問', () {
+    for (final (a, b) in const [
+      ('Aperol 700ml', 'APEROL700ML'), ('Perrier', 'Perrier 24入/箱'), ('Cointreau', 'Cointreau（活動）'), ('季之美琴酒', '季之美零酒'), ('Glenlivet 12年', 'Glenlivet 12 YEARS OLD'), ('Grey Goose', '(B) Grey Goose'),
+      ('綠色苦艾', '綠色苦艾酒'), ('Beefeater Gin', 'Beefeater London Dry Gin'), ('Disaronno', 'Disaronno（報表）'), ('Chambord 70cl', 'Chambord 700ml'),
+      // 小數點開頭、千分位、全形
+      ('檸檬汁 .5L', '檸檬汁 0.5L'), ('檸檬汁 .5L', '檸檬汁 500ml'), ('沙拉油 1,800ml', '沙拉油 1.8L'), ('麵粉 5.0kg', '麵粉 5kg'), ('麵粉 .5kg', '麵粉 0.5kg'), ('香氛 No.5', '香氛 NO5'), ('可樂 １.８Ｌ', '可樂 1.8L'),
+      // 英文大小寫、連在一起寫的還是同一個
+      ('DeKuyper Triple Sec', 'DE KUYPER TRIPLE SEC'), ('特調糖漿 ChocolateMint', '特調糖漿 CHOCOLATE MINT'),
+    ]) {
+      for (final (x, y) in [(a, b), (b, a)]) {
+        expect(matchItems(face(x, 500), face(y, 500)), ItemMatch.yes, reason: '$x｜$y');
+      }
     }
   });
 
