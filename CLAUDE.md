@@ -239,6 +239,10 @@
   - 入庫頁每一行先帶什麼在 `planReceive`（`lib/data/stock_receive_plan.dart`，純函式）；打開時就打好的勾不算改過（`_touched`），自己拿掉勾的「都打勾」不會又勾回來（`_off`）。運費這類費用（`feeItem`）先帶「不入庫存」，也不進報價。以前怎麼決定的由資料庫 `purchase_stock_history` 給（正職看不到以前的進貨，不要改回直接讀表）。
   - 按完按鈕會收起來、清單會往上移的地方，按完半秒內不收點按（`_resting`、`_wait`）：連按兩下的第二下會按到別項。測試按完要多 `pump` 半秒。
   - 測試 `quote_match_test`、`stock_receive_plan_test`、`stock_receive_history_test`、`purchase_items_test`，畫面 `quote_ask_screen_test`、`stock_receive_prefill_test`。
+- 配合 ops 0382（2026-12-28，細節在 ops `docs/handover/功能紀錄.md`「資安第二輪」）：
+  - 點單加起來就是營收，歷史跟每日營收同一套：看不到全部營收的人，資料庫只給還沒結束的、還沒收的、昨天和今天的。**之後新增讀以前點單的畫面、匯出，看不到全部營收的人就不要放**（不然拿到的只有兩天，看起來像全部）：匯出看 `ExportCenterScreen._orders`，示範版看 `DemoRepository._posSeen`。
+  - 外面的 AI 不能邀請人、新增員工、改身分和權限：同意頁的「它不會」App（`AiConsentScreen`）和 `tool/connect` 一起寫。
+  - 測試 `test/demo_perm_reads_test.dart`、`test/two_shops_7_1_saas_screen_test.dart`、`test/ai_connect_screen_test.dart`、`tool/book_check/connect_check.cjs`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

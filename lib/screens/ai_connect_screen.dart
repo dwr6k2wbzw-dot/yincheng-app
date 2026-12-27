@@ -765,7 +765,7 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
                             color: AppColors.primary,
                             fontSize: AppType.small,
                             fontWeight: FontWeight.w600)),
-                    line('照你的話查、新增、修改、刪除店裡的資料（訂位、營收、進貨、班表、薪資、成員…），範圍跟你在 App 裡一樣'),
+                    line('照你的話查、新增、修改、刪除店裡的資料（訂位、營收、進貨、班表、薪資…），範圍跟你在 App 裡一樣'),
                     line('每一次改了什麼都會記下來，老闆可以在 App 一鍵改回'),
                     // ops 0256：讀店家信箱（只讀、只有老闆）
                     line('老闆：讀這家店在「信箱與雲端」連好的 Gmail，也能照你的意思把信和附件存進這家店的文件庫（Gmail 只讀，不會寄信、刪信）'),
@@ -779,6 +779,8 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
                             fontSize: AppType.small,
                             fontWeight: FontWeight.w600)),
                     line('看到店裡資料記的電話、Email、身分證、銀行帳號這些個資'),
+                    // ops 0382：給人權限的事，AI 一律不能代勞（被信件裡的字騙的話，會留下一個一直有效的帳號）
+                    line('邀請人、新增員工、改身分和權限，這些要自己在 App 裡按'),
                     line('打開或關掉這個連接、刪店、新增分店、付款、碰登入密碼和金鑰'),
                   ]),
             ),

@@ -73,6 +73,8 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   }
 
   bool get _rev => _money('revenue');
+  /// 點單加起來就是營收：看得到全部營收的人才能匯出（ops 0382 資料庫也擋，沒開營收的只拿得到昨天和今天的單，會少一大半）
+  bool get _orders => _m.sees('reservations') && (!posStoreOf(context) || _rev);
   bool get _pur => _money('purchases');
   /// 廠商資料、零用金照「進貨與成本」：管進貨的老闆、店長才看得到（資料庫 vendor_contacts、app.petty_access）。
   /// 會計、開了帳務的正職讀零用金會被擋下來，原本整份帳務都匯不出來（GPT 複驗 RP26B）
@@ -318,7 +320,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
       if (_books) ('損益表（一個月一欄）', _booksFile),
       if (_m.isManager) ...[
         if (_m.sees('stock')) (_productsWhat, _productsFile),
-        if (_m.sees('reservations'))
+        if (_orders)
           if (posStoreOf(context))
             ('點單（最近三個月）', () {
               final (a, b) = _lastMonths(3);
@@ -451,7 +453,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
                     row('prod', Icons.inventory_2_outlined, _productsWhat,
                         _pur ? '庫存品項和最近的進貨單價' : '庫存品項和最後一次盤點',
                         onTap: () => _open(ProductImportScreen(membership: _m))),
-                  if (_m.sees('reservations'))
+                  if (_orders)
                     if (posStoreOf(context))
                       row('pos', Icons.receipt_outlined, '點單', '每張單、每一樣、哪樣賣多少；選日期匯出',
                           download: true, onTap: _exportPos)

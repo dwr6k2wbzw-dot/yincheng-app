@@ -116,6 +116,9 @@ void main() {
   testWidgets('同意頁：允許之後，設定頁看得到、可以中斷', (tester) async {
     final repo = await _open(tester, Role.owner, (_) => const AiConsentScreen(authorizationId: 'aid1'));
     expect(find.text('「Claude」想接上你的帳號'), findsOneWidget);
+    // ops 0382：給人權限的事 AI 不能代勞，同意之前就要講清楚（App 外面的 tool/connect 同一句）
+    expect(find.textContaining('邀請人、新增員工、改身分和權限，這些要自己在 App 裡按'), findsOneWidget);
+    expect(find.textContaining('成員…'), findsNothing);
     await tester.tap(find.byKey(const Key('ai-consent-approve')));
     await tester.pumpAndSettle();
     expect(await repo.aiGrants(), hasLength(1));
