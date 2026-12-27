@@ -242,9 +242,9 @@ Uint8List buildLedgerXlsx({
     ], [
       for (final (m, i) in payables)
         [
-          _ym(m), payableKindLabels[i.kind] ?? i.kind, i.name, i.detail, i.amount, _ymd(i.dueDate), i.payee, //
-          if (i.kind == 'salary') null else i.bank,
-          if (i.kind == 'salary') null else i.account,
+          _ym(m), i.kindLabel, i.name, i.detail, i.amount, _ymd(i.dueDate), i.payee, //
+          if (i.isStaffPay) null else i.bank,
+          if (i.isStaffPay) null else i.account,
           if (i.paid || i.autoPaid) '是' else null,
           if (i.paidAt case final d?) _ymd(d) else null,
           i.paidAmount,

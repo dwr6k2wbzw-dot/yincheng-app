@@ -2028,7 +2028,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
             style: const TextStyle(fontSize: AppType.small)),
       );
 
-  /// 新增／修改支出的「列入待匯款」（ops 0262，三家都有、只有老闆看得到這頁）：不列入／列入租金／列入雜項。
+  /// 新增／修改支出的「列入待匯款」（ops 0262，三家都有、只有老闆看得到這頁）：不列入／列入租金／列入薪資（ops 0381）／列入雜項。
   /// 待匯款只提醒付款，不會多算一筆損益；改金額、刪掉支出，待匯款跟著變
   /// 每月固定這個月沒列、之後又有列時，「之後也不列」那個選項（存的時候送 null）
   static const _payableStopLater = 'stop-later';
@@ -2064,12 +2064,12 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
     );
   }
 
-  /// 匯款日（ops 0263，老闆 2026-12-13，掌櫃、隱城；小城外不用）：選了列入租金／雜項才問，
-  /// 存了之後待匯款照這天提醒。沒選＝照待匯款設定的租金日／雜項日；31＝月底（小月也是月底）
+  /// 匯款日（ops 0263，老闆 2026-12-13，掌櫃、隱城；小城外不用）：選了列入哪一種才問，
+  /// 存了之後待匯款照這天提醒。沒選＝照待匯款設定那一種的付款日；31＝月底（小月也是月底）
   Widget _payableDayField(DateTime month, String kind, int? day, PayableSettings? st,
       {required bool recurring, required ValueChanged<int?> onChanged}) {
     final pay = DateTime(month.year, month.month + 1).month;
-    final def = st == null ? null : (kind == 'rent' ? st.rentDay : st.fixedDay);
+    final def = st?.dayOf(kind);
     String label(int v) => v >= 31 ? '月底' : '$v 號';
     return DropdownButtonFormField<int?>(
       key: ValueKey('payable-day-$kind-$day'),
@@ -2092,7 +2092,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   /// 11 月 15 日要繳的營業稅，原本只能排在 12 月）。沒選＝照待匯款設定，下個月那一天
   Widget _payableDateField(DateTime month, String kind, {required int? day, required bool thisMonth, required bool tax,
       required PayableSettings? st, required bool canThisMonth, required void Function(int? day, bool thisMonth) onChanged}) {
-    final def = st == null ? 10 : (kind == 'rent' ? st.rentDay : st.fixedDay);
+    final def = st?.dayOf(kind) ?? 10;
     final at = payableDateOf(month, thisMonth: thisMonth, day: day, fallback: def);
     final first = DateTime(month.year, month.month + (canThisMonth ? 0 : 1));
     return InkWell(
@@ -2122,7 +2122,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   }
 
   /// 匯款日那一欄要不要放（ops 0263，三家都有：老闆「選匯款日的功能小城外也要」）：資料庫有就放；
-  /// 放的話順便讀待匯款設定的租金日／雜項日（讀不到就不寫幾號）
+  /// 放的話順便讀待匯款設定的付款日（讀不到就不寫幾號）
   Future<(bool, PayableSettings?)> _payableDaySetup(Repository repo) async {
     final shown = repo.payableKindReady && repo.payableDayReady;
     if (!shown) return (false, null);

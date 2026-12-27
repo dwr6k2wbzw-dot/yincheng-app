@@ -82,6 +82,8 @@ void main() {
       accounts: const [PlAccount(id: 'a1', name: '修繕', category: 'misc')],
       payables: [
         (DateTime(2026, 11), PayableItem(key: 's', kind: 'salary', name: '小安', amount: 32000, dueDate: DateTime(2026, 12, 5), bank: '不要出現', account: '不要出現')),
+        // 其他支出「列入薪資」的（ops 0381）：不是員工，種類寫得出來、收款帳號照填的
+        (DateTime(2026, 11), PayableItem(key: 'exp:9', kind: 'salary', name: '活動支援', detail: '其他支出・11 月', amount: 6000, dueDate: DateTime(2026, 12, 5), payee: '小林', bank: '玉山 808', account: '000222')),
         (
           DateTime(2026, 11),
           PayableItem(key: 'v', kind: 'vendor', name: '示範酒商', amount: 8000, dueDate: DateTime(2026, 12, 10), bank: '示範銀行', account: '000111', paid: true, paidAt: DateTime(2026, 12, 9), paidAmount: 8000)
@@ -99,7 +101,8 @@ void main() {
     ]);
     final b = x['待匯款'];
     expect(row(b, 1, 12), ['2026-11', '員工薪資', '小安', null, '32000', '2026-12-05', null, null, null, null, null, null]);
-    expect(row(b, 2, 12), ['2026-11', '月結廠商', '示範酒商', null, '8000', '2026-12-10', null, '示範銀行', '000111', '是', '2026-12-09', '8000']);
+    expect(row(b, 2, 12), ['2026-11', '薪資（其他支出）', '活動支援', '其他支出・11 月', '6000', '2026-12-05', '小林', '玉山 808', '000222', null, null, null]);
+    expect(row(b, 3, 12), ['2026-11', '月結廠商', '示範酒商', null, '8000', '2026-12-10', null, '示範銀行', '000111', '是', '2026-12-09', '8000']);
     expect(row(x['廠商資料'], 1, 7), ['示範酒商', '月結廠商', '基酒', '0900', '示範銀行', '000111', '月底結']);
     expect(row(x['零用金'], 1, 5), ['2026-11-02', '放進去', '5000', '從收銀機拿', '老闆']);
     final manager = Excel.decodeBytes(buildLedgerXlsx(vendors: const [vendor]));

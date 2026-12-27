@@ -178,7 +178,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     setState(() => _busy.add(it.key));
     try {
       // 列入待匯後仍可能改班。核對完才顯示已匯，取消或核對失敗都不動原本實付紀錄。
-      if (paid && it.kind == 'salary') {
+      if (paid && it.isStaffPay) {
         bool current() => loadId == _loadId && sid == _sid && month == _month && _seesPayroll;
         if (!await confirmSalaryListing(context, widget.membership, month, isCurrent: current, markPaid: it)) return;
         if (!mounted || !current()) return;
@@ -519,17 +519,14 @@ class _PayablesScreenState extends State<PayablesScreen> {
       out.add(_salaryTile());
       out.add(const SizedBox(height: 8));
     }
+    // 一筆員工薪資都沒有：其他支出「列入薪資」的（ops 0381）照樣列，下面這兩句也照樣講
+    final noStaff = _tab == 'salary' && !list.any((i) => i.isStaffPay);
     // 還沒校對完：不是「沒有要匯的」，是還沒列進來（ChatGPT 驗收 ZG-11）
-    final waiting = _tab == 'salary' && list.isEmpty && _confirms != null && !_confirms!.contains('salary');
+    final waiting = noStaff && _confirms != null && !_confirms!.contains('salary');
     final unchecked = _tab == 'vendor' ? _vendorWaiting() : null;
-    if (_tab == 'salary' && list.isEmpty && !_seesPayroll) {
+    if (noStaff && !_seesPayroll) {
       // 帳務開、薪資關：員工薪資和帳號不列（ops 0304，老闆 2026-12-18，GPT CR-AC-43）
-      out.add(Padding(
-        key: const Key('payable-salary-hidden'),
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        child: Text('員工薪資和帳號只有看得到「薪資」的人看得到，要匯薪資請找老闆。',
-            textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.5)),
-      ));
+      out.add(_salaryNote(const Key('payable-salary-hidden'), '員工薪資和帳號只有看得到「薪資」的人看得到，要匯薪資請找老闆。', alone: list.isEmpty));
     } else if (unchecked != null && list.isEmpty) {
       out.add(Padding(
         key: const Key('payable-waiting'),
@@ -538,14 +535,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
             textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.5)),
       ));
     } else if (waiting) {
-      out.add(Padding(
-        key: const Key('payable-waiting'),
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        child: Text(
-            '${_month.month} 月薪資尚未列入。核對好實發金額後，打開上方開關。',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.muted, height: 1.5)),
-      ));
+      out.add(_salaryNote(const Key('payable-waiting'), '${_month.month} 月${list.isEmpty ? '' : '員工'}薪資尚未列入。核對好實發金額後，打開上方開關。',
+          alone: list.isEmpty, warn: true));
     } else if (list.isEmpty) {
       out.add(Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -559,7 +550,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.muted)),
       ));
-    } else {
+    }
+    if (list.isNotEmpty) {
       if (unchecked != null) {
         out.add(Padding(
           key: const Key('payable-unchecked'),
@@ -595,15 +587,15 @@ class _PayablesScreenState extends State<PayablesScreen> {
       }
       String? last;
       for (final it in list) {
-        // 其他：固定支出、手動加的各自一個小標
-        if (_tab == 'other' && it.kind != last && list.any((x) => x.kind != it.kind)) {
+        // 其他：固定支出、手動加的各自一個小標；薪資：員工薪資、其他支出列進來的也是
+        if ((_tab == 'other' || _tab == 'salary') && it.kindLabel != last && list.any((x) => x.kindLabel != it.kindLabel)) {
           out.add(Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 6),
-            child: Text(payableKindLabels[it.kind] ?? '',
+            child: Text(it.kindLabel,
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w600)),
           ));
         }
-        last = it.kind;
+        last = it.kindLabel;
         out.add(_tile(it));
         out.add(const SizedBox(height: 8));
       }
@@ -624,6 +616,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
     return out;
   }
+
+  /// 薪資頁少了員工薪資時的說明：[alone]＝這一頁沒有別的（放中間），不然放在清單上面一小行
+  Widget _salaryNote(Key key, String text, {required bool alone, bool warn = false}) => Padding(
+        key: key,
+        padding: alone ? const EdgeInsets.symmetric(vertical: 24) : const EdgeInsets.fromLTRB(4, 0, 4, 12),
+        child: Text(text,
+            textAlign: alone ? TextAlign.center : TextAlign.start,
+            style: TextStyle(
+                color: warn && !alone ? AppColors.warn : AppColors.muted, fontSize: alone ? null : AppType.small, height: 1.5)),
+      );
 
   Widget _manualNote(Key key) => Container(
         key: key,
@@ -936,7 +938,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
       Expanded(
         child: Text(switch (tab) {
           'vendor' => '月結廠商',
-          'salary' => '員工薪資',
+          'salary' => list.any((i) => i.fromExpense) ? '薪資' : '員工薪資',
           'rent' => '租金',
           _ => '其他',
         },
@@ -1095,7 +1097,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   ),
                 )
               else
-                Text(it.key == 'ins' ? '照勞保局、健保署寄來的繳費單繳' : _noAccountHint(it.manualId != null ? 'manual' : it.kind),
+                Text(it.key == 'ins' ? '照勞保局、健保署寄來的繳費單繳' : _noAccountHint(it.manualId != null ? 'manual' : it.fromExpense ? 'expense' : it.kind),
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),
               if (_links[it.key] case final url?)
@@ -1363,7 +1365,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   /// 填得了帳號的人才給按鈕：廠商資料照「進貨與成本」、員工資料照「員工資料」；只開帳務的人（會計）看得到要匯多少，填要請老闆
   bool _canFill(PayableItem it) => switch (it.kind) {
         'vendor' => _raw.sees('purchases') && _raw.inArea('purchases')!.isManager,
-        'salary' => _raw.sees('staff'),
+        'salary' => it.isStaffPay && _raw.sees('staff'), // 其他支出「列入薪資」的不是員工，帳號用「填收款帳號」
         _ => false,
       };
 

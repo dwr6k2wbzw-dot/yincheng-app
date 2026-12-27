@@ -11,7 +11,7 @@ const payableKindLabels = {
   'salary': '員工薪資',
   'vendor': '月結廠商',
   'rent': '租金',
-  'fixed': '雜項（其他支出）', // ops 0262：帳務「其他支出」勾了列入雜項的
+  'fixed': '雜項（其他支出）', // ops 0262：帳務「其他支出」勾了列入雜項的（列入租金、列入薪資的在那兩頁）
   'manual': '手動加的',
 };
 
@@ -29,7 +29,7 @@ String payableTabOf(String kind) => switch (kind) {
       _ => 'other',
     };
 
-/// 這個分頁的那幾筆（其他：固定支出在前、手動加的在後）
+/// 這個分頁的那幾筆（其他：固定支出在前、手動加的在後；薪資：員工在前、其他支出列進來的在後）
 List<PayableItem> payablesInTab(List<PayableItem> items, String tab) {
   final list = [
     for (final i in items)
@@ -39,7 +39,9 @@ List<PayableItem> payablesInTab(List<PayableItem> items, String tab) {
         if (i.kind == 'manual') i,
   ];
   // 薪資、廠商：金額從高到低（老闆 2026-12-09）；廠商畫面上再照類別分段（vendorPayableGroups）
-  if (tab == 'salary' || tab == 'vendor') list.sort((a, b) => b.amount.compareTo(a.amount));
+  if (tab == 'salary' || tab == 'vendor') {
+    list.sort((a, b) => a.fromExpense == b.fromExpense ? b.amount.compareTo(a.amount) : (a.fromExpense ? 1 : -1));
+  }
   return list;
 }
 
@@ -146,6 +148,16 @@ class PayableItem {
   /// 匯過之後進貨變了、帳務還沒重新核對：核對好才能再勾（資料庫 payable_mark_checked 也擋；ops 0361）
   bool get needsRecheck => paid && (_originalDetail ?? detail).contains('請到帳務重新核對');
 
+  /// 帳務「其他支出明細」列進來的（每月固定 rec:、這個月記的 exp:；ops 0262）
+  bool get fromExpense => key.startsWith('rec:') || key.startsWith('exp:');
+
+  /// 員工薪資，照薪資單來的。其他支出「列入薪資」的（ops 0381）也在薪資那一頁，但它是一筆支出：
+  /// 勾已匯款不用核對薪資、收款帳號在待匯款填、看不到薪資的人也看得到
+  bool get isStaffPay => kind == 'salary' && !fromExpense;
+
+  /// 這一筆是哪一種（分頁裡的小標、匯出）
+  String get kindLabel => kind == 'salary' && fromExpense ? '薪資（其他支出）' : payableKindLabels[kind] ?? kind;
+
   /// 租金、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料；手動加的在那一筆裡改）。
   /// 照代號認，跟資料庫 payable_payee_set 收的一樣：手動加的（man:）、勞健保（ins）資料庫不收，
   /// 原本照樣放「填收款帳號」，按了存不進去（GPT CR-AC-31）
@@ -162,7 +174,7 @@ class PayableItem {
     final parts = [
       if ((payee ?? '').trim().isNotEmpty) payee!.trim(),
       if ((bank ?? '').trim().isNotEmpty)
-        kind == 'salary' ? '銀行代碼 ${bank!.trim()}' : bank!.trim(),
+        isStaffPay ? '銀行代碼 ${bank!.trim()}' : bank!.trim(),
       if ((account ?? '').trim().isNotEmpty) account!.trim(),
     ];
     return parts.isEmpty ? null : parts.join('・');
@@ -226,6 +238,9 @@ class PayableSettings {
         fixedDay: (r['fixed_day'] as num?)?.toInt() ?? 10,
         vendorDay: (r['vendor_day'] as num?)?.toInt() ?? 10,
       );
+
+  /// 其他支出選了列入哪一種（[ExpenseItem.payableKindLabels]），沒有自己選日期就照那一種的付款日
+  int dayOf(String kind) => switch (kind) { 'rent' => rentDay, 'salary' => salaryDay, _ => fixedDay };
 }
 
 /// 營業稅兩個月一期，單數月 15 號前繳（第 5 批 C-22）：單數月記的＝這個月 15 號，雙數月記的＝下個月 15 號
