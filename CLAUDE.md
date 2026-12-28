@@ -243,7 +243,7 @@
   - 點單加起來就是營收，歷史跟每日營收同一套：看不到全部營收的人，資料庫只給還沒結束的、還沒收的、昨天和今天的。**之後新增讀以前點單的畫面、匯出，看不到全部營收的人就不要放**（不然拿到的只有兩天，看起來像全部）：匯出看 `ExportCenterScreen._orders`，示範版看 `DemoRepository._posSeen`。
   - 外面的 AI 不能邀請人、新增員工、改身分和權限：同意頁的「它不會」App（`AiConsentScreen`）和 `tool/connect` 一起寫。
   - 測試 `test/demo_perm_reads_test.dart`、`test/two_shops_7_1_saas_screen_test.dart`、`test/ai_connect_screen_test.dart`、`tool/book_check/connect_check.cjs`。
-- LINE 群組問不問得到營業額、進貨，自己一個開關（老闆 2026-12-28；ops 0383，**只在公版**）：設定 → LINE「群組裡可以問營業額、進貨」（`line-group-money`，`lineGroupMoney`／`saveLineGroupMoney`＝`store_settings.line_group_money`，只有老闆），預設關；原本跟著正職看不看得到營收，現在沒有關係，所以關掉正職的營收、進貨時，`roleDefaultEffects` 會提醒群組不會跟著關。`lineGroupScopeText(money:)` 還沒讀到開關是 null，那時候不能說問不到。說明整份給小燈的字數剛好在上限（看得到商圈的店 8,996／9,000），**改說明要一樣長或更短**，超過的後面會被切掉。測試 `test/line_bind_test.dart`、`test/role_perms_screen_test.dart`。
+- LINE 群組問不問得到營業額、進貨，自己一個開關（老闆 2026-12-28；ops 0383，**只在公版**）：設定 → LINE「群組裡可以問營業額、進貨」（`line-group-money`，`lineGroupMoney`／`saveLineGroupMoney`，`lib/data/line_group_money.dart`＝`store_settings.line_group_money`，只有老闆），預設關；存的時候帶那一列的版本，別台改過就不存（早送出、晚到的「打開」不能蓋掉剛存好的「關閉」），所以同一頁改了同一列的別的設定要叫 `_loadGroupMoney()`；原本跟著正職看不看得到營收，現在沒有關係，所以關掉正職的營收、進貨時，`roleDefaultEffects` 會提醒群組不會跟著關。`lineGroupScopeText(money:)` 還沒讀到開關是 null，那時候不能說問不到。說明整份給小燈的字數剛好在上限（看得到商圈的店 8,996／9,000），**改說明要一樣長或更短**，超過的後面會被切掉。測試 `test/line_bind_test.dart`、`test/role_perms_screen_test.dart`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

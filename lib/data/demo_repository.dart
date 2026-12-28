@@ -1972,14 +1972,16 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     _lineOn[storeId] = on;
   }
-  // ops 0383：新的店預設關
-  final _lineMoney = <String, bool>{};
+  // ops 0383：新的店預設關；版本不對照正式版擋
+  final _lineMoney = <String, LineGroupMoney>{};
+  var _lineMoneySeq = 0;
   @override
-  Future<bool> lineGroupMoney(String storeId) async => _lineMoney[storeId] ?? false;
+  Future<LineGroupMoney> lineGroupMoney(String storeId) async => _lineMoney[storeId] ?? (on: false, version: null);
   @override
-  Future<void> saveLineGroupMoney(String storeId, bool on) async {
+  Future<LineGroupMoney> saveLineGroupMoney(String storeId, bool on, {required String? version}) async {
     _roGuard();
-    _lineMoney[storeId] = on;
+    if (version != _lineMoney[storeId]?.version) throw const StaleWrite('剛剛有人改過設定，這次沒有存');
+    return _lineMoney[storeId] = (on: on, version: '${++_lineMoneySeq}');
   }
   // 0162：示範版——小城外假裝另外勾了新網路訂位、訂位取消
   final _lineEvents = <String, Set<String>>{

@@ -2346,15 +2346,11 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<bool> lineGroupMoney(String storeId) async {
-    final r = await _db.from('store_settings').select('line_group_money').eq('store_id', storeId).maybeSingle();
-    return r?['line_group_money'] == true;
-  }
+  Future<LineGroupMoney> lineGroupMoney(String storeId) => readLineGroupMoney(_db.rest, storeId);
 
   @override
-  Future<void> saveLineGroupMoney(String storeId, bool on) async {
-    await _db.from('store_settings').upsert({'store_id': storeId, 'line_group_money': on}, onConflict: 'store_id');
-  }
+  Future<LineGroupMoney> saveLineGroupMoney(String storeId, bool on, {required String? version}) =>
+      writeLineGroupMoney(_db.rest, storeId, on, version: version);
 
   // 0162：哪些通知發到 LINE 群組（資料庫還沒有 0162 的欄位時當作預設＝只有重要交接）
   @override

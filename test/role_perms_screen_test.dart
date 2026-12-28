@@ -54,12 +54,14 @@ class _Repo extends DemoRepository {
   final reissued = <String>[];
 
   Completer<void>? waitLine;
+  final lineSaves = <bool>[];
 
   @override
-  Future<void> saveLineGroupMoney(String storeId, bool on) async {
+  Future<LineGroupMoney> saveLineGroupMoney(String storeId, bool on, {required String? version}) async {
+    lineSaves.add(on);
     if (waitLine case final gate?) await gate.future;
     if (saveError case final e?) throw e;
-    return super.saveLineGroupMoney(storeId, on);
+    return super.saveLineGroupMoney(storeId, on, version: version);
   }
 
   @override
@@ -519,24 +521,42 @@ void main() {
       expect(sw().value, isFalse);
       expect(scope(), contains('營業額、成本、客人電話、廠商帳號只回答老闆、店長的私訊'));
 
-      // 存好之前不能再按一次
+      // 存好之前再按一次不算
       final gate = repo.waitLine = Completer<void>();
       await _tap(tester, _k('line-group-money'));
+      await _tap(tester, _k('line-group-money'));
       expect(sw().value, isTrue);
-      expect(sw().onChanged, isNull);
+      expect(repo.lineSaves, [true]);
       gate.complete();
       await _settle(tester);
-      expect(sw().onChanged, isNotNull);
+      expect(sw().value, isTrue);
       expect(scope(), contains('庫存、營業額、進貨。'));
-      expect(await tester.runAsync(() => repo.lineGroupMoney('yc')), isTrue);
+      final saved = (await tester.runAsync(() => repo.lineGroupMoney('yc')))!;
+      expect(saved.on, isTrue);
 
       // 存失敗：開關跳回原本的，不會看起來關掉了、其實還開著
+      await tester.pump(const Duration(seconds: 5)); // 上一則提示收掉，下一則才會出來
+      await _settle(tester);
       repo.waitLine = null;
       repo.saveError = Exception('message: 網路斷了,');
       await _tap(tester, _k('line-group-money'));
       expect(sw().value, isTrue);
       expect(find.textContaining('網路斷了'), findsOneWidget);
       repo.saveError = null;
+      await tester.pump(const Duration(seconds: 5));
+      await _settle(tester);
+
+      // 別台剛關掉、又打開過：這台帶的是舊的版本，不存，換成現在的（Codex #565）
+      await tester.runAsync(() async {
+        final off = await repo.saveLineGroupMoney('yc', false, version: saved.version);
+        await repo.saveLineGroupMoney('yc', true, version: off.version);
+      });
+      await _tap(tester, _k('line-group-money'));
+      expect(sw().value, isTrue);
+      expect(find.textContaining('剛剛有人改過設定，這次沒有存，請再按一次'), findsOneWidget);
+      await _tap(tester, _k('line-group-money'));
+      expect(sw().value, isFalse, reason: '再按一次就是照最新的存');
+      expect((await tester.runAsync(() => repo.lineGroupMoney('yc')))!.on, isFalse);
       await tester.pumpWidget(const SizedBox());
 
       // 店長沒有這個開關
