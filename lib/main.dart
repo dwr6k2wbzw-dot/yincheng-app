@@ -1,21 +1,23 @@
 import 'dart:js_interop';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_state.dart';
 import 'config.dart';
 import 'data/demo_repository.dart';
+import 'data/home_icon_settings.dart' show initialMembership;
+import 'data/member_perms.dart';
+import 'data/models.dart' show Membership;
+import 'data/pos.dart' show posFullKey;
 import 'data/repository.dart';
 import 'data/row_cache.dart';
 import 'data/supabase_repository.dart';
+import 'later.dart' as later;
 import 'screens/attendance_screen.dart';
-import 'screens/change_password_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/kiosk_pair_screen.dart' show TabletWatch;
-import 'screens/kiosk_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/app_update.dart';
 import 'services/browser_theme_color.dart';
@@ -26,6 +28,7 @@ import 'services/theme_pref.dart';
 import 'theme.dart';
 import 'widgets/auto_updater.dart';
 import 'widgets/content_width_limit.dart';
+import 'zh_tw.dart';
 
 /// 啟動進度（顯示在網頁的錯誤畫面上，方便診斷）
 @JS('ycStage')
@@ -53,7 +56,7 @@ Future<void> _start() async {
         ),
       );
   try {
-    await initializeDateFormatting('zh_TW');
+    initTaiwanDates();
     _ycStage = '日期格式完成，連線 Supabase 中';
     final Repository repo;
     if (AppConfig.demo) {
@@ -80,7 +83,13 @@ Future<void> _start() async {
     final updated = takeUpdated();
     final state = AppState(repo);
     if (updated != null && updated.tab.isNotEmpty && repo.isSignedIn) state.tabRequest.value = updated.tab;
+    await _loadFirstScreen(repo);
     runApp(YinchengApp(state: state));
+    // 其他畫面等主畫面出來、第一批資料送出去之後再讀（老闆 2026-12-28；lib/later.dart）
+    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+      final store = state.current;
+      later.warmUp(withPos: store != null && state.isPosMode(store.storeId));
+    });
   } catch (e, st) {
     if (ErrorReport.enabled) ErrorReport.capture(e, st, where: '啟動');
     runApp(MaterialApp(
@@ -96,6 +105,27 @@ Future<void> _start() async {
       ),
     ));
   }
+}
+
+/// 一打開不是總覽、也不是登入頁的（早餐店員工先看到點單；看不到營收的人先看到訂位、交接；店裡的平板先看到打卡或點單）：
+/// 先把那一塊載入好，第一個畫面就有東西，不會先轉圈。猜錯、載入不到都沒關係，那一頁自己會再載入
+Future<void> _loadFirstScreen(Repository repo) async {
+  try {
+    final parts = {if (Uri.base.fragment.startsWith('/kiosk') || repo.isPairedKioskAccount) later.deskPart};
+    final stores = repo.isSignedIn ? repo.peekMemberships() ?? const <Membership>[] : const <Membership>[];
+    if (stores.isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      final m = initialMembership(stores, last: prefs.getString('last_store_id'))!;
+      if (AppConfig.selfSignup &&
+          prefs.getString('order_mode_${m.storeId}') == 'pos' &&
+          (!m.isManager || prefs.getBool(posFullKey(m.storeId)) == true)) {
+        parts.add(later.posPart);
+      } else if (!m.sees('revenue')) {
+        parts.add(later.deskPart);
+      }
+    }
+    await Future.wait([for (final p in parts) p.load()]).timeout(const Duration(seconds: 8));
+  } catch (_) {}
 }
 
 class YinchengApp extends StatefulWidget {
@@ -184,12 +214,8 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
                 : ContentWidthLimit(maxWidth: 640, child: child!),
           ),
           locale: const Locale('zh', 'TW'),
-          supportedLocales: const [Locale('zh', 'TW'), Locale('en')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
+          supportedLocales: const [Locale('zh', 'TW')],
+          localizationsDelegates: taiwanLocalizations,
           // #/kiosk＝打卡機畫面（不用登入，重新整理也留在打卡機）；其他網址（含 #/punch?…）都回主畫面
           // （有 onGenerateInitialRoutes 就不能再給 home，'/' 由 onGenerateRoute 產生）
           onGenerateInitialRoutes: (name) => [_route(name.startsWith('/kiosk') ? '/kiosk' : '/')],
@@ -202,7 +228,7 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
 Route<void>? appRoute(RouteSettings s) => s.name == '/kiosk' || s.name == '/' ? _route(s.name!) : null;
 
 Route<void> _route(String name) => MaterialPageRoute(
-    settings: RouteSettings(name: name), builder: (_) => name == '/kiosk' ? const KioskScreen() : const AuthGate());
+    settings: RouteSettings(name: name), builder: (_) => name == '/kiosk' ? later.kioskScreen() : const AuthGate());
 
 /// 依登入狀態切換：未登入 → 登入頁；已登入 → 主畫面
 class AuthGate extends StatefulWidget {
@@ -252,7 +278,7 @@ class _AuthGateState extends State<AuthGate> {
     if ((_signedIn ?? false) && AppScope.of(context).repo.mustResetPassword) {
       return ContentWidthLimit(
         maxWidth: AppConfig.selfSignup ? saasColumnWidth : 640,
-        child: ChangePasswordScreen(forced: true, recovery: AppScope.of(context).repo.recoveringPassword, onDone: () {
+        child: later.changePasswordScreen(forced: true, recovery: AppScope.of(context).repo.recoveringPassword, onDone: () {
           if (mounted) setState(() {});
         }),
       );

@@ -19,6 +19,66 @@ s = re.sub(r'<div id="boot".*?</div>', "", s, flags=re.S)
 s = s.replace('<body style="background:#0F1115">', "<body>")
 s = re.sub(r"<script id=\"boot-js\">.*?</script>", "", s, flags=re.S)
 
+# 一打開就把一定會用到的檔案一起下載（老闆 2026-12-28「載入速度還有辦法加快嗎」）。
+# 版本號、檔案清單由 tool/release.py 寫進兩個記號（yc-build、yc-early）；沒寫的（本機、功能許願的預覽）照原本的順序載入
+early = r"""<script id="yc-early">
+window.ycBuild = /*yc-build*/'';
+// 正在跑的主程式是哪一版（手機可能先用上一版打開，跟 ycBuild 不一樣；sw.js）
+window.ycRunning = function () {
+  var s = document.querySelector('script[src*="main.dart.js?v="]'), m = s && s.src.match(/[?&]v=([0-9a-f]+)/);
+  return m ? m[1] : '';
+};
+(function () {
+  var list = /*yc-early*/{}, v = window.ycBuild, started = {}, real = window.fetch.bind(window);
+  var full = function (u) { return new URL(u, document.baseURI).href; };
+  var assets = full('assets/');
+  // 字型、圖的網址帶上正在跑的版本：手機照那一版拿（sw.js），剛上新版也不會拿到瀏覽器暫存的舊檔案
+  window.fetch = function (input, init) {
+    if (typeof input !== 'string' || /^(data|blob):/.test(input)) return real(input, init);
+    var u = full(input);
+    if (u.indexOf(assets) === 0 && u.indexOf('?') < 0) {
+      var run = window.ycRunning();
+      if (run) u += '?v=' + run;
+    }
+    var got = started[u];
+    if (!got) return real(u, init);
+    delete started[u];
+    return got.then(function (res) { return res.ok ? res : real(u, init); }, function () { return real(u, init); });
+  };
+  // 其他畫面的程式（main.dart.js_N.part.js，lib/later.dart）也帶上正在跑的版本
+  window.dartDeferredLibraryLoader = function (uri, ok, fail) {
+    var s = document.createElement('script'), run = window.ycRunning();
+    s.src = run ? uri + (uri.indexOf('?') < 0 ? '?' : '&') + 'v=' + run : uri;
+    s.onload = function () { ok(); };
+    s.onerror = function () { fail(new Error('下載失敗')); };
+    document.head.appendChild(s);
+  };
+  if (!v || !list.files) return;
+  function hint(rel, href, as) {
+    var l = document.createElement('link');
+    l.rel = rel; l.href = href;
+    if (as) l.as = as; else l.crossOrigin = 'anonymous';
+    document.head.appendChild(l);
+  }
+  // 畫圖引擎：照 Flutter 載入程式（flutter.js）的規則，Chrome 系列用小一點的那一份
+  var chrome = (navigator.vendor === 'Google Inc.' || navigator.userAgent.indexOf('Edg/') >= 0) &&
+    typeof ImageDecoder !== 'undefined' && typeof Intl.v8BreakIterator !== 'undefined' && typeof Intl.Segmenter !== 'undefined';
+  var engine = 'https://www.gstatic.com/flutter-canvaskit/' + list.engine + '/' + (chrome ? 'chromium/' : '');
+  function start(u) {
+    started[u] = real(u);
+    started[u].catch(function () {});
+  }
+  start(engine + 'canvaskit.wasm');
+  hint('preload', 'main.dart.js?v=' + v, 'script');
+  hint('modulepreload', engine + 'canvaskit.js');
+  if (list.db) hint('preconnect', list.db);
+  list.files.forEach(function (f) { start(full(f + '?v=' + v)); });
+})();
+</script>"""
+s = re.sub(r'<script id="yc-early">.*?</script>', "", s, flags=re.S)
+s = s.replace('<meta charset="UTF-8">', '<meta charset="UTF-8">\n' + early, 1)
+assert 'id="yc-early"' in s
+
 # 載入速度記錄（⋯ → 載入速度）：各階段完成時間＋最慢的檔案
 timing = r"""<script id="yc-timing">
 window.ycMarks = [];
@@ -160,6 +220,19 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // 這次是先用手機裡的上一版打開、新版已經在背景存好（tool/sw.js）：當成有新版，App 沒人操作時自己換（2026-12-09）
   navigator.serviceWorker.addEventListener('message', function (e) {
     if (e.data && e.data.type === 'yc-stale') window.ycBuild = 'stale';
+  });
+  // 第一個畫面出來之後，把這一版整套存進手機（老闆 2026-12-28）：第一次打開時檔案還沒經過 sw.js，不存的話第二次又要全部下載
+  window.addEventListener('flutter-first-frame', function () {
+    setTimeout(function () {
+      navigator.serviceWorker.ready.then(function (reg) {
+        var v = window.ycRunning();
+        if (!v || !reg.active) return;
+        var also = performance.getEntriesByType('resource').map(function (r) { return r.name; }).filter(function (n) {
+          return n.indexOf('https://www.gstatic.com/flutter-canvaskit/') === 0 || n.indexOf('https://fonts.gstatic.com/') === 0;
+        });
+        reg.active.postMessage({ type: 'yc-prefetch', v: v, keep: v, also: also });
+      });
+    }, 1000);
   });
 }
 </script>"""
@@ -512,8 +585,9 @@ window.ycCheckUpdate = async function () {
     return v !== window.ycBuild;
   } catch (e) { return false; }
 };
+// 網址帶著要換成哪一版：手機已經整套存好那一版，就直接打開、不等網路（tool/sw.js 的 page）
 window.ycReload = function () {
-  location.replace(location.pathname + '?u=' + Date.now() + location.hash);
+  location.replace(location.pathname + '?u=' + Date.now() + (window.ycLatest ? '.' + window.ycLatest : '') + location.hash);
 };
 // 重新載入前記下現在的分頁、要換成哪一版（載入後 ycTakeUpdated 讀回來切回那一頁；2026-12-16 起不再提示「已更新到最新版」）
 window.ycMarkUpdated = function (tab) {
@@ -529,7 +603,7 @@ window.ycTakeUpdated = function () {
   } catch (e) { return null; }
 };
 // 打開就換新版（老闆 2026-12-16「為什麼 App 一直更新」）：重新載入前先請 service worker（tool/sw.js 的 yc-prefetch）
-// 把新版的啟動檔和主程式下載存好，載回來就是新版、只換一次（原本載回來還在跑舊的主程式，要再換第二次）。
+// 把新版整套（網頁、程式、字型、圖）下載存好，載回來就是新版、只換一次，而且全部從手機裡讀（2026-12-28）。
 // 沒有 service worker、舊的 service worker 不認得（3 秒內沒回「收到」）就馬上回，照舊重新載入；下載最多等 2 分鐘。
 window.ycPrepareUpdate = function () {
   return new Promise(function (resolve) {
@@ -546,7 +620,7 @@ window.ycPrepareUpdate = function () {
       };
       ackT = setTimeout(function () { end(false); }, 3000);
       allT = setTimeout(function () { end(false); }, 120000);
-      sw.postMessage({ type: 'yc-prefetch', v: v, keep: window.ycBuild || '' }, [ch.port2]);
+      sw.postMessage({ type: 'yc-prefetch', v: v, keep: window.ycRunning() || window.ycBuild || '' }, [ch.port2]);
     } catch (e) { end(false); }
   });
 };

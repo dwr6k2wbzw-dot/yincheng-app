@@ -7,12 +7,12 @@ import '../data/auto_update.dart';
 import '../data/invite_link.dart';
 import '../data/repository.dart';
 import '../data/subscription.dart';
+import '../later.dart' as later;
 import '../widgets/terms_consent.dart' show termsLinkSpans;
 import '../widgets/install_app.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import 'attendance_screen.dart' show pendingPunch;
-import 'kiosk_pair_screen.dart' show KioskPairScreen;
 import '../services/url_clean.dart' show dropInviteParam, dropPairParam;
 import '../services/auth_captcha.dart';
 import '../data/signup_mail.dart';
@@ -90,7 +90,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _openPair({String? prefill, bool auto = false}) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => KioskPairScreen(prefill: prefill, auto: auto)));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.kioskPairScreen(prefill: prefill, auto: auto)));
 
   /// 建立帳號那一頁記成一個「上一頁」：按瀏覽器或手機的返回會回到登入，不會直接離開 App
   /// （試用報告 2026-12-02：在建立帳號頁按返回，整個 App 不見了）

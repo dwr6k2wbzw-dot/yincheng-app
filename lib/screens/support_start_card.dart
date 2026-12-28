@@ -5,10 +5,10 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/assistant.dart';
 import '../data/models.dart';
+import '../later.dart' as later;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/xiao_zhanggui.dart';
-import 'store_doc_ask_screen.dart';
 
 /// 總覽「有問題問小掌櫃」（收費前第 1 批，老闆 2026-12-17：標題列四個圖示沒字，新店找不到小掌櫃）。
 /// 只有公版、只有新店前 7 天（照店的建立時間），而且只出現一天（第 5 批）；按「不用了」或問過就不再出現
@@ -64,7 +64,7 @@ class _SupportStartCardState extends State<SupportStartCard> {
 
   Future<void> _open() async {
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => StoreDocAskScreen(membership: widget.membership, assistant: true, screen: '總覽')));
+        builder: (_) => later.storeDocAskScreen(membership: widget.membership, screen: '總覽')));
     if (mounted) await _hide(); // 問過就知道在哪裡了
   }
 

@@ -7,6 +7,8 @@ main_dir="$1"; out="$2"
 rm -rf "$out"; mkdir -p "$out"
 cp -a "$main_dir"/. "$out"/
 rm -rf "$out/.git"
+# 三份 App（兩家店、公版、示範版）這一版的檔案清單：手機照它整套存進去，打開、換新版都不用等網路（2026-12-28）
+python3 "$(dirname "$0")/../release.py" "$out" "$out/saas" "$out/demo"
 tmp="$(mktemp -d)"
 if git fetch -q --depth 1 origin previews:refs/remotes/origin/previews 2>/dev/null; then
   git archive origin/previews | tar -x -C "$tmp"

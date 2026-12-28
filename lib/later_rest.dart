@@ -1,0 +1,37 @@
+// 晚一點才載入的畫面之一：其他分頁、選單裡的頁面。只給 lib/later.dart 用，不要直接 import。
+export 'screens/account_screen.dart' show AccountScreen;
+export 'screens/add_branch_screen.dart' show AddBranchScreen;
+export 'screens/ai_connect_screen.dart' show AiConsentScreen;
+export 'screens/ai_hub_screen.dart' show AiHubScreen;
+export 'screens/attendance_hub_screen.dart' show AttendanceHubScreen;
+export 'screens/attendance_manage_screen.dart' show AttendanceInboxScreen;
+export 'screens/attendance_settings_screen.dart' show AttendanceSettingsScreen;
+export 'screens/change_password_screen.dart' show ChangePasswordScreen;
+export 'screens/cloud_links_screen.dart' show CloudLinksScreen;
+export 'screens/community_screen.dart' show CommunityScreen;
+export 'screens/cost_categories_screen.dart' show CostCategoriesScreen;
+export 'screens/export_center_screen.dart' show ExportCenterScreen;
+export 'screens/help_screen.dart' show HelpScreen;
+export 'screens/home_icon_screen.dart' show HomeIconScreen;
+export 'screens/ledger_screen.dart' show LedgerScreen;
+export 'screens/no_store_screen.dart' show NoStoreView;
+export 'screens/notifications_screen.dart' show NotificationsScreen;
+export 'screens/open_api_screen.dart' show OpenApiScreen;
+export 'screens/payables_screen.dart' show PayablesScreen;
+export 'screens/payroll_screen.dart' show MyPayslipsScreen;
+export 'screens/pl_settings_screen.dart' show PlSettingsScreen;
+export 'screens/plan_screen.dart' show PlanScreen;
+export 'screens/revenue_lines_screen.dart' show RevenueLinesScreen;
+export 'screens/revenue_screen.dart' show RevenueScreen;
+export 'screens/schedule_screen.dart' show ScheduleScreen;
+export 'screens/settings_screen.dart' show SettingsScreen;
+export 'screens/staff_screen.dart' show StaffScreen;
+export 'screens/start_todo.dart' show StartTodoCard, StartTodoScreen;
+export 'screens/stock_counts_screen.dart' show StockCountsScreen;
+export 'screens/store_doc_ask_screen.dart' show StoreDocAskScreen;
+export 'screens/store_docs_screen.dart' show StoreDocsScreen;
+export 'screens/store_ledger_screen.dart' show StoreLedgerScreen;
+export 'screens/store_line_screen.dart' show StoreLineScreen;
+export 'screens/store_owner_screen.dart' show StoreOwnerScreen;
+// 做 Excel 的套件不小，總覽按了「匯出」才用得到
+export 'services/pl_export.dart' show buildAccountPlXlsx, buildProfitXlsx;

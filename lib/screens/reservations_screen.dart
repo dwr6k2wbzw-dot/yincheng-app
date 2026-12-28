@@ -11,6 +11,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_hours.dart';
+import '../later.dart' as later;
 import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
@@ -3307,7 +3308,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
             if (seen && _unread.isNotEmpty) await _markSeen();
             if (!context.mounted) return;
             await Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => ReservationsScreen(membership: widget.membership, initialDay: day),
+              builder: (_) => later.reservationsScreen(membership: widget.membership, initialDay: day),
             ));
             if (mounted) {
               _loadGen++; // 還在讀的自動重讀作廢

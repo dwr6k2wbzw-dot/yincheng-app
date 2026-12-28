@@ -10,6 +10,7 @@ import '../data/models.dart';
 import '../data/polling.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
+import '../later.dart' as later;
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'change_requests_screen.dart';
@@ -90,7 +91,7 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
 
   Future<void> _open() async {
     final action = await Navigator.of(context).push<String>(MaterialPageRoute(
-      builder: (_) => NotificationsScreen(membership: widget.membership),
+      builder: (_) => later.notificationsScreen(membership: widget.membership),
     ));
     if (action == 'schedule') widget.onOpenSchedule?.call();
     if (action != null && (action == 'owner' || action.startsWith('ledger')) && mounted) AppScope.of(context).tabRequest.value = 'push:$action';
