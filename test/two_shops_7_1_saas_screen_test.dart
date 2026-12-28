@@ -37,6 +37,13 @@ class _Repo extends DemoRepository {
   Future<List<Membership>> myMemberships() async => members ?? await super.myMemberships();
 }
 
+/// 放點單、不放訂位的店
+class _PosRepo extends _Repo {
+  _PosRepo([super.members]);
+  @override
+  Future<String> storeOrderMode(String storeId) async => 'pos';
+}
+
 Future<void> _settle(WidgetTester tester, [int times = 6]) async {
   for (var i = 0; i < times; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
@@ -192,6 +199,19 @@ void main() {
     expect(find.textContaining('進貨明細'), findsNothing);
     expect(find.textContaining('員工名冊'), findsNothing);
     await _close(tester);
+  });
+
+  testWidgets('點單的店：看得到全部營收的人才能匯出點單（ops 0382 資料庫也擋，不然匯出來只有兩天的單）', (tester) async {
+    for (final (perms, shown) in [(const <String, bool>{}, true), (const {'revenue': false, 'accounts': false}, false)]) {
+      final m = _member(Role.manager, perms: perms);
+      await _open(tester, ExportCenterScreen(membership: m), use: _PosRepo([m]));
+      await tester.runAsync(AppScope.of(tester.element(find.byType(ExportCenterScreen))).loadOrderMode);
+      await _settle(tester);
+      expect(find.text('點單'), shown ? findsOneWidget : findsNothing, reason: '$perms');
+      expect(find.text('全部訂位'), findsNothing);
+      expect(find.text('班表'), findsOneWidget, reason: '別的匯出照舊');
+      await _close(tester);
+    }
   });
 
   testWidgets('兼職被打開帳務、營收、進貨：匯出一樣看得到這兩樣（Codex P2）', (tester) async {

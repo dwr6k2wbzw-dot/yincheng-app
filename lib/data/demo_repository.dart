@@ -13025,10 +13025,20 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   final _posVoided = <(String, String)>{}; // 同資料庫 app.pos_void_keys
 
+  /// 這張單讀不讀得到（同資料庫 0382 pos_orders_read）：點單加起來就是營收，跟每日營收同一套——
+  /// 看不到全部營收的人，只看得到還沒結束的、還沒收的、昨天和今天的（下單、收錢、退款任何一個）
+  bool _posSeen(String storeId, PosOrder o) =>
+      _whole || _can('revenue', storeId) || o.isOpen || (o.payStatus == 'unpaid' && o.status != 'cancelled') ||
+      [o.bizDate, o.paidBizDate, o.refundBizDate].any((d) => d != null && !d.isBefore(_recentDay));
+
+  /// 測試用：這張單改成那一天收的（示範版收錢一律記今天）
+  @visibleForTesting
+  void debugPosPaidOn(String orderId, DateTime day) => _posPut(orderId, (o) => _posCopy(o, paidDay: day));
+
   @override
   Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date) async => [
         for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[])
-          if (_day(o.bizDate) == _day(date) || (o.paidBizDate != null && _day(o.paidBizDate!) == _day(date))) o
+          if (_posSeen(storeId, o)) if (_day(o.bizDate) == _day(date) || (o.paidBizDate != null && _day(o.paidBizDate!) == _day(date))) o
       ];
 
   /// 這家店的單（第一次讀到先放範例）；範例裡收過錢的也寫進每日營收，總覽、營收頁才跟「今日點單」對得起來
@@ -13330,7 +13340,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async {
     await _posPullQr(storeId);
     _posPublishCall(storeId);
-    return [...(_posOrdersBy[storeId] ?? const <PosOrder>[])]; // 示範版沒有修改時間：整批給，畫面照樣合併
+    // 示範版沒有修改時間：整批給，畫面照樣合併
+    return [for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) if (_posSeen(storeId, o)) o];
   }
 
   /// 跟資料庫 pos_price_items 同一套：伺服器算錢、檢查下架賣完、必選
@@ -14388,11 +14399,17 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<List<PosOrder>> posOrdersBetween(String storeId, DateTime from, DateTime to) async {
     DateTime d0(DateTime d) => DateTime(d.year, d.month, d.day);
     bool within(DateTime? d) => d != null && !d0(d).isBefore(d0(from)) && !d0(d).isAfter(d0(to));
-    return [for (final o in _posOrdersOf(storeId)) if (within(o.bizDate) || within(o.paidBizDate)) o];
+    return [for (final o in _posOrdersOf(storeId)) if (_posSeen(storeId, o) && (within(o.bizDate) || within(o.paidBizDate))) o];
   }
 
   @override
-  Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async => _posDaySummaryOf(storeId, date);
+  Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async {
+    _deny('revenue', storeId); // 正職沒打開營收：昨天和今天照舊（ops 0382）
+    if (!_whole && !_can('revenue', storeId) && date.isBefore(_recentDay)) {
+      throw Exception('message: 你看得到昨天和今天的收款，更早的請老闆看, code: 42501,');
+    }
+    return _posDaySummaryOf(storeId, date);
+  }
 
   @override
   Future<PosSalesReport> posSalesReport(String storeId, DateTime from, DateTime to) async {

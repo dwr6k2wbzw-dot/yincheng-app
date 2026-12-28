@@ -6,9 +6,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/pos.dart';
 import 'package:yincheng_ops/data/repository.dart';
 
 import 'vendor_tick_helper.dart';
+
+/// 建單那一天可以指定
+class _OrderDays extends DemoRepository {
+  DateTime day = bizToday();
+  @override
+  Future<DateTime> businessDate(String storeId) async => day;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -168,6 +176,65 @@ void main() {
       expect((rev.isNotEmpty, buys.isNotEmpty), (some, some), reason: '$v');
       expect(rev.every((e) => !e.bizDate.isBefore(yesterday)), isTrue);
       expect((await r.monthPurchases('yc', last)).where((p) => p.purchaseDate.isBefore(yesterday)), isEmpty);
+    }
+  });
+
+  test('點單歷史跟每日營收同一套（資料庫 0382）：看不到全部營收的人，只看得到還沒結束的、還沒收的、昨天和今天的', () async {
+    final r = _OrderDays();
+    DateTime ago(int n) => DateTime(t.year, t.month, t.day - n);
+    await r.signIn('owner@demo.tw', 'x');
+    final item = await r.savePosItem('yc', name: '測試蛋餅', price: 40);
+    final names = <String, String>{};
+    Future<void> order(String name, int days, {int? paid, bool cancel = false}) async {
+      r.day = ago(days);
+      final id = (await r.posCheckout('yc', clientKey: name, dine: 'out', lines: [PosDraftLine(itemId: item, name: '測試蛋餅', unitPrice: 40)])).id;
+      names[id] = name;
+      if (cancel) await r.posCancelOrder(id, '測試');
+      if (paid != null) {
+        await r.posPayOrder(id, 'cash');
+        await r.posMakeOrder(id, 'served');
+        r.debugPosPaidOn(id, ago(paid));
+      }
+    }
+
+    await order('以前收的', 20, paid: 20);
+    await order('以前取消的', 20, cancel: true);
+    await order('以前的還沒收', 20);
+    await order('以前的今天才收', 20, paid: 0);
+    await order('前天的', 2, paid: 2);
+    await order('昨天的', 1, paid: 1);
+    await order('今天的', 0, paid: 0);
+    const recent = {'以前的還沒收', '以前的今天才收', '昨天的', '今天的'};
+
+    Set<String> mine(Iterable<PosOrder> l) => {for (final o in l) if (names[o.id] case final n?) n};
+    Future<bool> total(int days) async {
+      try {
+        await r.posDaySummary('yc', ago(days));
+        return true;
+      } on Exception {
+        return false;
+      }
+    }
+
+    for (final (who, email, perms, all, near) in [
+      (Role.manager, 'manager', const <String, bool?>{}, true, true),
+      (Role.manager, 'manager', const <String, bool?>{'revenue': false, 'accounts': false}, false, false),
+      (Role.staff, 'staff', const <String, bool?>{'revenue': true}, true, true),
+      (Role.staff, 'staff', const <String, bool?>{'revenue': false}, false, false),
+      if (AppConfig.selfSignup) (Role.staff, 'staff', const <String, bool?>{'revenue': null}, false, true),
+      (Role.parttime, 'part', const <String, bool?>{}, false, false),
+    ]) {
+      await r.signIn('owner@demo.tw', 'x');
+      if (perms.isNotEmpty) await r.setRoleDefault('yc', who, perms, everyone: true);
+      expect(mine(await r.posOrdersBetween('yc', ago(30), t)), names.values.toSet(), reason: '老闆看得到全部');
+      await r.signOut();
+      await r.signIn('$email@demo.tw', 'x');
+      final why = '${roleLabel(who)} $perms', want = all ? names.values.toSet() : recent;
+      expect(mine(await r.posOrdersBetween('yc', ago(30), t)), want, reason: why);
+      expect(mine(await r.posOrdersChanged('yc', ago(30))), want, reason: why);
+      expect(mine(await r.posOrdersOfDay('yc', ago(20))), all ? want.where((n) => n.startsWith('以前')).toSet() : {'以前的還沒收', '以前的今天才收'}, reason: why);
+      expect((await total(20), await total(2), await total(1), await total(0)), (all, all, near, near), reason: why);
+      await r.signOut();
     }
   });
 
