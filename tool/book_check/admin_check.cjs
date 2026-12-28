@@ -1,5 +1,6 @@
 // 掌燈平台後台（tool/seo/zg-admin.html）檢查：頁面原封不動打開，只把登入元件換成示範資料（tool/preview/zg_admin_mock.js）。
-// 店家頁（2026-12-22 重排）：數字只算客戶、要處理的順序和理由、分類／搜尋／排序、點進一家和返回、匯款開通送的參數、
+// 店家頁（2026-12-28 重排）：數字只算客戶、每家只列一次、要處理的順序和理由、分類／搜尋／排序、每家用了幾次 AI（跟明細加起來一樣）、
+// 點進一家和返回、收著的區塊會記得、匯款開通送的參數、
 // 需求單（2026-12-25）：張數、回覆送的參數、別人剛回過、寫到一半不會不見；
 // 店名裡有程式碼不會被執行、讀不到時的畫面、極端資料在各種寬度不會超出去；加到 Dock 用的圖示是掌燈的。
 // 用法：node tool/book_check/admin_check.cjs（在 repo 根目錄；CHROME= 可指定瀏覽器）
@@ -31,10 +32,13 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     await p.waitForSelector(wait);
     return p;
   }
-  const rows = (p) => p.$$eval('#ledger tbody tr', (t) => t.map((x) => x.querySelector('.who').textContent));
+  const rows = (p) => p.$$eval('#ledger tr[data-id]', (t) => t.map((x) => x.querySelector('.who').textContent));
+  const each = (p, s) => p.$$eval(s, (x) => x.map((e) => e.textContent));
+  const cell = (p, id, c) => p.textContent(`#ledger tr[data-id="${id}"] .${c}`);
+  const ready = (p) => p.waitForFunction(() => document.getElementById('dAct') && !/讀取中/.test(document.getElementById('store').textContent));
   const text = (p, s) => p.textContent(s);
   // 超出畫面左右的東西（頁面設了 overflow-x: clip，看 scrollWidth 量不到）：一個一個量元素和字；
-  // 已經用「…」收起來的、可以左右滑的分類列不算。清單的數字另外量有沒有黏在一起（隔不到 4px）
+  // 已經用「…」收起來的、可以左右滑的分類列不算。清單每一列再量：不同格的字有沒有疊在一起
   const wide = (p) => p.evaluate(() => {
     const out = [], clipped = (e) => { for (; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).overflowX !== 'visible' || e.matches('.vh, svg')) return true; return false; };
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
@@ -43,72 +47,128 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
       if (n.nodeType === 1) rs = [n.getBoundingClientRect()]; else { const r = document.createRange(); r.selectNodeContents(n); rs = [...r.getClientRects()]; }
       if (rs.some((x) => x.width && (x.right > innerWidth + 1 || x.left < -1)) && !clipped(n.nodeType === 1 ? el.parentElement : el)) out.push(el.tagName + '.' + el.className + ' ' + el.textContent.slice(0, 30));
     }
-    document.querySelectorAll('.list tbody tr').forEach((tr) => { let last = -99; tr.querySelectorAll('td.n').forEach((td) => {
-      const r = document.createRange(); r.selectNodeContents(td); const x = r.getBoundingClientRect(); if (x.width && x.left - last < 4) out.push('數字黏在一起 ' + td.textContent); last = x.right; }); });
+    document.querySelectorAll('.list tr[data-id]').forEach((tr) => {
+      const box = [...tr.cells].map((td) => { const l = [], t = document.createTreeWalker(td, NodeFilter.SHOW_TEXT); for (let n = t.nextNode(); n; n = t.nextNode()) if (!n.parentElement.closest('.vh')) { const r = document.createRange(), cut = getComputedStyle(n.parentElement).overflowX !== 'visible'; r.selectNodeContents(n); l.push(...[...(cut ? n.parentElement : r).getClientRects()].filter((x) => x.width)); } return l; });
+      box.forEach((a, i) => box.slice(i + 1).forEach((c) => a.forEach((x) => c.forEach((y) => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 3 && y.top < x.bottom - 3) out.push('字疊在一起 ' + tr.textContent.slice(0, 40)); }))));
+    });
     return out.slice(0, 5);
   });
 
   console.log('店家頁：數字、要處理、清單');
   {
     const p = await open('');
-    const figs = await p.$$eval('#figs .v', (x) => x.map((e) => e.textContent));
-    ok(figs.join() === '9家,1家,7家,NT$1,680', '四個數字只算客戶（同一個老闆兩家店的月費算一次）', figs);
-    ok((await text(p, '#kpiNote')).includes('自己和測試用的 3 家店'), '寫出沒算進去幾家');
-    const todo = await p.$$eval('#todo li', (x) => x.map((e) => e.querySelector('.who').textContent + '｜' + e.querySelector('.why').textContent));
+    const figs = await each(p, '#figs .v'), subs = await each(p, '#figs .s');
+    ok(figs.join() === '9家,7家,819次,NT$1,680', '四個數字只算客戶（同一個老闆兩家店的月費算一次）', figs);
+    ok(subs.join() === '試用 5・付費 2・到期 2,2 家沒動,最多 豐年牛肉麵 一店,2 家店付費，照月價算', '數字下面各一句話', subs);
+    const g = await p.$$eval('#ledger table:first-of-type tbody', (x) => x.map((t) => [t.querySelector('h2').textContent, ...[...t.querySelectorAll('tr[data-id]')].map((r) => r.querySelector('.who').textContent + '｜' + r.querySelector('.why').textContent)]));
+    ok(g.length === 2 && g[0][0] === '要處理5 家' && g[1][0] === '其他店家4 家', '分成要處理、其他店家', g.map((x) => x[0]));
+    const todo = g[0].slice(1);
     ok(todo.map((t) => t.split('｜')[0]).join() === '日光早午餐,海線小吃,木棉小館 中山北路旗艦店,小巷麵包坊,晚安滷味', '要處理照急的排：過期、到期沒付、快到期、還沒開始用、沒動', todo);
-    ok(/已經過期/.test(todo[0]) && /到期，還沒付費/.test(todo[1]) && /試用剩 5 天/.test(todo[2]) && /加入 2 天，還沒開始用/.test(todo[3]) && /11 天沒動/.test(todo[4]), '每一家寫出為什麼', todo);
-    ok((await rows(p)).length === 9 && !(await rows(p)).some((n) => /測試|我的小店/.test(n)), '清單平常不列自己和測試的店');
-    const cols = await p.$$eval('#ledger thead tr:last-child th.n', (t) => t.map((e) => e.textContent));
-    const coast = await p.$$eval('#ledger tr[data-id="s-coast"] td.n', (t) => t.map((e) => e.textContent));
-    ok(cols[1] === '點單' && !/^[–0]$/.test(coast[1]) && coast[0] === '–', '有「點單」這一欄：早餐店沒有訂位，也看得出有在用（ops 0364）', [cols, coast]);
+    ok(/付到 .+，已經過期$/.test(todo[0]) && /試用 .+到期，還沒付費$/.test(todo[1]) && /試用剩 5 天，.+到期$/.test(todo[2]) && /加入 2 天還沒開始用・試用剩 58 天$/.test(todo[3]) && /11 天沒動・試用剩 31 天$/.test(todo[4]), '每一家寫出為什麼，還沒到期的也寫試用剩幾天', todo);
+    const all = await rows(p);
+    ok(all.length === 9 && new Set(all).size === 9 && !all.some((n) => /測試|我的小店/.test(n)), '每一家只列一次，平常不列自己和測試的店', all);
+    ok(/點單/.test(await cell(p, 's-coast', 'c-fn')) && !/訂位/.test(await cell(p, 's-coast', 'c-fn')) && /還沒用/.test(await cell(p, 's-alley', 'c-use')), '最近用過的功能：早餐店寫點單、不寫訂位；還沒用的寫還沒用', await cell(p, 's-coast', 'c-fn'));
+    ok(!(await each(p, '#ledger .c-fn')).some((t) => /網路訂位/.test(t)), '網路訂位算在訂位裡，不重複寫');
+    // 自己和測試的店：收在最下面
+    ok((await text(p, '[data-own]')) === '自己和測試的店3 家這個月 AI 96 次', '最下面寫自己和測試的店有幾家、用了幾次 AI', await text(p, '[data-own]'));
     await p.click('[data-own]');
-    ok((await rows(p)).length === 12 && (await p.$$eval('#ledger .badge', (x) => x.map((e) => e.textContent).sort().join())) === '新,測試,測試,自己', '按「也列出來」才列，標出測試、自己');
+    ok((await rows(p)).length === 12 && (await each(p, '#ledger .badge')).sort().join() === '新,測試,測試,自己', '按了才列，標出測試、自己');
     ok((await text(p, '#figs .v')) === '9家' && p.url().includes('own=1'), '列出來也不會改到上面的數字');
-    await p.click('[data-own]');
-    await p.click('.tab[data-f="paid"]');
-    ok((await rows(p)).join() === '豐年牛肉麵 二店,豐年牛肉麵 一店' && p.url().includes('f=paid'), '分類：已付費兩家，網址記著');
-    await p.click('.tab[data-f="all"]'); await p.selectOption('#sort', 'due');
-    ok((await rows(p))[0] === '木棉小館 中山北路旗艦店', '排序：最快到期的在最前面', await rows(p));
+    await p.goto('http://admin.test/zg-admin.html'); await p.waitForSelector('#ledger .list'); ok((await rows(p)).length === 12, '下次打開還是列著');
+    await p.click('[data-own]'); ok((await rows(p)).length === 9 && !p.url().includes('own='), '再按一次收起來');
+    // 分類、排序、搜尋
+    await p.selectOption('#flt', 'paid');
+    ok((await rows(p)).join() === '豐年牛肉麵 二店,豐年牛肉麵 一店' && p.url().includes('f=paid'), '分類：已付費兩家，網址記著', await rows(p));
+    await p.selectOption('#flt', 'all'); await p.selectOption('#sort', 'due');
+    ok((await rows(p))[0] === '木棉小館 中山北路旗艦店' && !(await p.$('#ledger h2')), '排序：最快到期的在最前面，一路排下去不分組', await rows(p));
+    ok((await p.$$eval('#ledger tr[data-id]', (t) => t.filter((r) => r.querySelector('.seal')).map((r) => r.querySelector('.who').textContent))).sort().join() === todo.map((t) => t.split('｜')[0]).sort().join(), '換了排序，要處理的前面還是有紅點');
+    await p.selectOption('#sort', 'new'); ok(/加入$/.test(await cell(p, 's-river', 'why')) && (await rows(p))[0] === '小巷麵包坊', '最新加入：寫出哪天加入', await cell(p, 's-river', 'why'));
+    await p.selectOption('#sort', 'todo');
     await p.fill('#q', 'zg-test'); await p.waitForTimeout(300);
-    ok((await rows(p)).join() === '測試餐廳,測試咖啡廳' || (await rows(p)).join() === '測試咖啡廳,測試餐廳', '用 Email 搜尋，沒列出來的測試店也找得到', await rows(p));
+    ok((await rows(p)).sort().join() === ['測試咖啡廳', '測試餐廳'].sort().join(), '用 Email 搜尋，沒列出來的測試店也找得到', await rows(p));
     await p.fill('#q', '沒有這家'); await p.waitForTimeout(300);
     ok((await text(p, '#ledger')).includes('找不到「沒有這家」'), '找不到會說');
     await p.click('[data-reset]'); ok((await rows(p)).length === 9, '看全部店家');
+    // 複製 Email：不會順便打開那一家
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await p.click('#ledger tr[data-id="s-sun"] [data-copy]:visible'); ok(!p.url().includes('s=') && await p.isVisible('#board'), '按「複製 Email」不會打開那一家');
     ok(!p.errs.length, '沒有程式錯誤', p.errs);
     await p.context().close();
   }
   {
     // 店名叫「實測店」、Email 看不出是測試的，也要當成測試用的店（2026-12-22 正式資料真的有一家，被算成客戶）
-    const p = await open('', { patch: "shops[0].name = '實測店 0901';" });
-    ok((await text(p, '#figs .v')) === '8家' && (await text(p, '#kpiNote')).includes('4 家店') && !(await rows(p)).includes('實測店 0901') && !(await text(p, '#todo')).includes('實測店'), '「實測」的店也算測試用的，不算客戶、不列進要處理', [await text(p, '#figs .v'), await rows(p)]);
+    let p = await open('', { patch: "shops[0].name = '實測店 0901';" });
+    ok((await text(p, '#figs .v')) === '8家' && (await text(p, '[data-own]')).includes('4 家') && !(await rows(p)).includes('實測店 0901'), '「實測」的店也算測試用的，不算客戶、不列進要處理', [await text(p, '#figs .v'), await rows(p)]);
     await p.context().close();
+    // 店很少的時候不放搜尋和排序；沒有要處理的就不分組
+    p = await open('', { patch: "shops = shops.filter(function (s) { return ['s-north', 's-river', 's-t1'].indexOf(s.id) >= 0; });" });
+    ok(await p.isHidden('#tools') && !(await p.$('#ledger h2')) && (await text(p, '#ledger .calm')) === '目前沒有要處理的店家。' && (await rows(p)).length === 2, '只有兩家、都不用處理：不放搜尋列、不分組，寫目前沒有要處理的');
+    await p.click('[data-own]'); ok(await p.isHidden('#tools') && (await rows(p)).length === 3, '打開自己和測試的店，上面不會多一列、把畫面往下推'); await p.context().close();
+  }
+
+  console.log('每家店用了幾次 AI（ops 0385）');
+  {
+    const p = await open('');
+    const want = await p.evaluate(async () => (await window.supabase.createClient().rpc('platform_admin_ai_usage')).data);
+    const got = await p.$$eval('#ledger tr[data-id]', (t) => t.map((r) => [r.dataset.id, +r.querySelector('.ai b').textContent.replace(/,/g, '')]));
+    ok(got.every(([id, n]) => n === ((want.stores[id] || {}).used || 0)) && got.reduce((a, x) => a + x[1], 0) === 819, '清單每一家的次數照資料庫，加起來等於上面那個數字', got);
+    ok((await text(p, '#ledger thead')).includes('每家上限 600 次') && (await cell(p, 's-alley', 'c-ai')).includes('0 次') && (await cell(p, 's-braise', 'c-ai')).includes('0 次'), '沒用過的寫 0 次');
+    ok((await cell(p, 's-beef1', 'c-ai')).includes('剩 88 次') && (await p.$$('#ledger .meter.warn')).length === 1, '用到八成才變色、寫剩幾次', await cell(p, 's-beef1', 'c-ai'));
+    ok((await cell(p, 's-north', 'c-ai')).includes('LINE 另外 40 次') && !(await cell(p, 's-river', 'c-ai')).includes('LINE'), 'LINE 助理不算額度，有用才另外寫');
+    await p.selectOption('#sort', 'ai'); const n = await p.$$eval('#ledger tr[data-id] .ai b', (x) => x.map((e) => +e.textContent));
+    ok(n[0] === 512 && n.every((x, i) => !i || x <= n[i - 1]) && p.url().includes('o=ai'), '排序：AI 用最多', n);
+    await p.click('#ledger tr[data-id="s-north"] .who'); await ready(p);
+    ok(/^92 \/ 600 次還剩 508 次最近一次/.test(await text(p, '.aibig')), '單店頁寫用了幾次、還剩幾次', await text(p, '.aibig'));
+    const t = await p.$$eval('.aibig ~ .tbl tr', (r) => r.map((x) => [...x.cells].map((c) => c.textContent))), at = t.findIndex((r) => r[0] === '合計'), sum = (i) => t.slice(1, at).reduce((a, r) => a + parseInt(r[i], 10), 0);
+    ok(sum(1) === 92 && sum(2) === 68 && t[at].slice(1).join() === '92 次,68 次', '用在哪些功能，加起來等於合計（這個月、上個月）', t);
+    ok(t.some((r) => r[0] === '用講的改訂位' && r[1] === '0 次' && r[2] === '2 次'), '上個月有用、這個月沒用的也列');
+    ok(t.slice(at + 1).map((r) => r.join()).join('｜') === '不算在 600 次裡的｜LINE 助理,40 次,11 次｜問小燈 App 怎麼用,12 次,5 次｜店家接自己的 AI（店家付錢）,35 次,0 次', '不算額度的分開列', t.slice(at + 1));
+    await p.context().close();
+    let q = await open('?s=s-north', { patch: '', late: "AI_MANY['s-north'] = 600;" }); await ready(q);
+    ok((await text(q, '.aibig')).includes('已用完，下個月 1 號才能再用') && !!(await q.$('.aibig ~ .meter.warn')), '用完了會寫'); await q.context().close();
+    q = await open('?s=s-alley'); await ready(q); ok((await text(q, '#store')).includes('問小燈 App 怎麼用') || (await text(q, '#store')).includes('都沒用過平台的 AI'), '沒用過 AI 的店，單店頁會說'); await q.context().close();
+    // 認不得的新功能歸「其他」，合計還是對得起來
+    q = await open('?s=s-north', { late: "var au = aiUsage; aiUsage = function () { var r = au(); r.stores['s-north'].by.brand_new = [8, 0]; r.stores['s-north'].used += 8; return r; };" }); await ready(q);
+    ok(/其他8 次/.test(await text(q, '.aibig ~ .tbl')) && (await text(q, '.aibig')).startsWith('100 /'), '之後新增的 AI 功能先歸「其他」，合計不會少'); await q.context().close();
+    // 資料庫還沒有 0385、或讀不到：寫「讀不到」，不能當成 0；其他照常
+    for (const e of [{ code: 'PGRST202', message: 'x' }, { code: 'XX000', message: '逾時' }]) {
+      q = await open('', { err: ['platform_admin_ai_usage', e] });
+      ok((await each(q, '#figs .v'))[2] === '讀不到' && (await cell(q, 's-north', 'c-ai')).includes('讀不到') && (await rows(q)).length === 9 && (await each(q, '#figs .v'))[0] === '9家', 'AI 次數讀不到就寫讀不到，其他照常（' + e.code + '）');
+      await q.selectOption('#sort', 'ai'); await q.click('#ledger tr[data-id="s-north"] .who'); await ready(q);
+      ok((await text(q, '#store')).includes('讀不到 AI 次數') && (await text(q, '#dAct')).includes('最近 30 天有') && !q.errs.length, '單店頁也一樣', q.errs); await q.context().close();
+    }
   }
 
   console.log('一家店：點進去、返回');
   {
     const p = await open('');
     await p.evaluate(() => window.scrollTo(0, 500)); const y = await p.evaluate(() => scrollY);
-    await p.click('#ledger tr[data-id="s-north"] .c-use');
-    await p.waitForSelector('#dMoney .tbl');
+    await p.click('#ledger tr[data-id="s-north"] .c-use'); await ready(p);
     ok(p.url().includes('s=s-north') && (await text(p, '#sName')) === '北風酒吧' && await p.evaluate(() => scrollY) === 0, '點那一列進去，從最上面開始看');
-    ok(/試用中，剩 22 天/.test(await text(p, '.stcard')), '最上面寫現在的狀態');
+    ok(/試用剩 22 天.+開始，.+到期/.test(await text(p, '.sstat')) && (await text(p, '.shead')).includes('north@example.com'), '最上面寫現在的狀態和老闆 Email', await text(p, '.shead'));
     ok((await text(p, '#dAct')).includes('最近 30 天有') && (await p.$$('#dAct .day')).length === 30, '30 天的操作');
-    const money = await text(p, '#dMoney');
-    ok(['營收', '來客', '客單', '進貨', '成本率', '租金', '人事', '其他支出', '粗估損益'].every((k) => money.includes(k)), '這個月和上個月並排，項目都在');
-    ok((await p.$$('#dTrend .hbars')).length === 2 && !(await p.isHidden('#trend')) && (await text(p, '#dBook')).includes('接下來 7 天') && (await text(p, '#dStaff')).includes('600 次'), '營收走勢、訂位、人力與 AI 都有');
+    ok(await p.isHidden('#d-money') && /^這個月營收 NT\$[\d,]+$/.test(await text(p, '#p-money')) && /^這個月 \d+ 組$/.test(await text(p, '#p-book')) && (await text(p, '#p-staff')) === '正職 3 位、兼職 3 位', '營運數字、訂位、人力平常收著，右邊寫最重要的一個數字', await each(p, '.peek'));
+    await p.click('[data-fold="money"] summary');
+    const money = await text(p, '#d-money');
+    ok(await p.isVisible('#d-money') && ['營收', '來客', '客單', '進貨', '成本率', '租金', '人事', '其他支出', '粗估損益'].every((k) => money.includes(k)), '打開：這個月和上個月並排，項目都在');
+    ok((await p.$$('#d-money .hbars')).length === 2 && (await text(p, '#d-book')).includes('接下來 7 天') && (await text(p, '#d-staff')).includes('這個月排班'), '營收走勢、訂位、人力都有');
+    ok(!(await text(p, '#d-staff')).includes('AI'), 'AI 只寫在一個地方');
     await p.goBack(); await p.waitForSelector('#ledger .list');
     ok(!p.url().includes('s=') && await p.evaluate(() => scrollY) === y, '按上一頁回到清單原本的位置');
-    await p.click('#todo .who'); await p.waitForSelector('#sName'); await p.click('[data-back]'); await p.waitForSelector('#ledger .list');
+    await p.click('#ledger tr[data-id="s-river"] .who'); await ready(p);
+    ok(await p.isVisible('#d-money') && await p.isHidden('#d-book'), '換一家看，上次打開的那一塊還是打開的');
+    await p.click('[data-fold="money"] summary'); await p.click('[data-back]'); await p.waitForSelector('#ledger .list');
     ok(!p.url().includes('s='), '「所有店家」回清單');
+    await p.click('#ledger tr[data-id="s-north"] .who'); await ready(p); ok(await p.isHidden('#d-money'), '收起來的也記得');
     await p.context().close();
     const q = await open('?s=s-river'); await q.click('[data-back]'); await q.waitForSelector('#ledger .list');
     ok((await rows(q)).length === 9 && !q.url().includes('s='), '直接開某一家的網址，也回得到清單');
     await q.context().close();
-    const c = await open('?s=s-coast'); await c.waitForSelector('#dBook .tbl, #dBook table, #dBook .cmp').catch(() => {});
-    ok((await text(c, '.side')).includes('點單') && /486 張/.test(await text(c, '#dBook')) && /798 張/.test(await text(c, '#dBook')) && !/訂位/.test(await text(c, '#dBook')), '早餐店那一頁寫這個月、上個月點了幾張，不寫訂位', await text(c, '#dBook'));
+    const c = await open('?s=s-coast'); await ready(c);
+    ok((await text(c, '[data-fold="book"] h2')) === '點單' && /486 張單/.test(await text(c, '#p-book')) && /486 張/.test(await text(c, '#d-book')) && /798 張/.test(await text(c, '#d-book')) && !/訂位/.test(await text(c, '#d-book')), '早餐店那一頁寫這個月、上個月點了幾張，不寫訂位', await text(c, '#d-book'));
     await c.context().close();
-    const br = await open('?s=s-braise'); await br.waitForFunction(() => !/讀取中/.test(document.querySelector('#dBook').textContent));
-    ok((await text(br, '#dBook')).includes('還沒點過單'), '還沒開始點單的早餐店：寫還沒點過單', await text(br, '#dBook'));
+    const br = await open('?s=s-braise'); await ready(br);
+    ok((await text(br, '#d-book')).includes('還沒點過單'), '還沒開始點單的早餐店：寫還沒點過單', await text(br, '#d-book'));
     await br.context().close();
     const n = await open('?s=nope'); ok((await text(n, '#store')).includes('找不到這家店'), '店已經不在了會說'); await n.context().close();
   }
@@ -133,26 +193,28 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     await p.waitForFunction(() => /已開通到/.test((document.querySelector('.paymsg') || {}).textContent));
     const c = (await calls())[0];
     ok(c.p_store === 's-beef1' && c.p_paid_through === day && c.p_note === '匯款 1680', '送出店、付到哪天、備註', c);
-    ok((await text(p, '.stcard')).includes('已付費') && (await text(p, '#sName')).includes('一店'), '開通後留在這一家，狀態換新的');
+    ok((await text(p, '.sstat')).includes('已付費') && (await text(p, '#sName')).includes('一店'), '開通後留在這一家，狀態換新的');
     await p.context().close();
     const s = await open('?s=s-x', { patch: "shops.push(shop('x','申請刪除的店','bar','x',9,{a:2,set:{delete_after:iso(now+20*d)}}));" });
-    ok(!(await s.$('[data-payform]')) && (await text(s, '.stcard')).includes('申請刪除'), '申請刪除中的不能開通'); await s.context().close();
+    ok(!(await s.$('[data-payform]')) && (await text(s, '.sstat')).includes('申請刪除'), '申請刪除中的不能開通'); await s.context().close();
+    // 匯款客戶沒有自動扣款：付到那天過了寫「付費到期」，不寫「扣款失敗」
+    const e = await open('?s=s-sun'); ok(/^付費到期/.test(await text(e, '.sstat')) && !(await text(e, '#store')).includes('扣款失敗') && !!(await e.$('.btn.primary[data-payform]')), '付到那天過了：寫付費到期，開通的按鈕是金色', await text(e, '.sstat')); await e.context().close();
   }
 
   console.log('這是我自己的店');
   {
     const p = await open(''); const calls = () => p.evaluate(() => window.zgAdminCalls);
     await p.click('#ledger tr[data-id="s-river"] .who'); await p.waitForSelector('#ownBox button');
-    ok((await text(p, '#ownBox')).trim() === '這是我自己的店', '客戶的店上面有「這是我自己的店」');
+    ok((await text(p, '#ownBox')) === '算這是我自己的店', '店家資料寫算客戶，旁邊可以按「這是我自己的店」');
     await p.click('#ownBox button'); await p.waitForFunction(() => /改回客戶/.test(document.getElementById('ownBox').textContent));
     let c = (await calls())[0];
-    ok(c.p_store === 's-river' && c.p_own === true && (await text(p, '#sName')).includes('自己') && (await text(p, '#ownBox')).includes('不算客戶'), '標了馬上寫不算客戶，店名旁邊有「自己」', c);
+    ok(c.p_store === 's-river' && c.p_own === true && (await text(p, '#sName')).includes('自己') && (await text(p, '#ownBox')).startsWith('不算，你自己的店'), '標了馬上寫不算，店名旁邊有「自己」', c);
     await p.click('[data-back]'); await p.waitForSelector('#ledger .list');
-    ok((await text(p, '#figs .v')) === '8家' && (await text(p, '#kpiNote')).includes('4 家店') && !(await rows(p)).includes('河岸咖啡'), '回到清單，數字和清單都換了', [await text(p, '#figs .v'), await rows(p)]);
+    ok((await text(p, '#figs .v')) === '8家' && (await text(p, '[data-own]')).includes('4 家') && !(await rows(p)).includes('河岸咖啡'), '回到清單，數字和清單都換了', [await text(p, '#figs .v'), await rows(p)]);
     await p.click('#refresh'); await p.waitForFunction(() => !document.getElementById('refresh').disabled);
     ok((await text(p, '#figs .v')) === '8家', '重新整理之後還記得');
     await p.click('[data-own]'); await p.click('#ledger tr[data-id="s-river"] .who'); await p.waitForSelector('#ownBox button'); await p.click('#ownBox button');
-    await p.waitForFunction(() => document.getElementById('ownBox').textContent.trim() === '這是我自己的店'); c = (await calls())[1];
+    await p.waitForFunction(() => document.getElementById('ownBox').textContent === '算這是我自己的店'); c = (await calls())[1];
     await p.click('[data-back]'); await p.waitForSelector('#ledger .list');
     ok(c.p_own === false && (await text(p, '#figs .v')) === '9家', '可以改回客戶');
     await p.context().close();
@@ -161,14 +223,14 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     await t.click('#ownBox button'); await t.waitForFunction(() => /改回客戶/.test(document.getElementById('ownBox').textContent)); await t.click('[data-back]'); await t.waitForSelector('#ledger .list');
     const f = await t.$$eval('#figs .v', (x) => x.map((e) => e.textContent)); ok(f[0] === '7家' && f[3] === 'NT$0', '兩家一起不算，每月收入也扣掉', f);
     await t.context().close();
-    for (const [id, want] of [['s-mine', '你自己的店，不算客戶'], ['s-t1', '測試用的店，不算客戶']]) {
+    for (const [id, want] of [['s-mine', '不算，你自己的店'], ['s-t1', '不算，測試用的店']]) {
       const m = await open('?s=' + id); ok((await text(m, '#ownBox')).trim() === want && !(await m.$('#ownBox button')), '本來就認得的只寫明，不出現按鈕：' + want); await m.context().close();
     }
     let q = await open('?s=s-river', { err: ['platform_admin_set_own', { code: 'XX000', message: '逾時' }] }); await q.click('#ownBox button');
     await q.waitForFunction(() => /沒有存成功/.test(document.getElementById('ownBox').textContent));
     ok(!(await text(q, '#sName')).includes('自己') && await q.isEnabled('#ownBox button'), '沒存成會說，還是算客戶、可以再按一次'); await q.context().close();
     q = await open('?s=s-river', { err: ['platform_admin_own_orgs', { code: 'PGRST202', message: 'x' }] });
-    ok((await text(q, '#ownBox')).trim() === '' && (await text(q, '.stcard')).includes('試用中'), '資料庫還沒有這個功能時，其他照常、不出現按鈕'); await q.context().close();
+    ok((await text(q, '#ownBox')) === '算' && (await text(q, '.sstat')).includes('試用剩'), '資料庫還沒有這個功能時，其他照常、不出現按鈕'); await q.context().close();
     q = await open('', { err: ['platform_admin_own_orgs', { code: 'XX000', message: '逾時' }] });
     ok((await text(q, '#ledger')).includes('讀不到資料'), '記號讀不到就不顯示數字，不會把自己的店算成客戶'); await q.context().close();
   }
@@ -189,10 +251,10 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok(await q.isHidden('#board') && await q.isVisible('#notAdmin'), '不是管理者就看不到店家'); await q.context().close();
     q = await open('', { err: ['platform_admin_overview', { code: 'XX000', message: '連線中斷' }] });
     ok((await text(q, '#ledger')).includes('連線中斷') && await q.isVisible('#retry'), '讀不到寫原因、可以再試一次'); await q.context().close();
-    q = await open('?s=s-north', { err: ['platform_admin_store_more', { code: 'PGRST202', message: 'x' }] }); await q.waitForSelector('#dMoney .tbl');
-    ok((await text(q, '#dMoney')).includes('營收') && (await text(q, '#dStaff')).includes('讀不到'), '只有一部分讀不到時，讀得到的照樣顯示'); await q.context().close();
+    q = await open('?s=s-north', { err: ['platform_admin_store_more', { code: 'PGRST202', message: 'x' }] }); await ready(q);
+    ok((await text(q, '#d-money')).includes('營收') && (await text(q, '#d-staff')).includes('讀不到') && (await text(q, '#p-staff')) === '讀不到', '只有一部分讀不到時，讀得到的照樣顯示'); await q.context().close();
     q = await open('?s=s-north', { err: ['platform_admin_store_detail', { code: 'XX000', message: '逾時' }] }); await q.waitForFunction(() => /讀不到明細/.test(document.getElementById('dAct').textContent));
-    ok((await text(q, '.stcard')).includes('試用中'), '明細讀不到，狀態照樣看得到'); await q.context().close();
+    ok((await text(q, '.sstat')).includes('試用剩') && (await text(q, '.aibig')).includes('92') && (await each(q, '.peek')).join() === '讀不到,讀不到,讀不到', '明細讀不到，狀態和 AI 次數照樣看得到'); await q.context().close();
   }
 
   console.log('需求單：看、回覆（老闆 2026-12-25）');
@@ -289,16 +351,18 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
 
   console.log('極端資料：很長的店名、程式碼、大數字、沒有店家');
   {
-    const bad = `shops.forEach(function(s,i){ if(i%2){ s.name='很長很長的店名 '+'一二三四五六七八九十'.repeat(3)+' SuperLongUnbreakableEnglishNameWithoutSpaces'; s.owners=['an.extremely.long.email.address.for.testing.purposes@subdomain.example-company.com']; } for(var k in s.usage) s.usage[k].n*=211; s.actions_7d*=977; });
+    const bad = `shops.forEach(function(s,i){ if(i%2){ s.name='很長很長的店名 '+'一二三四五六七八九十'.repeat(3)+' SuperLongUnbreakableEnglishNameWithoutSpaces'; s.owners=['an.extremely.long.email.address.for.testing.purposes@subdomain.example-company.com']; } for(var k in s.usage) s.usage[k].n*=211; s.actions_7d*=977; s._a*=977; });
       shops[3].name='<img src=x onerror=window.pwn=1>"\\'<b>店</b>'; shops[3].owners=['"><script>window.pwn=1</script>@example.com'];`;
-    for (const w of [360, 390, 756, 1056, 1184, 1440]) {
-      const p = await open('', { w, patch: bad }); const a = await wide(p);
-      await p.click('#ledger .who >> nth=1'); await p.waitForSelector('#dMoney .tbl, #dMoney .lead'); const c = await wide(p);
+    for (const w of [360, 390, 700, 756, 1056, 1184, 1440]) {
+      const p = await open('?own=1', { w, patch: bad }); const a = await wide(p); await p.selectOption('#sort', 'new'); a.push(...await wide(p));
+      await p.click('#ledger .who >> nth=1'); await ready(p); await p.click('[data-payform]');
+      for (const f of ['money', 'book', 'staff']) await p.click(`[data-fold="${f}"] summary`);
+      const c = await wide(p);
       ok(!a.length && !c.length && !p.errs.length, `寬 ${w}：清單和單店都沒有超出去`, [a, c, p.errs]); await p.context().close();
     }
-    const p = await open('?s=s-river', { patch: bad }); await p.waitForSelector('#dMoney .tbl');
+    const p = await open('?s=s-river', { patch: bad }); await ready(p);
     ok((await text(p, '#sName')).startsWith('<img src=x') && !(await p.evaluate(() => window.pwn)), '店名、Email 裡的程式碼只當成文字'); await p.context().close();
-    const n = await open('', { patch: 'shops.length = 0;', wait: '#ledger .state' }); ok((await text(n, '#ledger')).includes('還沒有任何店家開店') && (await text(n, '#todo')).includes('目前沒有'), '一家店都沒有'); await n.context().close();
+    const n = await open('', { patch: 'shops.length = 0;', wait: '#ledger .state' }); ok((await text(n, '#ledger')).includes('還沒有任何店家開店') && (await each(n, '#figs .v')).join() === '0家,0家,0次,NT$0' && !(await n.$('[data-own]')), '一家店都沒有'); await n.context().close();
   }
 
   console.log('加到 Dock、手機桌面的圖示');
