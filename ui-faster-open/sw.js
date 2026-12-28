@@ -228,16 +228,20 @@ async function saveRelease(v, keep) {
 
   // 打開 App 就打開這一版（正在跑舊版的另一個分頁來問的時候，不會把新版換回舊版）
   const now = await c.match(PAGE);
-  const nowV = now ? pageVersion(await now.text()) : null;
-  if (nowV !== v) {
-    const cur = nowV ? await savedRelease(c, nowV) : null;
-    if (!cur || cur.t <= list.t) await c.put(PAGE, await c.match(fileUrl('index.html', v)));
+  let shown = now ? pageVersion(await now.text()) : null;
+  if (shown !== v) {
+    const cur = shown ? await savedRelease(c, shown) : null;
+    if (!cur || cur.t <= list.t) {
+      await c.put(PAGE, await c.match(fileUrl('index.html', v)));
+      shown = v;
+    }
   }
   if (changed) {
-    // 只留這一版和正在跑的那一版；同一個網域的另一份 App（公版、示範版）不動
+    // 只留這一版、正在跑的那一版、打開會用到的那一版，和另一個還在存的（剛上新版的幾分鐘，兩版會同時在存）；
+    // 同一個網域的另一份 App（公版、示範版）不動
     for (const req of await c.keys()) {
       const u = new URL(req.url), rv = u.searchParams.get('v') || u.searchParams.get('yc_av');
-      if (rv && rv !== v && rv !== keep && ownPath(u) !== null) await c.delete(req);
+      if (rv && ![v, keep, shown].includes(rv) && !storing.has(rv) && ownPath(u) !== null) await c.delete(req);
     }
   }
   return true;
