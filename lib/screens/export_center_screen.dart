@@ -211,10 +211,11 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     });
   }
 
-  /// 打包用的損益表：今年一個月一欄（一月給去年整年），跟「年度報表」同一份
+  /// 打包用的損益表：今年一個月一欄（一月給去年整年；去年沒有帳的店給今年），跟「年度報表」同一份
   Future<_File?> _booksFile() async {
-    final repo = AppScope.of(context).repo, now = bizMonth(), year = now.month == 1 ? now.year - 1 : now.year;
-    final since = await repo.firstBooksMonth(_m.storeId), months = BooksSpan.year.monthsOf(year, now, since: since);
+    final repo = AppScope.of(context).repo, now = bizMonth();
+    final since = await repo.firstBooksMonth(_m.storeId);
+    final year = defaultBooksYear(now, since: since), months = BooksSpan.year.monthsOf(year, now, since: since);
     if (since == null || months.isEmpty) return null;
     final books = await loadMonthBooks(repo, _m.storeId, months);
     final p = PeriodStatement([for (final b in books) b.month],

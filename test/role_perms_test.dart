@@ -531,7 +531,9 @@ void main() {
       expect(owner, isNotEmpty);
       await setDefault(Role.staff, {'accounts': true, 'revenue': true});
       await login('staff');
-      expect(await repo.billPurchases('yc', last), isEmpty, reason: '他自己看進貨，照樣只有昨天和今天的');
+      // 每月 1 號，昨天就在上個月裡：那天他看得到昨天那幾筆，更早的照樣沒有（原本寫「一筆都沒有」，每月 1 號會失敗）
+      final yesterday = bizToday().subtract(const Duration(days: 1));
+      expect((await repo.billPurchases('yc', last)).where((p) => p.purchaseDate.isBefore(yesterday)), isEmpty, reason: '他自己看進貨，照樣只有昨天和今天的');
       expect(await vendors(), owner);
     });
 
@@ -631,6 +633,7 @@ void main() {
     test('看不到薪資的店長問小燈賺多少：講明沒有扣薪水，不拿 0 去扣', () async {
       await setDefault(Role.manager, {'payroll': false});
       await login('manager');
+      repo.assistantToday = () => DateTime(bizMonth().year, bizMonth().month, 0); // 上個月最後一天：每月 1 號這個月還沒有營收，那天會改答「還沒有營收」
       final a = (await repo.askAssistant('yc', '這個月賺多少', const [])).answer;
       expect(a, contains('沒有扣薪水'));
       expect(a, isNot(contains('人事預估')));

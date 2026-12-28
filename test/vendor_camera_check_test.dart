@@ -51,6 +51,21 @@ VendorCameraCheck trained({bool trust = true}) {
 }
 
 void main() {
+  test('設了結帳日的廠商：上個月結帳日之後的單子算這一期，拍照核對不能說「日期不在這個帳期」（1 月的帳從 12/26 起，跨年）', () {
+    VendorCheck bill({DateTime? from}) => VendorCheck(
+      vendor: '測試行', month: DateTime(2027, 1), from: from, snapshot: 'snapshot',
+      rows: [VendorCheckRow(id: 'a', day: DateTime(2026, 12, 28), slip: 'A-0001', cents: 12345, stamp: 'v1', vendor: '測試行')],
+    );
+    const slip = '店名：測試店\n廠商：測試行\n日期：2026/12/28\n單號：A-0001\n總計：123.45';
+    final got = pair(start(bill(from: DateTime(2026, 12, 26))), 1, slip);
+    expect((got.action, got.row?.id), (VendorCameraAction.review, 'a'), reason: got.message);
+    // 結帳日以前的（12/25）是上一期的；沒設結帳日的廠商照舊只收這個月的
+    final before = pair(start(bill(from: DateTime(2026, 12, 26))), 1, slip.replaceFirst('12/28', '12/25'));
+    expect((before.action, before.message.contains('日期不在這個帳期')), (VendorCameraAction.blocked, true));
+    final plain = pair(start(bill()), 1, slip);
+    expect((plain.action, plain.message.contains('日期不在這個帳期')), (VendorCameraAction.blocked, true));
+  });
+
   test('首張只供人工確認，同一影格、舊影格和同張重送都不能當作新樣本', () {
     final camera = start();
     for (final id in [2, 2, 1]) {

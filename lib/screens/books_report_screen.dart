@@ -33,6 +33,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
   BooksSpan _span = BooksSpan.year;
   TaxPeriod _period = TaxPeriod.current(bizToday());
   DateTime? _since; // 這家店從哪個月開始有帳
+  bool _pickedYear = false; // 自己按過「前一年／後一年」
   final _loaded = <DateTime, MonthBooks>{};
   final _done = ValueNotifier<int>(0);
   int _wanted = 0;
@@ -47,9 +48,8 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
   @override
   void initState() {
     super.initState();
-    // 一月打開看的是去年整年
-    final now = bizMonth();
-    _year = now.month == 1 ? now.year - 1 : now.year;
+    // 一月打開看的是去年整年；去年沒有帳的店（今年 1 月才開始）讀到從哪個月開始之後改看今年（_loadBooks）
+    _year = defaultBooksYear(bizMonth());
   }
 
   @override
@@ -72,9 +72,15 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
 
   // ---------------- 損益 ----------------
   Future<PeriodStatement> _loadBooks() async {
-    final repo = _repo, span = _span, year = _year;
+    final repo = _repo, span = _span, first = _since == null;
     final since = _since ??= await repo.firstBooksMonth(_sid);
     if (since == null) return PeriodStatement(const [], const []); // 一筆帳都還沒有
+    // 第一次讀到這家店從哪個月開始有帳：一月預設的「去年」如果一個月都沒有，改看今年（自己選過年份的不動）
+    if (first && !_pickedYear) {
+      final y = defaultBooksYear(bizMonth(), since: since);
+      if (y != _year && mounted) setState(() => _year = y);
+    }
+    final year = _year;
     final months = span.monthsOf(year, bizMonth(), since: since);
     final want = [for (final m in months) if (!_loaded.containsKey(m)) m];
     _wanted = want.length;
@@ -91,6 +97,7 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
   }
 
   void _pick({int? year, BooksSpan? span}) => setState(() {
+        if (year != null) _pickedYear = true;
         _year = year ?? _year;
         _span = span ?? _span;
         // 換到今年，選的那一段還沒開始：回到全年
