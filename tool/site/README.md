@@ -7,7 +7,7 @@
 改完 `zhanggui.html` 要重跑字型，不然新字會變成系統字型：
 
 ```
-npm i --prefix /tmp/seed @fontsource/line-seed-tw
+npm i --prefix /tmp/seed @fontsource/line-seed-tw@5.2.1   # 6.0.0 起中文檔沒有英數字，數字會變成系統字型
 pip install fonttools brotli
 python3 tool/site/fonts.py /tmp/seed
 ```

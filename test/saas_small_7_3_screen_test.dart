@@ -74,7 +74,7 @@ class _Repo extends DemoRepository {
           : canAddBranch
               ? await super.subscriptionStatus(storeId)
               : const SubscriptionStatus(
-                  managed: true, status: 'trial', daysLeft: 30, priceFirst: 990, priceExtra: 690, monthlyTotal: 990, canAddBranch: false);
+                  managed: true, status: 'trial', daysLeft: 30, priceFirst: 990, priceExtra: 690, canAddBranch: false);
   @override
   Future<OwnerState?> ownerState(String storeId) async => role == Role.owner ? owner : null;
   @override

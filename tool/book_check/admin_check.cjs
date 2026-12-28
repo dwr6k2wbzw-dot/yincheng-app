@@ -121,6 +121,10 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok(await p.isHidden('#pay-s-beef1'), '平常收著');
     await p.click('[data-payform]');
     ok((await text(p, '.payform')).includes('另外 1 家店會一起開通'), '寫出同一個老闆的店會一起開通');
+    const plans = await p.$$eval('[data-plus]', (x) => x.map((e) => e.textContent));
+    ok(plans.join() === '再一個月NT$1,680,再三個月NT$4,710,再一年NT$18,180', '三種付法各要收多少：兩家店，分店每月 690 照月數算、不打折', plans);
+    const days = []; for (const n of [1, 3, 12]) { await p.click(`[data-plus="${n}"]`); days.push(await p.inputValue('#pd-s-beef1')); }
+    ok(days.every((v, i) => !i || (new Date(v) - new Date(days[i - 1])) / 864e5 > 50) && Math.round((new Date(days[1]) - new Date(days[0])) / 864e5 / 30.4) === 2, '再一個月、再三個月、再一年：日期跟著往後', days);
     await p.fill('#pd-s-beef1', '2020-01-01'); await p.click('[data-activate]');
     ok((await text(p, '#pm-s-beef1')).includes('不能比今天早') && !(await calls()).length, '過去的日期不送');
     await p.click('[data-plus="12"]'); const day = await p.inputValue('#pd-s-beef1');

@@ -41,7 +41,6 @@ class _Repo extends DemoRepository {
         daysLeft: 30,
         priceFirst: 990,
         priceExtra: 690,
-        monthlyTotal: 990,
       );
 
   @override

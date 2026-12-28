@@ -6993,9 +6993,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         bookingPauseAt: lapsed ? since.add(const Duration(days: 21)) : null,
         paidThrough: DateTime(paidDay.year, paidDay.month, paidDay.day),
         storeCount: owners < 1 ? 1 : owners,
-        priceFirst: owner ? 990 : null,
-        priceExtra: owner ? 690 : null,
-        monthlyTotal: owner ? 990 + 690 * ((owners < 1 ? 1 : owners) - 1) : null,
+        priceFirst: owner ? planFirst[1] : null,
+        priceExtra: owner ? planExtraMonthly : null,
         branchClosed: _demoClosedBranches.contains(storeId),
         openStores: owners < 1 ? 1 : owners,
       );
@@ -7010,9 +7009,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       daysLeft: days,
       bookingPauseAt: closing ? null : trialEnds.add(const Duration(days: 14)), // ops 0192
       storeCount: owners < 1 ? 1 : owners,
-      priceFirst: owner ? 990 : null,
-      priceExtra: owner ? 690 : null,
-      monthlyTotal: owner ? 990 + 690 * ((owners < 1 ? 1 : owners) - 1) : null,
+      priceFirst: owner ? planFirst[1] : null,
+      priceExtra: owner ? planExtraMonthly : null,
       branchClosed: _demoClosedBranches.contains(storeId),
       openStores: owners < 1 ? 1 : owners,
     );
