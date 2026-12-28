@@ -9986,9 +9986,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   // 店裡平板的配對碼（ops 0290、0384）：示範版整個流程都走得過——老闆產生的碼（或畫面上的範例碼）在登入頁
   // 「這是店裡的平板」輸入，就登入成那家店的平板；「退出」輸入退出密碼（老闆設的，沒設過是 2580）。
-  // 範例碼：K7PM-3QXD＝店裡共用、D4KA-7XNP＝只打卡
-  static const demoPairCode = 'K7PM-3QXD';
-  static const demoPunchCode = 'D4KA-7XNP';
+  // 範例碼：K7PM3QXD＝店裡共用、D4KA7XNP＝只打卡
+  static const demoPairCode = 'K7PM3QXD';
+  static const demoPunchCode = 'D4KA7XNP';
   static const _pairedEmail = 'kiosk-paired@demo';
   String? _demoPairLast; // 老闆最近產生的那組，和選的用途、名字、哪家店
   TabletUse _demoAskUse = TabletUse.punch;
@@ -10016,8 +10016,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     final r = math.Random();
-    final c = List.generate(8, (_) => a[r.nextInt(a.length)]).join();
-    _demoPairLast = '${c.substring(0, 4)}-${c.substring(4)}';
+    _demoPairLast = List.generate(8, (_) => a[r.nextInt(a.length)]).join();
     _demoAskUse = use;
     _demoAskName = name?.trim() ?? '';
     _demoAskAt = (await myMemberships()).where((m) => m.storeId == storeId).firstOrNull;
@@ -10036,7 +10035,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     await Future.delayed(const Duration(milliseconds: 400));
     final c = normalizePairCode(code);
     if (c == null || (c != demoPairCode && c != demoPunchCode && c != _demoPairLast)) {
-      throw const KioskPairError('配對碼不對，請再看一次老闆手機上的碼（示範版可以用 K7PM-3QXD）');
+      throw const KioskPairError('配對碼不對，請再看一次老闆手機上的碼（示範版可以用 K7PM3QXD）');
     }
     final mine = c == _demoPairLast;
     final at = mine ? _demoAskAt : null;

@@ -26,11 +26,11 @@ const tabletNameMax = 12;
 /// 配對碼的字（拿掉容易看錯的 0/O/1/I/L）
 const kioskPairAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-/// 整理成 XXXX-XXXX（大寫、去掉空白和符號）；不是 8 個配對碼的字就不算
+/// 整理成 8 碼（大寫、去掉空白和符號，不帶「-」）；不是 8 個配對碼的字就不算
 String? normalizePairCode(String? raw) {
   final s = (raw ?? '').replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
   if (s.length != 8 || s.split('').any((c) => !kioskPairAlphabet.contains(c))) return null;
-  return '${s.substring(0, 4)}-${s.substring(4)}';
+  return s;
 }
 
 /// 平板要打開的網址：這份 App 的網址＋?pair=
@@ -61,7 +61,7 @@ class KioskPairCode {
 
   factory KioskPairCode.fromRow(Map<String, dynamic> r) => KioskPairCode(
         pairingId: '${r['pairing_id']}',
-        code: '${r['code']}',
+        code: normalizePairCode('${r['code']}') ?? '${r['code']}', // 資料庫給的中間有「-」
         expiresAt: DateTime.tryParse('${r['expires_at']}') ?? DateTime.now().add(const Duration(minutes: 10)),
       );
 }

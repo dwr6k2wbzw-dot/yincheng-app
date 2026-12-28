@@ -324,7 +324,12 @@ void main() {
       await _settle(tester);
       await setPin(tester);
       expect(repo.created, [(TabletUse.shared, '櫃檯')]);
-      expect(find.byKey(const Key('kiosk-pair-code')), findsOneWidget);
+      expect(
+          tester
+              .widget<SelectableText>(find.byKey(const Key('kiosk-pair-code')))
+              .data,
+          matches(RegExp(r'^[A-Z0-9]{8}$')),
+          reason: '8 碼，不帶「-」');
       expect(find.byKey(const Key('kiosk-pair-qr')), findsOneWidget);
       repo.pairState = 'expired';
       await tester.pump(const Duration(seconds: 3));

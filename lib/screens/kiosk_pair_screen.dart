@@ -49,7 +49,7 @@ class _KioskPairScreenState extends State<KioskPairScreen> {
   Future<void> _submit() async {
     final code = normalizePairCode(_code.text);
     if (code == null) {
-      setState(() => _err = '配對碼是 8 個英文字母和數字（例如 K7PM-3QXD）');
+      setState(() => _err = '配對碼是 8 個英文字母和數字（例如 K7PM3QXD）');
       return;
     }
     setState(() {
@@ -115,7 +115,7 @@ class _KioskPairScreenState extends State<KioskPairScreen> {
                       if (_err != null) setState(() => _err = null);
                     },
                     onSubmitted: (_) => _busy ? null : _submit(),
-                    decoration: InputDecoration(labelText: '配對碼', hintText: 'XXXX-XXXX', errorText: _err, errorMaxLines: 3),
+                    decoration: InputDecoration(labelText: '配對碼', hintText: '8 碼英文和數字', errorText: _err, errorMaxLines: 3),
                   ),
                   const SizedBox(height: 16),
                   FilledButton(

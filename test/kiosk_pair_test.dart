@@ -7,9 +7,13 @@ import 'package:yincheng_ops/data/repository.dart';
 
 void main() {
   group('配對碼格式', () {
-    test('大小寫、空白、橫線都可以；整理成 XXXX-XXXX', () {
-      expect(normalizePairCode(' k7pm 3qxd '), 'K7PM-3QXD');
-      expect(normalizePairCode('K7PM-3QXD'), 'K7PM-3QXD');
+    test('大小寫、空白、橫線都可以；整理成 8 碼，不帶「-」（跟邀請碼一樣，老闆 2026-12-28）', () {
+      expect(normalizePairCode(' k7pm 3qxd '), 'K7PM3QXD');
+      expect(normalizePairCode('K7PM-3QXD'), 'K7PM3QXD');
+    });
+    test('資料庫給的碼中間有「-」：畫面上、網址上都不帶', () {
+      final c = KioskPairCode.fromRow({'pairing_id': 'p1', 'code': 'K7PM-3QXD', 'expires_at': '2026-12-28T12:00:00Z'});
+      expect(c.code, 'K7PM3QXD');
     });
     test('不是 8 碼、有 0/O/1/I/L 的不算', () {
       expect(normalizePairCode('K7PM-3QX'), isNull);
@@ -20,8 +24,8 @@ void main() {
       expect(normalizePairCode(null), isNull);
     });
     test('平板要打開的網址＝這份 App＋?pair=', () {
-      expect(pairLinkFor('K7PM-3QXD', Uri.parse('https://x.github.io/app/saas/?auto=1')),
-          'https://x.github.io/app/saas/?pair=K7PM-3QXD');
+      expect(pairLinkFor('K7PM3QXD', Uri.parse('https://x.github.io/app/saas/?auto=1')),
+          'https://x.github.io/app/saas/?pair=K7PM3QXD');
     });
   });
 
@@ -182,7 +186,7 @@ void main() {
     test('「就用這台」：先記著配對碼，登出後的登入頁接著用；用過就清掉', () {
       expect(pairLinkCode, isNull);
       usePairCodeHere('k7pm3qxd');
-      expect((pairLinkCode, pairCodeAuto), ('K7PM-3QXD', true));
+      expect((pairLinkCode, pairCodeAuto), ('K7PM3QXD', true));
       consumePairLinkCode();
       expect((pairLinkCode, pairCodeAuto), (null, false));
     });
