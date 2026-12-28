@@ -61,10 +61,11 @@ function start(caches, net, scope = SCOPE) {
   };
   const fetch = async (req) => {
     const u = typeof req === 'string' ? req : req.url;
-    const rest = new URL(u).pathname.replace(new URL(scope).pathname, '') || 'index.html';
+    const rest = new URL(u).pathname.replace(new URL(scope).pathname, '') || 'index.html', v = new URL(u).searchParams.get('v');
     fetched.push(rest);
+    if (net.hold) await net.hold(rest, v);
     if (net.down || (net.fail && net.fail(rest))) throw new Error('offline');
-    const s = net.site[rest];
+    const s = ((net.edge && net.edge[v]) || net.site)[rest]; // edge：剛上新版的幾分鐘，網站的快取還拿得到舊版
     return s === undefined ? new Response('404', { status: 404 }) : new Response(s);
   };
   vm.runInNewContext(SRC, {
@@ -239,6 +240,29 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
     assert.ok((await start(c, n).open()).includes('v=aaaaaaaa'));
     for (const u of ['https://abc.supabase.co/rest/v1/x', 'version.txt', 'sw.js', 'book/xcw/', 'preview/ui-x/', 'zg-admin.html']) {
       assert.strictEqual(await start(c, n).get(u), null, u);
+    }
+  }
+
+  // 10. 剛上新版的幾分鐘，正在跑的舊版和新版會同時在存：先存完的不能把另一版還在存、剛存好的清掉
+  for (const last of ['aaaaaaaa', 'bbbbbbbb']) {
+    const first = last === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa';
+    const c = makeCaches(), n = { site: R2, edge: { aaaaaaaa: R1 } }, s = start(c, n);
+    let firstDone = false;
+    const until = async (ok) => { while (!ok()) await new Promise(setImmediate); };
+    // 兩版都只差最後一個檔案的時候，讓 first 先存完、last 再存完
+    n.hold = (rest, v) => rest.startsWith('main.dart.js_') &&
+      until(v === last ? () => firstDone : () => c.app().includes('/main.dart.js?v=' + last) && c.app().includes('/index.html?v=' + last));
+    const asks = [first, last].map((v) => s.ask(v, 'aaaaaaaa'));
+    same(await asks[0], [{ ack: true }, { ok: true }]);
+    firstDone = true;
+    same(await asks[1], [{ ack: true }, { ok: true }]);
+    n.down = true; n.hold = null;
+    const off = start(c, n);
+    assert.ok((await off.open()).includes('v=bbbbbbbb'));
+    for (const [v, files] of [['bbbbbbbb', R2], ['aaaaaaaa', R1]]) {
+      for (const f of ['main.dart.js', 'main.dart.js_1.part.js', 'assets/fonts/Icons.otf', 'flutter_bootstrap.js']) {
+        assert.strictEqual(await off.get(f + '?v=' + v), files[f], `${last} 最後存完：${v} 的 ${f} 還在`);
+      }
     }
   }
   console.log('sw_check OK');
