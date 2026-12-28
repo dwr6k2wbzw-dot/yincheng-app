@@ -71,9 +71,6 @@ class _KioskPairScreenState extends State<KioskPairScreen> {
     }
   }
 
-  /// iPad（iPhone）從主畫面打開的跟 Safari 是分開登入的：在 Safari 配對好，之後從主畫面打開還要再配對一次
-  bool get _homeFirst => const {InstallWay.ios, InstallWay.iosOther}.contains(widget.way ?? installWay());
-
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('這是店裡的平板')),
@@ -84,7 +81,7 @@ class _KioskPairScreenState extends State<KioskPairScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (_homeFirst) ...[
+                  if (tabletHomeFirst(widget.way)) ...[
                     SectionCard(
                       key: const Key('kiosk-pair-home-first'),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -139,6 +136,10 @@ class _KioskPairScreenState extends State<KioskPairScreen> {
         ),
       );
 }
+
+/// iPad（iPhone）從主畫面打開的跟 Safari 是分開登入的：在 Safari 配對好，之後從主畫面打開還要再配對一次。
+/// 還沒加到主畫面就用瀏覽器打開的，先請他加
+bool tabletHomeFirst([InstallWay? way]) => const {InstallWay.ios, InstallWay.iosOther}.contains(way ?? installWay());
 
 /// 配對的平板（只打卡、店裡共用都包這一層）：每分鐘問一次自己還能不能用。
 /// 老闆在手機上解除了就把上面開著的頁面收掉、登出回登入頁。

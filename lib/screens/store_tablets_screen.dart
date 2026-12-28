@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/install_hint.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/read_only.dart';
+import 'kiosk_pair_screen.dart' show tabletHomeFirst;
 import 'kiosk_setup_sheet.dart';
 import 'push_settings_screen.dart' show signOutWithCleanup;
 
 /// 店裡的平板（老闆 2026-12-28，ops 0384；只在公版）：給店裡平板用的公用帳號，不用 Email、不用密碼。
 /// 加一台、改名字、解除、改退出密碼都在這裡（只有老闆；店長看得到有哪幾台）。
-/// 設定 →「店裡的平板」、打卡「開始使用」、出勤管理「打卡機」都是同一份。
+/// 設定 →「店裡的平板」、打卡「開始使用」、出勤管理「平板」都是同一份。
 class StoreTabletsScreen extends StatelessWidget {
   const StoreTabletsScreen({super.key, required this.membership});
   final Membership membership;
@@ -297,7 +299,7 @@ class _StoreTabletsViewState extends State<StoreTabletsView> {
                             return showReadOnlyNotice(context);
                           if (await pickKioskAccount(context, m)) _reload();
                         },
-                        child: const Text('店裡已經有用 Email 登入的共用帳號'),
+                        child: const Text('把用 Email 登入的共用帳號加進來'),
                       ),
                     ),
                   ],
@@ -353,8 +355,9 @@ class _RenameDialogState extends State<_RenameDialog> {
 
 /// 加一台平板：選用途（不預選，兩種差很多）→ 取名字 → 在平板上輸入 8 碼，或就用手上這台
 class AddTabletScreen extends StatefulWidget {
-  const AddTabletScreen({super.key, required this.membership});
+  const AddTabletScreen({super.key, required this.membership, this.way});
   final Membership membership;
+  final InstallWay? way; // 測試用；平常看這台裝置
   @override
   State<AddTabletScreen> createState() => _AddTabletScreenState();
 }
@@ -414,8 +417,11 @@ class _AddTabletScreenState extends State<AddTabletScreen> {
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('就用這台當店裡的平板？'),
-        content: const Text('這台會登出你的帳號，直接變成店裡的平板。\n'
-            '之後要在這台看營收、改設定，先用退出密碼退出，再登入你自己的帳號。'),
+        content: Text([
+          '這台會登出你的帳號，直接變成店裡的平板。',
+          '之後要在這台看營收、改設定，先用退出密碼退出，再登入你自己的帳號。',
+          if (tabletHomeFirst(widget.way)) '\n這台還沒加到主畫面。請先加到主畫面、從那裡打開登入，再來按「就用這台」；不然之後從主畫面打開要再設一次。',
+        ].join('\n')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(d, false),
@@ -510,10 +516,10 @@ class _AddTabletScreenState extends State<AddTabletScreen> {
                     fontSize: AppType.title, fontWeight: AppFont.heading)),
             const SizedBox(height: 12),
             _useCard(TabletUse.shared, Icons.tablet_mac_outlined,
-                '打卡、$book、庫存、班表、交接，店裡的人一起用。', '放櫃檯、吧台這種只有員工碰得到的地方。'),
+                '打卡、$book、庫存、班表、交接，店裡的人一起用。', '放櫃檯、吧台，客人碰不到的地方。'),
             const SizedBox(height: 10),
             _useCard(
-                TabletUse.punch, Icons.dialpad, '只有打卡鍵盤。', '放門口這種客人也碰得到的地方。'),
+                TabletUse.punch, Icons.dialpad, '只有打卡鍵盤。', '放門口，客人也碰得到的地方。'),
             if (_missing) const FieldNote('先選這台要做什麼用'),
             const SizedBox(height: 24),
             TextField(

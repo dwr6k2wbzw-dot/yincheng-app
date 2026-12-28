@@ -372,6 +372,19 @@ void main() {
       await _close(tester, repo);
     }, timeout: const Timeout(Duration(seconds: 90)));
 
+    testWidgets('就用這台：iPad 用瀏覽器打開的，先說要加到主畫面；從主畫面打開的不用', (tester) async {
+      for (final (way, warn) in [(InstallWay.ios, true), (InstallWay.installed, false)]) {
+        await _page(tester, AddTabletScreen(key: ValueKey(way), membership: _owner, way: way));
+        await tester.tap(find.byKey(const Key('tablet-use-shared')));
+        await _settle(tester);
+        await tester.tap(find.byKey(const Key('tablet-here')));
+        await _settle(tester);
+        expect(find.textContaining('這台還沒加到主畫面'), warn ? findsOneWidget : findsNothing);
+        await tester.tap(find.text('先不要'));
+        await _settle(tester);
+      }
+    });
+
     testWidgets('清單：寫用途和最後連線；改名字、解除', (tester) async {
       final repo = _Repo();
       await tester
