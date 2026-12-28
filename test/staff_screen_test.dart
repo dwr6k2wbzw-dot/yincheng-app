@@ -133,7 +133,8 @@ void main() {
     await _settle(tester);
     final pin = tester.widget<SelectableText>(find.byKey(const Key('staff-add-pin'))).data!;
     expect(pin, matches(RegExp(r'^\d{4}$')));
-    expect(find.byKey(const Key('staff-add-code')), findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byKey(const Key('staff-add-code'))).data, matches(RegExp(r'^[A-Z0-9]{10}$')),
+        reason: '10 碼，不帶「-」（老闆 2026-12-28）');
     final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
     expect((invite.displayName, invite.role), ('新同事', Role.parttime), reason: '兼職預設 App 身分是兼職');
     await tester.tap(find.byKey(const Key('staff-add-done')));

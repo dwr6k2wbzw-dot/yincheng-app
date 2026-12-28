@@ -1068,7 +1068,7 @@ Future<void> enterInviteCode(BuildContext context, {String? prefill}) async {
           textCapitalization: TextCapitalization.characters,
           onChanged: (_) => err == null ? null : setState(() => err = null),
           onSubmitted: (_) => busy ? null : join(),
-          decoration: InputDecoration(hintText: 'XXXXX-XXXXX', errorText: err, errorMaxLines: 3),
+          decoration: InputDecoration(hintText: '10 碼英文和數字', errorText: err, errorMaxLines: 3),
         );
         return AlertDialog(
           title: Text(prefill == null ? '輸入邀請碼' : '用邀請碼加入店家'),

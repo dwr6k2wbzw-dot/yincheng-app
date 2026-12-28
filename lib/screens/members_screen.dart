@@ -337,7 +337,7 @@ Future<void> showInviteCodeDialog(BuildContext context,
     builder: (c) => AlertDialog(
       title: const Text('邀請碼已產生'),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SelectableText(code,
+        SelectableText(inviteCodeText(code),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w800, letterSpacing: 2)),
         const SizedBox(height: 12),
