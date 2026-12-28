@@ -68,6 +68,8 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMixin {
   // 選到哪一頁記分頁名稱、不記位置：打卡頁（ops 0112）是背景讀到才插在最前面，原本選的頁不會跳成別頁
   String? _tabLabel;
+  // 店裡共用的平板一打開停在哪一頁：連上（或店裡剛開打卡）之後「打卡」才補在最前面，正在點單的人不能被切走（ops 0384）
+  String? _landed;
   // 畫面上是哪家店（切店時收掉上一家的提示條，BIZ-1218 #26）
   String? _shownStore;
   // 營收頁看的月份：頁面以店家 id 當 key，切換店家會重建，月份記在這裡才能停在原本的月份（老闆 2026-11-25）
@@ -237,8 +239,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 公版示範版：一進來就講明資料不會留下（老闆 2026-12-02）
     final cur = state.current;
     if (cur != null) maybeShowDemoWelcome(context, fresh: !state.repo.isSampleStore(cur.storeId));
-    // 加到手機桌面（老闆 2026-12-08）：每台裝置自動跳一次，之後在 ⋯／更多裡找得到
-    if (cur != null && !state.loading) maybeShowInstallHint(context);
+    // 加到手機桌面（老闆 2026-12-08）：每台裝置自動跳一次，之後在 ⋯／更多裡找得到。
+    // 配對好的平板不跳：iPad 從主畫面打開的是另外一份登入，這時候才加會要重新配對（ops 0384）
+    if (cur != null && !state.loading && !state.repo.isPairedKioskAccount) maybeShowInstallHint(context);
     if (cur != null && !state.loading && state.ownerInvites.isNotEmpty && state.termsAsked && state.termsPending.isEmpty && !_askingOwner) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _askOwnerInvite(state);
@@ -309,6 +312,17 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       return col(Scaffold(body: ErrorView(message: state.error!, onRetry: state.loadMemberships)));
     }
     final m = state.current;
+    if (state.kioskPairWaiting) {
+      // 店裡的平板還沒確認完（連不上會一直重試）：先停在這裡，不顯示一般畫面
+      return const Scaffold(
+          key: Key('kiosk-pair-waiting'),
+          body: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('店裡平板連線中…'),
+          ])));
+    }
     if (m == null && AppConfig.selfSignup) {
       // 公版：還沒有任何店 → 自己建一家（ops 0119）；必修 #4：沒說要開店的先問「加入店家」還是「建立新的店」
       return col(NoStoreView(onEnterCode: () => enterInviteCode(context)));
@@ -336,20 +350,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         floatingActionButton: TextButton(onPressed: state.repo.signOut, child: const Text('登出')),
       ));
     }
-    // 公版：用配對碼設好的打卡平板（ops 0290）只有打卡鍵盤，沒有分頁、沒有選單；退出要老闆的退出密碼
+    // 公版：用配對碼設成「只打卡」的平板（ops 0290）只有打卡鍵盤，沒有分頁、沒有選單；退出要老闆的退出密碼
     final pairedKiosk = state.kiosk;
-    if (state.kioskPairWaiting) {
-      // 還沒確認完是哪台打卡平板（連不上會一直重試）：先停在這裡，不顯示一般畫面
-      return const Scaffold(
-          key: Key('kiosk-pair-waiting'),
-          body: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('打卡平板連線中…'),
-          ])));
-    }
-    if (AppConfig.selfSignup && state.kioskPaired && pairedKiosk != null && pairedKiosk.storeId == m.storeId) {
+    if (AppConfig.selfSignup && state.kioskPaired && !state.repo.isSharedTablet && pairedKiosk != null && pairedKiosk.storeId == m.storeId) {
       return PairedKioskView(key: ValueKey('paired-${m.storeId}'), kiosk: pairedKiosk);
     }
     // 公版：條款改版，先看過、同意才進主畫面（ops 0188）。店裡的打卡平板（公用帳號）不擋
@@ -452,7 +455,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final labels = _labels = [for (final t in tabs) t.$2.label];
     // 早餐店、飲料店的正職、兼職一打開就是點單（老闆、店長照舊先看總覽；打卡平板先打卡；老闆 2026-12-22）
     final first = widget.saasNav && state.isPosMode(m.storeId) && !m.isManager && kiosk?.storeId != m.storeId ? '點單' : '';
-    final tab = labels.indexOf(_tabLabel ?? first).clamp(0, tabs.length - 1);
+    final tab = labels.indexOf(_tabLabel ?? _landed ?? first).clamp(0, tabs.length - 1);
+    if (state.repo.isSharedTablet) _landed ??= labels[tab];
     // 這幾個分頁右下角有浮動按鈕（登記營收、新增進貨、開始盤點）：提示條往上抬，不蓋住按鈕
     // （公版試用報告 2026-12-02）。分頁自己有 Scaffold，但提示條一律畫在外面這一層，看不到裡面的按鈕，所以在這裡抬
     final theme = Theme.of(context);
@@ -465,7 +469,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                     // AI 助理（ops 0180，老闆 2026-12-01：標題列右上角；老闆、店長）
                     // 公版電腦版面：AI、交接兩個圖示下面加字，不然對話框圖示常被當成交接（GPT63D-08）；手機照舊只有圖示
                     // 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版改名，打開時帶目前的分頁；兩家店照舊叫 AI 助理
-                    if (canUseAssistant(m))
+                    // 店裡的公用帳號不放（老闆 2026-12-28：跟兩家店的公用帳號一樣）
+                    if (canUseAssistant(m) && kiosk?.storeId != m.storeId)
                       wideBar || widget.saasNav // 公版手機也加字（BIZ-1218 #25：第一次點到小掌櫃，第二次才進交接）
                           ? LabeledIconButton(
                               key: ValueKey('ai-${m.storeId}'),
@@ -812,15 +817,19 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     return tabs;
   }
 
-  /// 公版的兼職（店裡平板的公用帳號）：交接、訂位、班表、庫存（看不到營收、進貨）。打卡平板第一頁照舊是打卡
+  /// 公版的兼職（看不到營收、進貨）。
+  /// 店裡平板的公用帳號：打卡、訂位、庫存、班表，交接從右上角進，跟兩家店的公用帳號一樣（老闆 2026-12-28）；
+  /// 兼職自己的帳號照舊：交接、訂位、班表、庫存
   List<(Widget, NavigationDestination)> _saasPartTimeTabs(Membership m, KioskMine? kiosk, bool hasSchedule) {
     NavigationDestination dest(IconData icon, String label) =>
         NavigationDestination(icon: Icon(icon), selectedIcon: Icon(icon), label: label);
+    final desk = kiosk != null && kiosk.storeId == m.storeId;
+    final stock = (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m), dest(Icons.inventory_2_outlined, '庫存'));
     return [
-      if (kiosk != null && kiosk.storeId == m.storeId)
+      if (desk && AppScope.of(context).punchTabFor(m.storeId))
         (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
-      // 「交接」分頁直接是交接・提醒頁，不放訂位（老闆 2026-12-08：店裡平板的公用帳號）
-      (HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接')),
+      if (!desk)
+        (HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接')),
       // 早餐店、小吃店沒設過線上訂位：放點單（ops 0278，老闆 2026-12-16）
       if (AppScope.of(context).isPosMode(m.storeId))
         (PosScreen(key: ValueKey('pos-${m.storeId}'), membership: m), dest(Icons.receipt_long_outlined, '點單'))
@@ -829,9 +838,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
           dest(Icons.event_seat_outlined, '訂位'),
         ),
+      if (desk) stock,
       if (hasSchedule)
         (ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m), dest(Icons.calendar_month_outlined, '班表')),
-      (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m), dest(Icons.inventory_2_outlined, '庫存')),
+      if (!desk) stock,
     ];
   }
 }

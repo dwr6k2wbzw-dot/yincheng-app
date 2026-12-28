@@ -335,10 +335,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                   ),
                 const SizedBox(height: 12),
+                // 店裡的公用帳號（平板）收不到薪資單、待匯款那些，不寫（GPT 驗收 2026-12-28）
                 InfoLine(
                   icon: null,
-                  text: '${posStoreOf(context) ? '' : '訂位、'}交接、提醒、班表、薪資單、補登加班、文件到期、待匯款會通知',
-                  detail: '自己做的不會通知自己。待匯款只通知老闆。打開這一頁就算看過了。',
+                  text:
+                      '${posStoreOf(context) ? '' : '訂位、'}交接、提醒、班表${AppScope.of(context).kiosk != null ? '' : '、薪資單、補登加班、文件到期、待匯款'}會通知',
+                  detail: AppScope.of(context).kiosk != null
+                      ? '這台自己做的不會通知。打開這一頁就算看過了。'
+                      : '自己做的不會通知自己。待匯款只通知老闆。打開這一頁就算看過了。',
                 ),
               ]),
             );

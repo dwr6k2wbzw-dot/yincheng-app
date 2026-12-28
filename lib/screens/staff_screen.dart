@@ -1100,7 +1100,7 @@ class _StaffScreenState extends State<StaffScreen> {
   /// 名單上一句話講他的權限
   (String, bool) _permLine(MemberInfo m) {
     if (m.role == Role.owner) return ('全部都看得到', false);
-    if (m.kiosk) return ('店裡打卡平板，只能打卡', false);
+    if (m.kiosk) return ('店裡大家一起用的平板，權限固定', false);
     final adjusted = m.adjustedPerms;
     if (adjusted.isEmpty) return ('權限照「${roleLabel(m.role)}」預設', false);
     return (permSummary(adjusted, pos: posStoreOf(context)), true);
@@ -1141,7 +1141,7 @@ class _StaffScreenState extends State<StaffScreen> {
           Text(
               [
                 if (!m.active) _offLabel(m),
-                if (m.kiosk) '打卡平板' else if (m.active) '不在班表上',
+                if (m.kiosk) '店裡平板' else if (m.active) '不在班表上',
               ].join('・'),
               style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
           _permRow(m),

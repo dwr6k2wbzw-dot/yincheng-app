@@ -29,6 +29,7 @@ import 'shift_plan_screen.dart';
 import 'staff_screen.dart';
 import 'store_hours_screen.dart';
 import 'store_info_screen.dart';
+import 'store_tablets_screen.dart';
 import 'vendor_contacts_screen.dart';
 
 /// 設定（公版，修改清單 #31，老闆 2026-12-06：設定集中一頁）。
@@ -128,6 +129,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? Future<void>.sync(() => showMessage(context, '現在讀不到營業時間的設定，請稍後再試', error: true))
                         : _push(StoreHoursScreen(membership: m, hours: h)),
                   )
+            ),
+          // 店裡平板用的公用帳號，不用 Email（老闆 2026-12-28，ops 0384；只有公版，兩家店用自己的公用帳號）
+          if (_owner && AppConfig.selfSignup)
+            (
+              'tablets',
+              Icons.tablet_mac_outlined,
+              '店裡的平板',
+              AppScope.of(context).isPosMode(m.storeId) ? '打卡、點單、庫存大家一起用，不用 Email' : '打卡、訂位、庫存大家一起用，不用 Email',
+              () => _push(StoreTabletsScreen(membership: m))
             ),
         ]
       ),

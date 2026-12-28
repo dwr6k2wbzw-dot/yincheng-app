@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/attendance_setup.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -239,8 +240,8 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                     s,
                     SetupStep.kiosk,
                     2,
-                    '店裡的打卡平板',
-                    '在店內平板設定打卡鍵盤。',
+                    AppConfig.selfSignup ? '店裡的平板' : '店裡的打卡平板',
+                    AppConfig.selfSignup ? '放一台平板，大家輸入自己的密碼打卡。' : '在店內平板設定打卡鍵盤。',
                     _kioskBody(s),
                   ),
                   _step(
@@ -466,13 +467,14 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (s.kioskName != null)
-          _doneLine('平板帳號：${s.kioskName}')
+          _doneLine('${AppConfig.selfSignup ? '平板' : '平板帳號'}：${s.kioskName}')
         else if (until != null)
           _note('已經產生一組邀請碼，${DateFormat('M/d').format(toTaipei(until))} 前在平板上輸入有效。忘記代碼就重新產生（舊的會作廢）。'),
         if (!s.canOwner && s.kioskName == null) _note('打卡平板只有老闆能設定。'),
         if (s.canOwner) ...[
           const SizedBox(height: 10),
-          _button(s.kioskName == null ? '設定店裡的打卡平板' : '換一台／換帳號', Icons.tablet_mac_outlined, _kiosk,
+          // 公版：打開「店裡的平板」（ops 0384），加一台、解除都在那裡
+          _button(AppConfig.selfSignup ? '到店裡的平板' : s.kioskName == null ? '設定店裡的打卡平板' : '換一台／換帳號', Icons.tablet_mac_outlined, _kiosk,
               tonal: s.kioskName != null),
         ],
       ],

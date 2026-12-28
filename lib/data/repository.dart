@@ -1072,27 +1072,33 @@ abstract class Repository {
   Future<String> attendanceKioskInvite(String storeId);
   /// 登入的帳號是打卡用帳號就回它的店；不是（或資料庫還沒更新）回 null
   Future<KioskMine?> kioskMine();
-  /// 公版：老闆產生打卡平板的配對碼（ops 0290；10 分鐘、只能用一次、一家店同時一組）
-  Future<KioskPairCode> kioskPairCreate(String storeId);
+  /// 公版：老闆產生店裡平板的配對碼（ops 0290；10 分鐘、只能用一次、一家店同時一組）。
+  /// [use] 這台做什麼用（ops 0384）；[name] 平板的名字，不填由資料庫編號
+  Future<KioskPairCode> kioskPairCreate(String storeId, {TabletUse use = TabletUse.punch, String? name});
   /// 老闆的配對視窗等平板：waiting／done／expired／revoked／failed
   Future<String> kioskPairState(String pairingId);
   /// 老闆關掉配對視窗：還沒用的碼作廢
   Future<void> kioskPairCancel(String pairingId);
-  /// 平板輸入配對碼（不用登入）：成功就直接登入成這家店的打卡平板，回店名；失敗丟 [KioskPairError]
+  /// 平板輸入配對碼（不用登入）：成功就直接登入成這家店的平板，回店名；失敗丟 [KioskPairError]
   Future<String?> kioskPairClaim(String code);
-  /// 登入的帳號是不是配對出來的打卡平板、還能不能用（資料庫還沒更新回 [KioskPairMe.none]）
+  /// 登入的帳號是不是配對出來的平板、還能不能用、做什麼用（資料庫還沒更新回 [KioskPairMe.none]）
   Future<KioskPairMe> kioskPairMe();
 
-  /// 這次登入的帳號是不是配對出來的打卡平板（看登入狀態本身，不用連線；Supabase 版看 app_metadata 的 zg_kiosk）。
+  /// 這次登入的帳號是不是配對出來的平板（看登入狀態本身，不用連線；Supabase 版看 app_metadata）。
   /// 連不上、還沒確認完時 App 用這個先擋在「連線中」，不會先顯示一般畫面
   bool get isPairedKioskAccount;
-  /// 這家店哪幾台打卡機是配對的平板（老闆、店長；資料庫還沒更新回空的）
-  Future<Set<String>> kioskPairedIds(String storeId);
+  /// 上面那種裡面，「店裡共用」的（ops 0384，app_metadata 的 zg_tablet）；false＝只打卡
+  bool get isSharedTablet;
+  /// 這家店配對的平板各做什麼用（打卡機 id → 用途；老闆、店長；資料庫還沒更新回空的）
+  Future<Map<String, TabletUse>> kioskPairedUses(String storeId);
+  /// 老闆改平板的名字：清單、交接和訂位上寫的名字一起換。
+  /// [seen]＝打開改名視窗時清單上寫的名字：別支手機剛改過就不存，丟 [StaleWrite]
+  Future<void> renameKiosk(String kioskId, String name, {required String seen});
   /// 這家店設過平板退出密碼沒（老闆、店長）
   Future<bool> kioskExitPinStatus(String storeId);
   /// 老闆設（或換）平板退出密碼：4 位數，不能太好猜
   Future<void> kioskExitPinSet(String storeId, String pin);
-  /// 配對的平板按「退出打卡模式」：輸入老闆的退出密碼；ok＝這台已解除，接著登出
+  /// 配對的平板按「退出」：輸入老闆的退出密碼；ok＝這台已解除，接著登出
   Future<KioskExitResult> kioskPairExit(String pin);
   /// 打卡用帳號：輸入自己的 4 位數密碼打卡（ops 0131：靠密碼認人，時間是伺服器時間）
   /// [type] 'in'／'out'＝員工自己按的（ops 0254）；null＝照舊讓系統判斷

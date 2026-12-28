@@ -72,6 +72,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       // ops 0185：營收照店自己的收款方式、營收分類記（範例店照店型帶入）
       _storeKinds['yc'] = 'bar';
       _storeKinds['xc'] = 'cafe';
+      if (Uri.base.queryParameters['tablets'] == '1') demoSeedTablets();
       _revLines['yc'] = _templateLines('bar');
       // 示範咖啡館的外送平台抽 30%（ops 0237）
       _revLines['xc'] = [for (final l in _templateLines('cafe')) l.isDelivery ? l.copyWith(feeRate: () => 30) : l];
@@ -178,7 +179,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final q = u.queryParameters;
     return q.containsKey('auto') || q.containsKey('as') || q.containsKey('trial') || (web && u.path.endsWith('/demo/'));
   }
-  // 再加 &as=kiosk 直接以隱城的打卡用帳號登入（as=kiosk-xc：小城外，打卡還沒開）
+  // 再加 &as=kiosk 直接以隱城的打卡用帳號登入（as=kiosk-xc：小城外，打卡還沒開）；
+  // &as=tablet＝用配對碼設好的「店裡共用」平板（公版，ops 0384）
   String _email = Uri.base.queryParameters['as'] ?? '';
   int _seq = 0;
 
@@ -500,8 +502,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   /// 照「這家店的身分」判斷（同 myMemberships）：範例咖啡館（xc）裡示範帳號一律是正職、打卡用帳號是兼職。
   /// 試用報告 2026-12-04：在範例咖啡館當正職，班表頁卻有「員工資料」「薪資」、看得到全店名冊（正式版看的是那家店的身分）
   bool _staffAt(String storeId) => _isStaff || _isKiosk || (storeId == 'xc' && !_isNew);
-  bool get _isKiosk =>
-      !_signedUpHere && _email.contains('kiosk'); // 示範打卡用帳號（兼職權限）：帳號含 kiosk（含 xc＝小城外）
+  bool get _isKiosk => // 示範打卡用帳號（兼職權限）：用配對碼登入的平板、帳號含 kiosk（含 xc＝小城外）
+      _demoPaired || (!_signedUpHere && _email.contains('kiosk'));
   /// 示範兼職＝班表上的小魚（p0）：照這家店兼職的預設權限（像剛加入的人；打卡用帳號不跟著預設走，看不出來）
   bool get _isPart => !_staffAcct && !_managerAcct && !_isKiosk && !_signedUpHere && _email.contains('part');
 
@@ -548,6 +550,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   bool isSampleStore(String storeId) => !_fresh && storeId != _demoNewStoreId;
   /// 現在登入的人在畫面上的名字（交接、處理人…）：新店用建店時填的名字
   String get _myName {
+    if (_demoPaired) return _demoPairName;
     final n = _newStore?.displayName.trim() ?? '';
     if (n.isNotEmpty) return n;
     // 署名跟著登入的身分（三份報告 2026-12-04：用店長登入寫交接、盤點，都署名「示範老闆」）
@@ -668,7 +671,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _docDates[_demoNewStoreId] = [];
     _docItems[_demoNewStoreId] = [];
   }
-  bool get _kioskXc => _isKiosk && _email.contains('xc');
+  bool get _kioskXc => _isKiosk && !_demoPaired && _email.contains('xc');
 
   @override
   Stream<bool> get signedInChanges => _auth.stream;
@@ -696,6 +699,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       await (await SharedPreferences.getInstance()).remove('last_store_id');
     } catch (_) {}
     _email = email;
+    if (email != _pairedEmail) _demoPaired = false; // 換別人登入（沒有先登出）
     _signedIn = true;
     _auth.add(true);
   }
@@ -2924,7 +2928,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   (double?,)? peekPettyCashBalance(String storeId) => null;
 
   @override
-  Future<List<Membership>> myMemberships() async => _isNew
+  Future<List<Membership>> myMemberships() async => _demoPaired
+      ? [if (!_demoPairOut) _demoPairAt]
+      : _isNew
       ? [if (_demoNewStore() != null) _newStore!]
       : _isKiosk
       ? [
@@ -9835,7 +9841,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<void> disableKiosk(String kioskId) async {
-    _roGuard();
+    // 只能看的店照樣解除得了（ops 0384）：不叫 _roGuard
     final i = _kiosks.indexWhere((k) => k.id == kioskId);
     final k = i < 0 ? null : _kiosks[i];
     if (k != null) {
@@ -9848,6 +9854,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         accountName: k.accountName,
       );
     }
+    if (kioskId == _demoPairId) _demoPairOut = true;
   }
 
   @override
@@ -9976,25 +9983,58 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   int _pinFails = 0;
   DateTime? _pinLockedUntil;
 
-  // 打卡平板配對碼（ops 0290）：示範版整個流程都走得過——老闆產生的碼（或畫面上的範例碼 K7PM-3QXD）在登入頁
-  // 「把這台設成打卡機」輸入，就登入成配對的平板（只有打卡鍵盤）；右上角「退出」輸入退出密碼（老闆設的，沒設過是 2580）
-  static const demoPairCode = 'K7PM-3QXD';
-  String? _demoPairLast; // 老闆最近產生的那組
+  // 店裡平板的配對碼（ops 0290、0384）：示範版整個流程都走得過——老闆產生的碼（或畫面上的範例碼）在登入頁
+  // 「這是店裡的平板」輸入，就登入成那家店的平板；「退出」輸入退出密碼（老闆設的，沒設過是 2580）。
+  // 範例碼：K7PM3QXD＝店裡共用、D4KA7XNP＝只打卡
+  static const demoPairCode = 'K7PM3QXD';
+  static const demoPunchCode = 'D4KA7XNP';
+  static const _pairedEmail = 'kiosk-paired@demo';
+
+  /// 預覽用（網址加 &tablets=1）：店裡已經有兩台平板，退出密碼 2580。
+  /// 示範版的資料只在一個分頁裡，沒辦法一邊當平板、一邊用老闆的手機看清單、改名字、解除
+  void demoSeedTablets() {
+    final now = DateTime.now();
+    for (final (id, name, use, seen) in [
+      ('seed-tablet-1', '櫃檯', TabletUse.shared, now),
+      ('seed-tablet-2', '門口', TabletUse.punch, now.subtract(const Duration(hours: 20))),
+    ]) {
+      _demoUses[id] = use;
+      _kiosks.add(KioskInfo(
+          id: id, name: name, active: true, createdAt: now.subtract(const Duration(days: 9)), lastSeenAt: seen, accountUserId: id, accountName: name));
+    }
+    _demoExitPin = '2580';
+  }
+
+  String? _demoPairLast; // 老闆最近產生的那組，和選的用途、名字、哪家店
+  TabletUse _demoAskUse = TabletUse.punch;
+  String _demoAskName = '';
+  Membership? _demoAskAt;
   String? _demoExitPin;
-  bool _demoPaired = false; // 這次是用配對碼登入的平板
+  bool _demoPaired = Uri.base.queryParameters['as'] == 'tablet'; // 這次是用配對碼登入的平板
+  String _demoPairId = 'demo-tablet';
+  TabletUse _demoPairUse = TabletUse.shared;
+  String _demoPairName = '櫃檯';
+  Membership _demoPairAt =
+      Membership(storeId: 'yc', storeName: _ycName, role: Role.parttime, displayName: '櫃檯');
+  final _demoUses = <String, TabletUse>{};
   bool _demoPairOut = false; // 已經退出（老闆解除）
   int _demoExitFails = 0;
   DateTime? _demoExitLock;
 
   @override
-  Future<KioskPairCode> kioskPairCreate(String storeId) async {
+  Future<KioskPairCode> kioskPairCreate(String storeId, {TabletUse use = TabletUse.punch, String? name}) async {
     _roGuard();
-    if (_isManager || _isStaff || _isKiosk) throw Exception('message: 只有老闆能把平板設成打卡機,');
+    if (_isManager || _isStaff || _isKiosk) throw Exception('message: 只有老闆能設定店裡的平板,');
     if (_demoExitPin == null) throw Exception('message: KIOSK_EXIT_PIN_NEEDED：請先設定平板的退出密碼,');
+    if (_kiosks.where((k) => k.active && k.isAccount).length >= 5) {
+      throw Exception('message: 這家店已經有 5 台平板了，要換一台請先解除一台,');
+    }
     const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     final r = math.Random();
-    final c = List.generate(8, (_) => a[r.nextInt(a.length)]).join();
-    _demoPairLast = '${c.substring(0, 4)}-${c.substring(4)}';
+    _demoPairLast = List.generate(8, (_) => a[r.nextInt(a.length)]).join();
+    _demoAskUse = use;
+    _demoAskName = name?.trim() ?? '';
+    _demoAskAt = (await myMemberships()).where((m) => m.storeId == storeId).firstOrNull;
     return KioskPairCode(
         pairingId: 'demo-pair', code: _demoPairLast!, expiresAt: DateTime.now().add(const Duration(minutes: 10)));
   }
@@ -10009,28 +10049,78 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<String?> kioskPairClaim(String code) async {
     await Future.delayed(const Duration(milliseconds: 400));
     final c = normalizePairCode(code);
-    if (c == null || (c != demoPairCode && c != _demoPairLast)) {
-      throw const KioskPairError('配對碼不對，請再看一次老闆手機上的碼（示範版可以用 K7PM-3QXD）');
+    if (c == null || (c != demoPairCode && c != demoPunchCode && c != _demoPairLast)) {
+      throw const KioskPairError('配對碼不對，請再看一次老闆手機上的碼（示範版可以用 K7PM3QXD）');
     }
+    final mine = c == _demoPairLast;
+    final at = mine ? _demoAskAt : null;
+    _demoPairUse = mine ? _demoAskUse : c == demoPunchCode ? TabletUse.punch : TabletUse.shared;
+    _demoPairName = mine && _demoAskName.isNotEmpty
+        ? _demoAskName
+        : !mine && _demoPairUse == TabletUse.shared
+            ? '櫃檯'
+            : '${_demoPairUse == TabletUse.shared ? '店裡平板' : '打卡平板'} ${_demoUses.length + 1}';
+    _demoPairAt = Membership(
+        storeId: at?.storeId ?? 'yc', storeName: at?.storeName ?? _ycName, role: Role.parttime, displayName: _demoPairName);
+    if (at != null && at.storeId == _demoNewStoreId) _newStore = _demoPairAt; // 自己開的新店：資料照樣找得到
+    _demoPairId = '00000000-0000-4000-8000-${(_seq++).toString().padLeft(12, '0')}';
+    _demoUses[_demoPairId] = _demoPairUse;
+    _kiosks.add(KioskInfo(
+        id: _demoPairId,
+        name: _demoPairName,
+        active: true,
+        createdAt: DateTime.now(),
+        lastSeenAt: DateTime.now(),
+        accountUserId: 'tablet-$_demoPairId',
+        accountName: _demoPairName));
     _demoPairLast = null;
     _demoPairOut = false;
     _demoExitFails = 0;
     _demoExitLock = null;
     // 先標好再登入：signIn 一送出「登入了」，App 馬上就會問 kioskPairMe（Codex P2）
     _demoPaired = true;
-    await signIn('kiosk-paired@demo', '');
-    return _ycName;
+    await signIn(_pairedEmail, '');
+    return _demoPairAt.storeName;
   }
 
   @override
-  bool get isPairedKioskAccount => _demoPaired && _isKiosk;
+  bool get isPairedKioskAccount => _demoPaired;
+  @override
+  bool get isSharedTablet => _demoPaired && _demoPairUse == TabletUse.shared;
 
   @override
-  Future<KioskPairMe> kioskPairMe() async =>
-      _demoPaired && _isKiosk ? KioskPairMe(paired: true, active: !_demoPairOut) : KioskPairMe.none;
+  Future<KioskPairMe> kioskPairMe() async => _demoPaired
+      ? KioskPairMe(
+          paired: true,
+          active: !_demoPairOut,
+          use: _demoPairUse,
+          name: _demoPairName,
+          attendance: !_demoPairOut && _attEnabled.contains(_demoPairAt.storeId))
+      : KioskPairMe.none;
 
   @override
-  Future<Set<String>> kioskPairedIds(String storeId) async => const {};
+  Future<Map<String, TabletUse>> kioskPairedUses(String storeId) async => Map.of(_demoUses);
+
+  @override
+  Future<void> renameKiosk(String kioskId, String name, {required String seen}) async {
+    _roGuard();
+    if (_isManager || _isStaff || _isKiosk) throw Exception('message: 只有老闆能改店裡平板的名字,');
+    final n = name.trim();
+    if (n.isEmpty) throw Exception('message: 請輸入平板的名字,');
+    final i = _kiosks.indexWhere((k) => k.id == kioskId);
+    if (i < 0) return;
+    final k = _kiosks[i];
+    final now = k.accountName ?? k.name;
+    if (now != seen) throw StaleWrite('這台平板剛剛在別的地方改名叫「$now」，這次沒有存');
+    _kiosks[i] = KioskInfo(
+        id: k.id,
+        name: n,
+        active: k.active,
+        createdAt: k.createdAt,
+        lastSeenAt: k.lastSeenAt,
+        accountUserId: k.accountUserId,
+        accountName: n);
+  }
 
   @override
   Future<bool> kioskExitPinStatus(String storeId) async => _demoExitPin != null;
@@ -10038,7 +10128,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<void> kioskExitPinSet(String storeId, String pin) async {
     _roGuard();
-    if (_isManager || _isStaff || _isKiosk) throw Exception('message: 只有老闆能設定打卡平板的退出密碼,');
+    if (_isManager || _isStaff || _isKiosk) throw Exception('message: 只有老闆能設定平板的退出密碼,');
     final bad = exitPinProblem(pin);
     if (bad != null) throw Exception('message: $bad,');
     _demoExitPin = pin;
@@ -10047,7 +10137,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<KioskExitResult> kioskPairExit(String pin) async {
     await Future.delayed(const Duration(milliseconds: 300));
-    if (!_demoPaired || !_isKiosk || _demoPairOut) throw Exception('message: 只有配對的打卡平板能用,');
+    if (!_demoPaired || _demoPairOut) throw Exception('message: 只有配對的平板能用,');
     final now = DateTime.now();
     final lock = _demoExitLock;
     if (lock != null && lock.isAfter(now)) {
@@ -10063,13 +10153,23 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       return KioskExitResult(
           result: 'wrong', remaining: 5 - _demoExitFails, message: '退出密碼不對，再錯 ${5 - _demoExitFails} 次會先鎖住');
     }
-    _demoPairOut = true;
+    await disableKiosk(_demoPairId);
     return const KioskExitResult(result: 'ok');
   }
 
   @override
   Future<KioskMine?> kioskMine() async {
     if (!_isKiosk) return null;
+    if (_demoPaired) {
+      if (_demoPairOut) return null;
+      final at = _demoPairAt;
+      return KioskMine(
+          kioskId: _demoPairId,
+          storeId: at.storeId,
+          storeName: at.storeName,
+          kioskName: _demoPairName,
+          error: _attEnabled.contains(at.storeId) ? null : '${at.storeName}打卡尚未開啟');
+    }
     return _kioskXc
         ? const KioskMine(
             kioskId: 'demo-kiosk-xc',
@@ -10096,6 +10196,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<PinPunchResult?> _pinPunch(String pin, String? type) async {
     if (!_isKiosk) throw Exception('message: 只有店裡的打卡用帳號可以用密碼打卡,');
     if (_kioskXc) throw Exception('message: $_xcName打卡尚未開啟,');
+    final store = _demoPaired ? _demoPairAt : null;
+    if (store != null && !_attEnabled.contains(store.storeId)) throw Exception('message: ${store.storeName}打卡尚未開啟,');
     final now = DateTime.now();
     final lock = _pinLockedUntil;
     if (lock != null && lock.isAfter(now)) {
@@ -10107,7 +10209,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
     // ops 0131：靠密碼認人（同店不會重複）
     final active = {
-      for (final p in (await shiftMonth('yc', now)).people)
+      for (final p in (await shiftMonth(store?.storeId ?? 'yc', now)).people)
         if (p.active) p.id: p.label,
     };
     final personId = _pins.entries
@@ -10159,7 +10261,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         personName: name,
         punchType: punchType,
         punchedAt: now,
-        storeName: _ycName,
+        storeName: store?.storeName ?? _ycName,
         source: 'pin',
         status: dup ? 'pending' : 'ok',
         flags: dup ? 'duplicate' : '',

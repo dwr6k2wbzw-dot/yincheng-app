@@ -99,8 +99,9 @@ class AppState extends ChangeNotifier {
   KioskMine? kiosk;
   int _kioskSeq = 0;
 
-  /// 公版：用配對碼設好的打卡平板（ops 0290）：只有打卡鍵盤，退出要老闆的退出密碼
-  bool kioskPaired = false;
+  /// 公版：用配對碼設好的店裡平板（ops 0290、0384）問自己的結果：還能不能用、做什麼用、店裡有沒有開打卡
+  KioskPairMe pairMe = KioskPairMe.none;
+  bool get kioskPaired => pairMe.paired && pairMe.active;
 
   /// 背景確認是不是打卡用帳號（不擋主畫面；登出、換人之後晚到的結果不套用）
   Future<void> _loadKiosk() async {
@@ -116,7 +117,12 @@ class AppState extends ChangeNotifier {
       k = r[0] as KioskMine?;
       if (r.length > 1) me = r[1] as KioskPairMe;
     } catch (_) {
-      _retryKioskPair(seq); // 連不上：一般帳號維持原狀；配對的平板過幾秒再問（畫面先停在「連線中」）
+      // 連不上：一般帳號維持原狀；配對的平板過幾秒再問，只打卡的畫面先停在「連線中」
+      if (seq == _kioskSeq) {
+        _pairOffline = true;
+        if (_openTabletOffline()) notifyListeners();
+      }
+      _retryKioskPair(seq);
       return;
     }
     if (seq != _kioskSeq || uid == null || repo.currentUserId != uid) return;
@@ -126,33 +132,54 @@ class AppState extends ChangeNotifier {
       return;
     }
     kiosk = k;
-    kioskPaired = me.paired && me.active;
+    pairMe = me;
+    _pairOffline = false;
     notifyListeners();
-    if (!kioskPairReady) _retryKioskPair(seq);
+    if (!_kioskPairReady) _retryKioskPair(seq);
   }
 
-  /// 配對的打卡平板還沒確認完（連不上、還沒回來）：HomeShell 先顯示「連線中」，不顯示一般畫面（Codex P2）
-  bool get kioskPairWaiting => AppConfig.selfSignup && repo.isPairedKioskAccount && !kioskPairReady;
-  bool get kioskPairReady => kioskPaired && kiosk != null;
+  /// 店裡共用的平板連不上：用手機裡存的店家清單照樣打開（早餐店斷網還要點單），先不放「打卡」，連上了再補。
+  /// 店家清單可能比這次問的晚回來，兩邊都會叫一次；有打開才回 true
+  bool _pairOffline = false;
+  bool _openTabletOffline() {
+    final m = current;
+    if (!_pairOffline || !repo.isSharedTablet || kiosk != null || m == null) return false;
+    kiosk = KioskMine(kioskId: '', storeId: m.storeId, storeName: m.storeName, kioskName: m.displayName);
+    return true;
+  }
+
+  bool get _kioskPairReady => kioskPaired && kiosk != null;
+
+  /// 配對的平板還沒確認完（連不上、還沒回來；剛被解除、店家清單先空掉）：HomeShell 先顯示「連線中」，不顯示一般畫面（Codex P2）
+  bool get kioskPairWaiting =>
+      AppConfig.selfSignup &&
+      repo.isPairedKioskAccount &&
+      (current == null || (repo.isSharedTablet ? kiosk == null : !_kioskPairReady));
 
   void _retryKioskPair(int seq) {
     if (!AppConfig.selfSignup || !repo.isPairedKioskAccount) return;
     Future.delayed(const Duration(seconds: 5), () {
-      if (seq == _kioskSeq && repo.currentUserId != null && kioskPairWaiting) _loadKiosk();
+      if (seq == _kioskSeq && repo.currentUserId != null && !_kioskPairReady) _loadKiosk();
     });
   }
 
-  /// 配對的平板定期問一次自己還能不能用（老闆在手機上解除了 → 自動登出）
-  Future<void> recheckKioskPair() async {
-    if (!kioskPaired) return;
+  /// 這家店的公用帳號要不要放「打卡」分頁：店裡共用的平板，店裡沒開打卡（早餐店）、還沒連上就不放；其他照舊
+  bool punchTabFor(String storeId) => kiosk?.storeId == storeId && (!repo.isSharedTablet || pairMe.attendance);
+
+  /// 配對的平板定期問一次自己還能不能用：回 true＝老闆在手機上解除了，要登出。
+  /// 店裡剛打開（關掉）打卡也在這裡跟上
+  Future<bool> recheckKioskPair() async {
+    if (!kioskPaired) return false;
     final uid = repo.currentUserId;
     final KioskPairMe me;
     try {
       me = await repo.kioskPairMe();
     } catch (_) {
-      return;
+      return false;
     }
-    if (uid != null && repo.currentUserId == uid && me.unbound) await repo.signOut();
+    if (uid == null || repo.currentUserId != uid) return false;
+    if (me.paired && me.active && me.attendance != pairMe.attendance) unawaited(_loadKiosk());
+    return me.unbound;
   }
 
   /// 公版：正職看不看得到全店營收、進貨成本率、進貨單價（ops 0209，第四份報告 Q09）。目前這家店的。
@@ -420,6 +447,7 @@ class AppState extends ChangeNotifier {
       if (current?.storeId == _homeStore || _pushOpen != null) _homeStore = null;
       markLoad('用上次的店家清單');
       _applyPushOpen();
+      _openTabletOffline();
       notifyListeners();
       try {
         await _claimPendingCode();
@@ -463,6 +491,7 @@ class AppState extends ChangeNotifier {
       current = initialMembership(memberships, shortcut: _homeStore, last: lastId);
       _homeStore = null;
       _applyPushOpen();
+      _openTabletOffline();
     } catch (e) {
       error = friendlyError(e);
     } finally {
@@ -633,7 +662,8 @@ class AppState extends ChangeNotifier {
     _roleSeq++;
     current = null;
     kiosk = null;
-    kioskPaired = false;
+    pairMe = KioskPairMe.none;
+    _pairOffline = false;
     _kioskSeq++;
     sub = SubscriptionStatus.none;
     _subSeq++;

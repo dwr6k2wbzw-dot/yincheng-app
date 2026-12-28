@@ -52,13 +52,15 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     autoUpdateBlockers.add(_filled);
-    // 公版：平板打開老闆給的配對網址（?pair=）→ 直接到「把這台設成打卡機」、碼填好（還是要按一下，老闆自己點開不會用掉）
+    // 公版：平板打開老闆給的配對網址（?pair=）→ 直接到「這是店裡的平板」、碼填好（還是要按一下，老闆自己點開不會用掉）；
+    // 老闆在這台按了「就用這台」（剛登出）→ 直接接著配對
     final pair = pairLinkCode;
     if (pair != null) {
+      final auto = pairCodeAuto;
       consumePairLinkCode();
       dropPairParam();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openPair(prefill: pair);
+        if (mounted) _openPair(prefill: pair, auto: auto);
       });
     }
     if (AppConfig.selfSignup) {
@@ -87,8 +89,8 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _openPair({String? prefill}) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => KioskPairScreen(prefill: prefill)));
+  void _openPair({String? prefill, bool auto = false}) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => KioskPairScreen(prefill: prefill, auto: auto)));
 
   /// 建立帳號那一頁記成一個「上一頁」：按瀏覽器或手機的返回會回到登入，不會直接離開 App
   /// （試用報告 2026-12-02：在建立帳號頁按返回，整個 App 不見了）
@@ -601,12 +603,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ]),
                     const SizedBox(height: 6),
-                    // 店裡的打卡平板（ops 0290）：老闆手機上產生配對碼，平板在這裡輸入，不用 Email
+                    // 店裡的平板（ops 0290、0384）：老闆手機上產生配對碼，平板在這裡輸入，不用 Email
                     TextButton.icon(
                       key: const Key('login-kiosk-pair'),
                       onPressed: _busy ? null : () => _openPair(),
                       icon: const Icon(Icons.tablet_mac_outlined, size: 18),
-                      label: const Text('把這台設成打卡機'),
+                      label: const Text('這是店裡的平板'),
                     ),
                     const SizedBox(height: 4),
                     Text(signupOfferText,

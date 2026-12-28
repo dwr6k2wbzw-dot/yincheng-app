@@ -31,7 +31,7 @@ void main() {
 
     test('打卡平板的公用帳號：請老闆先取消', () {
       const c = AccountDeleteCheck(allowed: true, blockers: [(storeId: 's1', storeName: '甲店', reason: 'kiosk')]);
-      expect(accountDeleteBlockText(c), contains('設定 → 打卡'));
+      expect(accountDeleteBlockText(c), contains('設定 → 店裡的平板'));
     });
 
     test('兩家店那一份（環境沒開放）：不能自己刪', () {
