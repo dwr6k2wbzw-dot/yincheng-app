@@ -27,8 +27,8 @@
     Object.assign({}, D, { area: '台北市大同區', status: 'active', joined_at: iso(now - 3 * d), pilot: true, rules_ok: true, posts_30d: 1, open_reports: 1 }),
   ];
 
-  // ---- 店家頁（platform_admin_overview／store_detail／store_more／activate）----
-  // 欄位跟資料庫 0281、0233、0236 回的一樣。每家店用 a（每天平均操作幾次）、quiet（幾天沒動）長出一致的數字。
+  // ---- 店家頁（platform_admin_overview／ai_usage／store_detail／store_more／activate）----
+  // 欄位跟資料庫 0281、0385、0233、0236 回的一樣。每家店用 a（每天平均操作幾次）、quiet（幾天沒動）長出一致的數字。
   var ME = 'admin@demo.tw';
   function day0(ms) { return new Date(ms + 8 * h).toISOString().slice(0, 10); }
   function rnd(seed) { var x = seed; return function () { x = (x * 9301 + 49297) % 233280; return x / 233280; }; }
@@ -82,6 +82,25 @@
       bookings: { this_month: book(age > 40 ? 0.35 : 0.8), last_month: book(age > 40 ? 0.42 : 0.2), upcoming: { groups: Math.round(n * 0.05), guests: Math.round(n * 0.13) } },
       revenue: { months: months, days: days } };
   }
+  // 每家店的 AI 次數（0385）：照每天操作幾次長出一個數字，分到幾個功能，加起來一定等於合計。沒用過的店資料庫不回
+  var AI_MANY = { 's-beef1': 512 }; // 這家快用完，看得到變橘色、寫剩幾次
+  function aiSplit(n, keys) {
+    var w = { assistant: 0.41, slip: 0.3, doc_ask: 0.12, doc_read: 0.09, shift: 0.05, booking: 0.03 }, out = {}, left = n;
+    keys.forEach(function (k) { var v = Math.min(left, Math.floor(n * w[k])); if (v) out[k] = v; left -= v; });
+    if (left) out.assistant = (out.assistant || 0) + left;
+    return out;
+  }
+  function aiUsage() {
+    var out = {};
+    shops.forEach(function (s) {
+      var age = (now - Date.parse(s.created_at)) / d, used = AI_MANY[s.id] || (s._q > 7 ? 0 : Math.round(s._a * 4.2)), prev = age > 35 ? Math.round(s._a * 3.1) : 0;
+      if (!used && !prev) return;
+      var a = aiSplit(used, ['assistant', 'slip', 'doc_ask', 'doc_read', 'shift']), b = aiSplit(prev, ['assistant', 'slip', 'booking']), by = {};
+      Object.keys(a).concat(Object.keys(b)).forEach(function (k) { by[k] = [a[k] || 0, b[k] || 0]; });
+      out[s.id] = { used: used, prev: prev, help: s._a > 12 ? 12 : 3, help_prev: prev ? 5 : 0, line: s.id === 's-north' ? 40 : 0, line_prev: s.id === 's-north' ? 11 : 0, own: s.id === 's-north' ? 35 : 0, own_prev: 0, last: iso(now - s._q * d - 3 * h), by: by };
+    });
+    return { limit: 600, stores: out };
+  }
   function moreOf(s) {
     var x = detailOf(s), r = rnd(s.name.length * 389 + 7), ms = x.revenue.months;
     var pl = [ms[4], ms[5]].map(function (m, i) {
@@ -94,7 +113,7 @@
     return { store_id: s.id, pl: pl,
       weekday: on ? [0, 1, 2, 3, 4, 5, 6].map(function (w) { return { dow: w, revenue: Math.round(7000 + r() * 9000 + (w === 5 || w === 6 ? 7000 : 0)), guests: 14 + Math.round(r() * 22), days: 4 + Math.round(r() * 6) }; }) : [],
       staff: { full: (s.members.staff || 0) + (s.members.manager || 0), part: s.members.parttime || 0, shifts_month: s.usage.shift_entries ? Math.round(s.usage.shift_entries.n * 0.5) : 0, punches_month: s.usage.attendance ? Math.round(s.usage.attendance.n * 0.4) : 0, punch_people: s.usage.attendance ? (s.members.staff || 0) + (s.members.parttime || 0) : 0 },
-      ai: { used: Math.round(s._a * 4.2), limit: 600, own_ai: s.id === 's-north' } };
+      ai: { used: (aiUsage().stores[s.id] || { used: 0 }).used, limit: 600, own_ai: s.id === 's-north' } };
   }
   // ---- 需求單（platform_admin_wishes／platform_admin_reply，0159、0267）----
   function ticket(id, shop, author, ago, kind, screen, title, body, status, reply, replyAgo) {
@@ -133,6 +152,7 @@
     p = p || {};
     switch (name) {
       case 'platform_admin_overview': return ok({ generated_at: iso(Date.now()), price_first: 990, price_extra: 690, stores: JSON.parse(JSON.stringify(shops)) });
+      case 'platform_admin_ai_usage': return ok(aiUsage());
       case 'platform_admin_store_detail': return ok(detailOf(shopOf(p.p_store)));
       case 'platform_admin_store_more': return ok(moreOf(shopOf(p.p_store)));
       case 'platform_admin_activate': return ok(activateShop(p));

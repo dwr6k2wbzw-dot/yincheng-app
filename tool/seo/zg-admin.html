@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="掌燈平台後台：看所有店家、新加入的店、使用狀況和試用付款狀態。">
+<meta name="description" content="掌燈平台後台：看所有店家的試用付款狀態、使用狀況和 AI 用了幾次。">
 <meta name="theme-color" content="#0A0A09">
 <meta name="apple-mobile-web-app-title" content="掌燈後台">
 <title>掌燈平台後台</title>
@@ -16,9 +16,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&display=swap">
 <style>
-/* 掌燈平台後台（老闆 2026-12-10；店家頁 2026-12-22 重排）：只有平台管理者看得到資料（資料庫 0232 platform_admin_overview 擋）；
-   這一頁本身是公開的靜態檔，不含任何資料或密鑰（只有公開金鑰）。配色跟掌燈 App 的深色一致（lib/theme.dart gold）。
-   店家頁由上往下：四個數字（只算客戶）→ 要處理（誰該聯絡、為什麼）→ 所有店家（每個功能一欄，可以上下比）→ 點一家看那家的整頁。
+/* 掌燈平台後台（老闆 2026-12-10；店家頁 2026-12-22 重排、2026-12-28 再改版：跟 GPT 討論過）：只有平台管理者看得到資料
+   （資料庫 0232 platform_admin_overview 擋）；這一頁本身是公開的靜態檔，不含任何資料或密鑰（只有公開金鑰）。
+   配色跟掌燈 App 的深色一致（lib/theme.dart gold）。
+   店家頁由上往下：四個數字（只算客戶）→ 一張表：要處理的在上面、其他店家、自己和測試的店收在最下面，
+   每一家店只出現一次：狀態或該聯絡的原因、最近操作、近 7 天用過的功能、這個月 AI 用了幾次 → 點一家看那家的整頁。
    朱砂紅（--color-seal）是 logo 櫃檯上那一點，只用在「要處理」。 */
 :root {
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-section: 36px; --space-pad: 20px;
@@ -91,133 +93,133 @@ button, input, select { font: inherit; }
 .formnote { min-height: 1lh; font-size: var(--text-sm); color: var(--color-bad); }
 
 /* 四個數字：只算客戶的店，每個下面一句話說清楚 */
-.kpis, .todo { border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
-.kpis { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); margin: var(--space-lg) 0 0; padding: var(--space-md) 0; }
-.kpis > div { min-width: 0; padding-inline: var(--space-pad) var(--space-xs); border-left: 1px solid var(--color-rule); }
-.kpis > div:first-child { border-left: 0; }
-.kpis dt { font-size: var(--text-sm); color: var(--color-muted); }
-.kpis dd { margin: 0; }
-.kpis .v { margin-top: var(--space-3xs); font-size: var(--text-3xl); font-weight: 500; line-height: 1.2; white-space: nowrap; }
-.kpis .v small { margin-left: 6px; font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); }
-.kpis .s { margin-top: var(--space-2xs); font-size: var(--text-xs); line-height: 1.45; color: var(--color-ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.kpis .money { color: var(--color-accent); }
-.kpinote { margin-top: var(--space-xs); font-size: var(--text-xs); color: var(--color-muted); }
-@media (max-width: 43.99rem) {
-  :root { --space-pad: 16px; }
-  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; margin-top: var(--space-md); }
-  .kpis > div:nth-child(odd) { border-left: 0; }
-}
-
-/* 要處理：誰、為什麼、直接複製 Email */
-.todo { margin-top: var(--space-lg); padding: var(--space-md) var(--space-pad) var(--space-2xs); }
-.sect { display: flex; align-items: center; gap: var(--space-xs); }
-.sect .cnt { font-size: var(--text-sm); color: var(--color-muted); }
-.seal { width: 10px; height: 10px; border-radius: 50%; background: var(--color-seal); flex: none; }
-.seal.off { background: var(--color-rule); }
-.todo ul { list-style: none; margin: var(--space-sm) 0 0; padding: 0; }
-.todo li { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) auto; gap: var(--space-md); align-items: baseline; padding: 7px 0; border-top: 1px solid var(--color-rule); }
-.todo .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.todo .why { font-size: var(--text-sm); color: var(--color-ink-2); }
-.todo .none { padding: var(--space-xs) 0 var(--space-sm); font-size: var(--text-sm); color: var(--color-muted); }
-.todo .mail { display: none; color: var(--color-muted); font-size: var(--text-sm); }
-.todo .copy { margin-right: calc(var(--space-sm) * -1); }
-@media (min-width: 66rem) { .todo .mail { display: inline; margin-right: var(--space-xs); } }
-.todo .more { margin-left: calc(var(--space-sm) * -1); }
+.figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-md) var(--space-lg); margin: var(--space-lg) 0 0; }
+.figs > div { min-width: 0; }
+.figs dt { font-size: var(--text-sm); color: var(--color-muted); }
+.figs dd { margin: 0; }
+.figs .v { font-size: 1.75rem; font-weight: 500; line-height: 1.3; white-space: nowrap; }
+.figs .v small { margin-left: 5px; font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); }
+.figs .v.na { font-size: var(--text-lg); line-height: 2.02; color: var(--color-muted); }
+.figs .s { font-size: var(--text-xs); color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who { color: var(--color-ink); font-weight: 600; text-decoration: none; }
 .who:hover { text-decoration: underline; text-decoration-color: var(--color-accent); }
 .s-good { color: var(--color-good); } .s-warn { color: var(--color-warn); } .s-bad { color: var(--color-bad); } .s-plain { color: var(--color-ink-2); }
-@media (max-width: 43.99rem) {
-  .todo li { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-sm); padding: var(--space-sm) 0; }
-  .todo .why { grid-column: 1; }
-  .todo .act { grid-column: 2; grid-row: 1 / span 2; }
-}
+.seal { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--color-seal); flex: none; }
 
-/* 所有店家：標題、搜尋、排序一列，分類一列 */
+/* 找店、只看哪一類、排序：店多了才出現 */
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
-.listhead { margin-top: var(--space-section); }
-.listhead h2 { margin-right: auto; }
+#tools { margin-top: var(--space-lg); }
 .tabs { display: flex; gap: var(--space-2xs); overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1 1 auto; }
 .ledger { margin-top: var(--space-md); }
-#tabs { margin-top: var(--space-sm); }
 .tab { flex: none; min-height: 36px; padding: 0 var(--space-sm); border-radius: var(--radius-control); border: 1px solid transparent; background: transparent; color: var(--color-muted); font-size: var(--text-sm); cursor: pointer; white-space: nowrap; transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
 .tab:hover { color: var(--color-ink); background: var(--color-paper-2); }
 .tab[aria-pressed="true"] { color: var(--color-ink); background: var(--color-paper-3); }
 .tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; transition: none; }
 .tab .n { margin-left: 6px; color: inherit; opacity: 0.8; font-variant-numeric: tabular-nums; }
 .search, .sort { min-height: 40px; padding: 0 var(--space-sm); border-radius: var(--radius-control); border: 1px solid var(--color-rule); background-color: var(--color-paper-2); color: var(--color-ink); font-size: var(--text-sm); }
-.search { flex: 0 1 15rem; min-width: 0; }
+.search { flex: 1 1 12rem; max-width: 28rem; min-width: 0; }
 .sort { appearance: none; padding-right: 34px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23A39D90' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; background-size: 18px; }
 .search:focus-visible, .sort:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -1px; }
-@media (max-width: 43.99rem) {
-  .listhead h2 { flex: 1 0 100%; }
-  .search { flex: 1 1 8rem; font-size: var(--text-md); min-height: 44px; } .sort { min-height: 44px; }
-}
 
-/* 店家清單：一家一列，每個功能固定一欄 */
-.list { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: var(--space-xs); font-size: var(--text-sm); }
-.list th { padding: 0 0 var(--space-xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); text-align: left; white-space: nowrap; vertical-align: bottom; }
+/* 店家清單：一家一列、只出現一次。欄位：店家與狀態、（寬螢幕多老闆 Email）、最近操作、近 7 天用過的功能、這個月 AI */
+.list { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: var(--space-md); font-size: var(--text-sm); }
 .list thead { position: sticky; top: calc(var(--bar-h) + 1px); z-index: 1; background: var(--color-paper); }
-.list thead tr:first-child th { padding: var(--space-xs) 0 var(--space-2xs); }
-.list .grp { text-align: right; }
-.list td { padding: 10px var(--space-sm) 10px 0; border-top: 1px solid var(--color-rule); line-height: 1.45; vertical-align: baseline; }
+.list thead th { padding: var(--space-xs) var(--space-md) var(--space-xs) 0; box-shadow: inset 0 -1px var(--color-rule); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); text-align: left; white-space: nowrap; vertical-align: bottom; }
+.list thead th:last-child { padding-right: 0; text-align: right; }
+.list thead small { display: block; font-size: inherit; line-height: 1.3; }
+.list td { padding: var(--space-sm) var(--space-md) var(--space-sm) 0; border-top: 1px solid var(--color-rule); line-height: 1.45; vertical-align: top; }
+.list td:last-child { padding-right: 0; }
+.list .g + tr td, .list thead + tbody tr:first-child td { border-top: 0; }
 .list tbody tr[data-id] { cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
-.list .sub { display: block; font-size: var(--text-xs); color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list .who { font-size: var(--text-md); overflow-wrap: anywhere; }
-.list .n { padding-right: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.list td.z { color: #857F72; }
-.list .w-st { width: 7rem; } .list .w-use { width: 6.5rem; } .list .w-n { width: 2.625rem; } .list .w-mail, .list .c-mail { display: none; }
-.list .c-mods, .list .lbl { display: none; }
-.nw { white-space: nowrap; }
-.badge { display: inline-block; margin-left: var(--space-xs); padding: 0 6px; border-radius: 4px; font-size: 0.75rem; font-weight: 500; line-height: 20px; vertical-align: 1px; background: var(--color-paper-3); color: var(--color-ink-2); white-space: nowrap; }
+.list .g th { padding: var(--space-lg) 0 var(--space-2xs); text-align: left; font-weight: 400; }
+.list tbody:first-of-type .g th { padding-top: 20px; }
+.list .g h2 { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--text-md); }
+.list .g .cnt { font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); }
+.list .sub { display: block; font-size: var(--text-xs); line-height: 1.55; color: var(--color-muted); }
+.list .z { color: var(--color-muted); }
+.list .nm { display: flex; align-items: baseline; gap: 0 var(--space-xs); }
+.list .nm .seal { align-self: center; margin-right: -2px; }
+.list .who { font-size: var(--text-md); overflow-wrap: anywhere; min-width: 0; }
+.list .copy { margin: -7px calc(var(--space-xs) * -1) -7px auto; padding: 0 var(--space-xs); flex: none; }
+.list .who, .list .copy, .ownbtn { scroll-margin-top: calc(var(--bar-h) + 80px); } /* 用鍵盤移過去不會被固定的那兩列蓋住 */
+.list .why { font-size: var(--text-xs); line-height: 1.55; color: var(--color-muted); }
+.list .why > span { display: inline-block; }
+.list .w-use { width: 6.75rem; } .list .w-fn { width: 10.5rem; } .list .w-ai { width: 7.75rem; } .list .w-mail, .list .c-mail, .list .wide { display: none; }
+.list .lbl { display: none; }
+.badge { display: inline-block; flex: none; padding: 0 6px; border-radius: 4px; font-size: 0.75rem; font-weight: 500; line-height: 20px; vertical-align: 1px; background: var(--color-paper-3); color: var(--color-ink-2); white-space: nowrap; }
 .badge.new { background: color-mix(in oklab, var(--color-accent) 20%, var(--color-paper)); color: var(--color-focus); }
 @media (hover: hover) { .list tbody tr[data-id]:hover { background: var(--color-paper-2); } }
-@media (max-width: 65.99rem) { .list td.n { font-size: 0.875rem; } }
-@media (min-width: 66rem) { .list .w-n { width: 3.25rem; } .list .w-st, .list .w-use { width: 8.5rem; } }
-/* 數字欄多了「點單」（八欄）：老闆 Email 那一欄要寬一點的螢幕才放得下，不然店名只剩兩三個字 */
+/* 這個月 AI：數字靠右、下面一條一樣長的額度條，可以上下比；用到八成變橘色、寫剩幾次 */
+.ai { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--space-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ai b { font-size: var(--text-md); font-weight: 500; }
+.ai i { margin-right: auto; font-style: normal; font-size: var(--text-xs); color: var(--color-warn); }
+.list .meter { margin-top: 7px; height: 4px; }
+.list .c-ai .sub { margin-top: 3px; text-align: right; }
+/* 自己和測試的店：收在最下面，整列按了展開 */
+.ownbtn { display: flex; align-items: baseline; gap: var(--space-xs); width: 100%; min-height: 44px; padding: var(--space-xs) 0; border: 0; border-top: 1px solid var(--color-rule); background: transparent; color: var(--color-ink-2); font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.ownbtn:hover { color: var(--color-ink); }
+.ownbtn:first-child { margin-top: var(--space-lg); }
+.ownbtn .ico { align-self: center; color: var(--color-muted); }
+.ownbtn .r { margin-left: auto; color: var(--color-muted); }
+.list.mine { margin-top: 0; } .list.mine tr:first-child td { border-top: 0; }
+.ico.chev { width: 16px; height: 16px; transition: transform var(--dur-short) var(--ease-out); }
+[aria-expanded="true"] > .ico.chev, details[open] > summary .ico.chev { transform: rotate(180deg); }
+.calm { margin-top: var(--space-lg); font-size: var(--text-sm); color: var(--color-ink-2); }
 @media (min-width: 74rem) {
-  .list .w-mail { display: table-column; width: 15rem; } .list .c-mail { display: table-cell; } .list th.c-mail { display: table-cell; }
-  .list .w-n { width: 3.5rem; }
+  .list .w-mail { display: table-column; width: 17rem; } .list .c-mail { display: table-cell; }
+  .list .wide { display: inline; } .list .sub.wide { display: block; } .list .slim { display: none; }
+  .list .w-use { width: 9rem; } .list .w-fn { width: 19rem; } .list .w-ai { width: 9.5rem; }
+  .list .nm .copy { display: none; }
 }
+.list .em { display: flex; align-items: baseline; gap: var(--space-2xs); color: var(--color-ink-2); }
+.list .em > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.list .em .copy { margin-left: 0; }
 @media (max-width: 43.99rem) {
+  .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-md); }
+  .search { flex: 1 0 100%; max-width: none; font-size: var(--text-md); min-height: 44px; } .sort { flex: 1 1 8rem; min-height: 44px; }
   .list, .list tbody { display: block; } .list thead, .list colgroup { display: none; }
-  .list tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2xs) var(--space-md); padding: var(--space-md) 0; border-top: 1px solid var(--color-rule); }
-  .list td { padding: 0; border: 0; } .list td.n { display: none; }
-  .list .c-st { text-align: right; }
-  .list .c-use { grid-column: 1 / -1; color: var(--color-ink-2); } .list .lbl { display: inline; color: var(--color-muted); } .list .c-use .sub { display: inline; font-size: inherit; margin-left: var(--space-xs); }
-  .list .c-mods { display: block; grid-column: 1 / -1; color: var(--color-ink-2); } .list .c-mods:empty { display: none; }
-  .list .c-name .sub { white-space: normal; }
+  .list tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--space-md); padding: var(--space-sm) 0; border-top: 1px solid var(--color-rule); }
+  .list .g { display: block; padding: 0; border: 0; } .list .g th { display: block; } .list .g + tr { border-top: 0; }
+  .list td { padding: 0; border: 0; }
+  .list .c-name { grid-column: 1 / -1; }
+  .list .c-use, .list .c-ai, .list .c-fn { font-size: var(--text-xs); line-height: 1.55; color: var(--color-ink-2); } .list .lbl { display: inline; color: var(--color-muted); }
+  .list .c-use { white-space: nowrap; } .list .c-use .sub { display: none; } .list .c-use .lbl { color: inherit; }
+  .list .c-ai { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-xs); } .list .c-ai .meter { display: none; } .list .c-ai .sub { margin: 0; white-space: nowrap; }
+  .list .c-fn { grid-column: 1 / -1; grid-row: 3; } .list .c-fn.none { display: none; } .list .c-fn .slim { display: inline; margin-left: var(--space-xs); }
+  .list.mine tr:first-child { border-top: 0; }
+  .ai { gap: 5px; } .ai b { font-size: inherit; } .ai i { order: 3; margin: 0; }
+  .ownbtn { flex-wrap: wrap; }
 }
-.ownrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); padding: var(--space-sm) 0; border-top: 1px solid var(--color-rule); font-size: var(--text-sm); color: var(--color-muted); }
 
 /* 一家店的整頁 */
 #store { padding-bottom: var(--space-2xl); }
 .back { display: inline-flex; align-items: center; gap: var(--space-2xs); min-height: 44px; margin: var(--space-sm) 0 0 -4px; color: var(--color-muted); font-size: var(--text-sm); text-decoration: none; }
 .back:hover { color: var(--color-ink); }
+.shead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs) var(--space-lg); align-items: start; }
 .shead h1 { font-size: var(--text-2xl); outline: none; }
-.shead .badge { font-size: var(--text-xs); line-height: 22px; vertical-align: 4px; }
-.smeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-md); margin-top: var(--space-2xs); font-size: var(--text-sm); color: var(--color-muted); }
+.shead .badge { margin-left: var(--space-xs); font-size: var(--text-xs); line-height: 22px; vertical-align: 4px; }
+.sstat { margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-muted); }
+.sstat b { margin-right: var(--space-xs); font-size: var(--text-lg); font-weight: 600; }
+.smeta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-md); margin-top: var(--space-2xs); font-size: var(--text-sm); color: var(--color-muted); }
 .smeta span { overflow-wrap: anywhere; }
-.smeta .own { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); min-height: 32px; }
-.smeta .own:empty { display: none; }
 .copy { min-height: 32px; padding: 0 var(--space-sm); font-size: var(--text-xs); }
-.stcard { margin-top: var(--space-lg); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-md) var(--space-lg); align-items: center; }
-.stcard .big { font-size: var(--text-xl); font-weight: 600; line-height: 1.3; }
-.stcard .note { margin-top: var(--space-2xs); }
-.stcard .meter { margin-top: var(--space-sm); max-width: 24rem; }
-.stcard .payform, .stcard .paymsg { grid-column: 1 / -1; }
-.stcard .paymsg:empty { display: none; }
+.smeta .copy { margin-left: calc(var(--space-xs) * -1); padding: 0 var(--space-xs); }
+@media (pointer: coarse) { .copy { min-height: 44px; } .list .copy { margin-block: -13px; } .smeta .copy { margin-block: -6px; } }
+.shead .payform, .shead .paymsg { grid-column: 1 / -1; }
+.shead .paymsg:empty { display: none; }
 .meter { height: 6px; border-radius: 3px; background: color-mix(in oklab, var(--color-accent) 20%, var(--color-paper-2)); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 3px; background: var(--color-accent); }
 .meter.warn { background: color-mix(in oklab, var(--color-warn) 20%, var(--color-paper-2)); } .meter.warn i { background: var(--color-warn); }
 .note { font-size: var(--text-xs); color: var(--color-muted); }
-.stcard .note { font-size: var(--text-sm); }
+.own { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); }
 
 /* 開通（匯款客戶，0284）：選付到哪天，按「開通到這天」 */
-.payform { display: grid; gap: var(--space-sm); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); }
+.payform { display: grid; gap: var(--space-sm); margin-top: var(--space-xs); padding: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
 .payrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-sm); }
 .payrow .field { min-width: 0; }
 .payrow .field input { min-height: 40px; font-size: var(--text-sm); background: var(--color-paper); }
 .payrow .field.grow { flex: 1 1 12rem; }
+.payrow .field.grow input { width: 100%; min-width: 0; }
 .payrow .quick { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
 .payrow .quick small { color: var(--color-accent); font-size: inherit; }
 @media (max-width: 43.99rem) { .payrow .quick, .payrow .quick .btn { width: 100%; } .payrow .quick .btn { justify-content: space-between; } }
@@ -225,27 +227,50 @@ button, input, select { font: inherit; }
 .paymsg.bad { color: var(--color-bad); } .paymsg.good { color: var(--color-good); }
 
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); }
-.cols > div { min-width: 0; }
 .blk { margin-top: var(--space-xl); min-width: 0; }
-.blk > h2 { padding-bottom: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
+.blk > h2, .h2row { padding-bottom: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
+.h2row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-md); }
+.blk .h2row .note { margin: 0; line-height: 1; }
 .blk h3 { margin-top: var(--space-lg); color: var(--color-ink-2); }
-.blk .lead { margin-top: var(--space-md); font-size: var(--text-sm); color: var(--color-ink-2); }
-.blk .lead b { font-size: var(--text-xl); font-weight: 500; color: var(--color-ink); margin-inline: 2px; }
-.blk .note { margin-top: var(--space-sm); }
-@media (min-width: 44rem) and (max-width: 65.99rem) { .side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-xl); } .side .wide { grid-column: 1 / -1; } }
-@media (min-width: 44rem) and (max-width: 65.99rem) { .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: var(--space-xl); } }
-@media (min-width: 66rem) { .cols { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); column-gap: var(--space-2xl); } }
-@media (max-width: 43.99rem) { .stcard { grid-template-columns: minmax(0, 1fr); padding: var(--space-md); } .stcard > .btn { width: 100%; } }
+.blk h3 small { margin-left: var(--space-xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); }
+.lead { margin-top: var(--space-md); font-size: var(--text-sm); color: var(--color-ink-2); }
+.lead b { font-size: var(--text-xl); font-weight: 500; color: var(--color-ink); margin-inline: 2px; }
+.blk > .note, .blk > div > .note { margin-top: var(--space-sm); }
+@media (min-width: 44rem) { .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: var(--space-xl); } }
+@media (min-width: 70rem) { .cols { grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr); column-gap: var(--space-2xl); } }
+
+/* 這個月 AI：用了幾次、還剩幾次，下面一條額度條，再下面是用在哪些功能 */
+.aibig { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-md); margin-top: var(--space-md); font-size: var(--text-sm); color: var(--color-ink-2); }
+.aibig b { margin-right: var(--space-xs); font-size: 2.5rem; font-weight: 500; line-height: 1.15; color: var(--color-ink); }
+.aibig .hot { color: var(--color-warn); }
+.aibig + .meter { margin-top: var(--space-xs); }
+.meter + .tbl { margin-top: var(--space-xs); }
+
+/* 平常收著的區塊：收著也看得到最重要的一個數字；上次打開哪幾塊會記得 */
+.folds { margin-top: var(--space-xl); border-bottom: 1px solid var(--color-rule); }
+.fold { border-top: 1px solid var(--color-rule); }
+.fold > summary { display: flex; align-items: baseline; gap: var(--space-sm); min-height: 56px; padding: var(--space-md) 0; cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary .peek { margin-left: auto; font-size: var(--text-sm); color: var(--color-ink-2); text-align: right; }
+.fold > summary .ico { align-self: center; color: var(--color-muted); }
+.fold > summary:hover .ico { color: var(--color-ink); }
+.fold > .in { padding-bottom: var(--space-lg); }
+.fold h3 { margin-top: var(--space-md); color: var(--color-ink-2); }
+.fold .note { margin-top: var(--space-sm); }
+@media (min-width: 70rem) { .fold .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-2xl); align-items: start; } .fold .two .pair { display: block; } }
+@media (max-width: 43.99rem) { .shead { grid-template-columns: minmax(0, 1fr); } .shead > .btn { width: 100%; margin-top: var(--space-xs); } }
 
 /* 表：左邊項目、右邊數字，這個月和上個月並排 */
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
-.tbl th { padding: var(--space-sm) 0 var(--space-xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); text-align: right; white-space: nowrap; }
+.tbl th { padding: var(--space-sm) 0 var(--space-xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); text-align: right; white-space: nowrap; vertical-align: bottom; }
+.tbl th small { display: block; font-size: inherit; }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
 .tbl td { padding: var(--space-xs) 0; border-top: 1px solid var(--color-rule); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tbl td:first-child { color: var(--color-ink-2); white-space: normal; }
 .tbl td + td, .tbl th + th { padding-left: var(--space-md); }
 .tbl .old { color: var(--color-muted); }
 .tbl .sum td { font-weight: 600; color: var(--color-ink); }
+.tbl .grp th { padding-top: var(--space-lg); text-align: left; }
 .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-xs) var(--space-lg); margin: var(--space-md) 0 0; font-size: var(--text-sm); }
 .kv dt { color: var(--color-muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
@@ -254,6 +279,7 @@ button, input, select { font: inherit; }
 .mods { list-style: none; margin: var(--space-sm) 0 0; padding: 0; font-size: var(--text-sm); }
 .mods li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-xs) 0; border-top: 1px solid var(--color-rule); break-inside: avoid; font-variant-numeric: tabular-nums; }
 .mods .c { text-align: right; } .mods .l { text-align: right; color: var(--color-muted); }
+.mods .in { grid-column: 1 / -1; margin-top: calc(var(--space-xs) * -1); font-size: var(--text-xs); color: var(--color-muted); }
 @media (min-width: 44rem) { .mods { columns: 2; column-gap: var(--space-xl); } }
 
 /* 橫條：每列一個名稱、一條、一個數字，只有一個系列所以不用圖例 */
@@ -476,16 +502,12 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   <section class="wrap" id="board" hidden>
     <h1 class="vh">店家</h1>
-    <dl class="kpis" id="figs"></dl>
-    <p class="kpinote" id="kpiNote"></p>
-    <div class="todo" id="todo"></div>
-
-    <div class="tools listhead">
-      <h2 id="listTitle">所有店家</h2>
+    <dl class="figs" id="figs"></dl>
+    <div class="tools" id="tools" hidden>
       <input class="search" id="q" type="search" name="q" placeholder="找店名或 Email" aria-label="找店名或老闆 Email" autocomplete="off">
-      <select class="sort" id="sort" aria-label="排序"><option value="new">最新加入</option><option value="active">最近使用</option><option value="due">最快到期</option></select>
+      <select class="sort" id="flt" aria-label="只看哪一類"></select>
+      <select class="sort" id="sort" aria-label="排序"><option value="todo">要處理優先</option><option value="active">最近使用</option><option value="ai">AI 用最多</option><option value="due">最快到期</option><option value="new">最新加入</option></select>
     </div>
-    <div class="tabs" role="group" aria-label="篩選店家" id="tabs"></div>
     <div id="ledger" aria-live="polite"></div>
     <p class="foot">這裡看得到每家店的使用狀況，和店家自己登記的營運數字；看不到客人和員工的個人資料。</p>
   </section>
@@ -547,19 +569,17 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     ['shift_entries', '排班'], ['handover_notes', '交接'], ['work_reminders', '提醒'], ['attendance', '打卡'],
     ['payable_marks', '待匯款'], ['documents', '文件庫'], ['wishes', '需求單'], ['line_groups', 'LINE']
   ];
-  // 清單上一個功能一欄，只放每天會用到的八個；其他的在點進去那一頁。
-  // 早餐店、飲料店沒有訂位、每天幾十張單：原本沒有「點單」這一欄，看起來像沒在用（測試報告 F-07）
-  var COLS = ['reservations', 'pos_orders', 'daily_revenue', 'purchases', 'stock_counts', 'shift_entries', 'attendance', 'handover_notes']
-    .map(function (k) { return MODS.find(function (m) { return m[0] === k; }); });
+  // 平台的 AI 用在哪些功能（0385 的代號）；沒列到的新功能歸「其他」，加起來才會等於合計
+  var AIK = { assistant: '小燈・查店裡資料', slip: '拍單據', menu: '拍菜單', doc_read: '讀文件', doc_ask: '問文件', doc_mail_ocr: '讀信件附件', booking: '用講的改訂位', shift: '用講的改排班', shift_photo: '班表照片' };
   var ROLES = { owner: '老闆', manager: '店長', staff: '正職', parttime: '兼職', bartender: '調酒師' };
   var KINDS = { bar: '酒吧', cafe: '咖啡廳', restaurant: '餐廳', other: '早餐店、小吃店', drink: '飲料店' };
-  var KINDS_S = Object.assign({}, KINDS, { other: '早餐小吃' }); // 清單欄位窄，用短的
   var POS_KIND = { other: 1, drink: 1 };
-  var FILTERS = [['all', '全部'], ['trial', '試用中'], ['paid', '已付費'], ['ended', '到期或停用'], ['new', '新加入'], ['idle', '7 天沒動']];
-  var DAY = 86400000, SOON = 14; // 剩幾天以內列進「要處理」
-  var data = null, me = '', filter = 'all', query = '', sort = 'new', showOwn = false, allTodo = false;
+  var FILTERS = [['all', '全部店家'], ['trial', '試用中'], ['paid', '已付費'], ['ended', '到期或停用'], ['new', '新加入'], ['idle', '7 天沒動']];
+  var DAY = 86400000, SOON = 14, FEW = 5; // SOON：剩幾天以內列進「要處理」；FEW：這麼多家以內一眼看得完，不放搜尋和排序
+  var data = null, me = '', filter = 'all', query = '', sort = 'todo', showOwn = false;
   var view = 'stores', current = null, listY = 0, justPaid = null;
 
+  var CHEV = '<svg class="ico chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5 10 12.5l5-5"/></svg>';
   var BACK = '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.5 6.5 10l5.5 5.5"/></svg>';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -584,9 +604,8 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   // 接在中文後面：「5 天前」前面留一格，「昨天」不留
   function agoAfter(ts) { var t = ago(ts); return (/^\d/.test(t) ? ' ' : '') + t; }
   function ntd(n) { n = Math.round(Number(n || 0)); return (n < 0 ? '−' : '') + 'NT$' + Math.abs(n).toLocaleString('zh-TW'); }
-  // 數量加單位：1,234 筆、1.2 萬筆；清單的欄位窄，用短的：1234、1.2萬
+  // 數量加單位：1,234 筆、1.2 萬筆
   function num(n, u) { return n >= 10000 ? (Math.floor(n / 1000) / 10) + ' 萬' + (u || '') : Number(n || 0).toLocaleString('zh-TW') + (u ? ' ' + u : ''); }
-  function short(n) { return n >= 100000 ? Math.floor(n / 10000) + '萬' : n >= 10000 ? (Math.floor(n / 1000) / 10) + '萬' : String(n); }
   // 付到哪天（0284）：資料庫存的期限是那天台北 24:00，往前 1 毫秒就是那一天
   function two(n) { return (n < 10 ? '0' : '') + n; }
   function ymdOf(x) { return x.getUTCFullYear() + '-' + two(x.getUTCMonth() + 1) + '-' + two(x.getUTCDate()); }
@@ -618,26 +637,44 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     return !s.managed || ownOrgs[s.org_id] || (me && own.indexOf(me) >= 0) ? '自己' : '';
   }
   var ownOrgs = {}, ownReady = false; // 標過的老闆帳號；資料庫有沒有這個功能
+
+  // 上次打開哪幾塊（單店頁收著的區塊、自己和測試的店）：記在這台電腦，每一家店都用同一套
+  var folds = {}, FOLDS = 'zg-admin-folds:' + location.pathname; // 帶網址：預覽版在同一個網域，不要互相影響
+  try { folds = JSON.parse(localStorage.getItem(FOLDS)) || {}; } catch (e) {}
+  function keep(k, on) { if (on) folds[k] = 1; else delete folds[k]; try { localStorage.setItem(FOLDS, JSON.stringify(folds)); } catch (e) {} }
+
+  // 每家店的 AI 次數（0385）：跟店家在 App 看到的是同一個數字。讀不到是 null（寫「讀不到」，不能當成 0），沒列到的店是真的沒用過
+  var ai = null;
+  function aiOf(s) { return ai && ((ai.stores || {})[s.id] || { used: 0, prev: 0, help: 0, line: 0, own: 0, last: null, by: {} }); }
+  function aiSum(list, f) { return ai && list.reduce(function (n, s) { var a = aiOf(s); return n + (f ? f(a) : a.used); }, 0); }
+  function aiExtra(a) { return (a.line || 0) + (a.help || 0); } // 不算額度、還是平台付錢的
+  function aiHot(a) { return ai.limit > 0 && a.used >= ai.limit * 0.8; }
+  function aiLeft(a) { return a.used >= ai.limit ? '已用完' : '剩 ' + num(ai.limit - a.used, '次'); }
+  function aiMeter(a) {
+    var w = ai.limit > 0 ? Math.min(100, a.used / ai.limit * 100) : 0;
+    return '<div class="meter' + (aiHot(a) ? ' warn' : '') + '" role="img" aria-label="每月 ' + ai.limit + ' 次，用了 ' + a.used + ' 次"><i style="width:' + w.toFixed(1) + '%"></i></div>';
+  }
   function customers() { return data.stores.filter(function (s) { return !tag(s); }); }
 
-  // 狀態：文字、顏色、篩選分類
+  // 狀態：短的字、清單上那一句、顏色、篩選分類。late＝付到的那天過了還沒續（匯款客戶沒有自動扣款，不能寫扣款失敗）
   function status(s) {
-    if (!s.managed) return { t: '自家店', sub: '不收費', c: 's-plain', k: 'own' };
-    if (s.delete_after) return { t: '申請刪除', sub: d(s.delete_after) + '刪除', c: 's-bad', k: 'ended' };
-    if (s.status === 'active') {
-      // 付到那天過了＝扣款失敗（0284；資料庫每 10 分鐘把狀態改掉，這裡先照時間算）
-      if (lapsed(s)) return { t: '扣款失敗', sub: '付到 ' + d(ms(s.paid_until) - 1), c: 's-warn', k: 'ended', due: 1 };
-      return { t: '已付費', sub: s.paid_until ? '付到 ' + dy(ms(s.paid_until) - 1) : '', c: 's-good', k: 'paid', left: s.paid_until ? daysLeft(s.paid_until) : null };
+    var till = s.paid_until ? ms(s.paid_until) - 1 : 0;
+    if (!s.managed) return { t: '自家店', line: '不收費', c: 's-plain', k: 'own' };
+    if (s.delete_after) return { t: '申請刪除', line: '申請刪除，' + d(s.delete_after) + '刪掉', c: 's-bad', k: 'ended' };
+    // 付到那天過了（0284；資料庫每 10 分鐘把狀態改掉，這裡先照時間算）
+    if (s.status === 'past_due' || (s.status === 'active' && lapsed(s))) {
+      return till ? { t: '付費到期', line: '付到 ' + d(till) + '，已經過期', c: 's-warn', k: 'ended', due: 1, late: 1 }
+        : { t: '扣款失敗', line: '扣款失敗' + (s.past_due_since ? '，' + d(s.past_due_since) + '起' : ''), c: 's-warn', k: 'ended', due: 1, late: 1 };
     }
-    if (s.status === 'past_due') return { t: '扣款失敗', sub: s.paid_until ? '付到 ' + d(ms(s.paid_until) - 1) : s.past_due_since ? d(s.past_due_since) + '起' : '', c: 's-warn', k: 'ended', due: 1 };
-    if (s.status === 'suspended') return { t: '停權', sub: '', c: 's-bad', k: 'ended' };
-    if (s.status === 'cancelled') return { t: '已取消', sub: '', c: 's-bad', k: 'ended' };
+    if (s.status === 'active') return { t: '已付費', line: '已付費' + (till ? '，付到 ' + dy(till) : ''), c: 's-good', k: 'paid', left: till ? daysLeft(s.paid_until) : null };
+    if (s.status === 'suspended') return { t: '停權', line: '停權', c: 's-bad', k: 'ended' };
+    if (s.status === 'cancelled') return { t: '已取消', line: '已取消', c: 's-bad', k: 'ended' };
     if (s.status === 'trial') {
       var left = daysLeft(s.trial_ends_at);
-      if (s.access === 'full' && left > 0) return { t: '試用中', sub: '剩 ' + left + ' 天', c: left <= 7 ? 's-warn' : 's-plain', k: 'trial', left: left };
-      return { t: '試用到期', sub: d(s.trial_ends_at) + '到期', c: 's-warn', k: 'ended', due: 1 };
+      if (s.access === 'full' && left > 0) return { t: '試用剩 ' + left + ' 天', line: '試用剩 ' + left + ' 天', c: left <= 7 ? 's-warn' : 's-plain', k: 'trial', left: left };
+      return { t: '試用到期', line: '試用 ' + d(s.trial_ends_at) + '到期', c: 's-warn', k: 'ended', due: 1 };
     }
-    return { t: s.status || '不明', sub: '', c: 's-plain', k: 'ended' };
+    return { t: s.status || '不明', line: s.status || '不明', c: 's-plain', k: 'ended' };
   }
   function count(s, k) { var u = s.usage && s.usage[k]; return u ? u.n : 0; }
   function usedMods(s) { return MODS.filter(function (m) { return count(s, m[0]) > 0; }); }
@@ -656,92 +693,101 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var q = query.toLowerCase();
     return String(s.name).toLowerCase().indexOf(q) >= 0 || (s.owners || []).some(function (e) { return String(e).toLowerCase().indexOf(q) >= 0; });
   }
-  // 清單的底：平常只有客戶；按了「也列出來」、或在搜尋時，全部都算
-  function base() { return showOwn || query ? data.stores : customers(); }
-
   function renderFigs() {
-    var st = customers(), k = {}, paidOrgs = {}, mrr = 0, fresh = st.filter(isNew), active = st.filter(function (s) { return !idle(s); }).length;
+    var st = customers(), k = {}, paidOrgs = {}, mrr = 0, active = st.filter(function (s) { return !idle(s); }).length, used = aiSum(st), extra = aiSum(st, aiExtra);
     st.forEach(function (s) {
       var x = status(s).k; k[x] = (k[x] || 0) + 1;
       if (x === 'paid' && !paidOrgs[s.org_id]) { paidOrgs[s.org_id] = 1; mrr += monthly(s); }
     });
     var parts = [['trial', '試用'], ['paid', '付費'], ['ended', '到期']].filter(function (p) { return k[p[0]]; }).map(function (p) { return p[1] + ' ' + k[p[0]]; });
     var figs = [
-      ['客戶店家', st.length, '家', parts.join('・')],
-      ['這 7 天新加入', fresh.length, '家', fresh.length ? fresh.map(function (s) { return s.name; }).join('、') : (st[0] ? '最近一家 ' + d(st[0].created_at) : '')],
-      ['7 天內有在用', active, '家', st.length ? (active < st.length ? '另外 ' + (st.length - active) + ' 家沒動' : '每一家都有在用') : ''],
-      ['每月收入', ntd(mrr), '', k.paid ? k.paid + ' 家店付費，照一個月的價錢算' : '還沒有店家付費', ' money']
+      ['客戶店家', st.length, '家', parts.join('・') || '還沒有客戶'],
+      ['近 7 天有用', active, '家', st.length ? (active < st.length ? (st.length - active) + ' 家沒動' : '每一家都有') : ''],
+      ['這個月 AI', used == null ? null : num(used), '次', used == null ? '' : extra ? '額度外 ' + num(extra, '次') : used ? '' : '還沒有人用'],
+      ['每月收入', ntd(mrr), '', k.paid ? k.paid + ' 家店付費，照月價算' : '還沒有店家付費']
     ];
     $('figs').innerHTML = figs.map(function (f) {
-      return '<div><dt>' + f[0] + '</dt><dd class="v' + (f[4] || '') + '">' + esc(f[1]) + (f[2] ? '<small>' + f[2] + '</small>' : '') + '</dd><dd class="s" title="' + esc(f[3]) + '">' + esc(f[3]) + '</dd></div>';
+      return '<div><dt>' + f[0] + '</dt><dd class="v' + (f[1] == null ? ' na">讀不到' : '">' + esc(f[1]) + (f[2] ? '<small>' + f[2] + '</small>' : '')) + '</dd><dd class="s" title="' + esc(f[3]) + '">' + esc(f[3]) + '</dd></div>';
     }).join('');
-    var rest = data.stores.length - st.length;
-    $('kpiNote').textContent = rest ? '沒有算進自己和測試用的 ' + rest + ' 家店。' : '';
   }
 
-  // 要處理：快到期、到期沒付、付款過期、申請刪除、加入了還沒開始用、7 天沒動。一家只列一次，急的排前面
-  function todos() {
-    return customers().map(function (s) {
-      var st = status(s), why = '', c = st.c, rank = 0, more = '';
-      if (s.delete_after) { rank = 1; why = '申請刪除，' + d(s.delete_after) + '刪掉'; }
-      else if (st.t === '扣款失敗') { rank = 2; why = s.paid_until ? '付到 ' + d(ms(s.paid_until) - 1) + '，已經過期' : '扣款失敗' + (st.sub ? '，' + st.sub : ''); }
-      else if (st.t === '試用到期') { if (daysLeft(s.trial_ends_at) > -30) { rank = 3; why = '試用 ' + d(s.trial_ends_at) + '到期，還沒付費'; } }
-      else if (st.k === 'trial' && st.left <= SOON) { rank = 4; why = '試用剩 ' + st.left + ' 天，' + d(s.trial_ends_at) + '到期'; }
-      else if (st.k === 'paid' && st.left != null && st.left <= SOON) { rank = 4; why = '付到 ' + d(ms(s.paid_until) - 1) + '，剩 ' + st.left + ' 天'; c = st.left <= 7 ? 's-warn' : 's-plain'; }
-      if (st.k === 'trial' || st.k === 'paid') {
-        if (untouched(s)) { if (Date.now() - ms(s.created_at) > DAY) more = '加入 ' + daysAgo(s.created_at) + ' 天，還沒開始用'; }
-        else if (s.last_activity && idle(s)) more = daysAgo(s.last_activity) + ' 天沒動';
-      }
-      if (more && !rank) { rank = untouched(s) ? 5 : 6; why = more; more = ''; c = 's-plain'; }
-      return { s: s, rank: rank, c: c, why: why, more: more, n: rank === 4 ? st.left : -ms(s.created_at) };
-    }).filter(function (x) { return x.rank; }).sort(function (a, b) { return a.rank - b.rank || a.n - b.n; });
+  // 要處理：快到期、到期沒付、付款過期、申請刪除、加入了還沒開始用、7 天沒動。不用處理的回 null；rank 小的急
+  function todo(s) {
+    var st = status(s), why = '', c = st.c, rank = 0, more = '';
+    if (s.delete_after) { rank = 1; why = st.line; }
+    else if (st.late) { rank = 2; why = st.line; }
+    else if (st.t === '試用到期') { if (daysLeft(s.trial_ends_at) > -30) { rank = 3; why = st.line + '，還沒開通'; } } // 可能已經匯了、只是還沒按開通，不能寫沒付費
+    else if (st.k === 'trial' && st.left <= SOON) { rank = 4; why = st.line + '，' + d(s.trial_ends_at) + '到期'; }
+    else if (st.k === 'paid' && st.left != null && st.left <= SOON) { rank = 4; why = '付到 ' + d(ms(s.paid_until) - 1) + '，剩 ' + st.left + ' 天'; c = st.left <= 7 ? 's-warn' : 's-plain'; }
+    if (st.k === 'trial' || st.k === 'paid') {
+      if (untouched(s)) { if (Date.now() - ms(s.created_at) > DAY) more = '加入 ' + daysAgo(s.created_at) + ' 天還沒開始用'; }
+      else if (s.last_activity && idle(s)) more = daysAgo(s.last_activity) + ' 天沒動';
+    }
+    if (more && !rank) { rank = untouched(s) ? 5 : 6; why = more; more = st.line; c = 's-plain'; }
+    return rank ? { rank: rank, c: c, why: why, more: more, n: rank === 4 ? st.left : -ms(s.created_at) } : null;
   }
   function link(s, cls) { return '<a class="' + cls + '" href="' + esc(urlOf({ s: s.id })) + '" data-open="' + esc(s.id) + '">' + esc(s.name) + '</a>'; }
   function copyBtn(e, label, cls) { return '<button type="button" class="btn copy' + (cls || '') + '" data-copy="' + esc(e) + '" data-label="' + label + '">' + label + '</button>'; }
-  function renderTodo() {
-    var list = todos(), cut = allTodo ? list.length : 5;
-    $('todo').innerHTML = '<div class="sect"><span class="seal' + (list.length ? '' : ' off') + '"></span><h2>要處理</h2>' + (list.length ? '<span class="cnt">' + list.length + ' 家</span>' : '') + '</div>' +
-      (list.length ? '<ul>' + list.slice(0, cut).map(function (x) {
-        var mail = (x.s.owners || [])[0];
-        return '<li>' + link(x.s, 'who') + '<span class="why"><span class="' + x.c + '">' + esc(x.why) + '</span>' + (x.more ? '・' + esc(x.more) : '') + '</span><span class="act">' + (mail ? '<span class="mail">' + esc(mail) + '</span>' : '') + (mail ? copyBtn(mail, '複製 Email', ' quiet') : '') + '</span></li>';
-      }).join('') + '</ul>' + (list.length > cut ? '<button type="button" class="btn quiet more" data-alltodo>還有 ' + (list.length - cut) + ' 家</button>' : '')
-        : '<p class="none">目前沒有快到期、過期或很久沒動的店家。</p>');
-  }
 
-  function renderTabs() {
-    $('tabs').innerHTML = FILTERS.map(function (f) {
-      var n = base().filter(function (s) { return pass(s, f[0]) && match(s); }).length;
-      return '<button type="button" class="tab" data-f="' + f[0] + '" aria-pressed="' + (filter === f[0]) + '">' + f[1] + '<span class="n">' + n + '</span></button>';
+  // 店多了、正在找、或換過分類和排序，才放工具列
+  function renderTools() {
+    $('tools').hidden = !(customers().length > FEW || query || filter !== 'all' || sort !== 'todo');
+    $('flt').innerHTML = FILTERS.map(function (f) {
+      return '<option value="' + f[0] + '"' + (filter === f[0] ? ' selected' : '') + '>' + f[1] + '　' + customers().filter(function (s) { return pass(s, f[0]) && match(s); }).length + '</option>';
     }).join('');
   }
 
   function sorted(list) {
     var end = function (s) { var st = status(s); return st.k === 'trial' ? ms(s.trial_ends_at) : st.k === 'paid' && s.paid_until ? ms(s.paid_until) : Infinity; };
-    var key = { new: function (s) { return -ms(s.created_at); }, active: function (s) { return -ms(s.last_activity); }, due: end }[sort];
+    var key = { todo: function () { return 0; }, new: function () { return 0; }, active: function (s) { return -ms(s.last_activity); }, ai: function (s) { return ai ? -aiOf(s).used : 0; }, due: end }[sort];
     return list.slice().sort(function (a, b) { var x = key(a), y = key(b); return x === y ? ms(b.created_at) - ms(a.created_at) : x < y ? -1 : 1; });
   }
   function badges(s) { var t = tag(s); return (t ? '<span class="badge">' + t + '</span>' : isNew(s) ? '<span class="badge new">新</span>' : ''); }
-  function row(s) {
-    var st = status(s), n7 = s.actions_7d || 0, quiet = s.last_activity && idle(s), used = COLS.filter(function (m) { return count(s, m[0]); });
-    return '<tr data-id="' + esc(s.id) + '"><td class="c-name">' + link(s, 'who') + badges(s) + '<span class="sub">' + esc((KINDS_S[s.kind] ? KINDS_S[s.kind] + '・' : '') + dy(s.created_at) + '加入') + '</span></td>' +
-      '<td class="c-mail"><span class="sub">' + esc((s.owners || [])[0] || '沒有老闆') + '</span></td>' +
-      '<td class="c-st"><span class="' + st.c + '">' + esc(st.t) + '</span><span class="sub">' + esc(st.sub) + '</span></td>' +
-      '<td class="c-use"><span class="lbl">最近使用 </span>' + esc(s.last_activity ? ago(s.last_activity) : '還沒用') + '<span class="sub">' + (n7 ? '7 天 ' + num(n7, '次') : quiet ? '7 天沒動' : '') + '</span></td>' +
-      COLS.map(function (m) { var n = count(s, m[0]); return '<td class="n' + (n ? '' : ' z') + '">' + (n ? short(n) : '–') + '</td>'; }).join('') +
-      '<td class="c-mods">' + used.map(function (m, i) { return '<span class="nw">' + m[1] + ' ' + short(count(s, m[0])) + (i < used.length - 1 ? '・' : '') + '</span>'; }).join('<wbr>') + '</td></tr>';
+  // 近 7 天用過的功能，最近用的在前面。網路訂位是訂位的一部分，不另外算一項（單店頁也一樣）
+  function recent(s) {
+    return MODS.filter(function (m) { var u = (s.usage || {})[m[0]]; return m[0] !== 'reservations_web' && u && u.last && Date.now() - ms(u.last) < 7 * DAY; })
+      .sort(function (a, b) { return ms(s.usage[b[0]].last) - ms(s.usage[a[0]].last); }).map(function (m) { return m[1]; });
+  }
+  // 窄的時候寫三個、寬的時候寫五個，其他的寫「另 N 項」
+  function fnCell(s) {
+    var r = recent(s), rest = function (n, c) { return r.length > n ? '<span class="sub ' + c + '">另 ' + (r.length - n) + ' 項</span>' : ''; };
+    if (!r.length) return '<td class="c-fn none z">–<span class="vh">沒有</span></td>';
+    return '<td class="c-fn"><span class="lbl">近 7 天' + (s.actions_7d ? ' ' + num(s.actions_7d, '次') : '') + '：</span>' + r.slice(0, 3).join('、') + (r.length > 3 ? '<span class="wide">、' + r.slice(3, 5).join('、') + '</span>' : '') + rest(3, 'slim') + rest(5, 'wide') + '</td>';
+  }
+  function aiCell(s) {
+    if (!ai) return '<div class="ai z"><span class="lbl">這個月 AI</span>讀不到</div>';
+    var a = aiOf(s);
+    return '<div class="ai' + (a.used ? '' : ' z') + '">' + (aiHot(a) ? '<i>' + aiLeft(a) + '</i>' : '') + '<span class="lbl">這個月 AI</span><span><b>' + num(a.used) + '</b> 次</span></div>' + aiMeter(a) + (aiExtra(a) ? '<span class="sub" title="LINE 助理 ' + num(a.line, '次') + '、問小燈 App 怎麼用 ' + num(a.help, '次') + '">額度外 ' + num(aiExtra(a), '次') + '</span>' : '');
+  }
+  // group：分組的時候「要處理」的標題已經有紅點，那幾列就不用再點一次
+  function row(s, group) {
+    var st = status(s), t = tag(s) ? null : todo(s), n7 = s.actions_7d || 0, mail = (s.owners || [])[0], cp = t && mail;
+    var bits = t ? [[t.why, t.c], [t.more]] : [[st.line, st.c === 's-plain' ? '' : st.c]];
+    if (sort === 'new') bits.push([dy(s.created_at) + '加入']);
+    var line = bits.filter(function (b) { return b[0]; }).map(function (b, i, l) { return '<span><span class="' + (b[1] || '') + '">' + esc(b[0]) + '</span>' + (i < l.length - 1 ? '・' : '') + '</span>'; }).join('');
+    return '<tr data-id="' + esc(s.id) + '"><td class="c-name"><div class="nm">' + (t && !group ? '<span class="seal" role="img" aria-label="要處理"></span>' : '') + link(s, 'who') + badges(s) + (cp ? copyBtn(mail, '複製 Email', ' quiet') : '') + '</div>' +
+      '<div class="why">' + line + '</div></td>' +
+      '<td class="c-mail"><div class="em"><span title="' + esc(mail || '') + '">' + esc(mail || '沒有老闆') + '</span>' + (cp ? copyBtn(mail, '複製', ' quiet') : '') + '</div></td>' +
+      '<td class="c-use">' + (s.last_activity ? esc(ago(s.last_activity)) + '<span class="lbl">操作</span>' : '還沒用') + '<span class="sub">' + (n7 ? '7 天 ' + num(n7, '次') : '') + '</span></td>' +
+      fnCell(s) + '<td class="c-ai">' + aiCell(s) + '</td></tr>';
+  }
+  function group(title, list, dot) {
+    return '<tbody><tr class="g"><th colspan="4" scope="rowgroup"><h2>' + (dot ? '<span class="seal"></span>' : '') + title + '<span class="cnt">' + list.length + ' 家</span></h2></th></tr>' + list.map(function (s) { return row(s, 1); }).join('') + '</tbody>';
   }
   function renderLedger() {
-    var list = sorted(base().filter(function (s) { return pass(s, filter) && match(s); })), rest = data.stores.length - customers().length;
-    var ownRow = rest && !query ? '<div class="ownrow"><span>' + (showOwn ? '也列出了自己和測試用的 ' + rest + ' 家店。' : '另外有 ' + rest + ' 家是自己或測試用的店。') + '</span><button type="button" class="btn copy" data-own>' + (showOwn ? '收起來' : '也列出來') + '</button></div>' : '';
-    if (!list.length) {
-      $('ledger').innerHTML = '<div class="state"><p>' + (query ? '找不到「' + esc(query) + '」。' : (data.stores.length ? '這個分類目前沒有店家。' : '還沒有任何店家開店。')) + '</p>' +
-        (query || filter !== 'all' ? '<button class="btn" type="button" data-reset>看全部店家</button>' : '') + '</div>' + ownRow;
-      return;
-    }
-    $('ledger').innerHTML = '<table class="list" aria-labelledby="listTitle"><colgroup><col><col class="w-mail"><col class="w-st"><col class="w-use">' + COLS.map(function () { return '<col class="w-n">'; }).join('') + '</colgroup>' +
-      '<thead><tr><th colspan="3"></th><th class="c-mail"></th><th class="grp" colspan="' + COLS.length + '" scope="colgroup">各功能用了幾筆</th></tr>' +
-      '<tr><th scope="col">店家</th><th scope="col" class="c-mail">老闆</th><th scope="col">狀態</th><th scope="col">最近使用</th>' + COLS.map(function (m) { return '<th scope="col" class="n">' + m[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      list.map(row).join('') + '</tbody></table>' + ownRow;
+    var hit = data.stores.filter(function (s) { return pass(s, filter) && match(s); }), list = sorted(hit.filter(function (s) { return !tag(s); })), own = sorted(hit.filter(tag));
+    var need = list.filter(todo).sort(function (a, b) { var x = todo(a), y = todo(b); return x.rank - y.rank || x.n - y.n; }), rest = list.filter(function (s) { return !todo(s); });
+    // 平常分成「要處理」和「其他店家」；自己選了排序就一路排下去，要處理的前面加紅點
+    var body = sort !== 'todo' ? '<tbody>' + list.map(function (s) { return row(s); }).join('') + '</tbody>'
+      : need.length ? group('要處理', need, 1) + (rest.length ? group('其他店家', rest) : '') : '<tbody>' + rest.map(function (s) { return row(s, 1); }).join('') + '</tbody>';
+    var open = showOwn || !!query, sum = aiSum(own);
+    var tail = own.length ? '<button type="button" class="ownbtn" data-own aria-expanded="' + open + '"' + (query ? ' disabled' : '') + '><span>自己和測試的店</span><span>' + own.length + ' 家</span><span class="r">' + (sum == null ? '' : '這個月 AI ' + num(sum, '次')) + '</span>' + CHEV + '</button>' : '';
+    var cols = '<colgroup><col><col class="w-mail"><col class="w-use"><col class="w-fn"><col class="w-ai"></colgroup>';
+    var head = '<thead><tr><th scope="col">店家與狀態</th><th scope="col" class="c-mail">老闆 Email</th><th scope="col">最近操作</th><th scope="col">近 7 天用過的功能</th><th scope="col">這個月 AI' + (ai ? '<small>每家上限 ' + num(ai.limit, '次') + '</small>' : '') + '</th></tr></thead>';
+    var none = query ? '找不到「' + esc(query) + '」。' : filter !== 'all' ? '這個分類目前沒有店家。' : data.stores.length ? '還沒有客戶。' : '還沒有任何店家開店。';
+    $('ledger').innerHTML = (list.length && !need.length && filter === 'all' && !query ? '<p class="calm">目前沒有要處理的店家。</p>' : '') +
+      (list.length ? '<table class="list" aria-label="客戶店家">' + cols + head + body + '</table>' : own.length && query ? '' : '<div class="state"><p>' + none + '</p>' + (query || filter !== 'all' ? '<button class="btn" type="button" data-reset>看全部店家</button>' : '') + '</div>') +
+      tail + (own.length && open ? '<table class="list mine" aria-label="自己和測試的店">' + cols + (list.length ? '' : head) + '<tbody>' + own.map(function (s) { return row(s); }).join('') + '</tbody></table>' : '');
   }
 
   function render() {
@@ -749,12 +795,12 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     $('updated').textContent = hm(data.generated_at) + ' 更新';
     $('refresh').title = '重新整理（上次更新 ' + dt(data.generated_at) + '）';
     if (current) { renderStore(); return; }
-    show('board'); renderFigs(); renderTodo(); renderTabs(); renderLedger();
+    show('board'); renderFigs(); renderTools(); renderLedger();
     $('q').value = query; $('sort').value = sort;
   }
 
   // ---------------------------------------------------------------
-  // 一家店的整頁：現在的狀態 → 有沒有在用 → 店家登記的數字 → 訂位、人力 → 基本資料
+  // 一家店的整頁：現在的狀態 → 這個月 AI、最近使用 → 收著的營運數字、訂位、人力 → 店家資料
   // ---------------------------------------------------------------
   function find(id) { return data.stores.find(function (x) { return x.id === id; }); }
   function renderStore() {
@@ -762,29 +808,28 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     show('store');
     var back = '<a class="back" href="' + esc(urlOf({ s: null })) + '" data-back>' + BACK + '所有店家</a>';
     if (!s) { box.innerHTML = back + '<div class="state"><h1>找不到這家店</h1><p>可能已經刪除了。</p></div>'; return; }
-    var n = s.org_stores || 1;
-    box.innerHTML = back +
-      '<div class="shead"><h1 tabindex="-1" id="sName">' + esc(s.name) + badges(s) + '</h1><p class="smeta"><span>' + esc(KINDS[s.kind] || '沒選店型') + '</span><span>' + dy(s.created_at) + '加入</span>' +
-      (n > 1 ? '<span>同一個老闆有 ' + n + ' 家店</span>' : '') + '<span class="own" id="ownBox" aria-live="polite">' + ownHtml(s) + '</span></p><p class="smeta">' +
-      ((s.owners || []).map(function (e) { return '<span>' + esc(e) + '</span>' + copyBtn(e, '複製'); }).join('') || '<span>沒有在職老闆</span>') + '</p></div>' +
-      statusCard(s) +
-      '<div class="cols"><div><section class="blk"><h2>有沒有在用</h2><div id="dAct">' + WAIT + '</div>' + usageHtml(s) + '</section>' +
-      '<section class="blk"><h2>店家登記的營運數字</h2><div id="dMoney">' + WAIT + '</div></section></div>' +
-      '<div class="side"><section class="blk wide" id="trend" hidden><h2>營收走勢</h2><div class="pair" id="dTrend"></div></section><section class="blk"><h2>' + (POS_KIND[s.kind] || count(s, 'pos_orders') ? (count(s, 'reservations') ? '訂位、點單' : '點單') : '訂位') + '</h2><div id="dBook">' + WAIT + '</div></section><section class="blk"><h2>人力與 AI</h2><div id="dStaff">' + WAIT + '</div></section>' +
-      '<section class="blk wide"><h2>店家資料</h2>' + infoHtml(s) + '</section></div></div>';
+    var n = s.org_stores || 1, pos = POS_KIND[s.kind] || count(s, 'pos_orders');
+    box.innerHTML = back + storeHead(s) +
+      '<div class="cols"><section class="blk"><div class="h2row"><h2>這個月 AI</h2><span class="note">每月 1 號重算</span></div>' + aiHtml(s) + '</section>' +
+      '<section class="blk"><h2>最近使用</h2><div id="dAct">' + WAIT + '</div>' + usageHtml(s) + '</section></div>' +
+      '<div class="folds">' + fold('money', '營運數字') + fold('book', pos ? (count(s, 'reservations') ? '點單、訂位' : '點單') : '訂位') + fold('staff', '人力') + '</div>' +
+      '<section class="blk"><h2>店家資料</h2>' + infoHtml(s) + '</section>';
     if (details[s.id]) fillDetail(s.id);
     loadDetail(s.id);
   }
   var WAIT = '<p class="note">讀取中…</p>';
+  function fold(id, title) {
+    return '<details class="fold" data-fold="' + id + '"' + (folds[id] ? ' open' : '') + '><summary><h2>' + title + '</h2><span class="peek" id="p-' + id + '"></span>' + CHEV + '</summary><div class="in" id="d-' + id + '">' + WAIT + '</div></details>';
+  }
 
   // 算不算客戶：本來就認得的只寫明，其他的可以自己標、改回來
   function ownBtn(v, label) { return '<button type="button" class="btn copy" data-ownset="' + v + '">' + label + '</button>'; }
   function ownHtml(s) {
     var t = tag(s), n = s.org_stores || 1, marked = ownOrgs[s.org_id];
-    if (t === '測試') return '測試用的店，不算客戶';
-    if (t && !marked) return '你自己的店，不算客戶';
-    if (!ownReady) return '';
-    return marked ? '你自己的店，不算客戶' + ownBtn('0', '改回客戶') : ownBtn('1', n > 1 ? '這 ' + n + ' 家是我自己的店' : '這是我自己的店');
+    if (t === '測試') return '不算，測試用的店';
+    if (t && !marked) return '不算，你自己的店';
+    if (!ownReady) return '算';
+    return marked ? '不算，你自己的店' + ownBtn('0', '改回客戶') : '算' + ownBtn('1', n > 1 ? '這 ' + n + ' 家是我自己的店' : '這是我自己的店');
   }
   async function setOwn(btn) {
     var s = find(current), on = btn.getAttribute('data-ownset') === '1';
@@ -799,33 +844,52 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   }
 
   function orgStart(s) { return Math.min.apply(null, data.stores.filter(function (x) { return x.org_id === s.org_id; }).map(function (x) { return ms(x.created_at); })); }
-  function statusCard(s) {
-    var st = status(s), big = st.t, sub = '', bar = '', now = Date.now();
+  // 最上面：店名、現在的狀態、老闆 Email，右邊是「收到匯款，開通」
+  function storeHead(s) {
+    var st = status(s), big = st.t, sub = '', n = s.org_stores || 1, id = esc(s.id);
     var acc = { readonly: '店家那邊現在只能看，不能新增或修改。', suspended: '店家那邊已經停用。' }[s.access] || '';
     if (st.k === 'own') sub = '這家店不收費。';
-    else if (st.k === 'trial') {
-      var a = orgStart(s), b = ms(s.trial_ends_at);
-      big = '試用中，剩 ' + st.left + ' 天'; sub = d(a) + '開始，' + d(b) + '到期';
-      bar = '<div class="meter' + (st.left <= 7 ? ' warn' : '') + '" role="img" aria-label="試用已經過了 ' + Math.round((now - a) / (b - a) * 100) + '%"><i style="width:' + Math.max(2, Math.min(100, (now - a) / (b - a) * 100)).toFixed(1) + '%"></i></div>';
-    } else if (st.k === 'paid') {
-      big = '已付費' + (s.paid_until ? '，剩 ' + st.left + ' 天' : ''); sub = s.paid_until ? '付到 ' + ymdText(paidThrough(s)) : '每月 ' + ntd(monthly(s));
-    } else if (s.delete_after) sub = d(s.delete_after) + '會刪掉所有資料。' + acc;
-    else if (st.t === '試用到期') sub = d(s.trial_ends_at) + '到期，還沒付費。' + acc;
-    else if (st.t === '扣款失敗') sub = (s.paid_until ? '付到 ' + ymdText(paidThrough(s)) + '，已經過期。' : st.sub + '。') + (acc || '現在是寬限期，店家還能正常用。');
+    else if (st.k === 'trial') sub = d(orgStart(s)) + '開始，' + d(s.trial_ends_at) + '到期';
+    else if (st.k === 'paid') { big = '已付費' + (s.paid_until ? '，剩 ' + st.left + ' 天' : ''); sub = s.paid_until ? '付到 ' + ymdText(paidThrough(s)) : '每月 ' + ntd(monthly(s)); }
+    else if (s.delete_after) sub = d(s.delete_after) + '會刪掉所有資料。' + acc;
+    else if (st.late) sub = (s.paid_until ? '付到 ' + ymdText(paidThrough(s)) + '。' : s.past_due_since ? d(s.past_due_since) + '起。' : '') + (acc || '現在是寬限期，店家還能正常用。');
+    else if (st.t === '試用到期') sub = d(s.trial_ends_at) + '到期，還沒開通付費。' + acc;
     else sub = acc;
     var done = justPaid && justPaid.id === s.id ? justPaid.text : '', can = s.managed && !s.delete_after;
     justPaid = null;
-    return '<section class="stcard" aria-label="帳號狀態"><div><p class="big ' + (st.c === 's-plain' ? '' : st.c) + '">' + esc(big) + '</p>' + bar + '<p class="note">' + esc(sub) + '</p></div>' +
-      (can ? '<button type="button" class="btn' + (st.due || (st.k === 'trial' && st.left <= SOON) ? ' primary' : '') + '" data-payform aria-expanded="false" aria-controls="pay-' + esc(s.id) + '">收到匯款，開通</button>' : '') +
+    return '<section class="shead" aria-label="店家和帳號狀態"><div><h1 tabindex="-1" id="sName">' + esc(s.name) + badges(s) + '</h1>' +
+      '<p class="sstat"><b class="' + st.c + '">' + esc(big) + '</b>' + esc(sub) + '</p>' +
+      '<p class="smeta"><span>' + esc(KINDS[s.kind] || '沒選店型') + '</span><span>' + dy(s.created_at) + '加入</span>' + (n > 1 ? '<span>同一個老闆有 ' + n + ' 家店</span>' : '') + '</p>' +
+      '<p class="smeta">' + ((s.owners || []).map(function (e) { return '<span>' + esc(e) + '</span>' + copyBtn(e, '複製 Email', ' quiet'); }).join('') || '<span>沒有在職老闆</span>') + '</p></div>' +
+      (can ? '<button type="button" class="btn' + (st.due || (st.k === 'trial' && st.left <= SOON) ? ' primary' : '') + '" data-payform aria-expanded="false" aria-controls="pay-' + id + '">收到匯款，開通</button>' : '') +
       (s.delete_after ? '<p class="note payform">申請刪除中，要先請老闆在 App 的「方案與付款」恢復，才能開通。</p>' : '') +
-      (can ? payForm(s) : '') + '<p class="paymsg good" id="pm-' + esc(s.id) + '" role="status">' + esc(done) + '</p></section>';
+      (can ? payForm(s) : '') + '<p class="paymsg good" id="pm-' + id + '" role="status">' + esc(done) + '</p></section>';
+  }
+
+  // 這個月 AI（0385）：算進每月額度的次數、還剩幾次、用在哪些功能（這個月或上個月用過的都列，停用了才看得出來）
+  function aiHtml(s) {
+    var a = aiOf(s);
+    if (!a) return '<p class="lead">讀不到 AI 次數，請重新整理再試一次。</p>';
+    var by = {}, rows, out;
+    Object.keys(a.by || {}).forEach(function (k) { var n = AIK[k] || '其他', v = a.by[k]; by[n] = by[n] || [0, 0]; by[n][0] += v[0]; by[n][1] += v[1]; });
+    rows = Object.keys(by).sort(function (x, y) { return by[y][0] - by[x][0] || by[y][1] - by[x][1]; }).map(function (n) { return [n, num(by[n][0], '次'), num(by[n][1], '次')]; });
+    if (rows.length > 1) rows.push(['合計', num(a.used, '次'), num(a.prev, '次'), 'sum']);
+    out = function (title, list) {
+      list = list.filter(function (r) { return r[1] || r[2]; }).map(function (r) { return [r[0], num(r[1], '次'), num(r[2], '次')]; });
+      if (list.length) rows = rows.concat([[title]], list);
+    };
+    out('額度外，還是平台付錢', [['LINE 助理', a.line, a.line_prev], ['問小燈 App 怎麼用', a.help, a.help_prev]]);
+    out('店家自己付錢', [['店家接自己的 AI', a.own, a.own_prev]]);
+    return '<p class="aibig"><span><b>' + num(a.used) + '</b> / ' + num(ai.limit, '次') + '</span><span' + (aiHot(a) ? ' class="hot"' : '') + '>' + (a.used >= ai.limit ? '已用完，下個月 1 號才能再用' : '還剩 ' + num(ai.limit - a.used, '次')) + '</span>' +
+      (a.last ? '<span class="muted">最近一次' + esc(agoAfter(a.last)) + '</span>' : '') + '</p>' + aiMeter(a) +
+      (rows.length ? cmp(rows, '這個月到今天', prevTh(s)) : '<p class="note">這個月和上個月都沒用過平台的 AI。</p>');
   }
 
   // 開通到某天（0284，匯款客戶）：只有自助註冊開的店；兩家店不收費、申請刪除中的要老闆先恢復
   function payForm(s) {
     var from = payFrom(s), t = todayYmd(), max = addMonths(t, 36), others = (s.org_stores || 1) - 1, id = esc(s.id);
     return '<div class="payform" id="pay-' + id + '" hidden>' +
-      '<p class="note">開通後馬上變成「已付費」，到選的那天 24:00 為止都能正常用；過了那天沒再開通，會自動變成「扣款失敗」。' +
+      '<p class="note">開通後馬上變成「已付費」，到選的那天 24:00 為止都能正常用；過了那天沒再開通，會自動變成「付費到期」。' +
       (others > 0 ? '同一個老闆的另外 ' + others + ' 家店會一起開通，下面是 ' + (others + 1) + ' 家店一共要收的錢。' : '') + '</p>' +
       '<div class="payrow"><div class="field"><label for="pd-' + id + '">付到哪天</label><input type="date" id="pd-' + id + '" min="' + t + '" max="' + max + '" value="' + addMonths(from, 1) + '"></div>' +
       '<div class="quick" role="group" aria-label="快速選日期">' + [[1, '一個月'], [3, '三個月'], [12, '一年']].map(function (x) {
@@ -858,11 +922,11 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   }
 
   function usageHtml(s) {
-    var used = usedMods(s).sort(function (a, b) { return ms(s.usage[b[0]].last) - ms(s.usage[a[0]].last); });
-    var none = MODS.filter(function (m) { return !count(s, m[0]); }).map(function (m) { return m[1]; });
+    var web = s.usage.reservations_web, used = usedMods(s).filter(function (m) { return m[0] !== 'reservations_web'; }).sort(function (a, b) { return ms(s.usage[b[0]].last) - ms(s.usage[a[0]].last); });
+    var none = MODS.filter(function (m) { return !count(s, m[0]) && (m[0] !== 'reservations_web' || count(s, 'reservations')); }).map(function (m) { return m[1]; });
     if (!used.length) return '<p class="lead">還沒用過任何功能。</p>';
-    return '<h3>用過的功能，最近用的在前面</h3><ul class="mods">' +
-      used.map(function (m) { var u = s.usage[m[0]]; return '<li><span>' + m[1] + '</span><span class="c">' + num(u.n, '筆') + '</span><span class="l">' + (u.last ? esc(ago(u.last)) : '') + '</span></li>'; }).join('') +
+    return '<h3>用過的功能<small>筆數是開店到現在</small></h3><ul class="mods">' +
+      used.map(function (m) { var u = s.usage[m[0]]; return '<li><span>' + m[1] + '</span><span class="l">' + (u.last ? esc(ago(u.last)) : '') + '</span><span class="c">' + num(u.n, '筆') + '</span>' + (m[0] === 'reservations' && web && web.n ? '<span class="in">其中網路訂位 ' + num(web.n, '筆') + (web.last ? '，最近一筆' + esc(agoAfter(web.last)) : '') + '</span>' : '') + '</li>'; }).join('') +
       '</ul>' + (none.length ? '<p class="note">還沒用過：' + none.join('、') + '</p>' : '');
   }
   function kvHtml(kv) { return '<dl class="kv">' + kv.filter(Boolean).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>'; }
@@ -873,7 +937,8 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       ['App 成員', esc(roles)],
       ['訂位頁', book],
       s.trial_ends_at && ['試用到期', dt(s.trial_ends_at)],
-      s.paid_until && ['付到哪天', esc(ymdText(paidThrough(s)) + (lapsed(s) ? '（已過期）' : ''))]
+      s.paid_until && ['付到哪天', esc(ymdText(paidThrough(s)) + (lapsed(s) ? '（已過期）' : ''))],
+      ['算不算客戶', '<span class="own" id="ownBox" aria-live="polite">' + ownHtml(s) + '</span>']
     ]);
   }
 
@@ -899,10 +964,15 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       }).join('') + '</div><div class="axis"><span>' + (act[0] ? md(act[0].day) : '') + '</span><span>今天</span></div>' +
       numsHtml('每天的次數', act.slice().reverse().filter(function (a) { return a.n; }).map(function (a) { return [md(a.day), a.n + ' 次']; }));
   }
-  // 這個月和上個月並排：同一列比，不用自己找
+  // 「上個月」那一欄的表頭：上個月才加入的寫哪天加入（不是整個月，不能直接比），這個月才加入的寫還沒加入
+  function prevTh(s) {
+    var m = function (x) { return x.getUTCFullYear() * 12 + x.getUTCMonth(); }, n = m(tpe(Date.now())) - m(tpe(s.created_at));
+    return '上個月' + (n === 1 ? '<small>' + d(s.created_at).replace(/（.*/, '') + ' 加入</small>' : n < 1 ? '<small>還沒加入</small>' : '');
+  }
+  // 這個月和上個月並排：同一列比，不用自己找。只有一格的那一列是小標題
   function cmp(rows, a, b) {
     return '<table class="tbl"><thead><tr><th scope="col"><span class="vh">項目</span></th><th scope="col">' + a + '</th><th scope="col">' + b + '</th></tr></thead><tbody>' +
-      rows.map(function (r) { return '<tr' + (r[3] ? ' class="' + r[3] + '"' : '') + '><td>' + r[0] + '</td><td>' + esc(r[1]) + '</td><td class="old">' + esc(r[2]) + '</td></tr>'; }).join('') + '</tbody></table>';
+      rows.map(function (r) { return r.length === 1 ? '<tr class="grp"><th colspan="3" scope="colgroup">' + esc(r[0]) + '</th></tr>' : '<tr' + (r[3] ? ' class="' + r[3] + '"' : '') + '><td>' + r[0] + '</td><td>' + esc(r[1]) + '</td><td class="old">' + esc(r[2]) + '</td></tr>'; }).join('') + '</tbody></table>';
   }
   function pct(v) { return v == null ? '—' : (Math.round(v * 1000) / 10) + '%'; }
   function ticket(p) { return p && p.guests > 0 ? ntd(p.revenue / p.guests) : '—'; }
@@ -922,7 +992,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
         ['粗估損益', ntd(p1.profit), ntd(p0.profit), 'sum']
       ]);
     }
-    return cmp(rows, '這個月到今天', '上個月') +
+    return cmp(rows, '這個月到今天', prevTh(s)) +
       '<p class="note">' + (p1 ? '粗估損益＝營收扣掉進貨、租金、人事、其他支出，只算店家登記的，跟店家 App 的本月損益不一定一樣。' + (p1.rent && p1.rent.by_bar_rate ? '租金照酒吧營收比例算。' : '') + (Number(p1.misc) ? '這個月進貨含雜項 ' + ntd(p1.misc) + '。' : '') : '客單、進貨、損益這幾項讀不到，請重新整理再試一次。') + '</p>' +
       (days.length ? numsHtml('這個月每天的營收', days.slice().reverse().map(function (a) { return [md(a.day), ntd(a.total)]; })) : '');
   }
@@ -937,33 +1007,45 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var p = x.pos, a = p && p.this_month || {}, c = p && p.last_month || {};
     if (!p) return POS_KIND[s.kind] ? '<p class="lead">' + (count(s, 'pos_orders') ? '一共 ' + count(s, 'pos_orders') + ' 張單。' : '還沒點過單。') + '</p>' : '';
     var f = function (k, u) { return [(a[k] || 0) + ' ' + u, (c[k] || 0) + ' ' + u]; };
-    return cmp([['張數'].concat(f('orders', '張'), 'sum'), ['金額', ntd(a.amount || 0), ntd(c.amount || 0)], ['掃碼點的'].concat(f('qr', '張')), ['取消、退款'].concat(f('cancelled', '張'))], '這個月', '上個月');
+    return cmp([['張數'].concat(f('orders', '張'), 'sum'), ['金額', ntd(a.amount || 0), ntd(c.amount || 0)], ['掃碼點的'].concat(f('qr', '張')), ['取消、退款'].concat(f('cancelled', '張'))], '這個月', prevTh(s));
   }
   function bookHtml(s, x) {
     var b = x.bookings || {}, a = b.this_month || {}, c = b.last_month || {}, up = b.upcoming || {};
     var f = function (k, u) { return [(a[k] || 0) + ' ' + u, (c[k] || 0) + ' ' + u]; };
-    var pos = posHtml(s, x);
-    if (!a.groups && !c.groups && !a.cancelled && !c.cancelled && !up.groups) return pos || '<p class="lead">這兩個月沒有訂位。</p>';
-    return pos + cmp([['組數'].concat(f('groups', '組'), 'sum'), ['人數'].concat(f('guests', '位')), ['網路訂的'].concat(f('web', '組')), ['已入座'].concat(f('arrived', '組')), ['未到'].concat(f('no_show', '組')), ['取消'].concat(f('cancelled', '組'))], '這個月', '上個月') +
-      '<p class="note">接下來 7 天有 ' + (up.groups || 0) + ' 組、' + (up.guests || 0) + ' 位。照訂位日期算。</p>';
+    var pos = posHtml(s, x), two = function (l) { return '<div class="two"><div>' + l.filter(Boolean).join('</div><div>') + '</div></div>'; };
+    if (!a.groups && !c.groups && !a.cancelled && !c.cancelled && !up.groups) return pos ? two([pos]) : '<p class="lead">這兩個月沒有訂位。</p>';
+    return two([pos, cmp([['組數'].concat(f('groups', '組'), 'sum'), ['人數'].concat(f('guests', '位')), ['網路訂的'].concat(f('web', '組')), ['已入座'].concat(f('arrived', '組')), ['未到'].concat(f('no_show', '組')), ['取消'].concat(f('cancelled', '組'))], '這個月', prevTh(s)) +
+      '<p class="note">接下來 7 天有 ' + (up.groups || 0) + ' 組、' + (up.guests || 0) + ' 位。照訂位日期算。</p>']);
   }
   function staffHtml(s, x) {
     var m = x.more; if (!m) return '<p class="lead">讀不到，請重新整理再試一次。</p>';
-    var st = m.staff || {}, ai = m.ai || {}, pay = (m.pl && m.pl[0] && m.pl[0].payroll) || {}, now = (m.pl && m.pl[1] && m.pl[1].payroll) || {}, lim = ai.limit || 600, used = ai.used || 0;
+    var st = m.staff || {}, pay = (m.pl && m.pl[0] && m.pl[0].payroll) || {}, now = (m.pl && m.pl[1] && m.pl[1].payroll) || {};
     var ps = function (p) { return p.status === 'published' ? '已發布' : (p.people ? '草稿' : '還沒做'); };
     return kvHtml([
       ['員工', '正職 ' + (st.full || 0) + ' 位、兼職 ' + (st.part || 0) + ' 位'],
       ['這個月排班', num(st.shifts_month, '格')],
       ['這個月打卡', num(st.punches_month, '次') + (st.punch_people ? '（' + st.punch_people + ' 位）' : '')],
       ['上個月薪資', ps(pay) + (Number(pay.gross) ? '，應發 ' + ntd(pay.gross) + '，公司成本 ' + ntd(pay.cost) : '')],
-      ['這個月薪資', ps(now)],
-      ['這個月 AI', num(used) + '／' + num(lim) + ' 次' + (ai.own_ai ? '（另外有接自己的 AI）' : '')]
-    ]) + '<div class="meter' + (used >= lim * 0.9 ? ' warn' : '') + '" style="margin-top:12px" role="img" aria-label="這個月 AI 用了 ' + used + ' 次，上限 ' + lim + ' 次"><i style="width:' + Math.min(100, used / lim * 100).toFixed(1) + '%"></i></div>';
+      ['這個月薪資', ps(now)]
+    ]);
+  }
+  // 收著的那一列右邊寫最重要的一個數字
+  function peeks(s, x) {
+    var rv = (x.revenue && x.revenue.months) || [], m1 = rv[rv.length - 1], b = (x.bookings && x.bookings.this_month) || {}, p = x.pos && x.pos.this_month, st = (x.more && x.more.staff) || null;
+    return {
+      money: rv.some(function (m) { return Number(m.total); }) ? '這個月營收 ' + ntd(m1.total) : '沒有登記營收',
+      book: '這個月 ' + (p ? num(p.orders, '張單') : POS_KIND[s.kind] ? '0 張單' : num(b.groups, '組')),
+      staff: st ? '正職 ' + (st.full || 0) + ' 位、兼職 ' + (st.part || 0) + ' 位' : '讀不到'
+    };
   }
   function fillDetail(id) {
     var s = find(id), x = details[id]; if (current !== id || !s || !x || !$('dAct')) return;
-    [['dAct', actHtml], ['dMoney', moneyHtml], ['dBook', bookHtml], ['dStaff', staffHtml]].forEach(function (p) { $(p[0]).innerHTML = x.error ? '<p class="lead">' + esc(x.error) + '</p>' : p[1](s, x); });
-    var t = x.error ? '' : trendHtml(s, x); $('dTrend').innerHTML = t; $('trend').hidden = !t;
+    var err = x.error ? '<p class="lead">' + esc(x.error) + '</p>' : '', pk = err ? {} : peeks(s, x), t = err ? '' : trendHtml(s, x);
+    $('dAct').innerHTML = err || actHtml(s, x);
+    $('d-money').innerHTML = err || '<div class="two"><div>' + moneyHtml(s, x) + '</div>' + (t ? '<div class="pair">' + t + '</div>' : '') + '</div>';
+    $('d-book').innerHTML = err || bookHtml(s, x);
+    $('d-staff').innerHTML = err || staffHtml(s, x);
+    ['money', 'book', 'staff'].forEach(function (k) { $('p-' + k).textContent = err ? '讀不到' : pk[k]; });
   }
   async function loadDetail(id) {
     if (details[id] && !details[id].error) return;
@@ -1012,11 +1094,11 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var p = new URLSearchParams(location.search);
     filter = FILTERS.some(function (f) { return f[0] === p.get('f'); }) ? p.get('f') : 'all';
     view = ['tickets', 'community'].indexOf(p.get('p')) >= 0 ? p.get('p') : 'stores';
-    sort = ['active', 'due'].indexOf(p.get('o')) >= 0 ? p.get('o') : 'new';
-    query = p.get('q') || ''; showOwn = p.get('own') === '1'; current = view === 'stores' ? p.get('s') : null;
+    sort = ['active', 'ai', 'due', 'new'].indexOf(p.get('o')) >= 0 ? p.get('o') : 'todo';
+    query = p.get('q') || ''; showOwn = p.get('own') === '1' || !!folds.own; current = view === 'stores' ? p.get('s') : null;
   }
   function urlOf(x) {
-    var p = new URLSearchParams(), v = Object.assign({ f: filter === 'all' ? null : filter, q: query, o: sort === 'new' ? null : sort, own: showOwn ? '1' : null, s: current, p: view === 'stores' ? null : view }, x);
+    var p = new URLSearchParams(), v = Object.assign({ f: filter === 'all' ? null : filter, q: query, o: sort === 'todo' ? null : sort, own: showOwn ? '1' : null, s: current, p: view === 'stores' ? null : view }, x);
     for (var k in v) if (v[k]) p.set(k, v[k]);
     var s = p.toString();
     return location.pathname + (s ? '?' + s : '');
@@ -1050,9 +1132,9 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     details = {}; $('refresh').disabled = true; $('updated').textContent = '更新中…';
     view = 'stores';
     if (data) { show(current ? 'store' : 'board'); $(current ? 'store' : 'board').setAttribute('aria-busy', 'true'); }
-    else { show('board'); ['figs', 'todo', 'tabs'].forEach(function (k) { $(k).innerHTML = ''; }); $('kpiNote').textContent = ''; $('ledger').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>'; }
+    else { show('board'); $('figs').innerHTML = ''; $('tools').hidden = true; $('ledger').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>'; }
     try {
-      var rs = await Promise.all([sb.rpc('platform_admin_overview'), sb.auth.getSession(), sb.rpc('platform_admin_own_orgs')]), r = rs[0], o = rs[2], u = rs[1].data && rs[1].data.session && rs[1].data.session.user;
+      var rs = await Promise.all([sb.rpc('platform_admin_overview'), sb.auth.getSession(), sb.rpc('platform_admin_own_orgs'), sb.rpc('platform_admin_ai_usage')]), r = rs[0], o = rs[2], u = rs[1].data && rs[1].data.session && rs[1].data.session.user;
       if (view !== 'stores') return; // 等資料時切到別頁了
       if (r.error) {
         if (r.error.code === '42501') { data = null; show('notAdmin'); return; }
@@ -1063,12 +1145,13 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       ownReady = !o.error; ownOrgs = {}; (o.data || []).forEach(function (id) { ownOrgs[id] = 1; });
       me = String((u && u.email) || '').toLowerCase();
       data = r.data || { stores: [] }; data.stores = data.stores || [];
+      ai = rs[3].error ? null : rs[3].data; // AI 次數讀不到不擋其他的，那一欄寫「讀不到」
       render();
       loadRepCount(); loadTkCount();
     } catch (e) {
       if (view !== 'stores') return;
       data = null; show('board'); $('updated').textContent = '重新整理';
-      ['figs', 'todo', 'tabs'].forEach(function (k) { $(k).innerHTML = ''; }); $('kpiNote').textContent = '';
+      $('figs').innerHTML = ''; $('tools').hidden = true;
       $('ledger').innerHTML = '<div class="state"><h2>讀不到資料</h2><p>' + esc(e && e.message ? e.message : '連線失敗') + '</p><button class="btn" type="button" id="retry">再試一次</button></div>';
       var b = $('retry'); if (b) b.addEventListener('click', load);
     } finally { $('board').removeAttribute('aria-busy'); $('store').removeAttribute('aria-busy'); if (view === 'stores') $('refresh').disabled = false; }
@@ -1103,10 +1186,8 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   $('signout').addEventListener('click', signOut);
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest('[data-signout]'); if (t) { signOut(); return; }
-    var tab = ev.target.closest('.tab[data-f]'); if (tab) { filter = tab.getAttribute('data-f'); writeUrl(); renderTabs(); renderLedger(); return; }
-    if (ev.target.closest('[data-reset]')) { filter = 'all'; query = ''; $('q').value = ''; writeUrl(); renderTabs(); renderLedger(); return; }
-    if (ev.target.closest('[data-own]')) { showOwn = !showOwn; writeUrl(); renderTabs(); renderLedger(); return; }
-    if (ev.target.closest('[data-alltodo]')) { allTodo = true; renderTodo(); return; }
+    if (ev.target.closest('[data-reset]')) { filter = 'all'; query = ''; $('q').value = ''; writeUrl(); renderTools(); renderLedger(); return; }
+    if (ev.target.closest('[data-own]')) { showOwn = !showOwn; keep('own', showOwn); writeUrl(); renderTools(); renderLedger(); $('ledger').querySelector('[data-own]').focus({ preventScroll: true }); return; }
     var cp = ev.target.closest('[data-copy]');
     if (cp) {
       var txt = cp.getAttribute('data-copy'), label = cp.getAttribute('data-label');
@@ -1137,14 +1218,16 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     if (op) { ev.preventDefault(); openStore(op.getAttribute('data-open') || op.getAttribute('data-id')); }
   });
   var qt;
-  $('q').addEventListener('input', function () { clearTimeout(qt); qt = setTimeout(function () { query = $('q').value.trim(); writeUrl(); renderTabs(); renderLedger(); }, 150); });
+  $('q').addEventListener('input', function () { clearTimeout(qt); qt = setTimeout(function () { query = $('q').value.trim(); writeUrl(); renderTools(); renderLedger(); }, 150); });
   $('sort').addEventListener('change', function () { sort = $('sort').value; writeUrl(); renderLedger(); });
+  $('flt').addEventListener('change', function () { filter = $('flt').value; writeUrl(); renderLedger(); });
+  document.addEventListener('toggle', function (ev) { var k = ev.target.getAttribute && ev.target.getAttribute('data-fold'); if (k) keep(k, ev.target.open); }, true); // toggle 不會往上傳，要在捕捉階段接
   function go() { if (view === 'community') loadCommunity(); else if (view === 'tickets') loadTickets(); else load(); }
   $('refresh').addEventListener('click', go);
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-28a';
+  var ADMIN_VERSION = '2026-12-28b';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
