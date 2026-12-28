@@ -104,4 +104,7 @@ if [[ "$base" == */preview/* ]]; then
     exit 1
   fi
   python3 tool/csp.py "$out/zg-admin-demo.html"
+  # 官網也放一份（…/preview/<名稱>/zhanggui.html）：改價錢、文案時直接看得到。按鈕連到這個預覽，不連正式版
+  sed 's#\./saas/legal/#./legal/#g; s#\./saas/#./#g; s#\./demo/#./#g' tool/seo/zhanggui.html > "$out/zhanggui.html"
+  cp -r tool/seo/zhangdeng "$out/"
 fi

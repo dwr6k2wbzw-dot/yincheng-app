@@ -10,6 +10,7 @@ import '../data/shift_templates.dart';
 import '../data/signup.dart';
 import '../data/store_features.dart';
 import '../data/store_owner.dart' show branchCopyChoices;
+import '../data/subscription.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -18,7 +19,7 @@ import 'shift_template_picker.dart';
 /// 新增分店（公版，ops 0189；只有老闆）：同一個帳號、同一個方案再開一家店（試用報告統整 #48，老闆 2026-12-04）。
 /// 進貨類別、收款方式與營收分類、會計科目、班別：照原店的（ops 0372，勾哪幾樣抄哪幾樣），沒勾的照店型帶入；
 /// 員工、班表、訂位、菜單要另外設定。
-/// 店名旁邊可以切換；月費照方案自動算（第一家 990，每多一家 690）。
+/// 店名旁邊可以切換；每多一家，每月多 690（[planExtraMonthly]）。
 class AddBranchScreen extends StatefulWidget {
   const AddBranchScreen({super.key, required this.membership});
 
@@ -122,9 +123,10 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final s = state.sub;
-    final first = s.priceFirst ?? 990, extra = s.priceExtra ?? 690;
+    final extra = s.priceExtra ?? planExtraMonthly;
     final n = s.storeCount < 1 ? 1 : s.storeCount; // 現在幾家
-    final after = first + extra * n; // 加了之後每月
+    // 加了之後一共多少：現在的再加一家
+    final after = [for (final c in planChoices(s)) '${c.label} ${ntd(c.total + extra * c.months)}'].join('、');
     return Scaffold(
       appBar:
           AppBar(title: Text(pageTitle('新增分店', widget.membership.storeName))),
@@ -138,14 +140,15 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('加了之後每月 ${ntd(after)}',
+                    Text('這家分店每月 ${ntd(extra)}',
                         style: const TextStyle(
                             fontSize: AppType.title,
                             fontWeight: AppFont.heading)),
                     const SizedBox(height: 4),
                     Text(
-                        '第一家 ${ntd(first)}＋分店 ${ntd(extra)}×$n'
-                        '${s.status == 'trial' ? '。試用期間不收費，試用結束後才開始算' : ''}',
+                        '加了之後 ${n + 1} 家店一共：$after，都含稅。'
+                        '${s.status == 'trial' ? '試用期間不收費，試用結束後才開始算。' : ''}'
+                        '${s.status == 'active' && s.paidThrough != null ? '你${paidThroughText(s.paidThrough!)}，加了之後請到「方案與付款」按「聯絡開通」，補付這家到那天的費用。' : ''}',
                         style: TextStyle(
                             color: AppColors.muted,
                             fontSize: AppType.small,

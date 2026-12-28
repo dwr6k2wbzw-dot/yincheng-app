@@ -81,16 +81,16 @@ void main() {
   });
 
   group('#4 邀請碼跟著帳號走', () {
-    test('建立帳號時存的資料：開店／加入＋邀請碼（整理成 XXXXX-XXXXX）', () {
+    test('建立帳號時存的資料：開店／加入＋邀請碼（整理成 10 碼，不帶「-」）', () {
       expect(signupMetaFor(), {'signup': 'own'});
-      expect(signupMetaFor(inviteCode: 'abcde fghij'), {'signup': 'join', 'invite_code': 'ABCDE-FGHIJ'});
+      expect(signupMetaFor(inviteCode: 'abcde fghij'), {'signup': 'join', 'invite_code': 'ABCDEFGHIJ'});
       // 碼不對（不是 10 碼）就當作沒有，不存
       expect(signupMetaFor(inviteCode: '123'), {'signup': 'own'});
     });
 
     test('讀回帳號上的資料；被改成亂七八糟的值不會壞', () {
       expect(signupIntentFrom(null), (inviteCode: null, own: null));
-      expect(signupIntentFrom({'signup': 'join', 'invite_code': 'abcde-fghij'}), (inviteCode: 'ABCDE-FGHIJ', own: false));
+      expect(signupIntentFrom({'signup': 'join', 'invite_code': 'abcde-fghij'}), (inviteCode: 'ABCDEFGHIJ', own: false));
       expect(signupIntentFrom({'signup': 'own'}), (inviteCode: null, own: true));
       expect(signupIntentFrom({'invite_code': 12345, 'signup': 7}), (inviteCode: null, own: null));
       expect(signupIntentFrom({'invite_code': '<script>'}), (inviteCode: null, own: null));
@@ -99,7 +99,7 @@ void main() {
     test('示範版：用邀請碼建立的帳號記得那組碼，用過就清掉', () async {
       final repo = DemoRepository();
       await repo.signUp('join@demo', 'password123', inviteCode: 'abcde-fghij');
-      expect(repo.signupIntent.inviteCode, 'ABCDE-FGHIJ');
+      expect(repo.signupIntent.inviteCode, 'ABCDEFGHIJ');
       expect(repo.signupIntent.own, isFalse);
       await repo.clearSignupInviteCode();
       expect(repo.signupIntent.inviteCode, isNull);

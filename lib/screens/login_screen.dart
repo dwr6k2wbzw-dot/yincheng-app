@@ -516,7 +516,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         },
                         decoration: InputDecoration(
                             labelText: '邀請碼',
-                            hintText: 'XXXXX-XXXXX',
+                            hintText: '10 碼英文和數字',
                             prefixIcon: const Icon(Icons.key_outlined),
                             errorText: _codeErr,
                             // 從邀請連結打開：碼已經填好；已經有帳號的人回到登入，登入後主畫面會問要不要加入

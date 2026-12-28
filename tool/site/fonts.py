@@ -1,5 +1,5 @@
 # 掌燈官網：字型只留頁面用到的字。改了 zhanggui.html 的文案、桌上 App 畫面的字就要重跑，不然新字會變成系統字型。
-#   npm i --prefix /tmp/seed @fontsource/line-seed-tw && pip install fonttools brotli && python3 fonts.py /tmp/seed
+#   npm i --prefix /tmp/seed @fontsource/line-seed-tw@5.2.1 && pip install fonttools brotli && python3 fonts.py /tmp/seed
 import os, re, sys
 from fontTools import subset
 from fontTools.ttLib import TTFont

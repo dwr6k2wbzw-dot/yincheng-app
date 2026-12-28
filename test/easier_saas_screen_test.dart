@@ -13,6 +13,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/pending_invite.dart';
 import 'package:yincheng_ops/data/pos.dart';
 import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/screens/member_perms_screen.dart';
@@ -55,6 +56,18 @@ class _Repo extends DemoRepository {
       fixed == null
           ? await super.posOrdersChanged(storeId, since)
           : [...fixed!];
+}
+
+/// 用邀請碼建好帳號、已經在店裡；那組碼用掉了（示範版的 claimInvite 一律回 -1）
+class _JoinedRepo extends DemoRepository {
+  @override
+  Future<List<Membership>> myMemberships() async => [
+        Membership(
+            storeId: 'yc',
+            storeName: '轉角小店',
+            role: Role.staff,
+            displayName: '阿茶')
+      ];
 }
 
 PosOrder _order(int n, DateTime at) => PosOrder(
@@ -133,6 +146,23 @@ void main() {
     return;
   }
   registerManagerBookingTests();
+
+  testWidgets('建立帳號時記的邀請碼在別台用過了：已經在店裡就不說「無效」；以前帶「-」的碼也一樣', (tester) async {
+    for (final typed in ['ABCDEFGHIJ', 'ABCDE-FGHIJ']) {
+      SharedPreferences.setMockInitialValues({
+        AppState.pendingCodeKey: pendingInviteValue(typed, 'join@demo')
+      });
+      final state = (await tester.runAsync(() async {
+        final repo = _JoinedRepo();
+        await repo.signUp('join@demo', 'password123', inviteCode: typed);
+        final s = AppState(repo);
+        await s.loadMemberships();
+        return s;
+      }))!;
+      expect(state.current?.storeName, '轉角小店', reason: typed);
+      expect(state.inviteResult, isNull, reason: typed);
+    }
+  });
 
   testWidgets('菜單排順序：移到第一個、存好，菜單和點單都照新的先後', (tester) async {
     final repo = _Repo();

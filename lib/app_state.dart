@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
 import 'data/pending_invite.dart';
-import 'data/invite_link.dart' show normalizeInviteCode;
+import 'data/invite_link.dart' show inviteCodeText, normalizeInviteCode;
 import 'data/models.dart';
 import 'data/push_open.dart';
 import 'data/home_icon_settings.dart';
@@ -530,9 +530,9 @@ class AppState extends ChangeNotifier {
     try {
       final n = await repo.claimInvite(code);
       tried = true;
-      inviteResult = n < 0 ? '邀請碼 $code 無效、已用過或已過期，請跟老闆要新的邀請碼。' : '已用邀請碼加入 $n 家店。';
+      inviteResult = n < 0 ? '邀請碼 ${inviteCodeText(code)} 無效、已用過或已過期，請跟老闆要新的邀請碼。' : '已用邀請碼加入 $n 家店。';
       // 只有帳號上的碼、而且已經是店家成員（例如在別台已經用這組碼加入過）：不用再跳「無效」嚇人
-      if (n < 0 && code == saved) {
+      if (n < 0 && saved != null && normalizeInviteCode(code) == saved) {
         try {
           if ((await repo.myMemberships()).isNotEmpty) inviteResult = null;
         } catch (_) {}

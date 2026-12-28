@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/invite_link.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -158,7 +159,7 @@ class KioskInviteDialog extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: SelectableText(
-                code,
+                inviteCodeText(code),
                 style: const TextStyle(
                   fontSize: AppType.display,
                   fontWeight: AppFont.figure,

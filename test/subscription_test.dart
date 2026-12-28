@@ -11,24 +11,13 @@ void main() {
     test('讀資料庫回的格式', () {
       final s = SubscriptionStatus.fromJson({
         'managed': true, 'status': 'trial', 'access': 'full', 'trial_ends_at': '2027-01-02T03:04:05Z',
-        'days_left': 30, 'store_count': 2, 'price_first': 990, 'price_extra': 690, 'monthly_total': 1680,
+        'days_left': 30, 'store_count': 2, 'price_first': 990, 'price_extra': 690,
       });
       expect(s.trial, isTrue);
       expect(s.readOnly, isFalse);
       expect(s.daysLeft, 30);
       expect(s.trialEndsAt, isNotNull);
-      expect(subscriptionFormula(s), r'$990 ＋ $690 × 1 ＝ $1,680');
-    });
-
-    test('員工拿不到價格就不顯示算式', () {
-      const s = SubscriptionStatus(managed: true, status: 'trial', daysLeft: 20, storeCount: 1);
-      expect(subscriptionFormula(s), isNull);
-    });
-
-    test('一家店只寫 990', () {
-      const s = SubscriptionStatus(
-          managed: true, status: 'active', priceFirst: 990, priceExtra: 690, monthlyTotal: 990, storeCount: 1);
-      expect(subscriptionFormula(s), r'$990');
+      expect([for (final c in planChoices(s)) c.total], [1680, 4710, 18180]);
     });
 
     test('試用最後 7 天才提醒老闆，員工不提醒', () {

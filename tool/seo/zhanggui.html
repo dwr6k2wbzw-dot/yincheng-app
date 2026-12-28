@@ -18,7 +18,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="zh_TW">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"掌燈","applicationCategory":"BusinessApplication","operatingSystem":"iOS, Android, Web","description":"餐廳、酒吧、咖啡店的營運 App：訂位、交接、進貨、庫存、班表、打卡、薪資、營收、損益、待匯款。","offers":{"@type":"Offer","price":"990","priceCurrency":"TWD","description":"一家店一個月，含稅；免費試用 60 天"},"publisher":{"@type":"Organization","name":"無镹不歡有限公司"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"掌燈","applicationCategory":"BusinessApplication","operatingSystem":"iOS, Android, Web","description":"餐廳、酒吧、咖啡店的營運 App：訂位、交接、進貨、庫存、班表、打卡、薪資、營收、損益、待匯款。","offers":[{"@type":"Offer","price":"990","priceCurrency":"TWD","description":"一家店一個月，含稅；免費試用 60 天"},{"@type":"Offer","price":"2640","priceCurrency":"TWD","description":"一家店三個月，含稅"},{"@type":"Offer","price":"9900","priceCurrency":"TWD","description":"一家店一年，含稅"}],"publisher":{"@type":"Organization","name":"無镹不歡有限公司"}}</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23141210'/%3E%3Ccircle cx='256' cy='158' r='34' fill='%23B32A1E'/%3E%3Crect x='128' y='212' width='256' height='27' fill='%23EFE7D8'/%3E%3Cpath d='M161 239v126h190V239' fill='none' stroke='%23EFE7D8' stroke-width='21.5'/%3E%3Crect x='235.5' y='289' width='41' height='13.5' fill='%23EFE7D8'/%3E%3C/svg%3E">
 <link rel="preload" as="font" type="font/woff2" href="zhangdeng/font/zg-800.woff2" crossorigin>
 <link rel="preload" as="image" href="zhangdeng/img/s1d.webp" imagesrcset="zhangdeng/img/s1d-1440.webp 1440w, zhangdeng/img/s1d.webp 2880w" imagesizes="min(100vw, 1600px)" media="(min-width: 40rem)" fetchpriority="high">
@@ -253,9 +253,12 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
 .slip input:checked + .box svg { stroke-dashoffset: 0; transition-delay: calc(var(--i) * 55ms); }
 .js .slip.wait input:checked + .box svg { stroke-dashoffset: 130; }
 .slip.used input:checked + .box svg { transition-delay: 0ms; }
-.sum { display: flex; align-items: baseline; justify-content: space-between; padding-top: calc(22 * var(--u)); font-size: max(1rem, calc(26 * var(--u))); font-weight: 700; }
-.sum strong { font-weight: 800; font-size: calc(104 * var(--u)); line-height: .9; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.sum strong small { font-size: max(.875rem, .26em); font-weight: 700; letter-spacing: 0; margin-right: .3em; }
+.sum { display: flex; align-items: baseline; justify-content: space-between; padding-top: calc(18 * var(--u)); font-size: max(1rem, calc(26 * var(--u))); line-height: 1.2; font-weight: 700; }
+.sum small { font-size: max(.8125rem, calc(18 * var(--u))); font-weight: 400; }
+.pay { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin: calc(18 * var(--u)) 0 0; }
+.pay dt { font-size: max(.875rem, calc(21 * var(--u))); line-height: 1.2; font-weight: 700; white-space: nowrap; }
+.pay i { margin-left: .5em; font-style: normal; color: var(--color-accent-deep); }
+.pay dd { margin: calc(5 * var(--u)) 0 0; font-weight: 800; font-size: calc(52 * var(--u)); line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 
 /* 打烊 */
 #close .say { left: 0; right: 0; top: calc(452 * var(--u)); text-align: center; }
@@ -319,8 +322,12 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   .slip ul { column-gap: calc(28 * var(--u)); }
   .slip label { font-size: calc(20 * var(--u)); }
   .box { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
-  .sum { padding-top: calc(14 * var(--u)); font-size: calc(17 * var(--u)); }
-  .sum strong { font-size: calc(74 * var(--u)); }
+  .sum { padding-top: calc(12 * var(--u)); font-size: calc(17 * var(--u)); }
+  .sum small { font-size: calc(13 * var(--u)); }
+  .pay { margin-top: calc(12 * var(--u)); }
+  .pay dt { font-size: calc(14 * var(--u)); }
+  .pay i { margin-left: .35em; }
+  .pay dd { margin-top: calc(4 * var(--u)); font-size: calc(29 * var(--u)); }
   #close .say { top: calc(352 * var(--u)); }
   #close .say h2 { font-size: calc(58 * var(--u)); }
   #close .btn { margin-top: calc(26 * var(--u)); }
@@ -434,7 +441,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
 
   <section class="room dark" id="price" data-room="6" aria-labelledby="t6">
     <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s6m.webp" width="1014" height="2382"><img src="zhangdeng/img/s6d.webp" srcset="zhangdeng/img/s6d-1440.webp 1440w, zhangdeng/img/s6d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="" loading="lazy"></picture>
-    <div class="say"><h2 id="t6">全部都劃，<br>也是 990。</h2><p>一家店一個月，含稅。分店 690。</p><p>不綁約，也不用綁信用卡。</p>
+    <div class="say"><h2 id="t6">全部都劃，<br>也是 990。</h2><p>一家店一個月，含稅。分店每月 690。</p><p>不綁約，也不用綁信用卡。</p>
       <a class="btn btn--go" href="./saas/">免費試用 60 天</a></div>
     <fieldset class="slip wait" id="slip"><legend class="sr">劃單：要用哪些功能</legend>
       <ul>
@@ -449,7 +456,12 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
         <li><label>損益<input type="checkbox" id="m8" checked><span class="box" style="--i:8"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M12 33 C16 36 20 42 23 48 C30 32 40 18 56 7"/></svg></span></label></li>
         <li><label>待匯款<input type="checkbox" id="m9" checked><span class="box" style="--i:9"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M12 33 C16 36 20 42 23 48 C30 32 40 18 56 7"/></svg></span></label></li>
       </ul>
-      <p class="sum" aria-live="polite"><span id="total">合計</span><strong><small>NT$</small>990</strong></p>
+      <p class="sum" aria-live="polite"><span id="total">合計</span><small>NT$，都含稅</small></p>
+      <dl class="pay">
+        <div><dt>一個月</dt><dd>990</dd></div>
+        <div><dt>三個月<i>省 330</i></dt><dd>2,640</dd></div>
+        <div><dt>一年<i>省 1,980</i></dt><dd>9,900</dd></div>
+      </dl>
     </fieldset>
   </section>
 
@@ -476,7 +488,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (t) => t * t * (3 - 2 * t);
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 39.99rem)');
 
-  // ---- 劃單：全部都包含，劃幾項都是 990 ----
+  // ---- 劃單：全部都包含，劃幾項價錢都一樣 ----
   const slip = $('#slip');
   slip.addEventListener('change', () => { slip.classList.add('used'); $('#total').textContent = $$('input', slip).every((i) => i.checked) ? '合計' : '還是'; });
 

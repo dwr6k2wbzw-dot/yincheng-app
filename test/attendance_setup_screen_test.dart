@@ -83,7 +83,7 @@ void main() {
     await tester.tap(find.byKey(const Key('kiosk-setup-invite')));
     await tester.pumpAndSettle();
     expect(find.text('平板用的邀請碼'), findsOneWidget);
-    expect(find.text('KIOSK-28DEM'), findsOneWidget);
+    expect(find.text('KIOSK28DEM'), findsOneWidget, reason: '不帶「-」（老闆 2026-12-28）');
     expect(find.textContaining('我有邀請碼'), findsOneWidget);
     await tester.tap(find.text('好了'));
     await tester.pumpAndSettle();
