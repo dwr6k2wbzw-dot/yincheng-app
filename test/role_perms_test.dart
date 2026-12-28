@@ -207,7 +207,7 @@ void main() {
     final both = {...staff, 'revenue': true, 'purchases': true};
     expect(roleDefaultEffects(Role.staff, staff, both, saas: true), isEmpty, reason: '打開正職的營收，群組不會跟著開');
     for (final after in [staff, {...both, 'purchases': null}, {...both, 'revenue': false}]) {
-      expect(roleDefaultEffects(Role.staff, both, after, saas: true).single, contains('另一個開關，不會跟著關'));
+      expect(roleDefaultEffects(Role.staff, both, after, saas: true).single, contains('LINE 群組不會跟著關'));
     }
     expect(roleDefaultEffects(Role.staff, both, {...both, 'stock': false}, saas: true), isEmpty);
     final two = permsState(Role.staff, const {}, saas: false);

@@ -83,7 +83,7 @@ class RolePermsDraft {
 List<String> roleDefaultEffects(Role role, Perms before, Perms after, {bool saas = AppConfig.selfSignup}) {
   bool less(String k) => before[k] == true && after[k] != true;
   if (role == Role.staff && saas && (less('revenue') || less('purchases'))) {
-    return const ['LINE 群組問不問得到營業額、進貨是另一個開關，不會跟著關（設定 → LINE）'];
+    return const ['LINE 群組不會跟著關，要到「設定 → LINE」另外關'];
   }
   if (role == Role.staff && !saas && before['revenue'] == true && after['revenue'] != true) {
     return const ['LINE 群組裡照舊問得到營業額（群組不分身分）'];

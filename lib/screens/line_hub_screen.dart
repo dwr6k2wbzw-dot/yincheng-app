@@ -108,7 +108,7 @@ class _LineHubScreenState extends State<LineHubScreen> {
     });
     try {
       await _repo.saveLineGroupMoney(_store, v);
-      if (mounted) showMessage(context, v ? '已打開：群組裡每個人都問得到營業額、進貨' : '已關掉：營業額、進貨只回答老闆、店長的私訊');
+      if (mounted) showMessage(context, v ? '已打開，群組裡問得到營業額、進貨' : '已關掉，營業額、進貨只回答私訊');
     } catch (e) {
       if (!mounted) return;
       setState(() => _groupMoney = !v);
@@ -266,7 +266,7 @@ class _LineHubScreenState extends State<LineHubScreen> {
                     value: money,
                     onChanged: _groupMoneySaving ? null : _saveGroupMoney,
                     title: const Text('群組裡可以問營業額、進貨', style: TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(money ? '群組裡每個人都問得到，在 App 裡看不到營收的人也一樣' : '關著。跟正職在 App 裡看不看得到營收無關',
+                    subtitle: Text(money ? '群組裡每個人都問得到，不分身分' : '關著。跟正職看不看得到營收無關',
                         style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                   ),
                 ),

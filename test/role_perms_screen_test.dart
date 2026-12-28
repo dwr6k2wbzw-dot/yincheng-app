@@ -503,7 +503,7 @@ void main() {
       await _tap(tester, _k('staff-add-role-staff'));
       await _tap(tester, _k('perm-recent-purchases'));
       await _tap(tester, _k('role-perm-default'));
-      expect(_text(tester, _k('role-default-dialog')), contains('LINE 群組問不問得到營業額、進貨是另一個開關，不會跟著關'));
+      expect(_text(tester, _k('role-default-dialog')), contains('LINE 群組不會跟著關'));
     });
 
     testWidgets('LINE 群組看營業額、進貨自己一個開關：預設關，正職看得到營收也不會跟著開（ops 0383）', (tester) async {
