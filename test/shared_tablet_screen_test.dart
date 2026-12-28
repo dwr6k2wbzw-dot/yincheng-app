@@ -23,6 +23,7 @@ import 'package:yincheng_ops/screens/kiosk_pair_screen.dart';
 import 'package:yincheng_ops/screens/kiosk_setup_sheet.dart';
 import 'package:yincheng_ops/screens/login_screen.dart';
 import 'package:yincheng_ops/screens/no_store_screen.dart';
+import 'package:yincheng_ops/screens/notifications_screen.dart';
 import 'package:yincheng_ops/screens/pin_punch_screen.dart';
 import 'package:yincheng_ops/screens/pos_screen.dart';
 import 'package:yincheng_ops/screens/store_tablets_screen.dart';
@@ -368,6 +369,21 @@ void main() {
       await _close(tester, repo);
     });
 
+    testWidgets('小鈴鐺最下面只寫平板收得到的：沒有薪資單、待匯款', (tester) async {
+      final repo = await _tablet(tester);
+      await tester.tap(find.byType(NotificationBell));
+      await _settle(tester);
+      await tester.scrollUntilVisible(find.textContaining('會通知'), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(NotificationsScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      expect(find.text('訂位、交接、提醒、班表會通知'), findsOneWidget);
+      expect(find.textContaining('薪資單'), findsNothing);
+      await _close(tester, repo);
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
     testWidgets('退出密碼不是網站的密碼：瀏覽器不會自己帶入，也不會問要不要記住', (tester) async {
       final repo = await _app(tester,
           signIn: (r) => r.kioskPairClaim(DemoRepository.demoPunchCode));
@@ -503,6 +519,7 @@ void main() {
       await _settle(tester);
       await _twice(tester, const Key('tablet-code'));
       expect(find.text('先設一組退出密碼'), findsOneWidget);
+      expect(find.textContaining('跟員工打卡的密碼不一樣'), findsOneWidget);
     });
 
     testWidgets('連按兩下，第二下剛好按到確認那一顆：不算，要看過再按一次', (tester) async {

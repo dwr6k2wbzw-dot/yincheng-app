@@ -470,7 +470,7 @@ class _KioskExitPinDialogState extends State<KioskExitPinDialog> {
           width: 340,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(
-                '在平板上按「退出」時，要輸入這組 4 位數，平板才不會被別人登出。只有你知道就好。'
+                '在平板上按「退出」時，要輸入這組 4 位數，平板才不會被別人登出。只有你知道就好，跟員工打卡的密碼不一樣。'
                 '${widget.first ? '' : '換了之後，店裡每台平板都用新的這組。'}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             const SizedBox(height: 12),
