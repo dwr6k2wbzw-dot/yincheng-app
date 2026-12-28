@@ -36,6 +36,10 @@ class BooksSpan {
 int defaultBooksYear(DateTime now, {DateTime? since}) =>
     now.month == 1 && (since == null || since.year < now.year) ? now.year - 1 : now.year;
 
+/// 選的那一段在 [year] 還沒開始（一月看今年的「下半年」）：回到全年。自己換年、一月自動從去年換到今年都用這個，
+/// 不然畫面會寫「今年還沒有帳」、選中的那顆按鈕也不見（Codex P2）
+BooksSpan startedSpan(BooksSpan span, int year, DateTime now) => span.monthsOf(year, now).isEmpty ? BooksSpan.year : span;
+
 /// 一列：摘要、每個月多少
 class PeriodRow {
   const PeriodRow(this.label, this.amounts);

@@ -72,13 +72,20 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
 
   // ---------------- 損益 ----------------
   Future<PeriodStatement> _loadBooks() async {
-    final repo = _repo, span = _span, first = _since == null;
+    final repo = _repo, first = _since == null;
+    var span = _span;
     final since = _since ??= await repo.firstBooksMonth(_sid);
     if (since == null) return PeriodStatement(const [], const []); // 一筆帳都還沒有
     // 第一次讀到這家店從哪個月開始有帳：一月預設的「去年」如果一個月都沒有，改看今年（自己選過年份的不動）
     if (first && !_pickedYear) {
-      final y = defaultBooksYear(bizMonth(), since: since);
-      if (y != _year && mounted) setState(() => _year = y);
+      final now = bizMonth(), y = defaultBooksYear(now, since: since);
+      if (y != _year && mounted) {
+        setState(() {
+          _year = y;
+          _span = startedSpan(_span, y, now); // 讀取中先按了「下半年」：今年還沒開始，回到全年
+        });
+      }
+      span = startedSpan(span, _year, now); // 這一次載入也照回到全年的那一段讀
     }
     final year = _year;
     final months = span.monthsOf(year, bizMonth(), since: since);
@@ -99,9 +106,8 @@ class _BooksReportScreenState extends State<BooksReportScreen> {
   void _pick({int? year, BooksSpan? span}) => setState(() {
         if (year != null) _pickedYear = true;
         _year = year ?? _year;
-        _span = span ?? _span;
         // 換到今年，選的那一段還沒開始：回到全年
-        if (_span.monthsOf(_year, bizMonth()).isEmpty) _span = BooksSpan.year;
+        _span = startedSpan(span ?? _span, _year, bizMonth());
         _books = _loadBooks();
       });
 

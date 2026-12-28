@@ -51,6 +51,23 @@ void main() {
     expect(BooksSpan.year.monthsOf(defaultBooksYear(jan, since: jan), jan, since: jan), [jan]);
   });
 
+  test('換到今年，選的那一段還沒開始：回到全年；已經開始的照選的（一月自動從去年換到今年也一樣）', () {
+    final jan = DateTime(2027, 1), aug = DateTime(2027, 8);
+    BooksSpan span(String key) => BooksSpan.all.firstWhere((s) => s.key == key);
+    // 一月：去年每一段都有，今年只有全年、上半年、第 1 季開始了
+    for (final s in BooksSpan.all) {
+      expect(startedSpan(s, 2026, jan).key, s.key);
+    }
+    expect(startedSpan(span('h2'), 2027, jan).key, 'year'); // 原本留在「下半年」→「2027 年還沒有帳」、按鈕也不見
+    expect(startedSpan(span('q4'), 2027, jan).key, 'year');
+    expect(startedSpan(span('h1'), 2027, jan).key, 'h1');
+    expect(startedSpan(span('q1'), 2027, jan).key, 'q1');
+    expect(startedSpan(span('h2'), 2027, aug).key, 'h2');
+    expect(startedSpan(span('q4'), 2027, aug).key, 'year');
+    // 回到全年之後一定有月份可以列
+    expect(startedSpan(span('h2'), 2027, jan).monthsOf(2027, jan, since: jan), [jan]);
+  });
+
   group('選哪幾個月', () {
     test('全年只到這個月，還沒到的不列；去年是整年', () {
       expect([for (final m in BooksSpan.year.monthsOf(2026, DateTime(2026, 11, 20))) m.month], [for (var i = 1; i <= 11; i++) i]);
