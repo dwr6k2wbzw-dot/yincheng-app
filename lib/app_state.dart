@@ -150,9 +150,11 @@ class AppState extends ChangeNotifier {
 
   bool get _kioskPairReady => kioskPaired && kiosk != null;
 
-  /// 配對的平板還沒確認完（連不上、還沒回來）：HomeShell 先顯示「連線中」，不顯示一般畫面（Codex P2）
+  /// 配對的平板還沒確認完（連不上、還沒回來；剛被解除、店家清單先空掉）：HomeShell 先顯示「連線中」，不顯示一般畫面（Codex P2）
   bool get kioskPairWaiting =>
-      AppConfig.selfSignup && repo.isPairedKioskAccount && (repo.isSharedTablet ? kiosk == null : !_kioskPairReady);
+      AppConfig.selfSignup &&
+      repo.isPairedKioskAccount &&
+      (current == null || (repo.isSharedTablet ? kiosk == null : !_kioskPairReady));
 
   void _retryKioskPair(int seq) {
     if (!AppConfig.selfSignup || !repo.isPairedKioskAccount) return;

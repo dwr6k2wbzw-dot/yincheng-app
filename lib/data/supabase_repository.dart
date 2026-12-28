@@ -5419,9 +5419,8 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> renameKiosk(String kioskId, String name) async {
-    await _db.rpc('kiosk_rename', params: {'p_kiosk': kioskId, 'p_name': name});
-  }
+  Future<void> renameKiosk(String kioskId, String name, {required String seen}) =>
+      _stale(() async => await _db.rpc('kiosk_rename', params: {'p_kiosk': kioskId, 'p_name': name, 'p_seen': seen}));
 
   @override
   Future<bool> kioskExitPinStatus(String storeId) async =>

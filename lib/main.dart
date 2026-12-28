@@ -14,6 +14,7 @@ import 'data/supabase_repository.dart';
 import 'screens/attendance_screen.dart';
 import 'screens/change_password_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/kiosk_pair_screen.dart' show TabletWatch;
 import 'screens/kiosk_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/app_update.dart';
@@ -213,6 +214,8 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   bool? _signedIn;
   bool _missedChecked = false;
+  // 這次登入的是配對的平板（ops 0384）：老闆隨時可能解除，登出時上面開著的頁面要一起收掉，店裡的資料不留在畫面上
+  bool _tablet = false;
 
   @override
   void didChangeDependencies() {
@@ -221,12 +224,17 @@ class _AuthGateState extends State<AuthGate> {
     final state = AppScope.of(context);
     _signedIn = state.repo.isSignedIn;
     if (_signedIn!) {
+      _tablet = state.repo.isPairedKioskAccount;
       state.loadMemberships();
       state.startRoleWatch();
     }
     state.repo.signedInChanges.listen((v) {
       if (!mounted || v == _signedIn) return;
-      setState(() => _signedIn = v);
+      if (!v && _tablet) Navigator.of(context).popUntil((r) => r.isFirst);
+      setState(() {
+        _signedIn = v;
+        _tablet = v && state.repo.isPairedKioskAccount;
+      });
       if (v) {
         state.loadMemberships();
         state.startRoleWatch();
@@ -268,8 +276,9 @@ class _AuthGateState extends State<AuthGate> {
       });
     }
     // 公版：登入頁在電腦上照舊置中一欄（主畫面自己決定要不要用電腦版面，修改清單 #55）
+    // 平板的解除檢查包在主畫面外面：解除之後店家清單會先空掉，主畫面裡面那一層整個換掉也照樣問得到
     return (_signedIn ?? false)
-        ? const HomeShell()
+        ? (_tablet ? const TabletWatch(child: HomeShell()) : const HomeShell())
         : const ContentWidthLimit(maxWidth: AppConfig.selfSignup ? saasColumnWidth : 640, child: LoginScreen());
   }
 }

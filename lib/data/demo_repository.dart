@@ -10087,7 +10087,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<Map<String, TabletUse>> kioskPairedUses(String storeId) async => Map.of(_demoUses);
 
   @override
-  Future<void> renameKiosk(String kioskId, String name) async {
+  Future<void> renameKiosk(String kioskId, String name, {required String seen}) async {
     _roGuard();
     if (_isManager || _isStaff || _isKiosk) throw Exception('message: 只有老闆能改店裡平板的名字,');
     final n = name.trim();
@@ -10095,6 +10095,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final i = _kiosks.indexWhere((k) => k.id == kioskId);
     if (i < 0) return;
     final k = _kiosks[i];
+    final now = k.accountName ?? k.name;
+    if (now != seen) throw StaleWrite('這台平板剛剛在別的地方改名叫「$now」，這次沒有存');
     _kiosks[i] = KioskInfo(
         id: k.id,
         name: n,

@@ -161,9 +161,10 @@ void main() {
       final k = (await repo.kiosks('yc')).singleWhere((x) => x.active);
       expect(k.accountName, '櫃檯');
       expect(await repo.kioskPairedUses('yc'), {k.id: TabletUse.shared});
-      await repo.renameKiosk(k.id, '吧台');
+      await repo.renameKiosk(k.id, '吧台', seen: '櫃檯');
+      await expectLater(repo.renameKiosk(k.id, '門口', seen: '櫃檯'), throwsA(isA<StaleWrite>())); // 別支手機剛改過
       expect((await repo.kiosks('yc')).single.accountName, '吧台');
-      await expectLater(repo.renameKiosk(k.id, '  '), throwsA(anything));
+      await expectLater(repo.renameKiosk(k.id, '  ', seen: '吧台'), throwsA(anything));
       await repo.disableKiosk(k.id);
       expect((await repo.kiosks('yc')).single.active, isFalse);
     });
@@ -196,7 +197,7 @@ void main() {
       await repo.signIn('manager@demo', 'x');
       await expectLater(repo.kioskExitPinSet('yc', '4826'), throwsA(anything));
       await expectLater(repo.kioskPairCreate('yc'), throwsA(anything));
-      await expectLater(repo.renameKiosk('x', '櫃檯'), throwsA(anything));
+      await expectLater(repo.renameKiosk('x', '櫃檯', seen: '吧台'), throwsA(anything));
     });
   });
 }

@@ -1091,8 +1091,9 @@ abstract class Repository {
   bool get isSharedTablet;
   /// 這家店配對的平板各做什麼用（打卡機 id → 用途；老闆、店長；資料庫還沒更新回空的）
   Future<Map<String, TabletUse>> kioskPairedUses(String storeId);
-  /// 老闆改平板的名字：清單、交接和訂位上寫的名字一起換
-  Future<void> renameKiosk(String kioskId, String name);
+  /// 老闆改平板的名字：清單、交接和訂位上寫的名字一起換。
+  /// [seen]＝打開改名視窗時清單上寫的名字：別支手機剛改過就不存，丟 [StaleWrite]
+  Future<void> renameKiosk(String kioskId, String name, {required String seen});
   /// 這家店設過平板退出密碼沒（老闆、店長）
   Future<bool> kioskExitPinStatus(String storeId);
   /// 老闆設（或換）平板退出密碼：4 位數，不能太好猜

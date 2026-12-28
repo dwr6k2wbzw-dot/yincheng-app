@@ -21,6 +21,7 @@ import 'package:yincheng_ops/screens/home_shell.dart';
 import 'package:yincheng_ops/screens/kiosk_pair_screen.dart';
 import 'package:yincheng_ops/screens/kiosk_setup_sheet.dart';
 import 'package:yincheng_ops/screens/login_screen.dart';
+import 'package:yincheng_ops/screens/no_store_screen.dart';
 import 'package:yincheng_ops/screens/pin_punch_screen.dart';
 import 'package:yincheng_ops/screens/pos_screen.dart';
 import 'package:yincheng_ops/screens/store_tablets_screen.dart';
@@ -57,6 +58,19 @@ class _Repo extends DemoRepository {
 
   @override
   Future<String> storeOrderMode(String storeId) async => mode ?? await super.storeOrderMode(storeId);
+
+  /// 解除之後成員資格馬上停：正式資料庫的店家清單就是空的
+  @override
+  Future<List<Membership>> myMemberships() async =>
+      (await super.kioskPairMe()).unbound
+          ? const []
+          : await super.myMemberships();
+
+  /// 老闆在自己的手機改了平板的名字
+  Future<void> renamedElsewhere(String name) async {
+    final k = (await kiosks('yc')).firstWhere((k) => k.active);
+    await super.renameKiosk(k.id, name, seen: k.accountName ?? k.name);
+  }
 
   @override
   Future<KioskMine?> kioskMine() async {
@@ -209,6 +223,70 @@ void main() {
       await tester.runAsync(
           () async => repo.disableKiosk((await repo.kioskMine())!.kioskId));
       await tester.pump(const Duration(seconds: 61));
+      await _settle(tester);
+      expect(find.byType(HandoverScreen), findsNothing);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      await _close(tester, repo);
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
+    testWidgets('解除的時候平板在背景：切回來馬上收掉開著的頁面、回登入頁（店家清單會先空掉）',
+        (tester) async {
+      final repo = await _tablet(tester);
+      await tester.tap(find.descendant(
+          of: find.byType(AppBar).first, matching: find.text('交接')));
+      await _settle(tester);
+      for (final s in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await tester.runAsync(
+          () async => repo.disableKiosk((await repo.kioskMine())!.kioskId));
+      for (final s in const [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await _settle(tester);
+      expect(find.byType(HandoverScreen), findsNothing);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      await _close(tester, repo);
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
+    testWidgets('店家清單先空掉、還沒問到解除：停在「連線中」，不會請他開新的店；一分鐘內照樣收掉、登出', (tester) async {
+      final repo = await _tablet(tester);
+      await tester.tap(find.descendant(
+          of: find.byType(AppBar).first, matching: find.text('交接')));
+      await _settle(tester);
+      await tester.runAsync(
+          () async => repo.disableKiosk((await repo.kioskMine())!.kioskId));
+      final state = AppScope.of(tester.element(find.byType(HomeShell, skipOffstage: false)));
+      await tester.runAsync(state.refreshRoles);
+      await _settle(tester);
+      expect(find.byType(NoStoreView, skipOffstage: false), findsNothing);
+      expect(find.byKey(const Key('kiosk-pair-waiting'), skipOffstage: false), findsOneWidget);
+      await tester.pump(const Duration(seconds: 61));
+      await _settle(tester);
+      expect(find.byType(HandoverScreen), findsNothing);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      await _close(tester, repo);
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
+    testWidgets('斷網開著的平板，連上才知道被解除了：開著的頁面一樣收掉', (tester) async {
+      final repo = await _tablet(tester, repo: _Repo()..offline = true);
+      await tester.tap(find.descendant(
+          of: find.byType(AppBar).first, matching: find.text('交接')));
+      await _settle(tester);
+      expect(find.byType(HandoverScreen), findsOneWidget);
+      await tester.runAsync(() async {
+        repo.offline = false;
+        await repo.disableKiosk((await repo.kioskMine())!.kioskId);
+      });
+      await tester.pump(const Duration(seconds: 6));
       await _settle(tester);
       expect(find.byType(HandoverScreen), findsNothing);
       expect(find.byType(LoginScreen), findsOneWidget);
@@ -416,6 +494,29 @@ void main() {
       await _settle(tester);
       expect(find.text('吧台'), findsNothing);
       expect(find.text('只打卡・使用中'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('兩支手機同時改名字：晚存的不蓋掉，按「看最新的」換成現在的', (tester) async {
+      final repo = _Repo();
+      await tester
+          .runAsync(() => repo.kioskPairClaim(DemoRepository.demoPairCode));
+      await _page(tester, StoreTabletsScreen(membership: _owner), repo: repo);
+      await tester.tap(find.text('櫃檯'));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('tablet-rename')));
+      await _settle(tester);
+      await tester.enterText(find.byKey(const Key('tablet-name')), '門口');
+      await tester.pump();
+      await tester.runAsync(() => repo.renamedElsewhere('吧台'));
+      await tester.tap(find.byKey(const Key('tablet-name-save')));
+      await _settle(tester);
+      expect(find.byKey(const Key('stale-write')), findsOneWidget);
+      expect(find.textContaining('改名叫「吧台」'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('stale-write-reload')));
+      await _settle(tester);
+      expect(find.text('吧台'), findsOneWidget);
+      expect(find.text('門口'), findsNothing);
       await tester.pump(const Duration(seconds: 6));
     });
 

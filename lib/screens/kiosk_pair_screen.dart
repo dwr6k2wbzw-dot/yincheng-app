@@ -141,37 +141,37 @@ class _KioskPairScreenState extends State<KioskPairScreen> {
 /// 還沒加到主畫面就用瀏覽器打開的，先請他加
 bool tabletHomeFirst([InstallWay? way]) => const {InstallWay.ios, InstallWay.iosOther}.contains(way ?? installWay());
 
-/// 配對的平板（只打卡、店裡共用都包這一層）：每分鐘問一次自己還能不能用。
-/// 老闆在手機上解除了就把上面開著的頁面收掉、登出回登入頁。
+/// 配對的平板（只打卡、店裡共用）登入期間都包在最外面（main.dart 的 AuthGate）：每分鐘、從背景切回來的時候
+/// 問一次自己還能不能用。老闆在手機上解除了就登出；上面開著的頁面由 AuthGate 收掉。
 class TabletWatch extends StatefulWidget {
-  const TabletWatch({super.key, required this.child, this.every = const Duration(minutes: 1)});
+  const TabletWatch({super.key, required this.child});
   final Widget child;
-  final Duration every;
   @override
   State<TabletWatch> createState() => _TabletWatchState();
 }
 
 class _TabletWatchState extends State<TabletWatch> {
-  Timer? _timer;
+  late final Timer _timer;
+  late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(widget.every, (_) => _check());
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => _check());
+    _life = AppLifecycleListener(onResume: _check);
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _timer.cancel();
+    _life.dispose();
     super.dispose();
   }
 
   Future<void> _check() async {
     if (!mounted) return;
     final state = AppScope.of(context);
-    if (!await state.recheckKioskPair() || !mounted) return;
-    Navigator.of(context).popUntil((r) => r.isFirst);
-    await state.repo.signOut();
+    if (await state.recheckKioskPair()) await state.repo.signOut();
   }
 
   @override
@@ -191,23 +191,21 @@ class PairedKioskView extends StatelessWidget {
   final KioskMine kiosk;
 
   @override
-  Widget build(BuildContext context) => TabletWatch(
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text('${kiosk.storeName}・打卡'),
-            automaticallyImplyLeading: false,
-            actions: [
-              TextButton.icon(
-                key: const Key('kiosk-exit'),
-                onPressed: () => exitTablet(context),
-                icon: const Icon(Icons.logout, size: 18),
-                label: const Text('退出'),
-              ),
-              const SizedBox(width: 8),
-            ],
-          ),
-          body: SafeArea(child: PinPunchScreen(key: ValueKey('pin-${kiosk.storeId}'), kiosk: kiosk)),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: Text('${kiosk.storeName}・打卡'),
+          automaticallyImplyLeading: false,
+          actions: [
+            TextButton.icon(
+              key: const Key('kiosk-exit'),
+              onPressed: () => exitTablet(context),
+              icon: const Icon(Icons.logout, size: 18),
+              label: const Text('退出'),
+            ),
+            const SizedBox(width: 8),
+          ],
         ),
+        body: SafeArea(child: PinPunchScreen(key: ValueKey('pin-${kiosk.storeId}'), kiosk: kiosk)),
       );
 }
 

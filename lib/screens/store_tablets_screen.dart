@@ -7,6 +7,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/read_only.dart';
+import '../widgets/stale_dialog.dart';
 import 'kiosk_pair_screen.dart' show tabletHomeFirst;
 import 'kiosk_setup_sheet.dart';
 import 'push_settings_screen.dart' show signOutWithCleanup;
@@ -146,8 +147,10 @@ class _StoreTabletsViewState extends State<StoreTabletsView> {
         context: context, builder: (_) => _RenameDialog(_nameOf(k)));
     if (name == null || !mounted) return;
     try {
-      await _repo.renameKiosk(k.id, name);
+      await _repo.renameKiosk(k.id, name, seen: _nameOf(k));
       _reload();
+    } on StaleWrite catch (e) {
+      if (mounted && await showStaleDialog(context, e)) _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }

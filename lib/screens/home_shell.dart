@@ -46,7 +46,7 @@ import 'dashboard_screen.dart';
 import 'handover_screen.dart';
 import 'notifications_screen.dart';
 import 'pin_punch_screen.dart';
-import 'kiosk_pair_screen.dart' show PairedKioskView, TabletWatch;
+import 'kiosk_pair_screen.dart' show PairedKioskView;
 import 'purchases_screen.dart';
 import 'revenue_screen.dart';
 import 'stock_counts_screen.dart';
@@ -713,9 +713,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           ),
         ));
     // 公版：平板、窄的電腦視窗照舊置中一欄（原本包在整個 App 外面；打卡平板滿版）
-    if (AppConfig.selfSignup && state.kiosk == null) return ContentWidthLimit(maxWidth: saasColumnWidth, child: mobile);
-    // 店裡共用的平板：定期問自己還能不能用，老闆解除了就登出
-    return state.repo.isSharedTablet ? TabletWatch(child: mobile) : mobile;
+    return AppConfig.selfSignup && state.kiosk == null
+        ? ContentWidthLimit(maxWidth: saasColumnWidth, child: mobile)
+        : mobile;
   }
 
   /// 下方分頁的字：窄的手機（360 寬、6 個分頁）「進貨與庫存」放不下會折成兩行、把圖示往上擠，
