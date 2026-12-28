@@ -9,6 +9,7 @@ import '../data/staff_leave_todo.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/unsaved_guard.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 離職要處理的三件事（D-16）：做完打勾，一個人記在同一份清單，老闆、店長都看得到。
 /// 回傳最後的樣子（沒動過＝原本那一份）
@@ -28,7 +29,7 @@ Future<StaffLeaveTodo> showStaffLeaveTodo(BuildContext context, StaffLeaveTodo t
         final before = t.tick(item), done = before == null;
         set(() {
           busy.add(item);
-          t = t.withTick(item, done ? StaffLeaveTick(DateTime.now(), '') : null);
+          t = t.withTick(item, done ? StaffLeaveTick(zgNow(), '') : null);
         });
         try {
           await repo.setStaffLeaveCheck(t.personId, item, done);

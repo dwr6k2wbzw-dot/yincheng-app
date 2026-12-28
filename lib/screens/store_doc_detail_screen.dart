@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'store_doc_ask_screen.dart';
 import 'store_docs_screen.dart' show docKindIcon;
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 一份文件（ops 0176）：AI 整理的重點、要提醒的日期、報價品項；看原檔、問這份、重新讀。
 /// 老闆，或看得到這份的店長可以修改、刪除；其他人只能看。
@@ -60,14 +61,14 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
     super.dispose();
   }
 
-  bool get _urlFresh => _url != null && _urlAt != null && DateTime.now().difference(_urlAt!) < const Duration(minutes: 9);
+  bool get _urlFresh => _url != null && _urlAt != null && zgNow().difference(_urlAt!) < const Duration(minutes: 9);
 
   void _refreshUrl(String path) {
     _repo.storeDocUrl(path).then((u) {
       if (mounted) {
         setState(() {
           _url = u;
-          _urlAt = DateTime.now();
+          _urlAt = zgNow();
         });
       }
     }, onError: (_) {});
@@ -100,7 +101,7 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
         ];
         _error = null;
       });
-      if (_url == null || _urlAt == null || DateTime.now().difference(_urlAt!) > const Duration(minutes: 8)) {
+      if (_url == null || _urlAt == null || zgNow().difference(_urlAt!) > const Duration(minutes: 8)) {
         _refreshUrl(doc.storagePath);
       }
       _urlTimer ??= Timer.periodic(const Duration(minutes: 8), (_) {

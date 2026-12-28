@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/unsaved_guard.dart';
 import 'community_inbox.dart' show CommunityThreadScreen;
 import 'community_directory.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 掌櫃商圈第 2 階段（ops 0310）：需求布告欄、貼文內頁、發文、別家店的名片、檢舉。
 /// 每篇貼文是一個需求，發文的店可以改成「已解決」；沒有按讚和收藏。網址、電話照字顯示，不會變成連結。
@@ -711,7 +712,7 @@ final _drafts = <String, _PostDraft>{};
 String communityPostedText(CommunityPost p, {DateTime? now}) {
   final at = p.notifyAt;
   if (at == null) return '發出去了，加入的店家都看得到';
-  return at.isAfter((now ?? DateTime.now()).add(const Duration(minutes: 5))) ? '發出去了，早上 ${at.hour} 點會通知同區的店' : '發出去了，也通知同區的店了';
+  return at.isAfter((now ?? zgNow()).add(const Duration(minutes: 5))) ? '發出去了，早上 ${at.hour} 點會通知同區的店' : '發出去了，也通知同區的店了';
 }
 
 /// 發文；給 [edit] 就是改那一篇（分類和照片不能改）
@@ -827,7 +828,7 @@ class _ComposeSheetState extends State<_ComposeSheet> {
   }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    final now = zgNow();
     final today = DateTime(now.year, now.month, now.day);
     final d = await showDatePicker(
       context: context,
@@ -1368,7 +1369,7 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
     final at = next.notifyAt;
     _edited(at == null
         ? '改好了'
-        : at.isAfter(DateTime.now().add(const Duration(minutes: 5)))
+        : at.isAfter(zgNow().add(const Duration(minutes: 5)))
             ? '改好了，早上 ${at.hour} 點會通知同區的店'
             : '改好了，也通知同區的店了');
   }

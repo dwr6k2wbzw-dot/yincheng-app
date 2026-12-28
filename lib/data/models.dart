@@ -11,6 +11,7 @@ export 'cash_source.dart';
 import 'shift_span.dart';
 export 'shift_span.dart';
 import 'dart:typed_data';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 資料模型（欄位名稱對應資料庫）
 double _d(dynamic v) => v == null ? 0 : (v is num ? v.toDouble() : double.tryParse(v.toString()) ?? 0);
@@ -1397,7 +1398,7 @@ class MemberInvite {
       this.shiftPersonId,
       this.label,
       this.perms = const {}});
-  bool get expired => expiresAt.isBefore(DateTime.now());
+  bool get expired => expiresAt.isBefore(zgNow());
   MemberInvite withPerms(Perms p) => MemberInvite(
       id: id,
       displayName: displayName,

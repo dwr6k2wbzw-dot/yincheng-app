@@ -65,6 +65,7 @@ import 'pos_cash_count.dart';
 import 'pos_day_sheet.dart';
 import 'pos_menu_screen.dart';
 import 'pos_setup_screen.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 export '../widgets/pos_format.dart' show timeText;
 
@@ -443,7 +444,7 @@ class _PosScreenState extends State<PosScreen>
         _armIdle(); // 還在忙：晚點再看
         return;
       }
-      _quietUntil = DateTime.now().add(const Duration(milliseconds: 800));
+      _quietUntil = zgNow().add(const Duration(milliseconds: 800));
       _quietTimer?.cancel();
       _quietTimer = Timer(const Duration(milliseconds: 850), () {
         if (mounted) setState(() {});
@@ -470,7 +471,7 @@ class _PosScreenState extends State<PosScreen>
   }
 
   Future<void> _load() async {
-    final asked = DateTime.now();
+    final asked = zgNow();
     try {
       final r = await Future.wait(
           [_repo.posMenu(_store), _repo.posOrders(_store, bizToday())]);
@@ -484,7 +485,7 @@ class _PosScreenState extends State<PosScreen>
         _menu = r[0] as PosMenu;
         _takeOrders(r[1] as List<PosOrder>, asked);
         _err = null;
-        _lastFull = DateTime.now();
+        _lastFull = zgNow();
         _fullDay = bizToday();
       });
       _fails = 0;
@@ -507,14 +508,14 @@ class _PosScreenState extends State<PosScreen>
 
   @override
   Future<void> autoRefresh() async {
-    final asked = DateTime.now();
+    final asked = zgNow();
     try {
       final today = bizToday();
       final since = posDeltaSince(_orders);
       final full = since == null ||
           _lastFull == null ||
           _fullDay != today ||
-          DateTime.now().difference(_lastFull!) >= const Duration(minutes: 5);
+          zgNow().difference(_lastFull!) >= const Duration(minutes: 5);
       var didFull = full;
       List<PosOrder> list;
       // 有連上 Wi-Fi、外面卻不通的時候，瀏覽器會等好幾分鐘才說失敗：等 15 秒就當連不上（E-16）
@@ -543,7 +544,7 @@ class _PosScreenState extends State<PosScreen>
       }
       if (!mounted) return;
       if (didFull) {
-        _lastFull = DateTime.now();
+        _lastFull = zgNow();
         _fullDay = today;
       }
       setState(() {
@@ -724,7 +725,7 @@ class _PosScreenState extends State<PosScreen>
       _tail.text = j['tail'] as String? ?? '';
       _note.text = j['note'] as String? ?? '';
       final pk = DateTime.tryParse(j['pickup'] as String? ?? '');
-      _pickupAt = sentUnsure || (pk != null && pk.isAfter(DateTime.now())) ? pk : null;
+      _pickupAt = sentUnsure || (pk != null && pk.isAfter(zgNow())) ? pk : null;
       final tb = j['table'] as String?;
       // 斷網時先記著的有記桌號：那張桌子後來改名了就不帶，重新選
       _tableId = sentUnsure || _tables.any((t) => t.id == tb && (j['tableName'] == null || t.name == j['tableName'])) ? tb : null;
@@ -755,7 +756,7 @@ class _PosScreenState extends State<PosScreen>
   /// 現在點到一半的這一份；空的、送出中、改單、追加單不能放著
   PosParked? get _parkable => _lines.isEmpty || _unsure || _sent || _editing != null || _parent != null
       ? null
-      : PosParked(id: const Uuid().v4(), at: DateTime.now(), cart: _cartMap());
+      : PosParked(id: const Uuid().v4(), at: zgNow(), cart: _cartMap());
 
   /// 客人還在想、去拿錢：先放著，先幫下一位點
   Future<void> _park() async {
@@ -874,7 +875,7 @@ class _PosScreenState extends State<PosScreen>
       ..._cartMap(),
       if (_dine == 'in') if (_tables.where((t) => t.id == _tableId).firstOrNull case final t?) 'tableName': t.name,
     };
-    final ok = await _changeWaiting((b) => b.add(cart, now: DateTime.now(), bizDay: bizToday(), fresh: !was));
+    final ok = await _changeWaiting((b) => b.add(cart, now: zgNow(), bizDay: bizToday(), fresh: !was));
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -961,7 +962,7 @@ class _PosScreenState extends State<PosScreen>
                   note: w.note,
                   guestName: w.guest,
                   phoneTail: w.cart['tail'] as String?,
-                  pickupAt: w.pickupAt(DateTime.now()),
+                  pickupAt: w.pickupAt(zgNow()),
                   tableId: w.dine == 'in' ? w.cart['table'] as String? : null,
                   expectedTotal: w.total,
                   discount: w.discount)
@@ -1445,7 +1446,7 @@ class _PosScreenState extends State<PosScreen>
     final note = _note.text.trim().isEmpty ? null : _note.text.trim();
     final key = _clientKey;
     // 追加單帶的取餐時間已經過了：不帶（不然送不出去、追加單又改不了時間；Codex P2）
-    if (!_unsure && _pickupAt != null && _pickupAt!.isBefore(DateTime.now().subtract(const Duration(minutes: 4)))) {
+    if (!_unsure && _pickupAt != null && _pickupAt!.isBefore(zgNow().subtract(const Duration(minutes: 4)))) {
       _pickupAt = null;
     }
     final plain = _editing == null && _parent == null;
@@ -1693,7 +1694,7 @@ class _PosScreenState extends State<PosScreen>
             given: given,
             parts: parts
           ));
-      _lastAt = DateTime.now();
+      _lastAt = zgNow();
     }
     // 從桌況點進來的：送好了回桌況，接著看下一桌
     if (toTables) {
@@ -1714,7 +1715,7 @@ class _PosScreenState extends State<PosScreen>
     if (!identical(_billsOf, _orders)) {
       _billsOf = _orders;
       _bills = {
-        for (final b in posBills(_orders, now: DateTime.now()))
+        for (final b in posBills(_orders, now: zgNow()))
           if (b.canCollect)
             for (final o in b.orders) o.id: b
       };
@@ -1782,7 +1783,7 @@ class _PosScreenState extends State<PosScreen>
     if (_busy) return;
     // 「只收第 N 號」進來的：同一桌的別張不要跟著加進來
     final ids = {for (final o in bill.orders) o.id}, grow = _billOf(bill.orders.first).orders.every((o) => ids.contains(o.id));
-    PosBill fresh(PosBill was) => posBillNow(was, _orders, now: DateTime.now(), grow: grow);
+    PosBill fresh(PosBill was) => posBillNow(was, _orders, now: zgNow(), grow: grow);
     final r = await showPosCollectSheet(context,
         bill: fresh(bill),
         settings: _settings,
@@ -1886,12 +1887,12 @@ class _PosScreenState extends State<PosScreen>
 
   /// 這張單現在可以改成哪幾種付款方式（空的＝不能改）
   List<String> _fixChoices(PosOrder o) => posPayFixChoices(o, _settings,
-      manager: widget.membership.isManager, me: _repo.currentUserId, now: DateTime.now());
+      manager: widget.membership.isManager, me: _repo.currentUserId, now: zgNow());
 
   /// 剛收完的那一張（一分鐘內）：狀態列正在寫「第 N 號已收」時，旁邊放「收錯了？改」
   PosOrder? get _justPaid {
     final l = _last;
-    if (l == null || l.method == 'later' || _lastAt == null || DateTime.now().difference(_lastAt!) > const Duration(minutes: 1)) return null;
+    if (l == null || l.method == 'later' || _lastAt == null || zgNow().difference(_lastAt!) > const Duration(minutes: 1)) return null;
     final o = _orders.where((o) => o.id == l.id).firstOrNull;
     return o == null || _fixChoices(o).isEmpty ? null : o;
   }
@@ -1986,7 +1987,7 @@ class _PosScreenState extends State<PosScreen>
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 8, 6),
-            child: SheetTitle('${t.table.name}・${t.state.label}・${posSatText(t.since!, DateTime.now())}'),
+            child: SheetTitle('${t.table.name}・${t.state.label}・${posSatText(t.since!, zgNow())}'),
           ),
           Flexible(
             child: SingleChildScrollView(
@@ -2156,7 +2157,7 @@ class _PosScreenState extends State<PosScreen>
       _pick = null;
       _discount = null;
       final pk = o.pickupAt;
-      _pickupAt = pk != null && pk.isAfter(DateTime.now().subtract(const Duration(minutes: 4))) ? pk : null;
+      _pickupAt = pk != null && pk.isAfter(zgNow().subtract(const Duration(minutes: 4))) ? pk : null;
       _clientKey = const Uuid().v4();
       _parent = o;
       _dineOverride = o.dine;
@@ -2192,8 +2193,8 @@ class _PosScreenState extends State<PosScreen>
           onTap: _jumpToPending,
           child: _strip(
               Icons.notifications_active_outlined,
-              '${pending.length} 張掃碼新單等你接單（最久 ${pending.first.minutesSince(DateTime.now())} 分鐘）',
-              pending.first.minutesSince(DateTime.now()) >= 3
+              '${pending.length} 張掃碼新單等你接單（最久 ${pending.first.minutesSince(zgNow())} 分鐘）',
+              pending.first.minutesSince(zgNow()) >= 3
                   ? AppColors.bad
                   : AppColors.warn,
               // 有人亂點一堆：一次都不接（測試報告 E-19）
@@ -2210,26 +2211,26 @@ class _PosScreenState extends State<PosScreen>
 
   // ---------------- 今天的單、昨天留下來的單 ----------------
   /// 這一格的單：進行中、合計只有今天的，昨天留下來的收在上面那一條（[_oldStrip]）
-  List<PosOrder> _board(PosBoardTab t) => boardOrders(_orders, t, bizToday(), now: DateTime.now());
+  List<PosOrder> _board(PosBoardTab t) => boardOrders(_orders, t, bizToday(), now: zgNow());
 
   /// 等接單的掃碼單（今天的）
-  List<PosOrder> get _pending => pendingOrders(_orders, now: DateTime.now());
+  List<PosOrder> get _pending => pendingOrders(_orders, now: zgNow());
 
   /// 昨天還沒完成的（煎台、飲料那台不放：由前台處理）
-  List<PosOrder> get _old => _station.isAll ? oldOpenOrders(_orders, DateTime.now()) : const [];
+  List<PosOrder> get _old => _station.isAll ? oldOpenOrders(_orders, zgNow()) : const [];
 
   /// 看單正在看「昨天還沒完成」的那幾張
   bool _showOld = false;
   bool get _onOld => _showOld && _tab == PosBoardTab.active && _old.isNotEmpty;
 
   /// 單子滿了、掃碼自己先停收（測試報告 E-06）
-  String? get _busyText => posBusyText(_orders, _settings, DateTime.now());
+  String? get _busyText => posBusyText(_orders, _settings, zgNow());
 
   /// 「完成」：按錯了 5 秒內可以復原。離來拿還有 1 小時以上的先問（ZD25-03）
   Future<void> _finish(PosOrder o) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     final at = o.pickupAt;
-    if (at != null && posDoneTooEarly(o, DateTime.now())) {
+    if (at != null && posDoneTooEarly(o, zgNow())) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
@@ -2252,7 +2253,7 @@ class _PosScreenState extends State<PosScreen>
   /// 「全部完成」：這一格接了單、還沒完成的一次改成完成，5 秒內可以復原。
   /// 還沒收錢的完成後留在「待收款」；等接單的、晚一點才來拿的預訂不動
   Future<void> _doneAll(List<PosOrder> list) async {
-    final targets = posDoneAllTargets(list, DateTime.now());
+    final targets = posDoneAllTargets(list, zgNow());
     if (targets.isEmpty) return;
     final was = {for (final o in targets) o.id: o.makeStatus};
     await _act(() async {
@@ -2278,7 +2279,7 @@ class _PosScreenState extends State<PosScreen>
 
   /// 「昨天還沒完成 3 張」：收成一條放在今天的單上面，不混在一起（測試報告 E-33：排第一張、寫「14:35 取」，像等一下要來拿）
   Widget _oldStrip(List<PosOrder> old, {bool big = false}) {
-    final targets = posDoneAllTargets(old, DateTime.now()).length;
+    final targets = posDoneAllTargets(old, zgNow()).length;
     final style = big ? TextButton.styleFrom(minimumSize: const Size(72, 44), textStyle: AppFont.base.copyWith(fontSize: AppType.title, fontWeight: AppFont.heading)) : null;
     return Container(
       key: const Key('pos-old'),
@@ -2291,7 +2292,7 @@ class _PosScreenState extends State<PosScreen>
         Icon(Icons.history, size: 18, color: AppColors.muted),
         const SizedBox(width: 8),
         Expanded(
-            child: Text(oldOpenText(old, DateTime.now()),
+            child: Text(oldOpenText(old, zgNow()),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontWeight: AppFont.label, fontSize: big ? AppType.title : null))),
         if (targets > 0)
           ReadOnlyGate(
@@ -2377,7 +2378,7 @@ class _PosScreenState extends State<PosScreen>
           ),
         // 尖峰太忙：老闆、店長一鍵暫停掃碼點餐（櫃檯照樣能點；GPT 審計畫 2026-12-16）
         if (m.isManager && _settings.acceptOnline)
-          (_settings.pausedAt(DateTime.now()))
+          (_settings.pausedAt(zgNow()))
               ? TextButton(
                   key: const Key('pos-resume-quick'),
                   onPressed: _busy ? null : () => _pause(0),
@@ -2591,7 +2592,7 @@ class _PosScreenState extends State<PosScreen>
   Widget _statusRow({bool board = false}) {
     final unpaid = _board(PosBoardTab.unpaid);
     final pending = _pending;
-    final recent = _lastAt != null && DateTime.now().difference(_lastAt!) <= const Duration(seconds: 45);
+    final recent = _lastAt != null && zgNow().difference(_lastAt!) <= const Duration(seconds: 45);
     // 剛收完錢先看找多少，過一下才寫「單子太多」
     final busy = _last != null && recent ? null : _busyText;
     final l = board && !recent ? null : _last;
@@ -2688,12 +2689,12 @@ class _PosScreenState extends State<PosScreen>
       color = AppColors.muted;
     } else if (board && _tab == PosBoardTab.tables) {
       icon = Icons.table_restaurant_outlined;
-      text = posTableSummary(posTableBoard(_tables, _orders, DateTime.now()));
+      text = posTableSummary(posTableBoard(_tables, _orders, zgNow()));
       color = AppColors.muted;
     } else if (board) {
       // 這台只看幾類的，只數自己還要做的那幾張
       final making = _station.filter(_board(PosBoardTab.active), _menu!);
-      final now = DateTime.now();
+      final now = zgNow();
       final longest = making.fold<int>(0, (m, o) => o.pickupAt == null ? math.max(m, o.minutesSince(now)) : m);
       icon = making.isEmpty ? Icons.check_circle_outline : Icons.receipt_long_outlined;
       text = making.isEmpty
@@ -3719,7 +3720,7 @@ class _PosScreenState extends State<PosScreen>
                         label: Text('$m 分鐘後'),
                         selected: false,
                         onSelected: (_) {
-                          _setPickup(posPickupAfter(DateTime.now(), m));
+                          _setPickup(posPickupAfter(zgNow(), m));
                           set(() {});
                         },
                       ),
@@ -3728,7 +3729,7 @@ class _PosScreenState extends State<PosScreen>
                       label: Text(_pickupAt == null ? '自訂時間' : posPickupText(_pickupAt!)),
                       selected: _pickupAt != null,
                       onSelected: (_) async {
-                        final now = DateTime.now();
+                        final now = zgNow();
                         final t = await pickTime24(
                             c,
                             TimeOfDay.fromDateTime(toTaipei(_pickupAt ?? posPickupAfter(now, 15))),
@@ -3888,7 +3889,7 @@ class _PosScreenState extends State<PosScreen>
     for (final p in todo) {
       try {
         await _repo.posItemDone(p.line.id, done, part: p.part);
-        _ticks[p.key] = (done: done, saved: DateTime.now());
+        _ticks[p.key] = (done: done, saved: zgNow());
       } catch (e) {
         _ticks.remove(p.key);
         if (mounted) {
@@ -3946,7 +3947,7 @@ class _PosScreenState extends State<PosScreen>
 
   Widget _totalsView(bool big) {
     final r = posTodoTotals(_board(PosBoardTab.active), _menu!,
-        station: widget.full ? _station : const PosStation(), now: DateTime.now());
+        station: widget.full ? _station : const PosStation(), now: zgNow());
     return PosTotalsView(items: r.items, later: r.later, big: big, onDone: storeReadOnly(context) ? null : _tickAll);
   }
 
@@ -3999,7 +4000,7 @@ class _PosScreenState extends State<PosScreen>
         Expanded(
           child: RefreshIndicator(
             onRefresh: _load,
-            child: PosTableBoard(tables: posTableBoard(_tables, _orders, DateTime.now()), now: DateTime.now(), onTap: _openTable, big: full),
+            child: PosTableBoard(tables: posTableBoard(_tables, _orders, zgNow()), now: zgNow(), onTap: _openTable, big: full),
           ),
         )
       else if (full && _tab != PosBoardTab.today)
@@ -4074,7 +4075,7 @@ class _PosScreenState extends State<PosScreen>
 
   /// 看單右上角的「⋯」：全部完成（測試報告 E-06：原本只能一張一張按）
   Widget _boardMenu() {
-    final n = posDoneAllTargets(_board(PosBoardTab.active), DateTime.now()).length;
+    final n = posDoneAllTargets(_board(PosBoardTab.active), zgNow()).length;
     return PopupMenuButton<String>(
       key: const Key('pos-board-menu'),
       tooltip: '更多',
@@ -4137,7 +4138,7 @@ class _PosScreenState extends State<PosScreen>
             large: widget.full,
             label: Text(() {
               if (t == PosBoardTab.totals) {
-                final r = posTodoTotals(_board(t), _menu!, station: station, now: DateTime.now());
+                final r = posTodoTotals(_board(t), _menu!, station: station, now: zgNow());
                 final q = r.items.fold<int>(0, (s, x) => s + x.qty);
                 return q == 0 ? t.label : '${t.label} $q 份';
               }
@@ -4202,7 +4203,7 @@ class _PosScreenState extends State<PosScreen>
     final onBoard = ready && !_counter;
     final rail = onBoard && _tab != PosBoardTab.today && _tab != PosBoardTab.tables && width >= 600;
     final canPause = ready && m.isManager && _settings.acceptOnline;
-    final paused = canPause && _settings.pausedAt(DateTime.now());
+    final paused = canPause && _settings.pausedAt(zgNow());
     return Container(
       key: const Key('pos-full-bar'),
       height: 64,
@@ -4233,7 +4234,7 @@ class _PosScreenState extends State<PosScreen>
         if (wide)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(timeText(DateTime.now()),
+            child: Text(timeText(zgNow()),
                 key: const Key('pos-clock'),
                 style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.label, color: AppColors.muted)),
           ),
@@ -4276,7 +4277,7 @@ class _PosScreenState extends State<PosScreen>
               else if (_settings.cashFloat != null)
                 const PopupMenuItem(value: 'count', child: Text('交班點錢')),
               if (onBoard && _station.isAll && _tab == PosBoardTab.active)
-                _doneAllItem(posDoneAllTargets(_board(PosBoardTab.active), DateTime.now()).length),
+                _doneAllItem(posDoneAllTargets(_board(PosBoardTab.active), zgNow()).length),
               if (onBoard) ..._rejectAllItem(),
               if (rail) ...[
                 PopupMenuItem(
@@ -4395,7 +4396,7 @@ class _PosScreenState extends State<PosScreen>
     if (list.isEmpty) return _railEmpty();
     return LayoutBuilder(builder: (c, box) {
       // 剛自己切回來：不到一秒內不收點按
-      final quiet = DateTime.now().isBefore(_quietUntil);
+      final quiet = zgNow().isBefore(_quietUntil);
       // 手機直放（窄），或手機橫放這種矮螢幕（整欄高的單子放不下）：一張一張往下排
       if (box.maxWidth < 600 || box.maxHeight < 440) {
         final side = box.maxWidth > 580 ? (box.maxWidth - 560) / 2 : 10.0;
@@ -4501,7 +4502,7 @@ class _PosScreenState extends State<PosScreen>
   /// 一張大字的單子：取餐號最大，誰的單、多久前；一樣一行（份數、品名，加料和備註用提醒色）；
   /// 最下面金額、收了沒，和一排大按鈕。[s]＝字級倍數（單子越寬越大）；[fill]＝高度有上限（品項太多在裡面捲）
   Widget _ticket(PosOrder o, double s, {required bool fill}) {
-    final now = DateTime.now();
+    final now = zgNow();
     final mins = o.minutesSince(now);
     final waiting = o.status == 'pending';
     final parent = o.parentId == null ? null : _orders.where((p) => p.id == o.parentId).firstOrNull;
@@ -4783,7 +4784,7 @@ class _PosScreenState extends State<PosScreen>
   /// [compact]＝卡片窄：有「完成」按鈕的不再寫「製作中」，按鈕才放得下；
   /// [hidePay]＝收錢的按鈕在別的地方（桌況點開那一頁，下面有整桌一起收的）
   Widget _orderCard(PosOrder o, {bool inSheet = false, bool compact = false, bool hidePay = false}) {
-    final now = DateTime.now();
+    final now = zgNow();
     final alert = o.servedUnpaid;
     final payColor = o.payStatus == 'paid'
         ? AppColors.good
@@ -5447,7 +5448,7 @@ class _PosTodayCardState extends State<PosTodayCard> with WidgetsBindingObserver
     final list = _orders;
     final today = bizToday();
     final all = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.today, today).where((o) => o.status != 'cancelled').toList();
-    final now = DateTime.now();
+    final now = zgNow();
     final making = list == null ? 0 : boardOrders(list, PosBoardTab.active, today, now: now).length;
     final old = list == null ? const <PosOrder>[] : oldOpenOrders(list, now);
     final unpaid = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.unpaid, today);

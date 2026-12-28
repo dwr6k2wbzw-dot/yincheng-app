@@ -4,6 +4,7 @@
 import 'models.dart';
 import 'saas_words.dart';
 import 'vendor_rules.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 四種（設定每月幾號付用這四種）
 const payableKinds = ['salary', 'vendor', 'rent', 'fixed'];
@@ -126,7 +127,7 @@ class PayableItem {
         account: account ?? this.account,
         paid: paid ?? this.paid,
         autoPaid: autoPaid,
-        paidAt: paid == true ? DateTime.now() : (paid == false ? null : paidAt),
+        paidAt: paid == true ? zgNow() : (paid == false ? null : paidAt),
         paidAmount: paid == false ? null : (paidAmount ?? this.paidAmount),
       );
 

@@ -15,6 +15,7 @@ import '../widgets/from_month.dart';
 import '../widgets/number_field.dart';
 import '../widgets/settings_path.dart';
 import '../widgets/stale_dialog.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 損益設定（ops 0169，只有公版、只有老闆）：
 ///   * 還沒有會計科目：選業態套一組常用科目（只放科目，不放金額）
@@ -467,7 +468,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
     final name = TextEditingController(text: it?.name ?? presetName ?? '');
     // 公版在這裡就能改金額，從這個月起生效（原本要繞到總覽才改得到，選 0 又被擋；GPT CR-AC-15）
     final editFrom = isNew || !AppConfig.selfSignup ? null : (widget.fixedCosts ? _month : bizMonth());
-    var wasAmount = it?.amountFor(editFrom ?? DateTime.now());
+    var wasAmount = it?.amountFor(editFrom ?? zgNow());
     final amount = TextEditingController(
         text: it == null ? '' : wasAmount!.round().toString());
     final note = TextEditingController(text: it?.note ?? '');
@@ -604,7 +605,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                       )
                     else
                       Text(
-                          '${widget.fixedCosts ? '${_month.month} 月' : '每月'}金額 ${ntd(it.amountFor(widget.fixedCosts ? _month : DateTime.now()))}。改金額請到總覽的本月損益點這一筆，可以選從哪個月起改。',
+                          '${widget.fixedCosts ? '${_month.month} 月' : '每月'}金額 ${ntd(it.amountFor(widget.fixedCosts ? _month : zgNow()))}。改金額請到總覽的本月損益點這一筆，可以選從哪個月起改。',
                           style: TextStyle(
                               color: AppColors.muted,
                               fontSize: AppType.small,
@@ -1177,7 +1178,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
 
   Widget _recurringCard() {
     // 每月固定支出頁：照選的那個月的金額（從總覽點舊月份進來，金額要跟那個月的損益一樣，Codex P2）
-    final now = widget.fixedCosts ? _month : DateTime.now();
+    final now = widget.fixedCosts ? _month : zgNow();
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [

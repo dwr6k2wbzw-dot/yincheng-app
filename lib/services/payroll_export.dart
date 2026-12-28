@@ -4,6 +4,7 @@ import 'package:excel/excel.dart';
 import 'package:intl/intl.dart';
 
 import '../data/payroll.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 匯出一個月的薪資表（.xlsx；老闆 2026-11-18「薪資要有匯出報表的功能」）。
 /// 一個人一列：收入、支出各項照薪資單上的項目展開成欄位（自訂項目也各一欄），最後一列合計。
@@ -100,7 +101,7 @@ Uint8List buildPayrollXlsx(PayrollExport p) {
   put(0, TextCellValue('${p.title}　${DateFormat('yyyy 年 M 月').format(p.month)} 薪資表（${p.published ? '已發布' : '草稿，還沒發布'}）'),
       style: CellStyle(bold: true, fontSize: 14));
   r++;
-  put(0, TextCellValue('產生時間：${DateFormat('yyyy/M/d HH:mm').format(DateTime.now())}（App 匯出，金額跟薪資單同一套算法）'));
+  put(0, TextCellValue('產生時間：${DateFormat('yyyy/M/d HH:mm').format(zgNow())}（App 匯出，金額跟薪資單同一套算法）'));
   r++;
   if (p.revenue != null) {
     put(0, TextCellValue('營業額'));

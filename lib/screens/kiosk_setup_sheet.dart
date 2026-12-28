@@ -11,6 +11,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 設定店裡的打卡平板（老闆 2026-12-12「打卡平板只留一種設法」）：打卡「開始使用」、出勤管理「打卡機」共用這一個。
 /// 兩條路放在同一個地方選：平板還沒有帳號 → 產生平板用的邀請碼；店裡已經有共用帳號 → 選它。
@@ -274,7 +275,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
         _finish();
         return;
       }
-      final expired = s == 'waiting' && DateTime.now().isAfter(_code.expiresAt);
+      final expired = s == 'waiting' && zgNow().isAfter(_code.expiresAt);
       setState(() => _state = expired ? 'expired' : s);
     } catch (_) {
       // 連不上：下次再看
@@ -341,7 +342,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
   Widget build(BuildContext context) {
     final link = pairLinkFor(_code.code, Uri.base);
     final open = _state == 'waiting';
-    final left = _code.expiresAt.difference(DateTime.now());
+    final left = _code.expiresAt.difference(zgNow());
     final note = switch (_state) {
       'expired' => '這組配對碼過期了（10 分鐘內有效），請重新產生。',
       'revoked' => '這組配對碼已經作廢（產生了新的一組），請重新產生。',

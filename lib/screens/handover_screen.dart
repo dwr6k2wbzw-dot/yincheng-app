@@ -19,6 +19,7 @@ import 'line_hub_screen.dart';
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
 import '../data/biz_cutoff.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 標題列（小鈴鐺左邊）的「交接・提醒」按鈕（老闆 2026-10-14，原本是總覽最上面的卡片）。
 /// 數字＝今天還沒做的提醒＋未讀交接；打開 App、回到 App、之後每 2 分鐘更新，從交接頁回來也更新。
@@ -467,7 +468,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   }
 
   static String _when(DateTime t) {
-    final now = DateTime.now();
+    final now = zgNow();
     final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
     return sameDay ? '今天 ${DateFormat('HH:mm').format(t)}' : DateFormat('M/d（E）HH:mm', 'zh_TW').format(t);
   }
@@ -935,7 +936,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                 OutlinedButton.icon(
                   onPressed: () async {
                     // 指定日期不能選過去（原本就是過去的舊提醒照樣能打開）
-                    final now = DateUtils.dateOnly(DateTime.now());
+                    final now = DateUtils.dateOnly(zgNow());
                     final x = await showDatePicker(
                         context: c, initialDate: due, firstDate: due.isBefore(now) ? due : now, lastDate: DateTime(2035));
                     if (x != null) set(() => due = x);

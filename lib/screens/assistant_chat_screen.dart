@@ -5,6 +5,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/demo_notice.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 用講的改設定（AI 設定助理）共用的畫面：訂位（ops 0147）、排班（ops 0154）。
 /// AI 只會「提出」要怎麼改（改前 → 改後一項一項列出來），按「確認套用」才會改，改回時會略過已過期的訂位日期。
@@ -393,7 +394,7 @@ class AssistHistorySource {
   bool canUndo(AssistRecord r, [DateTime? now]) =>
       r.undoneAt == null &&
       (undoHours == null ||
-          (now ?? DateTime.now()).difference(r.appliedAt) <
+          (now ?? zgNow()).difference(r.appliedAt) <
               Duration(hours: undoHours!));
   final Future<List<AssistRecord>> Function() load;
   /// 改回去；回傳字串＝要跟老闆說的話（例如過去的日子沒改回，CR-AI-25），其他（null、void）＝都改回了

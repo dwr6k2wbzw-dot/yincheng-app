@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../data/attendance_models.dart';
 import 'clock.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 出勤匯出 CSV（店長每天看異常、月底自己算薪資用；這階段不算薪資）。
 /// 時間一律台北時間；開頭加 UTF-8 BOM，Excel 打開中文才不會變亂碼。
@@ -25,7 +26,7 @@ bool inAttendanceRange(AttendanceExportRow row, DateTime? from, DateTime? to) =>
 String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now, DateTime? from, DateTime? to}) {
   final day = DateFormat('yyyy-MM-dd'), time = DateFormat('yyyy-MM-dd HH:mm:ss');
   // 第四份報告 Q18：漏打下班的上班卡，原始紀錄寫「這段不計入工時」，CSV 原本卻寫「計入工時」
-  final missing = missingOutPunchIds(rows, now ?? DateTime.now());
+  final missing = missingOutPunchIds(rows, now ?? zgNow());
   final missingIn = missingInPunchIds(rows); // CR-HR-33：只有下班卡也不計入工時
   final out = StringBuffer()
     ..write([

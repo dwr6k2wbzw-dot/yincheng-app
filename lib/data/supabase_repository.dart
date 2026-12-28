@@ -47,6 +47,7 @@ import 'pos_menu_photo.dart';
 import 'pos_preset.dart';
 import 'schedule_publish.dart';
 import 'signup_mail.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
 class SupabaseRepository implements Repository {
@@ -589,7 +590,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<DailyRevenue>> recentDailyRevenue(String storeId, int days) async {
-    final from = _day.format(DateTime.now().subtract(Duration(days: days)));
+    final from = _day.format(zgNow().subtract(Duration(days: days)));
     final rows = await _db
         .from('daily_revenue')
         .select('biz_date, revenue, guests')
@@ -1867,7 +1868,7 @@ class SupabaseRepository implements Repository {
   Future<List<GuestDeposit>?> guestDeposits(String storeId) async {
     if (!AppConfig.selfSignup) return null;
     const cols = _depositCols;
-    final since = _day.format(DateTime.now().subtract(const Duration(days: 366)));
+    final since = _day.format(zgNow().subtract(const Duration(days: 366)));
     // 一頁 500 筆讀到完：合計是把清單加起來的，少讀一筆就少算（Codex P2）
     Future<List<GuestDeposit>> all(bool held) async {
       final out = <GuestDeposit>[];
@@ -2163,7 +2164,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> uploadShiftPhoto(String storeId, DateTime month, Uint8List jpeg) async {
     final m = DateFormat('yyyy-MM').format(month);
-    final path = '$storeId/schedules/$m-${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final path = '$storeId/schedules/$m-${zgNow().millisecondsSinceEpoch}.jpg';
     await _db.storage.from('receipts').uploadBinary(path, jpeg,
         fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
     // 0070：每張照片一列（不再蓋掉同月的舊照片）；另附影像給每小時同步的 Claude 辨識成班表草稿
@@ -2296,7 +2297,7 @@ class SupabaseRepository implements Repository {
       {bool important = false, HandoverFor target = HandoverFor.none}) async {
     String? path;
     if (jpeg != null) {
-      path = '$storeId/handover/${DateTime.now().millisecondsSinceEpoch}.jpg';
+      path = '$storeId/handover/${zgNow().millisecondsSinceEpoch}.jpg';
       await _db.storage.from('receipts').uploadBinary(path, jpeg,
           fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
     }
@@ -2446,7 +2447,7 @@ class SupabaseRepository implements Repository {
   Future<void> setHandoverItemDone(String itemId, bool done) async {
     final rows = await _db
         .from('handover_items')
-        .update({'done_at': done ? DateTime.now().toUtc().toIso8601String() : null})
+        .update({'done_at': done ? zgNow().toUtc().toIso8601String() : null})
         .eq('id', itemId)
         .select('id');
     if (rows.isEmpty) throw Exception('message: 這一項已被刪除或沒有權限,');
@@ -2457,7 +2458,7 @@ class SupabaseRepository implements Repository {
     // 檢查有沒有真的改到（RLS 擋掉時 update 不會報錯，只是 0 列；健檢 2026-11-01）
     final rows = await _db
         .from('handover_notes')
-        .update({'resolved_at': resolved ? DateTime.now().toUtc().toIso8601String() : null})
+        .update({'resolved_at': resolved ? zgNow().toUtc().toIso8601String() : null})
         .eq('id', noteId)
         .select('id');
     if (rows.isEmpty) throw Exception('message: 沒有權限修改這則交接,');
@@ -2481,7 +2482,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<NotificationFeed> notifications(String storeId) async {
-    final since = DateTime.now().subtract(const Duration(days: 30)).toUtc().toIso8601String();
+    final since = zgNow().subtract(const Duration(days: 30)).toUtc().toIso8601String();
     final r = await Future.wait<dynamic>([
       _db
           .from('app_notifications')
@@ -2517,7 +2518,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<AppNotification>> reservationEvents(String storeId) async {
-    final since = DateTime.now().subtract(const Duration(days: 7)).toUtc().toIso8601String();
+    final since = zgNow().subtract(const Duration(days: 7)).toUtc().toIso8601String();
     final rows = await _db
         .from('app_notifications')
         .select()
@@ -3055,7 +3056,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<String>> excelVendorNames(String storeId) async {
-    final now = DateTime.now();
+    final now = zgNow();
     final rows = await _db
         .from('purchases')
         .select('memo')
@@ -3076,7 +3077,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<VendorHints> vendorHints(String storeId) async {
-    final now = DateTime.now();
+    final now = zgNow();
     final rows = await _db
         .from('purchases')
         .select('category_code, paid_by, memo, vendor_name, suppliers!purchases_supplier_same_store(name)')
@@ -3498,10 +3499,10 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<QuoteLine>> purchaseQuoteLines(String storeId) => readQuoteLines(_db.rest, storeId, now: DateTime.now());
+  Future<List<QuoteLine>> purchaseQuoteLines(String storeId) => readQuoteLines(_db.rest, storeId, now: zgNow());
 
   @override
-  Future<List<QuoteLine>> purchaseQuotePast(String storeId) => readQuoteLines(_db.rest, storeId, now: DateTime.now(), past: true);
+  Future<List<QuoteLine>> purchaseQuotePast(String storeId) => readQuoteLines(_db.rest, storeId, now: zgNow(), past: true);
 
   @override
   Future<List<QuoteEdit>> purchaseQuoteEdits(String storeId) async {
@@ -5041,7 +5042,7 @@ class SupabaseRepository implements Repository {
       'phone_digits': g.phoneDigits,
       'tags': g.tags,
       'note': (g.note ?? '').trim().isEmpty ? null : g.note!.trim(),
-      if (resetNoshow) 'noshow_reset_at': DateTime.now().toUtc().toIso8601String(),
+      if (resetNoshow) 'noshow_reset_at': zgNow().toUtc().toIso8601String(),
     }, onConflict: 'store_id,phone_digits');
   }
 

@@ -15,6 +15,7 @@ import '../widgets/unsaved_guard.dart';
 import 'community_inbox.dart';
 import 'community_identity.dart';
 import 'community_posts.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 螢幕至少這麼寬，動態和訊息並排
 const communityWideMin = 1024.0;
@@ -391,7 +392,7 @@ class _JoinView extends StatelessWidget {
       title: '週六晚上缺一位內場支援',
       body: '會切菜和備料就可以，供餐。',
       status: 'open',
-      createdAt: DateTime.now().subtract(const Duration(minutes: 20)),
+      createdAt: zgNow().subtract(const Duration(minutes: 20)),
       mine: false,
       store: const CommunityStoreRef(name: '範例小館', area: '台北市大同區', kind: 'restaurant'),
       need: const CommunityNeed(time: '18:00–23:00', people: 1, pay: '時薪 220'));

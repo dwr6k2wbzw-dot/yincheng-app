@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import 'store_doc_compare_screen.dart';
 import 'store_doc_detail_screen.dart';
 import '../widgets/read_only.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 IconData docKindIcon(String kind) => switch (kind) {
       'contract' => Icons.handshake_outlined,
@@ -92,8 +93,8 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
   void _schedulePoll() {
     _poll?.cancel();
     if (!(_docs ?? const []).any((d) => d.reading && !d.stalled())) return;
-    _pollUntil ??= DateTime.now().add(const Duration(minutes: 3));
-    if (DateTime.now().isAfter(_pollUntil!)) return;
+    _pollUntil ??= zgNow().add(const Duration(minutes: 3));
+    if (zgNow().isAfter(_pollUntil!)) return;
     _poll = Timer(const Duration(seconds: 4), _load);
   }
 
@@ -595,7 +596,7 @@ class _DocUploadSheetState extends State<DocUploadSheet> {
       if (url == null || !mounted) return;
       setState(() {
         _bytes = dataUrlBytes(url);
-        _fileName = '照片 ${DateFormat('M-d HHmm').format(DateTime.now())}.jpg';
+        _fileName = '照片 ${DateFormat('M-d HHmm').format(zgNow())}.jpg';
       });
     } catch (e) {
       if (mounted)

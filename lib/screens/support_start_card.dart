@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/xiao_zhanggui.dart';
 import 'store_doc_ask_screen.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 總覽「有問題問小掌櫃」（收費前第 1 批，老闆 2026-12-17：標題列四個圖示沒字，新店找不到小掌櫃）。
 /// 只有公版、只有新店前 7 天（照店的建立時間），而且只出現一天（第 5 批）；按「不用了」或問過就不再出現
@@ -43,7 +44,7 @@ class _SupportStartCardState extends State<SupportStartCard> {
     try {
       final repo = AppScope.of(context).repo;
       final prefs = await SharedPreferences.getInstance();
-      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final today = zgNow().toIso8601String().substring(0, 10);
       if (!supportCardDue(
           hidden: prefs.getBool(supportCardHiddenKey(_store)) == true, firstDay: prefs.getString(supportCardDayKey(_store)), today: today)) {
         return;

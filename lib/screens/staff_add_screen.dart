@@ -15,6 +15,7 @@ import '../widgets/copy_button.dart';
 import '../widgets/read_only.dart';
 import '../widgets/role_picker.dart';
 import '../widgets/unsaved_guard.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 新增員工（ops 0252，老闆 2026-12-12「邀請、對應帳號、加入排班這些設定改成簡單易懂」）：
 /// 一頁填完：名字、正職兼職、排不排班、要不要 App 帳號。
@@ -129,7 +130,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       setState(() => _busy = true); // 讀名單時按鈕先鎖住，連按不會建兩次（Codex P2）
       // 從別的地方直接打開的：自己讀一次這家店班表上的人（讀不到就不比）
       try {
-        final m = await AppScope.of(context).repo.shiftMonth(widget.current.storeId, DateTime.now());
+        final m = await AppScope.of(context).repo.shiftMonth(widget.current.storeId, zgNow());
         taken = [for (final p in m.people) ...[p.name, if (p.fullName != null) p.fullName!]];
       } catch (_) {}
       if (!mounted) return;

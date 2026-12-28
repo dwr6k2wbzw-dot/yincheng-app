@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/unsaved_guard.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 打卡設定（ops 0163，公版；只有老闆能改）：開不開放打卡、跟班表差幾分鐘算異常、
 /// 異常從哪天起列、補登幾次後要老闆核准、店長看不看得到薪資。改了會記在出勤異動紀錄。
@@ -142,7 +143,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
 
   Future<void> _pickCheckFrom() async {
     final d = _draft!;
-    final now = DateTime.now();
+    final now = zgNow();
     final picked = await showDatePicker(
       context: context,
       initialDate: d.checkFrom ?? DateTime(now.year, now.month, now.day),

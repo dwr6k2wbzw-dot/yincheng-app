@@ -4,6 +4,7 @@ library;
 
 import '../config.dart';
 import 'models.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 誰能用：老闆、店長；公版（掌櫃）的正職、兼職也能用，但只能問 App 怎麼用（ops 0286，收費前第 1 批）
 bool canUseAssistant(Membership m, {bool saas = AppConfig.selfSignup}) =>
@@ -16,7 +17,7 @@ bool supportHelpOnly(Membership m, {bool saas = AppConfig.selfSignup}) =>
 /// 新店：開店 7 天內（用店的建立時間判斷；讀不到就當不是新店）
 const supportNewStoreDays = 7;
 bool isNewStore(DateTime? createdAt, {DateTime? now}) =>
-    createdAt != null && (now ?? DateTime.now()).difference(createdAt) < const Duration(days: supportNewStoreDays);
+    createdAt != null && (now ?? zgNow()).difference(createdAt) < const Duration(days: supportNewStoreDays);
 
 /// 總覽「有問題問小掌櫃」卡片關掉了沒（記在這支手機、每家店各自）
 String supportCardHiddenKey(String storeId) => 'support_card_hidden:$storeId';

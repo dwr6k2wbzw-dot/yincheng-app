@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../data/product_import.dart';
 import '../data/purchase_items_math.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 盤點品項搬家（ops 0167）：範本、匯出目前品項＋最後盤點量＋進貨報價。
 const productXlsxMime =
@@ -153,4 +154,4 @@ Uint8List buildProductsXlsx({
 }
 
 String productsXlsxName(String store, {DateTime? now}) =>
-    '$store 品項_${DateFormat('yyyyMMdd').format(now ?? DateTime.now())}.xlsx';
+    '$store 品項_${DateFormat('yyyyMMdd').format(now ?? zgNow())}.xlsx';

@@ -6,6 +6,7 @@ import '../data/pos.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'read_only.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 class PosBillCard extends StatelessWidget {
   const PosBillCard({
@@ -34,7 +35,7 @@ class PosBillCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now(), s = scale;
+    final now = zgNow(), s = scale;
     double f(double card, double ticket) => s == null ? card : ticket * s;
     // 全部都做好了、錢還沒收：最容易漏收，標紅（跟單張的卡片一樣）
     final alert = bill.orders.every((o) => o.servedUnpaid);

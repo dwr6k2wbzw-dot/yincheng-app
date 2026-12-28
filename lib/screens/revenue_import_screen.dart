@@ -19,6 +19,7 @@ import '../widgets/common.dart';
 import '../data/biz_cutoff.dart';
 import '../data/pos_report_import.dart';
 import '../data/pay_method_map.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 營收搬家（ops 0168，公版階段 6；老闆、店長）：
 /// 沒有日報表 Excel、沒有 iCHEF 的店，把過去的每日營收一次匯進來（先預覽、整批檢查、可以整批復原），
@@ -319,7 +320,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     final r = readPosReport(cells,
         lines: _lines,
         saleKey: sale,
-        now: DateTime.now(),
+        now: zgNow(),
         includeToday: _includeToday,
         source: label,
         payMap: _payMap);

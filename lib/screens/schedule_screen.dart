@@ -34,6 +34,7 @@ import '../widgets/follow_biz_day.dart';
 import '../widgets/read_only.dart';
 import '../widgets/special_leave_sheet.dart';
 import '../data/schedule_publish.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 班表（隱城、小城外）：一週一張表；最下面是每天人力。
 /// 隱城：記號 V／休／指休／O，正職看「本週休」、兼職看「本週上班」。
@@ -1113,7 +1114,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
               trailing: Text(hire == null ? '未填' : DateFormat('yyyy/M/d').format(hire!)),
               onTap: () async {
                 final x = await showDatePicker(
-                    context: c, initialDate: hire ?? DateTime.now(), firstDate: DateTime(2015), lastDate: DateTime(2035));
+                    context: c, initialDate: hire ?? zgNow(), firstDate: DateTime(2015), lastDate: DateTime(2035));
                 if (x != null) set(() => hire = x);
               },
             ),

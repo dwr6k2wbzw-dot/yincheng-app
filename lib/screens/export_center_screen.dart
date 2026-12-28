@@ -28,6 +28,7 @@ import 'books_report_screen.dart';
 import 'product_import_screen.dart';
 import 'revenue_import_screen.dart';
 import 'staff_import_screen.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 匯出資料（公版；交辦任務 BILLING-01、條款第 7 條，2026-12-04）：店家的主要資料都從這裡匯出。
 /// 原本 7 種匯出散在各頁（Gemini 實測以為只有營收、損益），這一頁全部列出來；
@@ -100,7 +101,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   /// 進貨明細：最近 24 個月（含這個月）。沒有資料回 null
   Future<_File?> _purchasesFile() async {
     final repo = AppScope.of(context).repo;
-    final now = DateTime.now();
+    final now = zgNow();
     // 一頁一頁讀到完：每個月不管幾筆都會全部匯出（Codex P2：原本每個月最多 2,000 筆，多的會默默不見）
     final data = await repo.purchaseExport(_m.storeId, DateTime(now.year, now.month - 23));
     final count = exportedPurchases(data).length;
@@ -234,7 +235,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   /// 班表：最近 12 個月（含這個月）。沒有排過班回 null
   Future<_File?> _shiftsFile() async {
     final repo = AppScope.of(context).repo;
-    final now = DateTime.now();
+    final now = zgNow();
     final months = [
       for (var i = 11; i >= 0; i--) DateTime(now.year, now.month - i)
     ];
@@ -302,7 +303,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
 
   Future<_File?> _staffFile() async {
     final repo = AppScope.of(context).repo;
-    final m = await repo.shiftMonth(_m.storeId, DateTime.now());
+    final m = await repo.shiftMonth(_m.storeId, zgNow());
     if (m.people.isEmpty) return null;
     final dir = await repo.staffDirectory(_m.storeId);
     return _File(staffRosterXlsxName(_m.storeName),

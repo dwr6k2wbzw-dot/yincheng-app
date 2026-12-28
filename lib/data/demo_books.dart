@@ -2,6 +2,7 @@ import '../widgets/format.dart' show ntd;
 import 'models.dart';
 import 'month_lock.dart';
 import 'repository.dart' show StaleWrite;
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 示範版的做帳（ops 0366）：月份鎖起來、現金從哪裡來、員工代墊、零用金。規則跟資料庫同一套，只存在這一次。
 mixin DemoBooks {
@@ -50,7 +51,7 @@ mixin DemoBooks {
       return;
     }
     if (!_m(month).isBefore(_m(_today()))) throw _err('MONTH_LOCK：${month.month} 月還沒過完，月底過了再鎖');
-    (_locks[storeId] ??= {}).putIfAbsent(_m(month), () => MonthLock(_m(month), by: booksMe(storeId), at: DateTime.now(), atRaw: 'k${++_lockSeq}'));
+    (_locks[storeId] ??= {}).putIfAbsent(_m(month), () => MonthLock(_m(month), by: booksMe(storeId), at: zgNow(), atRaw: 'k${++_lockSeq}'));
   }
 
   // ---------------- 現金進貨的錢從哪裡來 ----------------

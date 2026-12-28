@@ -8,6 +8,7 @@ import 'common.dart';
 import 'number_field.dart';
 import 'pos_dialogs.dart' show PosPickupDays;
 import 'time_picker24.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 改成什麼（每一格都帶，沒改的照原本）
 typedef PosInfoPick = ({DateTime? pickupAt, String guest, String tail, String dine, String? tableId});
@@ -55,9 +56,9 @@ class _PosOrderInfoSheetState extends State<PosOrderInfoSheet> {
   }
 
   Future<void> _pickTime() async {
-    final now = DateTime.now();
+    final now = zgNow();
     final t = await pickTime24(context, TimeOfDay.fromDateTime(toTaipei(_pickup ?? posPickupAfter(now, 15))), help: '客人幾點來拿');
-    if (t != null && mounted) setState(() => _pickup = posPickupClock(DateTime.now(), t.hour, t.minute, was: _pickup));
+    if (t != null && mounted) setState(() => _pickup = posPickupClock(zgNow(), t.hour, t.minute, was: _pickup));
   }
 
   @override
@@ -104,7 +105,7 @@ class _PosOrderInfoSheetState extends State<PosOrderInfoSheet> {
                 key: Key('pos-info-pickup-$m'),
                 label: Text('$m 分鐘後'),
                 selected: false,
-                onSelected: (_) => setState(() => _pickup = posPickupAfter(DateTime.now(), m))),
+                onSelected: (_) => setState(() => _pickup = posPickupAfter(zgNow(), m))),
           SelectChip(
               key: const Key('pos-info-pickup-custom'),
               label: Text(_pickup == null ? '自訂時間' : posPickupText(_pickup!)),

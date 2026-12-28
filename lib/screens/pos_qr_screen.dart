@@ -18,6 +18,7 @@ import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 class PosQrScreen extends StatefulWidget {
   const PosQrScreen({super.key, required this.membership});
@@ -166,14 +167,14 @@ class _PosQrScreenState extends State<PosQrScreen> {
   String _hoursNote() {
     final h = _hours;
     if (h == null || (!h.hasHours && h.closed.isEmpty)) return '還沒設營業時間，目前整天都收。先設「營業時間與公休」';
-    final today = DateTime.now().weekday;
+    final today = zgNow().weekday;
     if (h.closed.contains(today)) return '照「營業時間與公休」：今天公休，客人只能看菜單';
     if (!h.hasHours) return '照「營業時間與公休」：${h.closedText}，其他日子整天都收';
     return '照「營業時間與公休」：今天 ${partsText(h.partsOn(today))}';
   }
 
   Widget _pauseRow(PosSettings s) {
-    final paused = s.pausedAt(DateTime.now());
+    final paused = s.pausedAt(zgNow());
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

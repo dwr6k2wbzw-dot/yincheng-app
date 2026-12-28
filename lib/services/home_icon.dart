@@ -7,6 +7,7 @@ import '../data/home_icon_settings.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import 'brand_image.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 @JS('ycSetHomeIcon')
 external JSPromise<JSBoolean> _set(
@@ -49,11 +50,11 @@ Future<IconResult> syncHomeIcon(Repository repo, Membership? m,
       !force &&
       _active != null &&
       _requested != null &&
-      DateTime.now().difference(_requested!) < const Duration(minutes: 2)) {
+      zgNow().difference(_requested!) < const Duration(minutes: 2)) {
     return _active!;
   }
   _current = key;
-  _requested = DateTime.now();
+  _requested = zgNow();
   final generation = ++_generation;
   if (!same || m == null) {
     _applied = null;

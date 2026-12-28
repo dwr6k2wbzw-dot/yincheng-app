@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 掃了打卡 QR 但還沒登入：先記下「有一次打卡還沒打到」。
 /// 員工如果去收信（註冊確認信）再登入，新開的頁面已經沒有那次的碼，打卡就沒打到；
@@ -6,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const missedPunchPref = 'attendance_punch_unfinished_at';
 
 Future<void> markPunchStarted([DateTime? now]) async =>
-    (await SharedPreferences.getInstance()).setInt(missedPunchPref, (now ?? DateTime.now()).millisecondsSinceEpoch);
+    (await SharedPreferences.getInstance()).setInt(missedPunchPref, (now ?? zgNow()).millisecondsSinceEpoch);
 
 Future<void> clearPunchStarted() async => (await SharedPreferences.getInstance()).remove(missedPunchPref);
 
@@ -16,6 +17,6 @@ Future<bool> takeMissedPunch({DateTime? now}) async {
   final at = prefs.getInt(missedPunchPref);
   if (at == null) return false;
   await prefs.remove(missedPunchPref);
-  final age = (now ?? DateTime.now()).difference(DateTime.fromMillisecondsSinceEpoch(at));
+  final age = (now ?? zgNow()).difference(DateTime.fromMillisecondsSinceEpoch(at));
   return !age.isNegative && age < const Duration(hours: 24);
 }

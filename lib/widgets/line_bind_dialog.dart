@@ -6,6 +6,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'copy_button.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 0156：顯示群組綁定代碼（倒數 10 分鐘、可複製整句、過期可重新產生）
 class LineBindDialog extends StatefulWidget {
@@ -59,7 +60,7 @@ class _LineBindDialogState extends State<LineBindDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = zgNow();
     final expired = _code.expired(now);
     final command = _code.command(widget.storeName);
     final small =

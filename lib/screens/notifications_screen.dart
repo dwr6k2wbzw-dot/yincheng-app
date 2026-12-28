@@ -23,6 +23,7 @@ import 'store_owner_screen.dart';
 import 'open_api_screen.dart';
 import 'handover_screen.dart';
 import 'reservations_screen.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 標題列的小鈴鐺（老闆 2026-10-12）：新訂位、取消訂位、新交接、新提醒、班表修改時顯示紅色數字。
 /// （App 有新版本不再提醒：打開時自己換成新版，老闆 2026-12-16）
@@ -270,7 +271,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       };
 
   static String _when(DateTime t) {
-    final d = DateTime.now().difference(t);
+    final d = zgNow().difference(t);
     if (d.inMinutes < 1) return '剛剛';
     if (d.inMinutes < 60) return '${d.inMinutes} 分鐘前';
     if (d.inHours < 24) return '${d.inHours} 小時前';

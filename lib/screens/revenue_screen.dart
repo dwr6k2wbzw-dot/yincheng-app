@@ -29,6 +29,7 @@ import 'revenue_import_screen.dart';
 import 'revenue_lines_screen.dart';
 import '../widgets/month_lock_bar.dart';
 import '../widgets/read_only.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 匯入的那一天（日報表 Excel、POS 報表檔案）：正職只能看
 bool _importedRow(RevenueEntry e) => e.source == 'import' || e.fileImportId != null;
@@ -1989,7 +1990,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
                   initialDate: _date!,
                   firstDate: limited ? DateTime(today.year, today.month, today.day - 1) : DateTime(2025),
                   // 正職最晚登記到今天（資料庫 ops 0336 也擋；GPT CR-AC-26：原本能選明天，送出才失敗）
-                  lastDate: widget.membership.isManager ? DateTime.now().add(const Duration(days: 1)) : today,
+                  lastDate: widget.membership.isManager ? zgNow().add(const Duration(days: 1)) : today,
                 );
                 if (p != null) {
                   setState(() => _loading = true);

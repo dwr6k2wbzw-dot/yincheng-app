@@ -15,6 +15,7 @@ import '../services/staff_xlsx.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/special_leave_sheet.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 員工名冊搬家（ops 0170，公版階段 7；老闆、店長；入口在班表人員，只有公版）：
 /// 舊系統的員工名單與起薪一次匯進來（先預覽、整批檢查、可以整批復原），以及匯出名冊。
@@ -240,7 +241,7 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
   Future<void> _export() async {
     setState(() => _exporting = true);
     try {
-      final m = await _repo.shiftMonth(_store, DateTime.now());
+      final m = await _repo.shiftMonth(_store, zgNow());
       final dir = await _repo.staffDirectory(_store);
       final name = staffRosterXlsxName(widget.storeName);
       final r = await pl.saveFile(

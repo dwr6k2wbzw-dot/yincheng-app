@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../data/booking_import.dart';
 import '../data/reservation_models.dart';
 import 'xlsx_cells.dart';
+import 'package:yincheng_ops/zg_now.dart';
 export 'xlsx_cells.dart' show columnLetter;
 
 /// 訂位搬家（ops 0148）：範本、讀 Excel、匯出全部訂位。
@@ -14,7 +15,7 @@ const reservationXlsxMime =
 
 /// 匯入範本：第一頁「訂位」第一列是表頭、下面兩列範例（日期是下週、下下週；名字有「（範例）」記號，忘了刪也不會匯入）；第二頁「說明」
 Uint8List buildImportTemplate({DateTime? today}) {
-  final t = today ?? DateTime.now();
+  final t = today ?? zgNow();
   final d1 = DateFormat('yyyy-MM-dd').format(t.add(const Duration(days: 7)));
   final d2 = DateFormat('yyyy-MM-dd').format(t.add(const Duration(days: 14)));
   final excel = Excel.createExcel();
@@ -173,6 +174,6 @@ Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows, {Map<S
 String reservationsXlsxName(String store, {DateTime? now, DateTime? from, DateTime? to}) {
   final f = DateFormat('yyyyMMdd');
   return from == null || to == null
-      ? '${store}_全部訂位_${f.format(now ?? DateTime.now())}.xlsx'
+      ? '${store}_全部訂位_${f.format(now ?? zgNow())}.xlsx'
       : '${store}_訂位_${f.format(from)}-${f.format(to)}.xlsx';
 }

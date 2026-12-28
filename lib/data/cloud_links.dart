@@ -2,6 +2,7 @@
 // 只有老闆（入口只給老闆、資料庫也擋）。純資料與文字，方便測試。
 
 import '../config.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 選單和頁面標題：公版（ops 0293，收費前第 4 批）叫「雲端備份」、Google 只連雲端硬碟；兩家店照舊
 String get cloudMenuTitle => AppConfig.selfSignup ? '雲端備份' : '信箱與雲端';
@@ -134,7 +135,7 @@ String cloudBackupLine(CloudLink l, {DateTime? now}) {
   if (l.backupRequestedAt != null) return '正在備份…';
   final t = l.lastBackupAt;
   if (t == null) return '還沒備份過，每天凌晨 4 點自動備份';
-  final n = now ?? DateTime.now();
+  final n = now ?? zgNow();
   final today = DateTime(n.year, n.month, n.day);
   final d = DateTime(t.year, t.month, t.day);
   final day = d == today

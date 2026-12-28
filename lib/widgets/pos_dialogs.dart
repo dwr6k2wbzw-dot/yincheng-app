@@ -7,6 +7,7 @@ import '../services/clock.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'number_field.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 直接打份數（公司訂 20 杯不用按 20 下）；null＝不改
 Future<int?> askPosQty(BuildContext context, String name, int now) {
@@ -273,7 +274,7 @@ class PosPickupDays extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final n = now ?? DateTime.now(), t = toTaipei(value);
+    final n = now ?? zgNow(), t = toTaipei(value);
     final at = calendarDaysBetween(toTaipei(n), t);
     return Wrap(spacing: 6, runSpacing: 6, children: [
       for (var i = 0; i < posPickupDays; i++)

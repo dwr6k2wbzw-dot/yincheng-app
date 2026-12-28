@@ -1,5 +1,6 @@
 import '../config.dart';
 import 'models.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 邀請連結（公版試用報告 2026-12-02：邀請訊息的網址沒帶邀請碼、訊息裡的按鈕名稱跟畫面對不起來）。
 /// 公版的邀請訊息給「…/?invite=XXXXX-XXXXX」：沒登入的人打開直接到「建立帳號・我有邀請碼」、邀請碼已經填好；
@@ -54,7 +55,7 @@ const inviteInstallSteps = '\n把 App 放到手機桌面，之後點圖示就能
 
 /// 班表上這個人有沒有一組還沒用、還沒過期的邀請碼（打卡平板的不算；第四份報告 Q25：選人時標出來、不能再選）
 MemberInvite? pendingInviteFor(List<MemberInvite> invites, String personId, {DateTime? now}) {
-  final t = now ?? DateTime.now();
+  final t = now ?? zgNow();
   return invites
       .where((i) => !i.kiosk && i.shiftMode == 'person' && i.shiftPersonId == personId && i.expiresAt.isAfter(t))
       .firstOrNull;

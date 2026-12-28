@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'community_access.dart';
 import '../widgets/common.dart';
 import 'community_posts.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 掌櫃商圈第 2 階段（ops 0310）：訊息。別人邀你的放上面，按接受才開對話；
 /// 對話不是即時連線，打開時每 20 秒問一次（收件匣 30 秒），手機鎖定、切到別頁就停。
@@ -254,7 +255,7 @@ class _InviteCard extends StatelessWidget {
   final ValueChanged<bool> onAnswer;
   @override
   Widget build(BuildContext context) {
-    final left = 7 - DateTime.now().difference(t.lastMessageAt).inDays;
+    final left = 7 - zgNow().difference(t.lastMessageAt).inDays;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SectionCard(

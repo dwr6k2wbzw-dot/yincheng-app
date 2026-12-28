@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 
 import '../data/auto_update.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// App 新版本檢查：比對網頁內的版本號與伺服器上的 version.txt（JS 在 tool/patch_index.py）。
 /// 自動更新（lib/widgets/auto_updater.dart）會問，一分鐘內問過就用上次的答案，不重複下載。
@@ -31,7 +32,7 @@ DateTime? _checkedAt;
 bool _hasUpdate = false;
 
 Future<bool> checkAppUpdate({bool fresh = false}) async {
-  final now = DateTime.now();
+  final now = zgNow();
   if (_hasUpdate) return true; // 已經知道有新版：不用再問
   final recent = _checkedAt != null &&
       now.difference(_checkedAt!) < const Duration(minutes: 1);

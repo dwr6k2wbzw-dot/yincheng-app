@@ -3,6 +3,7 @@
 import 'booking_assist.dart';
 import 'purchase_items_math.dart' show QuoteLine;
 import 'support_ticket.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 const docKinds = [
   'contract',
@@ -146,7 +147,7 @@ class StoreDoc {
 
   /// 上傳超過 3 分鐘還沒開始讀（AI 次數用完、讀的請求沒送到）：不要一直轉圈，給「重新讀」（CR-AI-21）
   bool stalled([DateTime? now]) =>
-      status == 'pending' && (now ?? DateTime.now()).difference(queuedAt ?? createdAt) > const Duration(minutes: 3);
+      status == 'pending' && (now ?? zgNow()).difference(queuedAt ?? createdAt) > const Duration(minutes: 3);
   bool get failed => status == 'failed';
   bool get isImage => (mime ?? '').startsWith('image/');
   bool get isStatement => kind == 'statement';

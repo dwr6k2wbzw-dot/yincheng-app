@@ -14,6 +14,7 @@ import 'pos_format.dart';
 import 'pos_pay_choice.dart';
 import 'read_only.dart';
 import 'swipe_to_confirm.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 最後一份收好的樣子：狀態列寫「A3 收好了，找 $60」，旁邊可以復原那一份
 /// [part]＝前面還有別人付的（復原只退最後這一份）
@@ -108,7 +109,7 @@ class _PosCollectSheetState extends State<PosCollectSheet> {
         if (mounted && _bill.due == 0) Navigator.pop(context);
         return;
       }
-      final next = posBillAfter(_bill, ask.key, ask.method, ask.shares, DateTime.now());
+      final next = posBillAfter(_bill, ask.key, ask.method, ask.shares, zgNow());
       if (next.due == 0 && next.orders.every((o) => !o.isUnpaid)) {
         Navigator.pop<PosCollectDone>(context, (
           title: next.title,

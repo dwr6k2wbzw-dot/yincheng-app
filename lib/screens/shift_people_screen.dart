@@ -11,6 +11,7 @@ import '../widgets/format.dart';
 import '../widgets/read_only.dart';
 import 'staff_leave.dart';
 import 'staff_screen.dart';
+import 'package:yincheng_ops/zg_now.dart';
 
 /// 排班人員（班表頁的按鈕，老闆 2026-12-06）：每個人排班／不排班在這裡切。
 /// 老闆 2026-12-12 晚上：排不排班改回在這裡改、只分排班／不排班（不排班＝能打卡、自動排班不排他）；
@@ -58,7 +59,7 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
   Future<void> _load() async {
     try {
       final repo = AppScope.of(context).repo;
-      final d = await repo.shiftMonth(widget.membership.storeId, DateTime.now());
+      final d = await repo.shiftMonth(widget.membership.storeId, zgNow());
       // 已經離職（最後工作日過了）的人不列（老闆 2026-12-12）；讀不到員工資料就照舊全列
       final dir = await repo.staffDirectory(widget.membership.storeId).then<List<StaffEntry>?>((v) => v, onError: (_) => null);
       final today = bizToday();
