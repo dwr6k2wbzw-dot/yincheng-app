@@ -218,7 +218,9 @@ button, input, select { font: inherit; }
 .payrow .field { min-width: 0; }
 .payrow .field input { min-height: 40px; font-size: var(--text-sm); background: var(--color-paper); }
 .payrow .field.grow { flex: 1 1 12rem; }
-.payrow .quick { display: flex; gap: var(--space-2xs); }
+.payrow .quick { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
+.payrow .quick small { color: var(--color-accent); font-size: inherit; }
+@media (max-width: 43.99rem) { .payrow .quick, .payrow .quick .btn { width: 100%; } .payrow .quick .btn { justify-content: space-between; } }
 .paymsg { min-height: 1lh; font-size: var(--text-sm); color: var(--color-muted); }
 .paymsg.bad { color: var(--color-bad); } .paymsg.good { color: var(--color-good); }
 
@@ -639,7 +641,10 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   }
   function count(s, k) { var u = s.usage && s.usage[k]; return u ? u.n : 0; }
   function usedMods(s) { return MODS.filter(function (m) { return count(s, m[0]) > 0; }); }
-  function monthly(s) { return (data.price_first || 990) + (data.price_extra || 690) * Math.max((s.org_stores || 1) - 1, 0); }
+  // 第一家店一次付幾個月多少錢，分店每家每月 BRANCH、付幾個月乘幾（老闆 2026-12-28；跟 App 的 planFirst 同一組，一起改）
+  var PLAN = { 1: 990, 3: 2640, 12: 9900 }, BRANCH = 690;
+  function price(s, months) { return (months === 1 && data.price_first || PLAN[months]) + (data.price_extra || BRANCH) * months * Math.max((s.org_stores || 1) - 1, 0); }
+  function monthly(s) { return price(s, 1); }
 
   function pass(s, f) {
     var k = status(s).k;
@@ -665,7 +670,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       ['客戶店家', st.length, '家', parts.join('・')],
       ['這 7 天新加入', fresh.length, '家', fresh.length ? fresh.map(function (s) { return s.name; }).join('、') : (st[0] ? '最近一家 ' + d(st[0].created_at) : '')],
       ['7 天內有在用', active, '家', st.length ? (active < st.length ? '另外 ' + (st.length - active) + ' 家沒動' : '每一家都有在用') : ''],
-      ['每月收入', ntd(mrr), '', k.paid ? k.paid + ' 家店付費' : '還沒有店家付費', ' money']
+      ['每月收入', ntd(mrr), '', k.paid ? k.paid + ' 家店付費，照一個月的價錢算' : '還沒有店家付費', ' money']
     ];
     $('figs').innerHTML = figs.map(function (f) {
       return '<div><dt>' + f[0] + '</dt><dd class="v' + (f[4] || '') + '">' + esc(f[1]) + (f[2] ? '<small>' + f[2] + '</small>' : '') + '</dd><dd class="s" title="' + esc(f[3]) + '">' + esc(f[3]) + '</dd></div>';
@@ -803,7 +808,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       big = '試用中，剩 ' + st.left + ' 天'; sub = d(a) + '開始，' + d(b) + '到期';
       bar = '<div class="meter' + (st.left <= 7 ? ' warn' : '') + '" role="img" aria-label="試用已經過了 ' + Math.round((now - a) / (b - a) * 100) + '%"><i style="width:' + Math.max(2, Math.min(100, (now - a) / (b - a) * 100)).toFixed(1) + '%"></i></div>';
     } else if (st.k === 'paid') {
-      big = '已付費' + (s.paid_until ? '，剩 ' + st.left + ' 天' : ''); sub = (s.paid_until ? '付到 ' + ymdText(paidThrough(s)) + '，' : '') + '每月 ' + ntd(monthly(s));
+      big = '已付費' + (s.paid_until ? '，剩 ' + st.left + ' 天' : ''); sub = s.paid_until ? '付到 ' + ymdText(paidThrough(s)) : '每月 ' + ntd(monthly(s));
     } else if (s.delete_after) sub = d(s.delete_after) + '會刪掉所有資料。' + acc;
     else if (st.t === '試用到期') sub = d(s.trial_ends_at) + '到期，還沒付費。' + acc;
     else if (st.t === '扣款失敗') sub = (s.paid_until ? '付到 ' + ymdText(paidThrough(s)) + '，已經過期。' : st.sub + '。') + (acc || '現在是寬限期，店家還能正常用。');
@@ -821,9 +826,11 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var from = payFrom(s), t = todayYmd(), max = addMonths(t, 36), others = (s.org_stores || 1) - 1, id = esc(s.id);
     return '<div class="payform" id="pay-' + id + '" hidden>' +
       '<p class="note">開通後馬上變成「已付費」，到選的那天 24:00 為止都能正常用；過了那天沒再開通，會自動變成「扣款失敗」。' +
-      (others > 0 ? '同一個老闆的另外 ' + others + ' 家店會一起開通，每月一共 ' + ntd(monthly(s)) + '。' : '每月 ' + ntd(monthly(s)) + '。') + '</p>' +
+      (others > 0 ? '同一個老闆的另外 ' + others + ' 家店會一起開通，下面是 ' + (others + 1) + ' 家店一共要收的錢。' : '') + '</p>' +
       '<div class="payrow"><div class="field"><label for="pd-' + id + '">付到哪天</label><input type="date" id="pd-' + id + '" min="' + t + '" max="' + max + '" value="' + addMonths(from, 1) + '"></div>' +
-      '<div class="quick" role="group" aria-label="快速選日期"><button type="button" class="btn" data-plus="1" data-id="' + id + '">再一個月</button><button type="button" class="btn" data-plus="12" data-id="' + id + '">再一年</button></div></div>' +
+      '<div class="quick" role="group" aria-label="快速選日期">' + [[1, '一個月'], [3, '三個月'], [12, '一年']].map(function (x) {
+        return '<button type="button" class="btn" data-plus="' + x[0] + '" data-id="' + id + '">再' + x[1] + '<small>' + ntd(price(s, x[0])) + '</small></button>';
+      }).join('') + '</div></div>' +
       '<div class="payrow"><div class="field grow"><label for="pn-' + id + '">備註（選填）</label><input type="text" id="pn-' + id + '" maxlength="200" placeholder="例如：12/17 匯款 990，末五碼 12345" autocomplete="off"></div>' +
       '<button type="button" class="btn primary" data-activate="' + id + '">開通到這天</button></div></div>';
   }
@@ -1137,7 +1144,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-26a';
+  var ADMIN_VERSION = '2026-12-28a';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });

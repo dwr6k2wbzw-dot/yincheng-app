@@ -17,7 +17,7 @@ import 'add_branch_screen.dart';
 import 'export_center_screen.dart';
 import 'store_owner_screen.dart';
 
-/// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、每月費用怎麼算、條款。
+/// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、費用怎麼算、條款。
 /// 線上綁卡（綠界信用卡定期定額）開放前（[selfPayOpen]），付款一律寫「寫信給我們開通」。
 class PlanScreen extends StatefulWidget {
   const PlanScreen({super.key, required this.membership});
@@ -62,7 +62,7 @@ class _PlanScreenState extends State<PlanScreen> {
             OutlinedButton.icon(
               key: const Key('plan-contact'),
               // 許願單拿掉了（老闆 2026-12-15）：打開寫信，主旨帶店名
-              onPressed: () => openExternal(supportMailto(widget.membership.storeName)),
+              onPressed: () => openExternal(supportMailto(widget.membership.storeName, body: planMailBody(s))),
               icon: const Icon(Icons.support_agent_outlined),
               label: const Text('聯絡開通'),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
@@ -198,33 +198,36 @@ class _PriceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final first = s.priceFirst ?? 990, extra = s.priceExtra ?? 690;
-    final formula = subscriptionFormula(s);
+    final extra = s.priceExtra ?? planExtraMonthly;
     final notOwned = [for (final m in AppScope.of(context).memberships) if (m.role != Role.owner) m];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('每月費用', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
-          const SizedBox(height: 12),
-          _row('第一家店', '${ntd(first)}／月'),
-          _row('每多一家分店', '${ntd(extra)}／月'),
-          if (formula != null) ...[
-            const Divider(height: 24),
-            // 店名選單也列了你不是老闆的店（例：在別人的店當正職）：那幾家不算月費，寫出來才對得起來（第四份報告 Q31）
-            // 後來加的老闆不一定每一家都是（ops 0372）：寫這個帳號的店
-            _row('${s.canAddBranch ? '你是老闆的店' : '這個帳號的店'}：${s.storeCount} 家', formula, strong: true),
-            if (notOwned.isNotEmpty)
-              Text('${notOwned.map((m) => '「${m.storeName}」').join('')}你不是老闆，不算在這裡',
-                  key: const Key('plan-not-owned'),
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
-          ],
+          const Text('費用', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+          const SizedBox(height: 4),
+          // 店名選單也列了你不是老闆的店（例：在別人的店當正職）：那幾家不算錢，寫出來才對得起來（第四份報告 Q31）
+          // 後來加的老闆不一定每一家都是（ops 0372）：寫這個帳號的店
+          Text('${s.canAddBranch ? '你是老闆的店' : '這個帳號的店'}：${s.storeCount} 家。付多久自己選',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          if (notOwned.isNotEmpty)
+            Text('${notOwned.map((m) => '「${m.storeName}」').join('')}你不是老闆，不算在這裡',
+                key: const Key('plan-not-owned'),
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           const SizedBox(height: 8),
+          for (final c in planChoices(s)) _row(c.label, ntd(c.total), save: c.save),
+          const Divider(height: 24),
+          Text(
+              s.storeCount > 1
+                  ? '第一家店 ${[for (final e in planFirst.entries) ntd(e.key == 1 ? s.priceFirst ?? e.value : e.value)].join('／')}，分店每家每月 ${ntd(extra)}。'
+                  : '每多一家分店，每月多 ${ntd(extra)}。',
+              style: const TextStyle(height: 1.5)),
+          const SizedBox(height: 4),
           Text('都已含營業稅；所有功能都包含在內。自己接的 AI、LINE 官方帳號，費用直接付給那家公司。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           // 新增分店（ops 0189，#48）：只能看的時候不能加
           if (s.access == 'full' && !s.canAddBranch)
-            Text('要新增分店，請開這個帳號的老闆來加（月費算在他的方案裡）。',
+            Text('要新增分店，請開這個帳號的老闆來加（費用算在他的方案裡）。',
                 key: const Key('plan-branch-holder'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5))
           else if (s.access == 'full') ...[
             const SizedBox(height: 12),
@@ -240,12 +243,14 @@ class _PriceCard extends StatelessWidget {
     );
   }
 
-  Widget _row(String k, String v, {bool strong = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(children: [
-          Expanded(child: Text(k)),
-          Text(v, style: TextStyle(fontWeight: strong ? AppFont.heading : AppFont.label,
-              fontSize: strong ? AppType.title : AppType.body)),
+  Widget _row(String k, String v, {required int save}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          SizedBox(width: 64, child: Text(k)),
+          Expanded(
+              child: Text(save > 0 ? '省 ${ntd(save)}' : '',
+                  style: TextStyle(fontSize: AppType.small, color: AppColors.primary, fontWeight: AppFont.label))),
+          Text(v, style: const TextStyle(fontWeight: AppFont.heading, fontSize: AppType.title)),
         ]),
       );
 }
@@ -302,7 +307,7 @@ class _ManageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final monthly = s.monthlyTotal ?? s.priceFirst ?? 990;
+    final monthly = planChoices(s).first.total;
     final modes = _accountModes(context);
     final first = switch (s.status) {
       'trial' when s.trialEndsAt != null => '${dateText(s.trialEndsAt!)}（試用結束那天）。綁好信用卡才會扣，沒綁不會扣',
@@ -323,8 +328,8 @@ class _ManageCard extends StatelessWidget {
             _KV('取消', s.status == 'trial' ? '試用期間不用取消，沒綁信用卡就不會扣款' : '綁卡之後在這一頁隨時取消；已付的那個月用到月底'),
           ] else ...[
             _KV('什麼時候付', payWhenText(s)),
-            _KV('每月費用', '${ntd(monthly)}（含稅），付款後開電子發票'),
-            const _KV('不想用了', '不會自動扣款，不續付就停；資料照樣可以匯出'),
+            const _KV('怎麼付', '一次付一個月、三個月或一年，付款後開電子發票'),
+            const _KV('不想用了', '不會自動扣款，不續付就停。已付的不退，可以用到付到的那天；資料照樣可以匯出'),
           ],
           // 試用到期後照日子排一條（第五份報告 U23：原本「到期沒付款」「訂位頁暫停」寫在兩個地方、說法不一樣）
           if (trialTimeline(s, pos: modes.pos, booking: modes.booking) case final steps when steps.isNotEmpty) ...[
@@ -382,7 +387,7 @@ class _AiQuotaCardState extends State<_AiQuotaCard> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('內建 AI 的次數', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 4),
-          Text('包含在月費裡：每家店每月 $limit 次，所有 AI 功能一起算',
+          Text('包含在費用裡：每家店每月 $limit 次，所有 AI 功能一起算',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 4),
           Text('AI 助理、拍單據辨識、文件庫讀重點與問答、班表照片、用講的改設定，用一次算一次。',
@@ -435,7 +440,7 @@ class _BranchCardState extends State<_BranchCard> {
     try {
       await state.repo.reopenBranch(widget.membership.storeId);
       await state.loadSubscription();
-      if (mounted) showMessage(context, '已經重新打開，月費照算這一家。');
+      if (mounted) showMessage(context, '已經重新打開，之後付款照算這一家。');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -450,7 +455,7 @@ class _BranchCardState extends State<_BranchCard> {
       builder: (_) => _CloseDialog(membership: widget.membership, storeCount: 1, branch: true),
     );
     await state.loadSubscription();
-    if (ok == true && mounted) showMessage(context, '這家分店已經關閉，月費不再算這一家。');
+    if (ok == true && mounted) showMessage(context, '這家分店已經關閉，之後付款不算這一家。');
   }
 
   @override
@@ -466,8 +471,8 @@ class _BranchCardState extends State<_BranchCard> {
           const SizedBox(height: 8),
           Text(
               closed
-                  ? '「$name」已經關閉，現在只能看、匯出，月費不算這一家。重新打開之後照常使用，月費多算 \$${widget.s.priceExtra ?? 690}。'
-                  : '只關「$name」，其他店照常。關了之後這家只能看、匯出，${posStoreOf(context) ? '點單、掃碼點餐' : '線上訂位'}停止，月費少算 \$${widget.s.priceExtra ?? 690}；資料留著，之後可以重新打開。',
+                  ? '「$name」已經關閉，現在只能看、匯出，付款不算這一家。重新打開之後照常使用，每月多 \$${widget.s.priceExtra ?? planExtraMonthly}。'
+                  : '只關「$name」，其他店照常。關了之後這家只能看、匯出，${posStoreOf(context) ? '點單、掃碼點餐' : '線上訂位'}停止，之後付款每月少 \$${widget.s.priceExtra ?? planExtraMonthly}；資料留著，之後可以重新打開。',
               style: TextStyle(color: AppColors.muted, height: 1.5)),
           const SizedBox(height: 12),
           if (closed)
@@ -758,7 +763,7 @@ class _CloseDialogState extends State<_CloseDialog> {
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 4),
           for (final t in widget.branch
-              ? [_stopText(context, branch: true), '月費不再算這一家', '資料留著，之後可以在這裡重新打開']
+              ? [_stopText(context, branch: true), '之後付款不算這一家', '資料留著，之後可以在這裡重新打開']
               : [
                   _stopText(context, branch: false),
                   '資料保留 90 天，可以匯出、也可以回來恢復',

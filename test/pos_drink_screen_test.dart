@@ -56,7 +56,7 @@ class _Repo extends DemoRepository {
   @override
   Future<SubscriptionStatus> subscriptionStatus(String storeId) async => SubscriptionStatus(
         managed: true, status: 'trial', access: 'full', storeCount: second == null ? 1 : 2, daysLeft: 30,
-        trialEndsAt: DateTime(2031, 7), bookingPauseAt: DateTime(2031, 7, 15), priceFirst: 990, priceExtra: 690, monthlyTotal: 1680,
+        trialEndsAt: DateTime(2031, 7), bookingPauseAt: DateTime(2031, 7, 15), priceFirst: 990, priceExtra: 690,
       );
 
   @override
@@ -392,6 +392,21 @@ void main() {
       await _tap(tester, find.text('不刪了'));
       // 只關這一家（點單）：不提訂位
       expect(find.textContaining('這家只能看、匯出，點單、掃碼點餐停止'), findsOneWidget, reason: second);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('方案與付款：三種付法各多少、省多少；兩家店分店照月數算、不打折（老闆 2026-12-28）', (tester) async {
+    for (final (second, prices, note) in [
+      (null, [r'$990', r'$2,640', r'$9,900'], r'每多一家分店，每月多 $690。'),
+      ('booking', [r'$1,680', r'$4,710', r'$18,180'], r'第一家店 $990／$2,640／$9,900，分店每家每月 $690。'),
+    ]) {
+      await _pump(tester, second: second, size: const Size(360, 4200), home: (m) => PlanScreen(membership: m));
+      await _settle(tester);
+      for (final t in ['一個月', '三個月', '一年', ...prices, r'省 $330', r'省 $1,980', note]) {
+        expect(find.text(t), findsOneWidget, reason: '$second $t');
+      }
+      expect(find.textContaining('已付的不退，可以用到付到的那天'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }
   });

@@ -1,10 +1,16 @@
-/// 公版的試用與帳號狀態、條款（ops 0188，老闆 2026-12-03：每月 990 含稅、分店每家 690、先不開年繳、金流綠界）。
+/// 公版的試用與帳號狀態、條款（ops 0188，老闆 2026-12-03：每月 990 含稅、分店每家 690、金流綠界；
+/// 2026-12-28 加上一次付三個月、一年的價錢）。
 /// 兩家店沒有訂閱紀錄（managed=false），畫面上什麼都不顯示。
 library;
 
-/// 登入頁、開店註冊頁寫的試用和月費（正式版第二輪實測 12/10 #6）。
-/// 改試用天數或價錢，資料庫 trial_days／price_first_store／price_extra_store 和條款要一起改
-const signupOfferText = '免費試用 60 天，不用綁信用卡；之後每月 \$990，分店每家 \$690';
+/// 第一家店一次付幾個月、多少錢（含稅；老闆 2026-12-28）。分店每家每月 [planExtraMonthly]，付幾個月就乘幾，不打折。
+/// 改價錢要一起改：登入頁那一句、App 說明、條款、官網、平台後台（test/plan_price_test.dart 會一個一個對）、
+/// 小燈說明書（ops knowledge.ts）、資料庫 price_first_store／price_extra_store（一個月的價錢，有回就照資料庫的）
+const planFirst = {1: 990, 3: 2640, 12: 9900};
+const planExtraMonthly = 690;
+
+/// 登入頁、開店註冊頁寫的試用和價錢（正式版第二輪實測 12/10 #6）。改試用天數，資料庫 trial_days 和條款要一起改
+const signupOfferText = '免費試用 60 天，不用綁信用卡\n之後一個月 \$990、三個月 \$2,640、一年 \$9,900\n分店每家每月 \$690';
 
 class SubscriptionStatus {
   const SubscriptionStatus({
@@ -17,7 +23,6 @@ class SubscriptionStatus {
     this.storeCount = 1,
     this.priceFirst,
     this.priceExtra,
-    this.monthlyTotal,
     this.closing = false,
     this.deleteAfter,
     this.bookingPauseAt,
@@ -42,7 +47,7 @@ class SubscriptionStatus {
   final int storeCount;
 
   /// 價格只有老闆拿得到（其他人是 null）
-  final int? priceFirst, priceExtra, monthlyTotal;
+  final int? priceFirst, priceExtra;
 
   /// 老闆申請刪除店家了（ops 0190）：整個帳號底下的店只能看，deleteAfter 那天以後真的刪掉、不能恢復
   final bool closing;
@@ -95,7 +100,6 @@ class SubscriptionStatus {
       storeCount: i(j['store_count']) ?? 1,
       priceFirst: i(j['price_first']),
       priceExtra: i(j['price_extra']),
-      monthlyTotal: i(j['monthly_total']),
       closing: j['closing'] == true,
       deleteAfter: d(j['delete_after']),
       bookingPauseAt: d(j['booking_pause_at']),
@@ -178,9 +182,10 @@ const selfPayOpen = false;
 /// 客服信箱（條款頁寫的同一個）：許願單 2026-12-15 拿掉以後，「聯絡開通」、說明頁都改寫信到這裡（老闆）
 const supportEmail = 'yincheng2020@gmail.com';
 
-/// 「聯絡開通」／說明頁「寫信給我們」：主旨先帶好店名
-String supportMailto(String storeName, {String topic = '聯絡開通'}) =>
-    'mailto:$supportEmail?subject=${Uri.encodeComponent('掌燈 $topic：$storeName')}';
+/// 「聯絡開通」／說明頁「寫信給我們」：主旨先帶好店名；[body] 先寫好的內容
+String supportMailto(String storeName, {String topic = '聯絡開通', String? body}) =>
+    'mailto:$supportEmail?subject=${Uri.encodeComponent('掌燈 $topic：$storeName')}'
+    '${body == null ? '' : '&body=${Uri.encodeComponent(body)}'}';
 
 /// 到期、停用之後怎麼恢復的那一句
 String get resumeText => selfPayOpen ? '付款後馬上恢復' : '聯絡我們開通後馬上恢復';
@@ -192,9 +197,10 @@ String get resumeAction => selfPayOpen ? '付款繼續使用' : '聯絡開通';
 String payByContactText(SubscriptionStatus s) => switch (s.status) {
       // 申請刪除中：這一頁沒有「聯絡開通」那顆，先恢復才能續用（ZD25-07）
       _ when s.closing => s.canRestore() ? '這家店已經申請刪除，現在不用付款。想繼續用，先按下面的「恢復，繼續使用」。' : '這家店已經申請刪除，現在不用付款。',
-      'trial' when !s.readOnly => '試用期間不用付款。想繼續用，按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付；確認收到就開通，並開電子發票。',
-      'active' => '要續付，按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付；確認收到就幫你延長，並開電子發票。',
-      _ => '按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付款；確認收到就開通、馬上恢復，資料一筆都不會少。付款後開電子發票。',
+      'trial' when !s.readOnly =>
+        '試用期間不用付款。想繼續用，按「聯絡開通」寫信給我們，信裡選一個月、三個月或一年，我們會回信告訴你怎麼付；確認收到就開通，並開電子發票。',
+      'active' => '要續付，按「聯絡開通」寫信給我們，信裡選一個月、三個月或一年，我們會回信告訴你怎麼付；確認收到就幫你延長，並開電子發票。',
+      _ => '按「聯絡開通」寫信給我們，信裡選一個月、三個月或一年，我們會回信告訴你怎麼付款；確認收到就開通、馬上恢復，資料一筆都不會少。付款後開電子發票。',
     };
 
 /// 線上綁卡開放前，方案頁「什麼時候付」
@@ -300,14 +306,32 @@ String closeDayText(DateTime d, {DateTime? now}) {
   return d.year == y ? '${d.month} 月 ${d.day} 日' : '${d.year} 年 ${d.month} 月 ${d.day} 日';
 }
 
-/// 每月費用的算式（只有老闆看得到價格）：「990 ＋ 690 × 1 ＝ 1,680」
-String? subscriptionFormula(SubscriptionStatus s) {
-  final f = s.priceFirst, e = s.priceExtra, t = s.monthlyTotal;
-  if (f == null || e == null || t == null) return null;
-  final extra = s.storeCount - 1;
-  String n(int v) => v.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
-  return extra <= 0 ? '\$${n(f)}' : '\$${n(f)} ＋ \$${n(e)} × $extra ＝ \$${n(t)}';
+/// 一次付 [months] 個月：這個帳號的每一家店一共多少、比一個月一個月付省多少
+typedef PlanChoice = ({int months, String label, int total, int save});
+
+/// 可以選的三種付法，照這個帳號有幾家店算（關閉的分店不算，資料庫的 store_count 就沒算進去）
+List<PlanChoice> planChoices(SubscriptionStatus s) {
+  final month = s.priceFirst ?? planFirst[1]!, extra = s.priceExtra ?? planExtraMonthly;
+  final branches = s.storeCount > 1 ? s.storeCount - 1 : 0;
+  return [
+    for (final MapEntry(key: n, value: price) in {...planFirst, 1: month}.entries)
+      (
+        months: n,
+        label: switch (n) { 1 => '一個月', 3 => '三個月', _ => '一年' },
+        total: price + extra * n * branches,
+        save: month * n - price
+      ),
+  ];
 }
+
+/// 「聯絡開通」那封信先寫好的內容：三種付法、這個帳號要付多少，留下要的那一種就好
+String planMailBody(SubscriptionStatus s) => [
+      '我要付（留下要的那一種，其他刪掉）：',
+      for (final c in planChoices(s)) '${c.label} \$${_thousands(c.total)}',
+      if (s.storeCount > 1) '（${s.storeCount} 家店一起）',
+    ].join('\r\n');
+
+String _thousands(int v) => v.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
 
 /// 條款（服務條款、隱私權政策、資料處理約定）的一個版本
 class TermsDoc {
