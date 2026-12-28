@@ -11,14 +11,17 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
+import 'store_tablets_screen.dart';
 
 /// 設定店裡的打卡平板（老闆 2026-12-12「打卡平板只留一種設法」）：打卡「開始使用」、出勤管理「打卡機」共用這一個。
 /// 兩條路放在同一個地方選：平板還沒有帳號 → 產生平板用的邀請碼；店裡已經有共用帳號 → 選它。
 /// 只有老闆能做（資料庫也擋）。回傳 true＝有改到（呼叫的畫面重讀）。
-/// 公版（ops 0290，收費前第 3 批）：「平板還沒有帳號」改成配對碼——老闆手機出現碼＋QR，平板輸入就綁好，不用 Email；
-/// 兩家店照舊是平板用的邀請碼。
+/// 公版打開「店裡的平板」（ops 0384）：用配對碼，不用 Email。
 Future<bool> showKioskSetup(BuildContext context, Membership m) async {
-  final pair = AppConfig.selfSignup;
+  if (AppConfig.selfSignup) {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StoreTabletsScreen(membership: m)));
+    return true;
+  }
   final choice = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
@@ -31,22 +34,10 @@ Future<bool> showKioskSetup(BuildContext context, Membership m) async {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-              pair
-                  ? '員工使用自己的 4 位數密碼打卡。'
-                  : '用共用帳號登入平板，員工各自輸入 4 位數密碼打卡。',
+          child: Text('用共用帳號登入平板，員工各自輸入 4 位數密碼打卡。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ),
-        if (pair)
-          ListTile(
-            key: const Key('kiosk-setup-pair'),
-            leading: const Icon(Icons.tablet_mac_outlined),
-            title: const Text('把一台平板設成打卡機'),
-            subtitle: const Text('輸入配對碼，免用 Email（建議）', style: TextStyle(fontSize: AppType.small)),
-            onTap: () => Navigator.pop(c, 'pair'),
-          )
-        else
-          ListTile(
+        ListTile(
           key: const Key('kiosk-setup-invite'),
           leading: const Icon(Icons.tablet_mac_outlined),
           title: const Text('平板還沒有帳號：產生平板用的邀請碼'),
@@ -65,9 +56,8 @@ Future<bool> showKioskSetup(BuildContext context, Membership m) async {
     ),
   );
   if (!context.mounted) return false;
-  if (choice == 'pair') return showKioskPair(context, m);
   if (choice == 'invite') return _invite(context, m);
-  if (choice == 'account') return _pickAccount(context, m);
+  if (choice == 'account') return pickKioskAccount(context, m);
   return false;
 }
 
@@ -85,7 +75,7 @@ Future<bool> _invite(BuildContext context, Membership m) async {
 }
 
 /// 選一個店裡共用的帳號設成打卡用帳號（ops 0112）。權限照舊，登入後第一頁多一個密碼打卡
-Future<bool> _pickAccount(BuildContext context, Membership m) async {
+Future<bool> pickKioskAccount(BuildContext context, Membership m) async {
   final repo = AppScope.of(context).repo;
   final List<KioskAccountCandidate> list;
   try {
@@ -105,7 +95,7 @@ Future<bool> _pickAccount(BuildContext context, Membership m) async {
           const Text('原本能用的功能都不變，登入後第一頁多一個「打卡」，員工輸入自己的 4 位數密碼打卡。這個帳號不能連到員工資料，也不能幫自己打卡。'),
           const SizedBox(height: 8),
           if (list.isEmpty)
-            Text('這家店沒有可以選的帳號（老闆、店長不能設）。可以改用「產生平板用的邀請碼」。',
+            Text('這家店沒有可以選的帳號（老闆、店長不能設）。可以改用「${AppConfig.selfSignup ? '加一台平板' : '產生平板用的邀請碼'}」。',
                 style: TextStyle(color: AppColors.muted)),
           for (final c in list)
             ListTile(
@@ -199,43 +189,36 @@ class KioskInviteDialog extends StatelessWidget {
   }
 }
 
-/// 公版：把一台平板設成打卡機（ops 0290）。產生配對碼＋QR，等平板輸入；配對好了回 true
-Future<bool> showKioskPair(BuildContext context, Membership m) async {
+/// 公版：產生店裡平板的配對碼（ops 0290、0384）。平板上「退出」要老闆的退出密碼，第一次先設；沒設、產生不了回 null
+Future<KioskPairCode?> createTabletCode(BuildContext context, Membership m, {required TabletUse use, String? name}) async {
   final repo = AppScope.of(context).repo;
-  // 平板上退出打卡模式要老闆的退出密碼：第一次先設
   try {
     if (!await repo.kioskExitPinStatus(m.storeId)) {
-      if (!context.mounted) return false;
+      if (!context.mounted) return null;
       final set = await showKioskExitPinSet(context, m.storeId, first: true);
-      if (set != true) return false;
+      if (set != true) return null;
     }
+    return await repo.kioskPairCreate(m.storeId, use: use, name: name);
   } catch (e) {
     if (context.mounted) showMessage(context, friendlyError(e), error: true);
-    return false;
+    return null;
   }
-  if (!context.mounted) return false;
-  final KioskPairCode code;
-  try {
-    code = await repo.kioskPairCreate(m.storeId);
-  } catch (e) {
-    if (context.mounted) showMessage(context, friendlyError(e), error: true);
-    return false;
-  }
-  if (!context.mounted) return false;
-  final done = await showDialog<bool>(
-    context: context,
-    barrierDismissible: false,
-    builder: (c) => KioskPairDialog(first: code, storeId: m.storeId),
-  );
-  if (done == true && context.mounted) showMessage(context, '平板設好了，第一頁就是打卡鍵盤');
-  return done == true;
 }
 
 /// 配對碼視窗：碼、QR、平板上的步驟、還剩幾分鐘；每 3 秒看一次平板配好了沒。過期可以重新產生；關掉就作廢
 class KioskPairDialog extends StatefulWidget {
-  const KioskPairDialog({super.key, required this.first, required this.storeId, this.poll = const Duration(seconds: 3)});
+  const KioskPairDialog(
+      {super.key,
+      required this.first,
+      required this.storeId,
+      this.use = TabletUse.punch,
+      this.name,
+      this.poll = const Duration(seconds: 3)});
   final KioskPairCode first;
   final String storeId;
+  // 過期重新產生時，照一開始選的用途、名字
+  final TabletUse use;
+  final String? name;
   final Duration poll;
   @override
   State<KioskPairDialog> createState() => _KioskPairDialogState();
@@ -304,7 +287,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
   Future<void> _again() async {
     setState(() => _busy = true);
     try {
-      final c = await AppScope.of(context).repo.kioskPairCreate(widget.storeId);
+      final c = await AppScope.of(context).repo.kioskPairCreate(widget.storeId, use: widget.use, name: widget.name);
       if (mounted) {
         setState(() {
           _code = c;
@@ -355,7 +338,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
         if (!didPop) _close();
       },
       child: AlertDialog(
-      title: const Text('把一台平板設成打卡機'),
+      title: const Text('在平板上輸入這組碼'),
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
@@ -389,9 +372,6 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
             Text(note,
                 key: const Key('kiosk-pair-note'),
                 style: TextStyle(color: open ? AppColors.muted : AppColors.warn, fontSize: AppType.small, height: 1.5)),
-            const SizedBox(height: 6),
-            Text('要停用這台平板，在「打卡機」解除這台。',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           ]),
         ),
       ),
@@ -487,8 +467,8 @@ class _KioskExitPinDialogState extends State<KioskExitPinDialog> {
           width: 340,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(
-                '設成打卡機的平板只能打卡。要在平板上退出打卡模式，得輸入這組 4 位數的退出密碼（只有你知道，員工不能自己退出）。'
-                '${widget.first ? '' : '換了之後，店裡所有打卡平板都用新的這組。'}',
+                '在平板上按「退出」時，要輸入這組 4 位數，平板才不會被別人登出。只有你知道就好。'
+                '${widget.first ? '' : '換了之後，店裡每台平板都用新的這組。'}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             const SizedBox(height: 12),
             _field(const Key('kiosk-exit-pin-a'), _a, '退出密碼（4 位數）'),

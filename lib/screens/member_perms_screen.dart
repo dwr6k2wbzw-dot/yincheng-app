@@ -254,7 +254,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
   Widget _statusLine(Set<String> adjusted) {
     final (IconData icon, String text, Color? color) = switch (null) {
       _ when _isOwnerTarget => (Icons.verified_user_outlined, '老闆什麼都看得到，不用調', null),
-      _ when _m.kiosk => (Icons.tablet_mac_outlined, '店裡打卡平板的帳號只能打卡，不用調', null),
+      _ when _m.kiosk => (Icons.tablet_mac_outlined, '店裡平板的帳號權限固定，不用調', null),
       _ when !_m.active => (Icons.block, '已停權，恢復權限後才能調', AppColors.warn),
       _ when !_viewerIsOwner => (Icons.lock_outline, '只有老闆能調整權限', null),
       _ when adjusted.isEmpty => (Icons.check_circle_outline, '照「${roleLabel(_m.role)}」的預設，還沒調過', null),

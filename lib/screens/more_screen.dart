@@ -11,9 +11,11 @@ import '../data/models.dart';
 import '../services/theme_pref.dart';
 import '../theme.dart';
 import '../widgets/content_width_limit.dart' show communityRouteName;
+import '../widgets/install_app.dart';
 import 'account_screen.dart';
 import 'export_center_screen.dart';
 import 'help_screen.dart';
+import 'kiosk_pair_screen.dart' show exitTablet;
 import 'staff_screen.dart';
 import 'cloud_links_screen.dart';
 import 'community_screen.dart';
@@ -64,6 +66,7 @@ class MoreMenuButton extends StatelessWidget {
     final mgr = m.isManager;
     final email = state.repo.currentUserEmail;
     final openApi = openApiMenuAction(context, state, m);
+    final desk = state.kiosk?.storeId == m.storeId; // 店裡平板的公用帳號：沒有「我的」東西
     if (AppConfig.selfSignup && owner) ensureCloudAvailable(state.repo.cloudProviders);
     Future<void> push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
@@ -126,9 +129,16 @@ class MoreMenuButton extends StatelessWidget {
         _MoreItem('help', Icons.help_outline, '說明', () => push(HelpScreen(membership: m))),
       ],
       [
+        if (desk && installEntryShown(installWay()) && !state.repo.isPairedKioskAccount)
+          _MoreItem('install', Icons.add_to_home_screen, '加到手機桌面', () => showInstallSheet(context)),
         // 只跟這個人、這支手機有關的（外觀、手機通知、加到桌面、改密碼、邀請碼、刪除帳號）收進「我的帳號」（老闆 2026-12-15）
-        _MoreItem('account', Icons.person_outline, '我的帳號', () => push(AccountScreen(membership: m))),
-        _MoreItem('logout', Icons.logout, '登出', logout),
+        desk
+            ? _MoreItem('theme', Icons.contrast, '外觀', () => pickThemeChoice(context))
+            : _MoreItem('account', Icons.person_outline, '我的帳號', () => push(AccountScreen(membership: m))),
+        // 用配對碼設好的平板：退出要老闆的退出密碼（ops 0290）
+        state.repo.isPairedKioskAccount
+            ? _MoreItem('exit', Icons.logout, '退出', () => exitTablet(context))
+            : _MoreItem('logout', Icons.logout, '登出', logout),
       ],
     ].where((g) => g.isNotEmpty).toList();
     final all = {for (final g in groups) for (final i in g) i.key: i};
