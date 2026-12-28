@@ -78,11 +78,12 @@ class RolePermsDraft {
   }
 }
 
-/// 改預設會跟著變的別的地方：LINE（資料庫 0209／0350 的群組、0377 的店長私訊照這份預設）
+/// 改預設時跟 LINE 有關的事先講：店長私訊照這份預設（資料庫 0377）；
+/// 公版的群組 0383 起自己一個開關，關掉正職的營收、進貨，群組不會跟著關
 List<String> roleDefaultEffects(Role role, Perms before, Perms after, {bool saas = AppConfig.selfSignup}) {
-  bool money(Perms p) => p['revenue'] == true && p['purchases'] == true;
-  if (role == Role.staff && saas && money(before) != money(after)) {
-    return [money(after) ? 'LINE 群組裡也問得到營業額、進貨' : 'LINE 群組裡就問不到營業額、進貨了'];
+  bool less(String k) => before[k] == true && after[k] != true;
+  if (role == Role.staff && saas && (less('revenue') || less('purchases'))) {
+    return const ['LINE 群組問不問得到營業額、進貨是另一個開關，不會跟著關（設定 → LINE）'];
   }
   if (role == Role.staff && !saas && before['revenue'] == true && after['revenue'] != true) {
     return const ['LINE 群組裡照舊問得到營業額（群組不分身分）'];

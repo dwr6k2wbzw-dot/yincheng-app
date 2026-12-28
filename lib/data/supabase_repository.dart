@@ -2345,6 +2345,17 @@ class SupabaseRepository implements Repository {
     await _db.from('store_settings').upsert({'store_id': storeId, 'line_notify_enabled': on}, onConflict: 'store_id');
   }
 
+  @override
+  Future<bool> lineGroupMoney(String storeId) async {
+    final r = await _db.from('store_settings').select('line_group_money').eq('store_id', storeId).maybeSingle();
+    return r?['line_group_money'] == true;
+  }
+
+  @override
+  Future<void> saveLineGroupMoney(String storeId, bool on) async {
+    await _db.from('store_settings').upsert({'store_id': storeId, 'line_group_money': on}, onConflict: 'store_id');
+  }
+
   // 0162：哪些通知發到 LINE 群組（資料庫還沒有 0162 的欄位時當作預設＝只有重要交接）
   @override
   Future<Set<String>> lineNotifyEvents(String storeId) async {

@@ -202,12 +202,14 @@ void main() {
     });
   });
 
-  test('改預設會跟著變的 LINE：畫面先講（資料庫 0350 的群組、0377 的店長私訊同一套）', () {
+  test('改預設時跟 LINE 有關的事：畫面先講（資料庫 0377 的店長私訊同一套；公版的群組 0383 起不跟著變）', () {
     final staff = permsState(Role.staff, const {}, staffMoney: false, saas: true);
     final both = {...staff, 'revenue': true, 'purchases': true};
-    expect(roleDefaultEffects(Role.staff, staff, both, saas: true).single, contains('也問得到營業額、進貨'));
-    expect(roleDefaultEffects(Role.staff, both, {...both, 'purchases': null}, saas: true).single, contains('就問不到營業額、進貨了'));
-    expect(roleDefaultEffects(Role.staff, staff, {...staff, 'revenue': true}, saas: true), isEmpty, reason: '兩樣都開才算');
+    expect(roleDefaultEffects(Role.staff, staff, both, saas: true), isEmpty, reason: '打開正職的營收，群組不會跟著開');
+    for (final after in [staff, {...both, 'purchases': null}, {...both, 'revenue': false}]) {
+      expect(roleDefaultEffects(Role.staff, both, after, saas: true).single, contains('另一個開關，不會跟著關'));
+    }
+    expect(roleDefaultEffects(Role.staff, both, {...both, 'stock': false}, saas: true), isEmpty);
     final two = permsState(Role.staff, const {}, saas: false);
     expect(roleDefaultEffects(Role.staff, two, {...two, 'revenue': false}, saas: false).single, contains('照舊問得到營業額'));
     expect(roleDefaultEffects(Role.staff, two, {...two, 'stock': false}, saas: false), isEmpty);

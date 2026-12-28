@@ -9,6 +9,7 @@ import '../data/store_line.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/line_bind_dialog.dart';
+import '../widgets/read_only.dart';
 import 'line_notify_events_screen.dart';
 import 'store_line_screen.dart';
 import '../widgets/settings_path.dart';
@@ -54,6 +55,9 @@ class _LineHubScreenState extends State<LineHubScreen> {
           _repo.lineNotifyEvents(_store).then((v) {
             if (mounted) setState(() => _lineEvents = v);
           }).catchError((_) {});
+          _repo.lineGroupMoney(_store).then((v) {
+            if (mounted) setState(() => _groupMoney = v);
+          }).catchError((_) {});
           _loadLineStatus();
         }
       }
@@ -83,6 +87,8 @@ class _LineHubScreenState extends State<LineHubScreen> {
   int? _lineLinks; // 0081：我綁了 LINE 私訊沒
   bool? _lineGroupBound; // 0156：這家店綁了 LINE 群組沒（只有老闆）
   Set<String>? _lineEvents; // 0162：哪些通知發到 LINE 群組（公版、只有老闆）
+  bool? _groupMoney; // ops 0383：群組裡問不問得到營業額、進貨（公版、只有老闆；還沒讀到是 null）
+  bool _groupMoneySaving = false; // 存好之前不能再按：連按兩下，後面那次先存到的話會跟畫面相反
   StoreLineStatus? _lineStatus; // 0160：公版的店接上自己的 LINE 官方帳號沒（只有老闆）
 
   /// 公版的群組要透過店家自己的官方帳號綁（平台沒有公用的機器人）；隱城／小城外用店裡的機器人
@@ -93,6 +99,23 @@ class _LineHubScreenState extends State<LineHubScreen> {
     _repo.storeLineStatus(_store).then((v) {
       if (mounted) setState(() => _lineStatus = v);
     }).catchError((_) {});
+  }
+
+  Future<void> _saveGroupMoney(bool v) async {
+    setState(() {
+      _groupMoney = v;
+      _groupMoneySaving = true;
+    });
+    try {
+      await _repo.saveLineGroupMoney(_store, v);
+      if (mounted) showMessage(context, v ? '已打開：群組裡每個人都問得到營業額、進貨' : '已關掉：營業額、進貨只回答老闆、店長的私訊');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _groupMoney = !v);
+      showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _groupMoneySaving = false);
+    }
   }
 
   /// LINE 卡片的一列：名稱（右邊放按鈕）＋一整行說明（第四批驗收 2026-12-03：說明被按鈕擠成三行）
@@ -226,13 +249,28 @@ class _LineHubScreenState extends State<LineHubScreen> {
               ),
             ),
             // ops 0350：群組裡問得到什麼先講清楚（LINE 群組裡有誰 App 管不到）。兩家店照老闆的決定，全部可問
-            if (AppConfig.selfSignup)
+            if (AppConfig.selfSignup) ...[
               Padding(
                 key: const Key('line-group-scope'),
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(lineGroupScopeText(staffMoney: AppScope.of(context).staffMoney, pos: AppScope.of(context).isPosMode(_store)),
+                child: Text(lineGroupScopeText(money: _groupMoney, pos: AppScope.of(context).isPosMode(_store)),
                     style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
               ),
+              // ops 0383（老闆 2026-12-28）：自己一個開關，不跟著正職看不看得到營收
+              if (_groupMoney case final money?)
+                ReadOnlyGate(
+                  label: '群組裡可以問營業額、進貨',
+                  child: SwitchListTile(
+                    key: const Key('line-group-money'),
+                    contentPadding: EdgeInsets.zero,
+                    value: money,
+                    onChanged: _groupMoneySaving ? null : _saveGroupMoney,
+                    title: const Text('群組裡可以問營業額、進貨', style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(money ? '群組裡每個人都問得到，在 App 裡看不到營收的人也一樣' : '關著。跟正職在 App 裡看不看得到營收無關',
+                        style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                  ),
+                ),
+            ],
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: on,

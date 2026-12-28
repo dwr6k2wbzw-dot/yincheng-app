@@ -46,6 +46,7 @@ void main() {
     expect(find.byType(LineHubScreen), findsOneWidget);
     expect(find.text('1. 綁定店裡的 LINE 群組'), findsOneWidget);
     expect(find.text('2. 發到 LINE 群組'), findsOneWidget);
+    expect(find.byKey(const Key('line-group-money')), findsNothing, reason: '兩家店的群組照舊都問得到，沒有這個開關（ops 0383）');
     expect(find.text('我的 LINE 私訊助理'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

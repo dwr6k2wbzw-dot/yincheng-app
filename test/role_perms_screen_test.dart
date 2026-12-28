@@ -22,6 +22,7 @@ import 'package:yincheng_ops/data/staff_add.dart';
 import 'package:yincheng_ops/screens/attendance_setup_screen.dart';
 import 'package:yincheng_ops/screens/export_center_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
+import 'package:yincheng_ops/screens/line_hub_screen.dart';
 import 'package:yincheng_ops/screens/member_perms_screen.dart';
 import 'package:yincheng_ops/screens/members_screen.dart';
 import 'package:yincheng_ops/screens/payables_screen.dart';
@@ -51,6 +52,15 @@ class _Repo extends DemoRepository {
   final defaults = <(Role, Perms, bool, Perms?)>[];
   final perms = <Perms?>[];
   final reissued = <String>[];
+
+  Completer<void>? waitLine;
+
+  @override
+  Future<void> saveLineGroupMoney(String storeId, bool on) async {
+    if (waitLine case final gate?) await gate.future;
+    if (saveError case final e?) throw e;
+    return super.saveLineGroupMoney(storeId, on);
+  }
 
   @override
   Future<String> reissueInvite(String inviteId) {
@@ -488,12 +498,52 @@ void main() {
       await tester.enterText(_k('staff-add-name'), '小美');
       await _tap(tester, _k('staff-add-go'), 12);
       expect(repo.created.single.$3!['revenue'], isFalse);
-      // 設成預設時講清楚 LINE 群組跟著變
+      // LINE 群組自己一個開關（ops 0383）：關掉正職的進貨，群組不會跟著關，要講
       await _pump(tester, repo, StaffAddScreen(key: UniqueKey(), current: _me(Role.owner), takenNames: const ['別人']));
       await _tap(tester, _k('staff-add-role-staff'));
       await _tap(tester, _k('perm-recent-purchases'));
       await _tap(tester, _k('role-perm-default'));
-      expect(_text(tester, _k('role-default-dialog')), contains('LINE 群組裡就問不到營業額、進貨了'));
+      expect(_text(tester, _k('role-default-dialog')), contains('LINE 群組問不問得到營業額、進貨是另一個開關，不會跟著關'));
+    });
+
+    testWidgets('LINE 群組看營業額、進貨自己一個開關：預設關，正職看得到營收也不會跟著開（ops 0383）', (tester) async {
+      if (!saas) return;
+      final repo = _Repo();
+      await tester.runAsync(() async {
+        await repo.signIn('owner@x', 'x');
+        await repo.setRoleDefault('yc', Role.staff, const {'revenue': true, 'purchases': true}, everyone: true);
+      });
+      await _pump(tester, repo, LineHubScreen(membership: _me(Role.owner)));
+      SwitchListTile sw() => tester.widget<SwitchListTile>(_k('line-group-money'));
+      String scope() => _text(tester, _k('line-group-scope'));
+      expect(sw().value, isFalse);
+      expect(scope(), contains('營業額、成本、客人電話、廠商帳號只回答老闆、店長的私訊'));
+
+      // 存好之前不能再按一次
+      final gate = repo.waitLine = Completer<void>();
+      await _tap(tester, _k('line-group-money'));
+      expect(sw().value, isTrue);
+      expect(sw().onChanged, isNull);
+      gate.complete();
+      await _settle(tester);
+      expect(sw().onChanged, isNotNull);
+      expect(scope(), contains('庫存、營業額、進貨。'));
+      expect(await tester.runAsync(() => repo.lineGroupMoney('yc')), isTrue);
+
+      // 存失敗：開關跳回原本的，不會看起來關掉了、其實還開著
+      repo.waitLine = null;
+      repo.saveError = Exception('message: 網路斷了,');
+      await _tap(tester, _k('line-group-money'));
+      expect(sw().value, isTrue);
+      expect(find.textContaining('網路斷了'), findsOneWidget);
+      repo.saveError = null;
+      await tester.pumpWidget(const SizedBox());
+
+      // 店長沒有這個開關
+      await _pump(tester, repo, LineHubScreen(membership: _me(Role.manager)), role: Role.manager);
+      expect(_k('line-group-money'), findsNothing);
+      expect(_k('line-group-scope'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('公版選店長、老闆還沒設過預設：薪資從關開始，標出來', (tester) async {

@@ -26,12 +26,8 @@ class LineBindCode {
 }
 
 /// 公版：群組裡 @機器人 問得到什麼（ops 0350 資料庫照這個擋，改一邊要一起改）。
-/// 正職的預設權限（ops 0377）營收、進貨與成本都打開，群組裡就問得到營業額、進貨。
+/// [money]＝「群組裡可以問營業額、進貨」那個開關（ops 0383；跟正職看不看得到營收無關），還沒讀到是 null：不寫營業額問不問得到。
 /// [pos]＝早餐店、飲料店（沒有訂位，不寫訂位）
-String lineGroupScopeText({required bool staffMoney, bool pos = false}) {
-  final what = '${pos ? '' : '訂位、'}班表、交接、庫存';
-  return staffMoney
-      ? '群組裡每個人都能 @它 問：$what、營業額、進貨（因為正職的預設權限，營收、進貨與成本都是打開的）。'
-          '客人電話、廠商帳號、房租人事只回答老闆、店長的私訊。'
-      : '群組裡每個人都能 @它 問：$what。營業額、成本、客人電話、廠商帳號只回答老闆、店長的私訊。';
-}
+String lineGroupScopeText({required bool? money, bool pos = false}) =>
+    '群組裡每個人都能 @它 問：${pos ? '' : '訂位、'}班表、交接、庫存${money == true ? '、營業額、進貨' : ''}。'
+    '${money == false ? '營業額、成本、客人電話、廠商帳號' : '客人電話、廠商帳號、房租人事'}只回答老闆、店長的私訊。';

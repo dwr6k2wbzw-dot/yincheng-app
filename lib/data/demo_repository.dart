@@ -1972,6 +1972,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     _lineOn[storeId] = on;
   }
+  // ops 0383：新的店預設關
+  final _lineMoney = <String, bool>{};
+  @override
+  Future<bool> lineGroupMoney(String storeId) async => _lineMoney[storeId] ?? false;
+  @override
+  Future<void> saveLineGroupMoney(String storeId, bool on) async {
+    _roGuard();
+    _lineMoney[storeId] = on;
+  }
   // 0162：示範版——小城外假裝另外勾了新網路訂位、訂位取消
   final _lineEvents = <String, Set<String>>{
     'xc': {'handover_important', 'reservation_new', 'reservation_cancel'},

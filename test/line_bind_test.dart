@@ -25,14 +25,12 @@ void main() {
     });
   });
 
-  // ops 0350（資安檢查 2026-12-22）：資料庫照正職的預設權限（營收、進貨與成本都打開）決定群組問不問得到金額，畫面要說一樣的話
-  test('公版：群組裡問得到什麼，照正職的預設權限寫', () {
-    final off = lineGroupScopeText(staffMoney: false), on = lineGroupScopeText(staffMoney: true);
-    expect(off, contains('訂位、班表、交接、庫存。'));
-    expect(off, contains('營業額、成本、客人電話、廠商帳號只回答老闆、店長的私訊'));
-    expect(on, contains('庫存、營業額、進貨'));
-    expect(on, contains('因為正職的預設權限，營收、進貨與成本都是打開的'));
-    expect(on, contains('客人電話、廠商帳號、房租人事只回答老闆、店長的私訊'));
-    expect(lineGroupScopeText(staffMoney: false, pos: true), startsWith('群組裡每個人都能 @它 問：班表、交接、庫存。'), reason: '早餐店、飲料店沒有訂位');
+  // ops 0350（資安檢查 2026-12-22）、0383：資料庫照「群組裡可以問營業額、進貨」那個開關決定，畫面要說一樣的話
+  test('公版：群組裡問得到什麼，照群組自己的開關寫', () {
+    final off = lineGroupScopeText(money: false), on = lineGroupScopeText(money: true), unknown = lineGroupScopeText(money: null);
+    expect(off, '群組裡每個人都能 @它 問：訂位、班表、交接、庫存。營業額、成本、客人電話、廠商帳號只回答老闆、店長的私訊。');
+    expect(on, '群組裡每個人都能 @它 問：訂位、班表、交接、庫存、營業額、進貨。客人電話、廠商帳號、房租人事只回答老闆、店長的私訊。');
+    expect(unknown, isNot(contains('營業額')), reason: '開關還沒讀到：不能說問不到');
+    expect(lineGroupScopeText(money: false, pos: true), startsWith('群組裡每個人都能 @它 問：班表、交接、庫存。'), reason: '早餐店、飲料店沒有訂位');
   });
 }
