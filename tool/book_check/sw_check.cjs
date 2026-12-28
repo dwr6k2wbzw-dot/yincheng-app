@@ -1,198 +1,290 @@
-// 檢查 tool/sw.js（2026-12-09 公版載入很慢）：字型、資產清單手機裡有就直接用；網頁本身手機裡有就直接打開；
-// 換版後先用上一版存的資產、背景下載新的；按更新（網址帶 u=）才先上網；條款頁不會蓋掉 App 的網頁。
+// 檢查 tool/sw.js（把 App 一版一版整套存進手機；老闆 2026-12-28）：
+// 第一次打開之後整套存好、第二次不用網路；上新版在背景整套存好才換過去、沒變的檔案不重新下載；
+// 存到一半斷線、剛好碰到上版都不會換到不完整的一版；2026-12-28 以前存的（舊版 sw.js）照樣打得開、換得過來；
+// 同一個網域的另一份 App（公版、示範版）、訂位頁、版本檢查、資料庫不動。
 // 跑法：node tool/book_check/sw_check.cjs
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 const assert = require('assert');
+const { createHash, webcrypto } = require('crypto');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-const SCOPE = 'https://x.github.io/yincheng-app/saas/';
+const ORIGIN = 'https://x.github.io';
+const SCOPE = ORIGIN + '/yincheng-app/';
+const SAAS = SCOPE + 'saas/';
+const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
-class Res {
-  constructor(body, ok = true) { this.body = body; this.ok = ok; this.type = 'basic'; }
-  clone() { return new Res(this.body, this.ok); }
-  async text() { return this.body; }
+// 一版 App 的檔案（內容），啟動檔最後一行放清單，跟 tool/release.py 一樣
+function release(v, t, files) {
+  const all = { 'index.html': `<script src="flutter_bootstrap.js?v=${v}"></script>`, ...files };
+  const list = { v, t, files: Object.fromEntries(Object.entries(all).map(([f, s]) => [f, sha(s)])) };
+  return { ...all, 'flutter_bootstrap.js': `{"mainJsPath":"main.dart.js?v=${v}"}\n//yc-release ${JSON.stringify(list)}\n`, 'version.txt': v + '\n' };
+}
+const R1 = release('aaaaaaaa', 100, { 'main.dart.js': 'main-1', 'main.dart.js_1.part.js': 'part-1', 'assets/fonts/Icons.otf': 'icons-1', 'assets/logo.png': 'logo', 'manifest.json': '{}' });
+const R2 = release('bbbbbbbb', 200, { 'main.dart.js': 'main-2', 'main.dart.js_1.part.js': 'part-2', 'assets/fonts/Icons.otf': 'icons-2', 'assets/logo.png': 'logo', 'manifest.json': '{}' });
+
+// 瀏覽器的 Cache Storage（同一個網域的 service worker 共用）
+function makeCaches() {
+  const boxes = new Map();
+  const key = (k) => (typeof k === 'string' ? k : k.url);
+  const bare = (u) => { const x = new URL(u); x.search = ''; return x.href; };
+  const box = () => {
+    const m = new Map();
+    const find = (k, o) => [...m.keys()].filter((u) => (o && o.ignoreSearch ? bare(u) === bare(key(k)) : u === key(k)));
+    return {
+      m,
+      async match(k, o) { const u = find(k, o)[0], r = u && m.get(u).clone(); if (all.read) await all.read(key(k)); return r; },
+      async matchAll(k, o) { return find(k, o).map((u) => m.get(u).clone()); },
+      async put(k, r) { m.delete(key(k)); m.set(key(k), new Response(await r.arrayBuffer(), { headers: r.headers })); },
+      async keys(k, o) { return (k ? find(k, o) : [...m.keys()]).map((url) => ({ url })); },
+      async delete(k) { return m.delete(key(k)); },
+    };
+  };
+  const all = {
+    boxes,
+    async open(n) { if (!boxes.has(n)) boxes.set(n, box()); return boxes.get(n); },
+    async keys() { return [...boxes.keys()]; },
+    async delete(n) { return boxes.delete(n); },
+    app() { return boxes.get('yc-app') ? [...boxes.get('yc-app').m.keys()].map((u) => u.replace(SCOPE, '/')) : []; },
+  };
+  return all;
 }
 
-function makeEnv(version, store, net) {
-  const listeners = {};
-  const cache = {
-    async match(k) { const r = store.get(typeof k === 'string' ? k : k.url); return r ? r.clone() : undefined; },
-    async put(k, r) { store.set(typeof k === 'string' ? k : k.url, r.clone()); },
-    async keys() { return [...store.keys()].map((url) => ({ url })); },
-    async delete(k) { store.delete(typeof k === 'string' ? k : k.url); },
-  };
-  const fetched = [];
+// 開一個 service worker（每次打開 App 都可能是重新啟動的）
+function start(caches, net, scope = SCOPE) {
+  const on = {}, fetched = [], told = [];
+  const page = { url: scope, postMessage: (m) => told.push(m) };
   const self = {
-    location: new URL(SCOPE + 'sw.js'),
-    registration: { scope: SCOPE },
-    addEventListener: (n, f) => { listeners[n] = f; },
-    skipWaiting() {},
-    clients: { claim: async () => {}, get: async () => null },
+    location: new URL(scope + 'sw.js'), registration: { scope },
+    addEventListener: (n, f) => { on[n] = f; }, skipWaiting() {},
+    clients: { claim: async () => {}, get: async () => page },
   };
-  const ctx = {
-    self, URL, Promise, setTimeout,
-    caches: { open: async () => cache, keys: async () => [], delete: async () => {} },
-    fetch: async (req) => {
-      const u = typeof req === 'string' ? req : req.url;
-      fetched.push(u);
-      if (net.down) throw new Error('offline');
-      return new Res(net.body(u));
-    },
+  const fetch = async (req) => {
+    const u = typeof req === 'string' ? req : req.url;
+    const rest = new URL(u).pathname.replace(new URL(scope).pathname, '') || 'index.html', v = new URL(u).searchParams.get('v');
+    fetched.push(rest);
+    if (net.hold) await net.hold(rest, v);
+    if (net.down || (net.fail && net.fail(rest))) throw new Error('offline');
+    const s = ((net.edge && net.edge[v]) || net.site)[rest]; // edge：剛上新版的幾分鐘，網站的快取還拿得到舊版
+    return s === undefined ? new Response('404', { status: 404 }) : new Response(s);
   };
-  vm.runInNewContext(SRC.replace(/__V__/g, version), ctx);
-  async function get(url, mode = 'no-cors') {
-    let responded = null;
-    const waits = [];
-    listeners.fetch({
-      request: { method: 'GET', url, mode },
-      clientId: 'c1',
-      respondWith: (p) => { responded = p; },
-      waitUntil: (p) => waits.push(p),
-    });
-    if (!responded) return null; // 沒經過 SW
-    const res = await responded;
-    await Promise.all(waits);
+  vm.runInNewContext(SRC, {
+    self, caches, fetch, URL, Response, Promise, Date, Map, Set, Uint8Array, Array, JSON, crypto: webcrypto, console,
+    Request: class { constructor(url) { this.url = url; } }, setTimeout: (f) => setImmediate(f), // 不用真的等
+  });
+  const run = async (name, event) => {
+    let answer = null; const waits = [];
+    on[name]({ ...event, respondWith: (p) => { answer = p; }, waitUntil: (p) => waits.push(p) });
+    const res = answer && await answer;
+    for (let i = 0; i < waits.length; i++) await waits[i];
     return res;
-  }
-  // App 重新載入前請 SW 把新版存好（2026-12-16）：回傳 SW 回的每一則訊息
-  async function prefetch(v, keep) {
-    const got = [];
-    const waits = [];
-    listeners.message({
-      data: { type: 'yc-prefetch', v, keep },
-      ports: [{ postMessage: (m) => got.push(m) }],
-      waitUntil: (p) => waits.push(p),
-    });
-    await Promise.all(waits);
-    return got;
-  }
-  return { get, fetched, prefetch };
+  };
+  return {
+    fetched, told, page,
+    async get(rest, mode = 'no-cors') {
+      const url = rest.startsWith('https:') ? rest : scope + rest;
+      const res = await run('fetch', { request: { method: 'GET', url, mode }, clientId: 'c1' });
+      return res ? res.text() : null; // null＝沒經過 service worker
+    },
+    open(q = '') { page.url = scope + q; return this.get(q, 'navigate'); },
+    async ask(v, keep) {
+      const got = [];
+      await run('message', { data: { type: 'yc-prefetch', v, keep }, ports: [{ postMessage: (m) => got.push(m) }] });
+      return got;
+    },
+    activate: () => run('activate', {}),
+  };
 }
+const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b), why);
 
 (async () => {
-  const store = new Map();
-  const net = { down: false, body: (u) => 'v1:' + new URL(u).pathname };
-  const font = SCOPE + 'assets/assets/fonts/NotoSansTC-Medium.ttf';
-
-  // 第一次：沒存過，上網拿、存起來
-  let env = makeEnv('v1', store, net);
-  assert.strictEqual((await env.get(font)).body, 'v1:/yincheng-app/saas/assets/assets/fonts/NotoSansTC-Medium.ttf');
-  // 第二次：直接用存的，不上網
-  env = makeEnv('v1', store, net);
+  // 1. 第一次打開：畫面出來之後整套存好；第二次打開完全不用網路
+  const caches = makeCaches();
+  const net = { site: R1 };
+  let sw = start(caches, net);
+  same(await sw.ask('aaaaaaaa', 'aaaaaaaa'), [{ ack: true }, { ok: true }]);
   net.down = true;
-  assert.ok((await env.get(font)).body.startsWith('v1:'));
-  assert.strictEqual(env.fetched.length, 0, '有存過的字型不該再上網');
+  sw = start(caches, net);
+  assert.ok((await sw.open()).includes('v=aaaaaaaa'), '網頁從手機裡打開');
+  assert.ok((await sw.get('flutter_bootstrap.js?v=aaaaaaaa')).includes('yc-release'));
+  assert.strictEqual(await sw.get('main.dart.js?v=aaaaaaaa'), 'main-1');
+  assert.strictEqual(await sw.get('main.dart.js_1.part.js?v=aaaaaaaa'), 'part-1', '其他畫面的程式也存好了');
+  assert.strictEqual(await sw.get('assets/fonts/Icons.otf?v=aaaaaaaa'), 'icons-1');
+  assert.strictEqual(await sw.get('assets/logo.png'), 'logo', '載入畫面的 logo 不帶版本號也拿得到');
+  same(sw.fetched, ['version.txt'], '只在背景問有沒有新版');
 
-  // 換版：先用上一版存的，背景下載新的；之後只留新的
-  net.down = false;
-  net.body = (u) => 'v2:' + new URL(u).pathname;
-  env = makeEnv('v2', store, net);
-  assert.ok((await env.get(font)).body.startsWith('v2:'), '換版後字型先拿新的（每一版的字型不一樣，舊的配新程式會少圖示、少字）');
-  env = makeEnv('v2', store, net);
-  assert.ok((await env.get(font)).body.startsWith('v2:'));
-  assert.strictEqual(env.fetched.length, 0);
-  const fontKeys = [...store.keys()].filter((k) => k.includes('NotoSansTC-Medium'));
-  assert.deepStrictEqual(fontKeys.length, 1, '同一個檔案只留最新的一份');
-  // 換版又連不上：字型照樣用上一版的（打得開比較重要）
-  net.body = (u) => 'v3:' + new URL(u).pathname;
+  // 2. 上了新版：照樣馬上打開原本那一版，背景整套存好，沒變的檔案（logo）不重新下載；下一次打開就是新版
+  net.down = false; net.site = R2;
+  sw = start(caches, net);
+  assert.ok((await sw.open()).includes('v=aaaaaaaa'), '先打開手機裡那一版，不等網路');
+  same(sw.fetched.sort(), ['assets/fonts/Icons.otf', 'flutter_bootstrap.js', 'index.html', 'main.dart.js', 'main.dart.js_1.part.js', 'version.txt'], '只下載有變的');
+  assert.strictEqual(await sw.get('main.dart.js?v=aaaaaaaa'), 'main-1', '正在跑的那一版還在');
+  assert.strictEqual(await sw.get('assets/fonts/Icons.otf?v=aaaaaaaa'), 'icons-1', '舊程式拿舊字型');
   net.down = true;
-  env = makeEnv('v3', store, net);
-  assert.ok((await env.get(font)).body.startsWith('v2:'), '連不上時用上一版的字型');
-  net.down = false;
-  // 圖示字型（每版只留用到的圖示）也一樣
-  const icons = SCOPE + 'assets/fonts/MaterialIcons-Regular.otf';
-  env = makeEnv('v3', store, net);
-  await env.get(icons);
-  net.body = (u) => 'v4:' + new URL(u).pathname;
-  env = makeEnv('v4', store, net);
-  assert.ok((await env.get(icons)).body.startsWith('v4:'), '換版後圖示字型拿新的');
-  // 先用上一版程式打開的畫面：字型也給上一版的（跟程式成對；Codex P2）
+  sw = start(caches, net);
+  assert.ok((await sw.open()).includes('v=bbbbbbbb'), '下一次打開就是新版');
+  assert.strictEqual(await sw.get('assets/fonts/Icons.otf?v=bbbbbbbb'), 'icons-2', '新程式拿新字型');
+  assert.strictEqual(await sw.get('main.dart.js_1.part.js?v=bbbbbbbb'), 'part-2');
+  // 另一個分頁還在跑舊版、也來要求存它那一版：不會把 App 換回舊版
+  await sw.ask('aaaaaaaa', 'aaaaaaaa');
+  assert.ok((await sw.open()).includes('v=bbbbbbbb'), '不會換回舊版');
+
+  // 3. App 自動換新版：先請這裡存好，再帶著版本重新載入，全部從手機裡讀
   {
-    const st = new Map();
-    const n2 = { down: false, body: (u) => {
-      const v = new URL(u).searchParams.get('v');
-      if (u.includes('flutter_bootstrap.js')) return `{"mainJsPath":"main.dart.js?v=${v}"}`;
-      if (u.includes('main.dart.js')) return 'main-' + v;
-      return 'font-new';
-    } };
-    let e = makeEnv('aaaaaaaa', st, n2);
-    await e.get(SCOPE + 'flutter_bootstrap.js?v=aaaaaaaa');
-    await e.get(SCOPE + 'main.dart.js?v=aaaaaaaa');
-    n2.body = ((b) => (u) => (u.includes('.otf') ? 'font-old' : b(u)))(n2.body);
-    await e.get(icons);
-    n2.body = ((b) => (u) => (u.includes('.otf') ? 'font-new' : b(u)))(n2.body);
-    e = makeEnv('bbbbbbbb', st, n2);
-    const boot = await e.get(SCOPE + 'flutter_bootstrap.js?v=bbbbbbbb');
-    assert.ok(boot.body.includes('aaaaaaaa'), '先用上一版的程式打開');
-    assert.strictEqual((await e.get(icons)).body, 'font-old', '跑上一版程式的畫面拿上一版的圖示字型');
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2;
+    same(await start(c, n).ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: true }]);
+    n.down = true;
+    const s = start(c, n);
+    assert.ok((await s.open('?u=' + Date.now() + '.bbbbbbbb')).includes('v=bbbbbbbb'), '重新載入不等網路');
+    assert.ok((await s.get('flutter_bootstrap.js?v=bbbbbbbb')).includes('v=bbbbbbbb'));
+    same(s.fetched, ['version.txt']);
+    // 沒收到「收到」App 就不等；版本號不對的不理
+    same(await s.ask('../x', ''), []);
   }
-  // 圖片這種不會每版變的：照舊先用上一版的、背景下載
-  const img = SCOPE + 'assets/assets/brand/zhangdeng.png';
-  env = makeEnv('v4', store, net);
-  await env.get(img);
-  net.body = (u) => 'v5:' + new URL(u).pathname;
-  env = makeEnv('v5', store, net);
-  assert.ok((await env.get(img)).body.startsWith('v4:'), '圖片換版後先用上一版的');
 
-  // 網頁本身：有存過就直接打開、背景更新；帶 u= 的重新載入先上網
-  net.body = () => 'page-v2';
-  env = makeEnv('v2', store, net);
-  assert.strictEqual((await env.get(SCOPE + '?auto=1', 'navigate')).body, 'page-v2', '沒存過的時候上網拿');
-  net.body = () => 'page-v3';
-  env = makeEnv('v2', store, net);
-  assert.strictEqual((await env.get(SCOPE, 'navigate')).body, 'page-v2', '有存過先打開存的');
-  env = makeEnv('v2', store, net);
-  assert.strictEqual((await env.get(SCOPE, 'navigate')).body, 'page-v3', '背景已經換成新的');
-  net.body = () => 'page-v4';
-  env = makeEnv('v2', store, net);
-  assert.strictEqual((await env.get(SCOPE + '?u=123', 'navigate')).body, 'page-v4', '按更新重新載入要先上網');
-
-  // 條款頁：照自己的網址存，不會蓋掉 App 的網頁
-  net.body = () => 'legal-page';
-  env = makeEnv('v2', store, net);
-  assert.strictEqual((await env.get(SCOPE + 'legal/terms.html', 'navigate')).body, 'legal-page');
-  net.down = true;
-  env = makeEnv('v2', store, net);
-  assert.strictEqual((await env.get(SCOPE, 'navigate')).body, 'page-v4', 'App 的網頁沒被條款頁蓋掉');
-
-  // 資料庫、version.txt 不經過 SW
-  env = makeEnv('v2', store, net);
-  assert.strictEqual(await env.get('https://abc.supabase.co/rest/v1/x'), null);
-  assert.strictEqual(await env.get(SCOPE + 'version.txt'), null);
-  // 打開就換新版（2026-12-16）：重新載入前先把新版的啟動檔＋主程式存好，載回來直接用新版（不再先跑舊的、再換第二次）
+  // 4. 新版沒存成（斷線）就重新載入：先上網拿新的，連不上才用原本的；啟動檔也不拿舊版的
   {
-    const st = new Map();
-    const n2 = { down: false, body: (u) => {
-      const v = new URL(u).searchParams.get('v');
-      return u.includes('flutter_bootstrap.js') ? `{"mainJsPath":"main.dart.js?v=${v}"}` : 'main-' + v;
-    } };
-    const boot = (v) => SCOPE + 'flutter_bootstrap.js?v=' + v;
-    const main = (v) => SCOPE + 'main.dart.js?v=' + v;
-    let e = makeEnv('aaaaaaaa', st, n2);
-    await e.get(boot('aaaaaaaa'));
-    await e.get(main('aaaaaaaa'));
-    // 新版 bbbbbbbb：App 先叫 SW 存好
-    e = makeEnv('bbbbbbbb', st, n2);
-    assert.strictEqual(JSON.stringify(await e.prefetch('bbbbbbbb', 'aaaaaaaa')), JSON.stringify([{ ack: true }, { ok: true }]));
-    assert.ok(st.has(boot('bbbbbbbb')) && st.has(main('bbbbbbbb')), '新版的啟動檔、主程式都要存好');
-    assert.ok(st.has(boot('aaaaaaaa')), '正在跑的那一版留著');
-    // 載回來：直接用存好的新版，不再先拿舊版、不上網
-    n2.down = true;
-    e = makeEnv('bbbbbbbb', st, n2);
-    assert.strictEqual((await e.get(boot('bbbbbbbb'))).body, '{"mainJsPath":"main.dart.js?v=bbbbbbbb"}');
-    assert.strictEqual((await e.get(main('bbbbbbbb'))).body, 'main-bbbbbbbb');
-    assert.strictEqual(e.fetched.length, 0);
-    // 已經存過：不用再下載，直接回 ok
-    e = makeEnv('bbbbbbbb', st, n2);
-    assert.strictEqual(JSON.stringify(await e.prefetch('bbbbbbbb', 'aaaaaaaa')), JSON.stringify([{ ack: true }, { ok: true }]));
-    assert.strictEqual(e.fetched.length, 0);
-    // 下載失敗：回 ok:false（App 照舊重新載入）
-    e = makeEnv('bbbbbbbb', st, n2);
-    assert.strictEqual(JSON.stringify(await e.prefetch('cccccccc', 'bbbbbbbb')), JSON.stringify([{ ack: true }, { ok: false }]));
-    // 版本號不對：不理（App 3 秒沒收到「收到」就不等）
-    assert.strictEqual(JSON.stringify(await e.prefetch('../x', '')), JSON.stringify([]));
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2; n.fail = (f) => f.startsWith('main.dart.js_');
+    let s = start(c, n);
+    same(await s.ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: false }]);
+    assert.ok((await s.open('?u=' + Date.now() + '.bbbbbbbb')).includes('v=bbbbbbbb'), '上網拿新的網頁');
+    assert.ok((await s.get('flutter_bootstrap.js?v=bbbbbbbb')).includes('v=bbbbbbbb'), '換新版時不拿舊版的啟動檔');
+    // 平常打開還是完整的那一版；存好的留著，下次只補缺的
+    s = start(c, n);
+    assert.ok((await s.open()).includes('v=aaaaaaaa'), '沒存完整的不會換過去');
+    n.fail = null;
+    s = start(c, n);
+    await s.open();
+    assert.ok(!s.fetched.includes('main.dart.js') && s.fetched.includes('main.dart.js_1.part.js'), '接著存，不從頭來');
+    n.down = true;
+    assert.ok((await start(c, n).open()).includes('v=bbbbbbbb'));
+    assert.ok((await start(c, n).open('?u=' + Date.now() + '.cccccccc')).includes('v=bbbbbbbb'), '連不上就用手機裡的');
+  }
+
+  // 5. 存到一半剛好又上了一版（檔案內容跟清單對不起來）：不算，照舊用完整的那一版
+  {
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = { ...R2, 'main.dart.js': 'main-3' };
+    same(await start(c, n).ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: false }]);
+    assert.ok(!c.app().includes('/main.dart.js?v=bbbbbbbb'), '內容不對的不存');
+    n.down = true;
+    assert.ok((await start(c, n).open()).includes('v=aaaaaaaa'));
+  }
+
+  // 6. 從舊的 sw.js 換過來：手機裡是舊版一對（啟動檔沒有清單）、字型用 yc_av 記；網頁已經在背景換成新的
+  {
+    const c = makeCaches(), n = { site: R2 };
+    const old = await c.open('yc-app');
+    await old.put(SCOPE, new Response(R2['index.html']));
+    await old.put(SCOPE + 'flutter_bootstrap.js?v=0000aaaa', new Response('{"mainJsPath":"main.dart.js?v=0000aaaa"}'));
+    await old.put(SCOPE + 'main.dart.js?v=0000aaaa', new Response('main-0'));
+    await old.put(SCOPE + 'assets/fonts/Icons.otf?yc_av=0000aaaa', new Response('icons-0'));
+    await c.open('yc-other');
+    let s = start(c, n);
+    await s.activate();
+    same(await c.keys(), ['yc-app'], '不認得的暫存區清掉');
+    assert.ok((await s.open()).includes('v=bbbbbbbb'));
+    s = start(c, n);
+    assert.ok((await s.get('flutter_bootstrap.js?v=bbbbbbbb')).includes('v=bbbbbbbb'), '背景已經整套存好');
+    // 還沒存好的時候：先用舊版打開，字型也給舊版的；存好了通知 App 換
+    const c2 = makeCaches(), o2 = await c2.open('yc-app');
+    for (const [k, v] of [['', R2['index.html']], ['flutter_bootstrap.js?v=0000aaaa', '{}'], ['main.dart.js?v=0000aaaa', 'main-0'], ['assets/fonts/Icons.otf?yc_av=0000aaaa', 'icons-0']]) await o2.put(SCOPE + k, new Response(v));
+    s = start(c2, n);
+    assert.strictEqual(await s.get('assets/fonts/Icons.otf?v=0000aaaa'), 'icons-0', '跑舊程式的畫面拿舊字型');
+    assert.strictEqual(await s.get('assets/fonts/Icons.otf'), 'icons-0', '舊的網頁不帶版本號，也是舊字型');
+    assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), '{}', '先用舊版打開');
+    same(s.told, [{ type: 'yc-stale' }], '新版存好了通知 App');
+    assert.strictEqual(await s.get('main.dart.js?v=0000aaaa'), 'main-0');
+    assert.strictEqual(await s.get('assets/fonts/Icons.otf'), 'icons-0', '新版存好了，還在跑的舊版照樣拿舊字型');
+    // 再上一版：0000aaaa 不是正在跑的了，舊的東西（含 yc_av）清掉
+    n.site = release('cccccccc', 300, { 'main.dart.js': 'main-3', 'assets/logo.png': 'logo' });
+    await start(c2, n).ask('cccccccc', 'bbbbbbbb');
+    assert.ok(!c2.app().some((k) => k.includes('0000aaaa')), '最多留兩版');
+  }
+
+  // 7. 同一個網域的另一份 App（公版在兩家店的範圍裡面）：各清各的
+  {
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n, SAAS).ask('aaaaaaaa', 'aaaaaaaa');
+    const before = c.app().filter((k) => k.startsWith('/saas/')).length;
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2;
+    await start(c, n).ask('bbbbbbbb', 'bbbbbbbb');
+    assert.strictEqual(c.app().filter((k) => k.startsWith('/saas/')).length, before, '兩家店換版不動公版的');
+    assert.ok(!c.app().some((k) => !k.startsWith('/saas/') && k.includes('aaaaaaaa')));
+    assert.strictEqual(await start(c, n).get('saas/main.dart.js?v=aaaaaaaa'), null, '公版的檔案不經過兩家店這一份');
+  }
+
+  // 8. 程式不能混版本：手機裡沒有那一版的就上網拿，不拿別版的；字型連不上才用別版的
+  {
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.down = true;
+    const s = start(c, n);
+    await assert.rejects(s.get('main.dart.js_1.part.js?v=bbbbbbbb'), /offline/);
+    assert.strictEqual(await s.get('assets/fonts/Icons.otf?v=bbbbbbbb'), 'icons-1');
+  }
+
+  // 9. 條款頁照自己的網址存（連不上也看得到），不會蓋掉 App 的網頁；別的東西不經過這裡
+  {
+    const c = makeCaches(), n = { site: { ...R1, 'legal/terms.html': 'legal' } };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    assert.strictEqual(await start(c, n).get('legal/terms.html', 'navigate'), 'legal');
+    n.down = true;
+    assert.strictEqual(await start(c, n).get('legal/terms.html', 'navigate'), 'legal');
+    assert.ok((await start(c, n).open()).includes('v=aaaaaaaa'));
+    for (const u of ['https://abc.supabase.co/rest/v1/x', 'version.txt', 'sw.js', 'book/xcw/', 'preview/ui-x/', 'zg-admin.html']) {
+      assert.strictEqual(await start(c, n).get(u), null, u);
+    }
+  }
+
+  // 10. 剛上新版的幾分鐘，正在跑的舊版和新版會同時在存：先存完的不能把另一版還在存、剛存好的清掉
+  for (const last of ['aaaaaaaa', 'bbbbbbbb']) {
+    const first = last === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa';
+    const c = makeCaches(), n = { site: R2, edge: { aaaaaaaa: R1 } }, s = start(c, n);
+    let firstDone = false;
+    const until = async (ok) => { while (!ok()) await new Promise(setImmediate); };
+    // 兩版都只差最後一個檔案的時候，讓 first 先存完、last 再存完
+    n.hold = (rest, v) => rest.startsWith('main.dart.js_') &&
+      until(v === last ? () => firstDone : () => c.app().includes('/main.dart.js?v=' + last) && c.app().includes('/index.html?v=' + last));
+    const asks = [first, last].map((v) => s.ask(v, 'aaaaaaaa'));
+    same(await asks[0], [{ ack: true }, { ok: true }]);
+    firstDone = true;
+    same(await asks[1], [{ ack: true }, { ok: true }]);
+    n.down = true; n.hold = null;
+    const off = start(c, n);
+    assert.ok((await off.open()).includes('v=bbbbbbbb'));
+    for (const [v, files] of [['bbbbbbbb', R2], ['aaaaaaaa', R1]]) {
+      for (const f of ['main.dart.js', 'main.dart.js_1.part.js', 'assets/fonts/Icons.otf', 'flutter_bootstrap.js']) {
+        assert.strictEqual(await off.get(f + '?v=' + v), files[f], `${last} 最後存完：${v} 的 ${f} 還在`);
+      }
+    }
+  }
+
+  // 11. 同時存完：舊的那一版剛讀到「現在打開的是哪一版」，新版就換好了 → 不能拿過時的結果把 App 換回舊版（Codex P2）
+  {
+    const c = makeCaches(), n = { site: R2, edge: { aaaaaaaa: R1 } }, s = start(c, n);
+    let read = false;
+    const until = async (ok) => { while (!ok()) await new Promise(setImmediate); };
+    n.hold = (rest, v) => v === 'bbbbbbbb' && rest.startsWith('main.dart.js_') && until(() => read);
+    c.read = async (url) => {
+      if (url !== SCOPE || read) return;
+      read = true; // 舊版讀到了，等新版整套存好（和它後面能做的事都做完）再往下
+      await until(() => c.app().includes('/flutter_bootstrap.js?v=bbbbbbbb'));
+      for (let i = 0; i < 200; i++) await new Promise(setImmediate);
+    };
+    same(await Promise.all([s.ask('aaaaaaaa', 'aaaaaaaa'), s.ask('bbbbbbbb', 'aaaaaaaa')]), [[{ ack: true }, { ok: true }], [{ ack: true }, { ok: true }]]);
+    c.read = null; n.down = true;
+    const off = start(c, n);
+    assert.ok((await off.open()).includes('v=bbbbbbbb'), '打開的是新版');
+    assert.strictEqual(await off.get('main.dart.js?v=bbbbbbbb'), 'main-2');
+    assert.strictEqual(await off.get('main.dart.js?v=aaaaaaaa'), 'main-1');
   }
   console.log('sw_check OK');
 })().catch((e) => { console.error(e); process.exit(1); });

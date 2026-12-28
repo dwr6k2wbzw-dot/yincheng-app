@@ -6,7 +6,7 @@ import '../app_state.dart';
 import '../data/member_perms.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
-import '../screens/pos_sales_screen.dart';
+import '../later.dart' as later;
 import '../theme.dart';
 import 'common.dart';
 
@@ -68,7 +68,7 @@ class _PosMonthStatsState extends State<PosMonthStats> {
         key: const Key('pos-month-stats'),
         borderRadius: BorderRadius.circular(AppRadius.lg),
         onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => PosSalesScreen(membership: widget.membership, month: widget.month))),
+            .push(MaterialPageRoute<void>(builder: (_) => later.posSalesScreen(membership: widget.membership, month: widget.month))),
         child: IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(child: StatTile(label: '已收款訂單', value: '${r.orders}', unit: '張')),

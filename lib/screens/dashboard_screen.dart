@@ -20,6 +20,7 @@ import '../data/pl_statement.dart';
 import '../data/store_features.dart';
 import '../data/repository.dart';
 import '../data/weekday_compare.dart';
+import '../later.dart' as later;
 import '../theme.dart';
 import '../widgets/follow_biz_day.dart';
 import '../widgets/stale_dialog.dart';
@@ -34,13 +35,9 @@ import '../widgets/content_width_limit.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
 import '../services/pl_export.dart' as pl;
 import '../widgets/revenue_mix.dart';
-import 'handover_screen.dart';
-import 'start_todo.dart';
 import 'support_start_card.dart';
-import 'pl_settings_screen.dart';
 import 'pos_screen.dart';
 import 'reservations_screen.dart';
-import 'revenue_lines_screen.dart';
 import '../widgets/unsaved_guard.dart';
 
 /// 營運總覽（PRD 畫面 01）。老闆／店長看營收與成本；員工版只顯示零用金與快速操作（營收由資料庫權限隱藏）。
@@ -801,7 +798,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
                 ),
               // 新手待辦（修改清單 #29）：只有公版、只有老闆；開始使用、開店設定、打卡開始使用合成一份
               if (AppConfig.selfSignup && widget.membership.role == Role.owner)
-                StartTodoCard(key: ValueKey('todo-${widget.membership.storeId}'), membership: widget.membership),
+                later.startTodoCard(key: ValueKey('todo-${widget.membership.storeId}'), membership: widget.membership),
               // 新店前 7 天（收費前第 1 批）：「有問題問小掌櫃」，按「不用了」就收起來
               if (SupportStartCard.applies(widget.membership))
                 SupportStartCard(key: ValueKey('support-${widget.membership.storeId}'), membership: widget.membership),
@@ -879,7 +876,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
       if (m.sees('stock')) ('stock', Icons.inventory_2_outlined, '盤點', '看缺什麼、開始盤點', () => go('庫存')),
       if (m.sees('handover'))
         ('handover', Icons.checklist_outlined, '寫交接', '留話給下一班、打勾提醒',
-            () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => HandoverScreen(membership: m)))),
+            () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.handoverScreen(membership: m)))),
       if (StoreFeatures.ofStore(m.storeId).schedule && m.sees('schedule'))
         ('schedule', Icons.calendar_month_outlined, '看班表', '自己的班、填想休的日子', () => go('班表')),
     ];
@@ -1558,7 +1555,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   /// 每月固定支出（掌櫃收費前該做：操作便利性 2，只有公版、只有老闆）：房租、水電、網路、勞健保一頁設好
   Future<void> _openFixedCosts(DateTime month) async {
     await Navigator.push(context,
-        MaterialPageRoute<void>(builder: (_) => PlSettingsScreen(membership: widget.membership, fixedCosts: true, month: month)));
+        MaterialPageRoute<void>(builder: (_) => later.plSettingsScreen(membership: widget.membership, fixedCosts: true, month: month)));
     if (mounted) _reload();
   }
 
@@ -1598,7 +1595,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
 
   /// 損益設定（ops 0169）：只有公版、只有老闆
   Future<void> _openPlSettings() async {
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PlSettingsScreen(membership: widget.membership)));
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => later.plSettingsScreen(membership: widget.membership)));
     if (mounted) _reload();
   }
 
@@ -1931,7 +1928,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
       salesTaxPaid: tax.isEmpty ? 0 : d.paidTax(),
     );
     try {
-      final r = await pl.saveFile(pl.buildProfitXlsx(p), p.fileName, pl.xlsxMime);
+      final r = await pl.saveFile(await later.profitXlsx(p), p.fileName, pl.xlsxMime);
       if (!mounted) return;
       if (r == 'downloaded') showMessage(context, '已下載 ${p.fileName}');
     } catch (e) {
@@ -1943,7 +1940,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   Future<void> _exportAccountPl(_DashboardData d, MonthlySummary s) async {
     final st = d.statement(s, storeId: widget.membership.storeId, storeName: widget.membership.storeName);
     try {
-      final r = await pl.saveFile(pl.buildAccountPlXlsx(st), st.fileName, pl.xlsxMime);
+      final r = await pl.saveFile(await later.accountPlXlsx(st), st.fileName, pl.xlsxMime);
       if (!mounted) return;
       if (r == 'downloaded') showMessage(context, '已下載 ${st.fileName}');
     } catch (e) {
@@ -2677,7 +2674,7 @@ String _ratePct(double rate) {
   /// 外送抽成怎麼算（BIZ-1218 #12）：每天的外送金額 × 那天記的抽成 %；每天的在營收頁看
   /// 去填外送抽成 %（測試報告 C-09）；回來重讀
   Future<void> _openRevenueLines() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RevenueLinesScreen(membership: widget.membership)));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => later.revenueLinesScreen(membership: widget.membership)));
     if (mounted) _reload();
   }
 

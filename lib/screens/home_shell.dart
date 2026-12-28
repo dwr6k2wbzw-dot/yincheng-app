@@ -15,45 +15,18 @@ import '../widgets/terms_consent.dart';
 import '../widgets/install_app.dart';
 import '../data/subscription.dart';
 import '../data/repository.dart';
+import '../later.dart' as later;
 import '../config.dart';
-import 'add_branch_screen.dart';
-import 'attendance_hub_screen.dart';
-import 'attendance_manage_screen.dart' show AttendanceInboxScreen;
-import 'payables_screen.dart';
-import 'payroll_screen.dart' show MyPayslipsScreen;
 import 'cloud_links_screen.dart';
-import 'community_screen.dart';
 import '../services/home_icon.dart';
 import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams, dropInviteParam;
-import 'plan_screen.dart';
-import 'ai_hub_screen.dart';
-import 'ledger_screen.dart';
-import 'store_ledger_screen.dart';
 import 'more_screen.dart';
-import 'staff_screen.dart';
-import 'settings_screen.dart';
 import 'ai_connect_screen.dart';
-import 'pos_screen.dart';
-import 'reservations_screen.dart';
-import 'cost_categories_screen.dart';
-import 'store_line_screen.dart';
-import 'store_docs_screen.dart';
-import 'store_doc_ask_screen.dart';
-import 'attendance_settings_screen.dart';
-import 'change_password_screen.dart';
-import 'no_store_screen.dart';
 import 'dashboard_screen.dart';
 import 'handover_screen.dart';
 import 'notifications_screen.dart';
-import 'pin_punch_screen.dart';
-import 'kiosk_pair_screen.dart' show PairedKioskView;
-import 'purchases_screen.dart';
-import 'revenue_screen.dart';
-import 'stock_counts_screen.dart';
 import 'store_owner_screen.dart';
-import 'open_api_screen.dart';
 import '../data/store_owner.dart';
-import 'schedule_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, this.saasNav = AppConfig.selfSignup});
@@ -85,7 +58,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
 
   /// 標題列右上角的 AI 助理（公版：掌櫃客服），公版帶目前的分頁名字
   void _openAssistant(Membership m, String tab) => Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => StoreDocAskScreen(membership: m, assistant: true, screen: widget.saasNav ? tab : null)));
+      builder: (_) => later.storeDocAskScreen(membership: m, screen: widget.saasNav ? tab : null)));
 
   void _go(String label) {
     if (const {'進貨', '庫存'}.contains(label) && _labels.contains('進貨與庫存')) {
@@ -110,7 +83,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       // 點「今天要做」的推播（ops 0228）：打開那家店的提醒
       final m = _state!.current;
       if (m != null) {
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => HandoverScreen(membership: m, initialTab: 1)));
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.handoverScreen(membership: m, initialTab: 1)));
       }
       return;
     }
@@ -135,18 +108,19 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       return;
     }
     final owner = m.role == Role.owner;
+    final community = what == 'community' || what.startsWith('community:');
     Widget? page;
     if (what == 'payables' && owner) {
-      page = PayablesScreen(membership: m);
+      page = later.payablesScreen(membership: m);
     } else if (what == 'plan' && owner) {
-      page = PlanScreen(membership: m);
-    } else if (what == 'community' || what.startsWith('community:')) {
-      page = CommunityScreen(membership: m, push: what.split(':').skip(1).firstOrNull ?? '');
+      page = later.planScreen(membership: m);
+    } else if (community) {
+      page = later.communityScreen(membership: m, push: what.split(':').skip(1).firstOrNull ?? '');
     } else if (what == 'openapi' && owner) {
-      page = OpenApiScreen(membership: m, client: _state!.openApiFor(m)); // 金鑰快到期（ops 0372）
+      page = later.openApiScreen(membership: m, client: _state!.openApiFor(m)); // 金鑰快到期（ops 0372）
     } else if (what == 'owner') {
       if (owner) {
-        page = StoreOwnerScreen(membership: m);
+        page = later.storeOwnerScreen(membership: m);
       } else {
         // 被邀請的店長：點了通知就再問一次（剛剛按過「晚點再說」也問）
         _ownerLater.clear();
@@ -155,14 +129,14 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         });
       }
     } else if (what == 'docs') {
-      page = StoreDocsScreen(membership: m);
+      page = later.storeDocsScreen(membership: m);
     } else if (what == 'payslip') {
-      page = MyPayslipsScreen(membership: m);
+      page = later.myPayslipsScreen(membership: m);
     } else if (what == 'attendance' && (m.inArea('attendance')?.isManager ?? false)) {
-      page = AttendanceInboxScreen(membership: m);
+      page = later.attendanceInboxScreen(membership: m);
     } else if (what.startsWith('reservations')) {
       final day = DateTime.tryParse(what.split(':').skip(1).firstOrNull ?? '');
-      page = ReservationsScreen(membership: m, initialDay: day);
+      page = later.reservationsScreen(membership: m, initialDay: day);
     }
     if (page == null) {
       _go('總覽');
@@ -170,7 +144,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     }
     final p = page;
     Navigator.of(context).push(MaterialPageRoute(
-        settings: p is CommunityScreen ? const RouteSettings(arguments: communityRouteName) : null, builder: (_) => p));
+        settings: community ? const RouteSettings(arguments: communityRouteName) : null, builder: (_) => p));
   }
 
   /// 有人想加我當老闆、把店交給我（ops 0372）：畫面畫好就問，一次一個；「晚點再說」的這次打開不再問
@@ -211,7 +185,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final m = _state?.current;
     if (!mounted || m == null || m.role != Role.owner) return null;
     return () {
-      if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: m)));
+      if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.planScreen(membership: m)));
     };
   }
 
@@ -275,7 +249,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         if (state.current?.storeId != cm.storeId) state.switchStore(cm);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => CloudLinksScreen(membership: cm, notice: cr)));
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.cloudLinksScreen(membership: cm, notice: cr)));
           }
         });
       }
@@ -287,7 +261,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       dropAiAuthParam();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => AiConsentScreen(authorizationId: aid)));
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.aiConsentScreen(authorizationId: aid)));
         }
       });
     }
@@ -325,7 +299,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     }
     if (m == null && AppConfig.selfSignup) {
       // 公版：還沒有任何店 → 自己建一家（ops 0119）；必修 #4：沒說要開店的先問「加入店家」還是「建立新的店」
-      return col(NoStoreView(onEnterCode: () => enterInviteCode(context)));
+      return col(later.noStoreView(onEnterCode: () => enterInviteCode(context)));
     }
     if (m == null) {
       return col(Scaffold(
@@ -353,7 +327,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 公版：用配對碼設成「只打卡」的平板（ops 0290）只有打卡鍵盤，沒有分頁、沒有選單；退出要老闆的退出密碼
     final pairedKiosk = state.kiosk;
     if (AppConfig.selfSignup && state.kioskPaired && !state.repo.isSharedTablet && pairedKiosk != null && pairedKiosk.storeId == m.storeId) {
-      return PairedKioskView(key: ValueKey('paired-${m.storeId}'), kiosk: pairedKiosk);
+      return later.pairedKioskView(key: ValueKey('paired-${m.storeId}'), kiosk: pairedKiosk);
     }
     // 公版：條款改版，先看過、同意才進主畫面（ops 0188）。店裡的打卡平板（公用帳號）不擋
     if (AppConfig.selfSignup && state.termsPending.isNotEmpty && state.kiosk == null) {
@@ -373,20 +347,20 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         : <(Widget, NavigationDestination)>[
             if (kiosk != null && kiosk.storeId == m.storeId)
               (
-                PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk),
+                later.pinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk),
                 const NavigationDestination(icon: Icon(Icons.dialpad), selectedIcon: Icon(Icons.dialpad), label: '打卡'),
               ),
             if (m.isPartTime) ...[
               // 兩家店的公用帳號（兼職）：原本叫「交接」的第一頁其實是今日訂位卡，改成整頁訂位、叫「訂位」
               // （老闆 2026-12-14：跟公版一樣放在下方分頁）；交接、提醒照舊從標題列右上角的交接圖示進
               (
-                ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
+                later.reservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
                 const NavigationDestination(
                     icon: Icon(Icons.event_seat_outlined), selectedIcon: Icon(Icons.event_seat_outlined), label: '訂位'),
               ),
               // 兼職也看得到、也能操作庫存（0067，老闆 2026-10-26）
               (
-                StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m),
+                later.stockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m),
                 const NavigationDestination(
                     icon: Icon(Icons.inventory_2_outlined),
                     selectedIcon: Icon(Icons.inventory_2_outlined),
@@ -403,19 +377,19 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               // 早餐店、小吃店沒設過線上訂位：這一格換成點單（ops 0278，老闆 2026-12-16）
               if (state.isPosMode(m.storeId))
                 (
-                  PosScreen(key: ValueKey('pos-${m.storeId}'), membership: m),
+                  later.posScreen(key: ValueKey('pos-${m.storeId}'), membership: m),
                   const NavigationDestination(
                       icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long_outlined), label: '點單'),
                 )
               else
                 (
-                  ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
+                  later.reservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
                   const NavigationDestination(
                       icon: Icon(Icons.event_seat_outlined), selectedIcon: Icon(Icons.event_seat_outlined), label: '訂位'),
                 ),
               if (m.canSeeRevenue)
                 (
-                  RevenueScreen(
+                  later.revenueScreen(
                       key: ValueKey('r-${m.storeId}'),
                       membership: m,
                       initialMonth: _revenueMonth,
@@ -428,7 +402,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               // 帳務（老闆 2026-12-08）：原本的進貨分頁改成帳務；老闆、店長
               if (m.role == Role.owner || m.role == Role.manager)
                 (
-                  StoreLedgerScreen(key: ValueKey('led-${m.storeId}'), membership: m),
+                  later.storeLedgerScreen(key: ValueKey('led-${m.storeId}'), membership: m),
                   const NavigationDestination(
                       icon: Icon(Icons.account_balance_wallet_outlined),
                       selectedIcon: Icon(Icons.account_balance_wallet_outlined),
@@ -436,7 +410,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 ),
               // 進貨與庫存（老闆 2026-12-08：進貨併到庫存，上面切換）
               (
-                LedgerScreen(
+                later.ledgerScreen(
                     key: ValueKey('ps-${m.storeId}'), membership: m, segment: _stockSeg, segments: const ['進貨', '庫存']),
                 const NavigationDestination(
                     icon: Icon(Icons.inventory_2_outlined),
@@ -447,7 +421,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           ];
     if (hasSchedule && !custom && !(widget.saasNav && m.isPartTime)) {
       tabs.add((
-        ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m),
+        later.scheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m),
         const NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month_outlined), label: '班表'),
       ));
@@ -504,54 +478,54 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                         }
                         if (v == 'docs') {
                           Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => StoreDocsScreen(membership: m.inArea('docs') ?? m)));
+                              .push(MaterialPageRoute(builder: (_) => later.storeDocsScreen(membership: m.inArea('docs') ?? m)));
                           return;
                         }
                         if (v == 'payables') {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => PayablesScreen(membership: m)));
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.payablesScreen(membership: m)));
                           return;
                         }
                         if (v == 'cloud') {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => CloudLinksScreen(membership: m)));
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.cloudLinksScreen(membership: m)));
                           return;
                         }
                         if (v == 'members') {
                           // 老闆 2026-12-16：兩家店的「新增員工」改叫「員工」，打開員工名單（跟公版一樣），加人在名單裡按「新增員工」
                           Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => StaffScreen(membership: m.inArea('staff') ?? m)))
+                              .push(MaterialPageRoute(builder: (_) => later.staffScreen(membership: m.inArea('staff') ?? m)))
                               .then((_) => markSettingsChanged()); // 班表換新名單（GPT63B-09）
                           return;
                         }
                         if (v == 'settings') {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsScreen(membership: m)));
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.settingsScreen(membership: m)));
                           return;
                         }
                         if (v == 'ai') {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => AiHubScreen(membership: m)));
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.aiHubScreen(membership: m)));
                           return;
                         }
                         if (v == 'asetup') {
                           // 公版：打卡開始使用、打卡設定合成一頁（修改清單 #42）
                           Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => AttendanceHubScreen(membership: m)));
+                              .push(MaterialPageRoute(builder: (_) => later.attendanceHubScreen(membership: m)));
                           return;
                         }
                         if (v == 'cats') {
                           Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => CostCategoriesScreen(membership: m)));
+                              .push(MaterialPageRoute(builder: (_) => later.costCategoriesScreen(membership: m)));
                           return;
                         }
                         if (v == 'line') {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreLineScreen(membership: m)));
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.storeLineScreen(membership: m)));
                           return;
                         }
                         if (v == 'attset') {
                           Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => AttendanceSettingsScreen(membership: m)));
+                              .push(MaterialPageRoute(builder: (_) => later.attendanceSettingsScreen(membership: m)));
                           return;
                         }
                         if (v == 'pwd') {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.changePasswordScreen()));
                           return;
                         }
                         if (v == 'theme') {
@@ -744,7 +718,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final schedule = [
       if (hasSchedule)
         (
-          ScheduleScreen(
+          later.scheduleScreen(
               key: ValueKey('sc-${m.storeId}'),
               membership: m.inArea('schedule') ?? m,
               attendanceMembership: m.inArea('attendance') ?? m),
@@ -754,7 +728,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final scheduleFirst = widget.saasNav && part && pur == null; // 公版的兼職：班表在庫存前面
     final tabs = <(Widget, NavigationDestination)>[
       if (kiosk != null && kiosk.storeId == m.storeId)
-        (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
+        (later.pinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
       if (rev != null)
         (
           DashboardScreen(
@@ -769,20 +743,20 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         )
       else if (area('handover') case final h? when widget.saasNav || !part) // 兩家店的兼職：交接從右上角進
         (
-          HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: h, embedded: true),
+          later.handoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: h, embedded: true),
           dest(Icons.checklist_outlined, '交接'),
         ),
       // 早餐店、小吃店：這一格是點單（自訂權限的人也一樣，Codex P1）
       if (area('reservations') case final r?)
         AppScope.of(context).isPosMode(m.storeId)
-            ? (PosScreen(key: ValueKey('pos-${m.storeId}'), membership: r), dest(Icons.receipt_long_outlined, '點單'))
+            ? (later.posScreen(key: ValueKey('pos-${m.storeId}'), membership: r), dest(Icons.receipt_long_outlined, '點單'))
             : (
-                ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: r, embedded: true, labeled: true),
+                later.reservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: r, embedded: true, labeled: true),
                 dest(Icons.event_seat_outlined, '訂位'),
               ),
       if (rev != null)
         (
-          RevenueScreen(
+          later.revenueScreen(
               key: ValueKey('r-${m.storeId}'),
               membership: rev,
               initialMonth: _revenueMonth,
@@ -792,14 +766,14 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       if (acct != null && (acct.role == Role.owner || acct.role == Role.manager))
         (
           // 薪資照「薪資」那一塊的身分，帳務打開不等於薪資打開（Codex 2026-12-16）
-          StoreLedgerScreen(
+          later.storeLedgerScreen(
               key: ValueKey('led-${m.storeId}'), membership: acct, payroll: area('payroll'), splitPayroll: true),
           dest(Icons.account_balance_wallet_outlined, '帳務'),
         ),
       if (scheduleFirst) ...schedule,
       if (pur != null)
         (
-          LedgerScreen(
+          later.ledgerScreen(
               key: ValueKey('ps-${m.storeId}'),
               membership: pur,
               segment: _stockSeg,
@@ -807,7 +781,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           dest(Icons.inventory_2_outlined, stock != null ? '進貨與庫存' : '進貨'),
         )
       else if (stock != null)
-        (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: stock), dest(Icons.inventory_2_outlined, '庫存')),
+        (later.stockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: stock), dest(Icons.inventory_2_outlined, '庫存')),
       if (!scheduleFirst) ...schedule,
     ];
     // 下面的分頁至少要兩個：開得太少時補一頁說明
@@ -824,23 +798,23 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     NavigationDestination dest(IconData icon, String label) =>
         NavigationDestination(icon: Icon(icon), selectedIcon: Icon(icon), label: label);
     final desk = kiosk != null && kiosk.storeId == m.storeId;
-    final stock = (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m), dest(Icons.inventory_2_outlined, '庫存'));
+    final stock = (later.stockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m), dest(Icons.inventory_2_outlined, '庫存'));
     return [
       if (desk && AppScope.of(context).punchTabFor(m.storeId))
-        (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
+        (later.pinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
       if (!desk)
-        (HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接')),
+        (later.handoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接')),
       // 早餐店、小吃店沒設過線上訂位：放點單（ops 0278，老闆 2026-12-16）
       if (AppScope.of(context).isPosMode(m.storeId))
-        (PosScreen(key: ValueKey('pos-${m.storeId}'), membership: m), dest(Icons.receipt_long_outlined, '點單'))
+        (later.posScreen(key: ValueKey('pos-${m.storeId}'), membership: m), dest(Icons.receipt_long_outlined, '點單'))
       else
         (
-          ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
+          later.reservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
           dest(Icons.event_seat_outlined, '訂位'),
         ),
       if (desk) stock,
       if (hasSchedule)
-        (ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m), dest(Icons.calendar_month_outlined, '班表')),
+        (later.scheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m), dest(Icons.calendar_month_outlined, '班表')),
       if (!desk) stock,
     ];
   }
@@ -862,7 +836,7 @@ class _SubscriptionBanner extends StatelessWidget {
       color: color.withValues(alpha: 0.14),
       child: InkWell(
         onTap: owner
-            ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: membership)))
+            ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.planScreen(membership: membership)))
             : null,
         child: Semantics(
           liveRegion: true,
@@ -980,7 +954,7 @@ class _StoreSwitcher extends StatelessWidget {
       ),
       onSelected: (id) {
         if (id == _addBranch) {
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddBranchScreen(membership: m)));
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.addBranchScreen(membership: m)));
           return;
         }
         final x = state.memberships.where((x) => x.storeId == id).firstOrNull;

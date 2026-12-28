@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/home_icon_settings.dart';
-import '../screens/home_icon_screen.dart';
+import '../later.dart' as later;
 import '../services/home_icon.dart';
 import '../services/install_app.dart';
 import '../theme.dart';
@@ -173,7 +173,7 @@ class _InstallSheetState extends State<InstallSheet> {
         }, child: const Text('重新讀取')),
         if (mayEditHomeIcon(m)) TextButton(
           onPressed: () async {
-            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HomeIconScreen(membership: m)));
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => later.homeIconScreen(membership: m)));
             if (!mounted || state.current == null) return;
             setState(() => _icon = null);
             _refresh(state);

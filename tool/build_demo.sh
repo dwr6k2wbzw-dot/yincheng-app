@@ -14,7 +14,8 @@ if [[ "$base" == */preview/ui-stores-* ]]; then
     || { echo "::error title=stores demo build::建置失敗"; exit 1; }
   sed -i "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?v=$v\"#; s#</head>#<meta name=\"robots\" content=\"noindex\"><script>window.ycBuild='$v';</script>\n</head>#" "$out/index.html"
   sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$v\"#" "$out/flutter_bootstrap.js"
-  exit 0
+  python3 tool/release.py "$out"
+  exit
 fi
 # 公版（含示範版）不打包兩家店的 logo（試用報告 2026-12-02：公開網址下載得到 assets/logos/xcw.png、yincheng.png）：
 # 建置時 pubspec 只列掌櫃的 logo，建完放回原樣
@@ -53,6 +54,7 @@ sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$v\"#"
 echo "$v" > "$out/version.txt"
 sed "s/__V__/$v/" tool/sw.js > "$out/sw.js"
 sed -i "s#</head>#<script>window.ycBuild='$v';</script>\n</head>#" "$out/index.html"
+python3 tool/release.py "$out" # 這一版的檔案清單（正式版、公版在 assemble_site.sh 做）
 # 示範訂位頁（公版試用報告 2026-12-02：「打開看看」要開得出訂位頁）：同一套訂位頁，連線換成 tool/book_demo/demo.js
 # （不連資料庫；店家設定由示範版 App 寫在這個瀏覽器）。不放 GA、分享卡、專屬網址、影片。
 # 兩家店的 logo、封面照、分享圖、開場動畫（anim.js）、節慶樣式（theme.js）都不放（試用報告 2026-12-02）

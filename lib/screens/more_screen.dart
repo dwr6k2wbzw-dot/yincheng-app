@@ -1,4 +1,3 @@
-import 'ai_hub_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -8,23 +7,12 @@ import '../config.dart';
 import '../data/cloud_links.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../later.dart' as later;
 import '../services/theme_pref.dart';
 import '../theme.dart';
 import '../widgets/content_width_limit.dart' show communityRouteName;
 import '../widgets/install_app.dart';
-import 'account_screen.dart';
-import 'export_center_screen.dart';
-import 'help_screen.dart';
-import 'kiosk_pair_screen.dart' show exitTablet;
-import 'staff_screen.dart';
-import 'cloud_links_screen.dart';
-import 'community_screen.dart';
-import 'open_api_screen.dart';
-import 'plan_screen.dart';
 import 'push_settings_screen.dart' show signOutWithCleanup;
-import 'settings_screen.dart';
-import 'start_todo.dart';
-import 'store_docs_screen.dart';
 
 /// 公版與兩家店的 ⋯ 選單共用。只保留開啟時的帳號和店別，換店或降權時卸載金鑰與日報。
 Future<void> Function()? openApiMenuAction(BuildContext context, AppState state, Membership member) {
@@ -42,7 +30,7 @@ Future<void> Function()? openApiMenuAction(BuildContext context, AppState state,
         body: const Center(child: Text('權限或分店已變更，請返回後重新開啟。')),
       );
     }
-    return OpenApiScreen(membership: store, client: live.openApiFor(store));
+    return later.openApiScreen(membership: store, client: live.openApiFor(store));
   }));
 }
 
@@ -89,23 +77,23 @@ class MoreMenuButton extends StatelessWidget {
     // 一組一組，中間畫一條線
     final groups = <List<_MoreItem>>[
       [
-        if (mgr) _MoreItem('settings', Icons.settings_outlined, '設定', () => push(SettingsScreen(membership: m))),
+        if (mgr) _MoreItem('settings', Icons.settings_outlined, '設定', () => push(later.settingsScreen(membership: m))),
         // 員工（ops 0275）：照「員工資料」開關；沒調過開關的人跟原本一樣只有老闆、店長
         if (m.sees('staff'))
-          _MoreItem('members', Icons.group_outlined, '員工', () => push(StaffScreen(membership: m.inArea('staff')!))),
+          _MoreItem('members', Icons.group_outlined, '員工', () => push(later.staffScreen(membership: m.inArea('staff')!))),
         // 店家資料在「設定」裡（老闆 2026-12-12：同一個設定只留一個入口）
-        if (owner) _MoreItem('plan', Icons.credit_card_outlined, '方案與付款', () => push(PlanScreen(membership: m))),
+        if (owner) _MoreItem('plan', Icons.credit_card_outlined, '方案與付款', () => push(later.planScreen(membership: m))),
         // 待匯款在「帳務」分頁（跟兩家店一樣）
         // 信箱與雲端：公版只在有雲端服務開通時才列（ensureCloudAvailable）
         if (owner && (!AppConfig.selfSignup || cloudAvailable.value == true))
-          _MoreItem('cloud', Icons.cloud_sync_outlined, cloudMenuTitle, () => push(CloudLinksScreen(membership: m))),
+          _MoreItem('cloud', Icons.cloud_sync_outlined, cloudMenuTitle, () => push(later.cloudLinksScreen(membership: m))),
         // 帳務打開的人（例：會計）也要拿得到報表，裡面只列他看得到的（A-14）
-        if (mgr || m.sees('accounts')) _MoreItem('export', Icons.download_outlined, '匯出資料', () => push(ExportCenterScreen(membership: m))),
+        if (mgr || m.sees('accounts')) _MoreItem('export', Icons.download_outlined, '匯出資料', () => push(later.exportCenterScreen(membership: m))),
       ],
       [
         // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）
         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
-        if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI 營運長', () => push(AiHubScreen(membership: m))),
+        if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI 營運長', () => push(later.aiHubScreen(membership: m))),
         // 早餐店、飲料店用內建點單，不用接別家 POS：收到「設定」最下面，這裡不列（老闆 2026-12-22）
         if (openApi != null && !state.isPosMode(m.storeId))
           _MoreItem.custom('open-api', const OpenApiMenuIcon(), '開放平台', openApi),
@@ -114,19 +102,19 @@ class MoreMenuButton extends StatelessWidget {
         if (state.community.available)
           _MoreItem('community', Icons.storefront_outlined, '掌燈商圈', () async {
             await Navigator.of(context).push(MaterialPageRoute<void>(
-                settings: const RouteSettings(arguments: communityRouteName), builder: (_) => CommunityScreen(membership: m)));
+                settings: const RouteSettings(arguments: communityRouteName), builder: (_) => later.communityScreen(membership: m)));
             state.loadCommunity(); // 回來時重讀未讀（紅點）
           }, dot: state.community.unread.total > 0),
         if (m.sees('docs'))
-          _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(StoreDocsScreen(membership: m.inArea('docs')!))),
+          _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(later.storeDocsScreen(membership: m.inArea('docs')!))),
       ],
       [
         if (owner)
           _MoreItem('todo', Icons.flag_outlined, '新手待辦', () async {
-            await push(StartTodoScreen(membership: m));
+            await push(later.startTodoScreen(membership: m));
             markOverviewDataChanged(); // 回來時總覽的卡片重讀進度
           }),
-        _MoreItem('help', Icons.help_outline, '說明', () => push(HelpScreen(membership: m))),
+        _MoreItem('help', Icons.help_outline, '說明', () => push(later.helpScreen(membership: m))),
       ],
       [
         if (desk && installEntryShown(installWay()) && !state.repo.isPairedKioskAccount)
@@ -134,10 +122,10 @@ class MoreMenuButton extends StatelessWidget {
         // 只跟這個人、這支手機有關的（外觀、手機通知、加到桌面、改密碼、邀請碼、刪除帳號）收進「我的帳號」（老闆 2026-12-15）
         desk
             ? _MoreItem('theme', Icons.contrast, '外觀', () => pickThemeChoice(context))
-            : _MoreItem('account', Icons.person_outline, '我的帳號', () => push(AccountScreen(membership: m))),
+            : _MoreItem('account', Icons.person_outline, '我的帳號', () => push(later.accountScreen(membership: m))),
         // 用配對碼設好的平板：退出要老闆的退出密碼（ops 0290）
         state.repo.isPairedKioskAccount
-            ? _MoreItem('exit', Icons.logout, '退出', () => exitTablet(context))
+            ? _MoreItem('exit', Icons.logout, '退出', () => later.exitTablet(context))
             : _MoreItem('logout', Icons.logout, '登出', logout),
       ],
     ].where((g) => g.isNotEmpty).toList();

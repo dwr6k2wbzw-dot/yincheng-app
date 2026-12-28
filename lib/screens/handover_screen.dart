@@ -11,6 +11,7 @@ import '../data/models.dart';
 import '../data/polling.dart';
 import '../data/repository.dart';
 import '../data/shift_marks.dart';
+import '../later.dart' as later;
 import '../services/clock.dart';
 import '../services/slip_scan.dart';
 import '../theme.dart';
@@ -75,7 +76,7 @@ class _HandoverButtonState extends State<HandoverButton> with WidgetsBindingObse
   }
 
   Future<void> _open() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => HandoverScreen(membership: widget.membership)));
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => later.handoverScreen(membership: widget.membership)));
     if (mounted) _refresh();
   }
 

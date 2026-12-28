@@ -12,6 +12,8 @@ external String? _ycTakeUpdated();
 external bool _ycAutoReload(String tab);
 @JS('ycPrepareUpdate')
 external JSPromise<JSBoolean> _ycPrepareUpdate();
+@JS('ycReload')
+external void _ycReload();
 @JS('ycBuild')
 external String? get _ycBuild;
 
@@ -61,6 +63,13 @@ bool autoReloadApp(String? tab) {
   } catch (_) {
     return false;
   }
+}
+
+/// 使用者自己按了「換成新版」（lib/later.dart）
+void reloadApp() {
+  try {
+    _ycReload();
+  } catch (_) {}
 }
 
 /// 這次打開是不是剛更新完（重新載入前記下的分頁、有沒有真的換到新版）；不是回 null
