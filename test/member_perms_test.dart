@@ -314,6 +314,14 @@ void main() {
     await tester.tap(find.text('產生邀請碼'));
     await _settle(tester);
     expect(find.text('邀請碼已產生'), findsOneWidget);
+    expect(
+        tester
+            .widget<SelectableText>(find.descendant(
+                of: find.byType(AlertDialog),
+                matching: find.byType(SelectableText)))
+            .data,
+        matches(RegExp(r'^[A-Z0-9]{10}$')),
+        reason: '10 碼，不帶「-」（老闆 2026-12-28）');
     final invites = (await tester.runAsync(() => repo.openInvites('yc')))!;
     expect(invites.first.label, '會計');
     expect(invites.first.shiftMode, 'none', reason: '自訂成員預設不排班');

@@ -315,7 +315,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         _section('App 邀請碼'),
         SectionCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SelectableText(r.code!,
+            SelectableText(inviteCodeText(r.code!),
                 key: const Key('staff-add-code'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w800, letterSpacing: 2)),
