@@ -1,0 +1,318 @@
+// 把 App 存在手機裡（老闆 2026-10-16：打開太慢；2026-12-28「載入速度還有辦法加快嗎」改成一版一版整套存）
+// - 一版 App＝網頁、啟動檔、主程式、其他畫面的程式、字型、圖。整套都存好、內容都對，才換過去；
+//   之後打開、換新版都直接從手機裡讀，不用等網路，也不會新程式配到舊字型。
+//   一版有哪些檔案，寫在啟動檔（flutter_bootstrap.js）最後一行：檔名＋內容的指紋（發佈時 tool/release.py 寫的）。
+// - 內容沒變的檔案（字型、圖）接著用，不重新下載。最多留兩版：新的、現在正在跑的。
+// - Google 的畫圖引擎、備用字型：存一次，之後一直用。
+// - 其他小檔案（條款頁…）：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的。
+// - 資料庫（Supabase）、客人訂位頁、版本檢查：完全不經過這裡。
+// 檢查：node tool/book_check/sw_check.cjs（test/release_test.dart 會跑）
+// V 沒有在用：deploy.yml 會把 __V__ 換成版本號並核對；真正放上網站的是 tool/release.py 再寫一次的、不帶版本號的這一份
+const V = '__V__';
+const APP = 'yc-app';
+const STATIC = 'yc-static-1';
+const PAGE = self.registration.scope; // 網頁本身存在這個位置：打開 App 就是打開它
+const LOW = { priority: 'low' }; // 背景下載讓 App 自己的查詢先走
+
+let opened = null;
+const app = () => opened || (opened = caches.open(APP)); // 打開 App 時一次問十幾個檔案，暫存區開一次就好
+const at = (path) => new URL(path, PAGE).href;
+const fileUrl = (path, v) => at(path + '?v=' + v);
+const okV = (v) => /^[0-9a-f]{6,40}$/.test(v || '');
+const wait = (ms) => new Promise((resolve) => setTimeout(() => resolve(null), ms));
+
+self.addEventListener('install', () => self.skipWaiting());
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try {
+      for (const k of await caches.keys()) {
+        if (k !== APP && k !== STATIC) await caches.delete(k);
+      }
+    } catch (e) {}
+    await self.clients.claim();
+  })());
+});
+
+function isStatic(url) {
+  return (url.origin === 'https://www.gstatic.com' && url.pathname.startsWith('/flutter-canvaskit/')) ||
+    url.origin === 'https://fonts.gstatic.com';
+}
+
+// 這一份 App 自己的檔案：回範圍裡的路徑；別的網站、別的頁面回 null（不經過這裡，也不會清到它們的）。
+// connect/：接到我的 AI 的同意頁（公版用）、preview/：功能許願的預覽版、saas/：公版那一份、demo/：示範版（各有自己的 sw.js）、
+// 掌燈官網 zhanggui.html 和它的圖 zhangdeng/、平台後台 zg-admin.html
+function ownPath(url) {
+  const base = new URL(PAGE).pathname;
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(base)) return null;
+  const rest = url.pathname.slice(base.length);
+  if (/^(book|connect|invite|preview|saas|demo|zhangdeng)\//.test(rest)) return null;
+  if (['zhanggui.html', 'zg-admin.html', 'version.txt', 'sw.js'].includes(rest)) return null;
+  return rest;
+}
+
+const isProgram = (rest) => /^main\.dart\.js(_\d+\.part\.js)?$/.test(rest);
+const isAsset = (rest) => rest.startsWith('assets/') || rest.startsWith('icons/') || rest === 'manifest.json' || rest === 'favicon.png';
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (isStatic(url)) { event.respondWith(cacheFirst(req)); return; }
+  const rest = ownPath(url);
+  if (rest === null) return;
+  if (req.mode === 'navigate' && (rest === '' || rest === 'index.html')) { event.respondWith(page(event, url)); return; }
+  if (rest === 'flutter_bootstrap.js' && okV(url.searchParams.get('v'))) { event.respondWith(boot(event, url.searchParams.get('v'))); return; }
+  if (isProgram(rest) || isAsset(rest)) { event.respondWith(file(event, url, rest)); return; }
+  event.respondWith(networkFirst(req));
+});
+
+// 網頁本身：手機裡有就直接打開。自動更新的重新載入帶著 u=<時間>.<要換的版本>（tool/patch_index.py 的 ycReload）：
+// 那一版已經整套存好就直接用，沒存好才先上網拿
+async function page(event, url) {
+  const c = await app();
+  const saved = await c.match(PAGE);
+  if (!saved) {
+    const res = await fetch(event.request);
+    event.waitUntil(lookForNew(pageVersion(await res.clone().text())));
+    return res;
+  }
+  const v = pageVersion(await saved.clone().text());
+  if (!updating(url) || url.searchParams.get('u').split('.')[1] === v) {
+    event.waitUntil(lookForNew(v));
+    return saved;
+  }
+  try {
+    return (await Promise.race([fetch(event.request), wait(4000)])) || saved;
+  } catch (e) { return saved; }
+}
+
+const pageVersion = (html) => (html.match(/flutter_bootstrap\.js\?v=([0-9a-f]+)/) || [])[1] || null;
+
+// 正在換新版的重新載入（留在網址上的 u= 過了兩分鐘就不算，照平常打開）
+function updating(url) {
+  const u = url.searchParams.get('u');
+  return u !== null && Date.now() - parseInt(u, 10) < 120000;
+}
+
+// 打開之後問一次有沒有新版，有就在背景整套存好：App 接著自己重新載入，或下一次打開就是新版。
+// 這一步不靠 App 的程式：萬一上了一版打不開的，下一版還是換得過去
+async function lookForNew(v) {
+  try {
+    await wait(2500); // 先讓 App 把第一個畫面、第一批資料讀完
+    const res = await fetch(at('version.txt?t=' + Date.now()), { cache: 'no-store' });
+    const latest = res.ok ? (await res.text()).trim() : '';
+    if (okV(latest)) await store(latest, v);
+  } catch (e) {}
+}
+
+// 啟動檔：手機裡沒有這一版，但有別的一版整套的 → 先用那一版打開，這一版在背景存好再換（老闆 2026-12-09「公版載入很慢」）。
+// 正在換新版的不能這樣，不然載回來還是舊的
+async function boot(event, v) {
+  const c = await app();
+  const hit = await c.match(fileUrl('flutter_bootstrap.js', v));
+  if (hit) return hit;
+  const old = await otherVersion(c, v);
+  if (old && !await reloading(event.clientId)) {
+    event.waitUntil(store(v, old.v).then(async (ok) => {
+      const client = ok && event.clientId && await self.clients.get(event.clientId);
+      if (client) client.postMessage({ type: 'yc-stale' }); // 畫面跑的是上一版：叫 App 找機會換
+    }));
+    return old.res;
+  }
+  return fetch(event.request);
+}
+
+async function reloading(clientId) {
+  const client = clientId && await self.clients.get(clientId);
+  return !!client && !!client.url && updating(new URL(client.url));
+}
+
+async function otherVersion(c, v) {
+  let found = null;
+  for (const req of await c.keys()) {
+    const u = new URL(req.url), rv = u.searchParams.get('v');
+    if (ownPath(u) !== 'flutter_bootstrap.js' || !rv || rv === v || !await c.match(fileUrl('main.dart.js', rv))) continue;
+    found = { v: rv, res: await c.match(req) };
+  }
+  return found;
+}
+
+// 主程式、其他畫面的程式、字型、圖：網址帶著哪一版（v=），就拿那一版存好的
+async function file(event, url, rest) {
+  const c = await app();
+  const v = url.searchParams.get('v');
+  // yc_av=：2026-12-28 以前存的字型、圖（那時候網址不帶版本號）；換到新版之後就清掉了
+  const hit = v && (await c.match(url.href) || await c.match(at(rest + '?yc_av=' + v)));
+  if (hit) return hit;
+  // 載入畫面的 logo、圖示不帶版本號：手機裡有哪一版的都可以
+  if (!v) { const any = await savedAsset(c, rest); if (any) return any; }
+  try {
+    const res = await fetch(event.request);
+    if (res.ok) return res;
+    return await savedAsset(c, rest) || res;
+  } catch (e) {
+    const any = await savedAsset(c, rest); // 連不上：字型用上一版的，總比打不開好
+    if (any) return any;
+    throw e;
+  }
+}
+
+async function savedAsset(c, rest) {
+  if (!isAsset(rest)) return null; // 程式不能混版本
+  const all = await c.keys(at(rest), { ignoreSearch: true });
+  const pick = all.find((r) => r.url.includes('yc_av=')) || all[all.length - 1];
+  return pick ? c.match(pick) : null;
+}
+
+// App 自動更新、第一次打開之後，請這裡把一版整套存好（tool/patch_index.py 的 ycPrepareUpdate、yc-sw）。
+// 先回「收到」，存好（或本來就有）回 ok。keep＝現在正在跑的那一版，要留著。
+// also：這一頁一開始就下載過的畫圖引擎、備用字型（第一次打開時還沒經過這裡），一起存起來
+self.addEventListener('message', (event) => {
+  const d = event.data;
+  if (!d || d.type !== 'yc-prefetch' || !okV(d.v)) return;
+  const port = event.ports && event.ports[0];
+  if (port) port.postMessage({ ack: true });
+  event.waitUntil((async () => {
+    const ok = await store(d.v, okV(d.keep) ? d.keep : null);
+    if (port) port.postMessage({ ok });
+    for (const u of Array.isArray(d.also) ? d.also : []) {
+      try { if (isStatic(new URL(u))) await cacheFirst(new Request(u)); } catch (e) {}
+    }
+  })());
+});
+
+const storing = new Map();
+function store(v, keep) {
+  if (!storing.has(v)) {
+    storing.set(v, saveRelease(v, keep).catch(() => false).finally(() => storing.delete(v)));
+  }
+  return storing.get(v);
+}
+
+// 啟動檔最後一行的清單：{v: 版本號, t: 部署時間, files: {檔名: 內容的指紋}}
+function releaseOf(bootText) {
+  try { return JSON.parse(bootText.match(/\n\/\/yc-release (\{.*\})\s*$/)[1]); } catch (e) { return null; }
+}
+
+async function savedRelease(c, v) {
+  const res = await c.match(fileUrl('flutter_bootstrap.js', v));
+  return res ? releaseOf(await res.text()) : null;
+}
+
+async function saveRelease(v, keep) {
+  const c = await app();
+  const bootUrl = fileUrl('flutter_bootstrap.js', v);
+  let bootRes = null;
+  let list = await savedRelease(c, v);
+  if (!list) {
+    bootRes = await fetch(bootUrl, LOW);
+    list = bootRes.ok ? releaseOf(await bootRes.clone().text()) : null;
+    if (!list || list.v !== v) return false;
+  }
+  const have = new Set((await c.keys()).map((r) => r.url));
+  const missing = Object.keys(list.files).filter((p) => !have.has(fileUrl(p, v)));
+  const changed = !!bootRes || missing.length > 0;
+  await Promise.all([1, 2, 3, 4, 5, 6].map(async () => {
+    try {
+      while (missing.length) {
+        const p = missing.shift();
+        await c.put(fileUrl(p, v), await getFile(c, p, v, list.files[p]));
+      }
+    } catch (e) {
+      missing.length = 0; // 有一個拿不到就先停；存好的留著，下次接著存
+      throw e;
+    }
+  }));
+  if (bootRes) await c.put(bootUrl, bootRes); // 最後才存啟動檔：有它＝整套都有
+
+  // 打開 App 就打開這一版（正在跑舊版的另一個分頁來問的時候，不會把新版換回舊版）
+  const now = await c.match(PAGE);
+  let shown = now ? pageVersion(await now.text()) : null;
+  if (shown !== v) {
+    const cur = shown ? await savedRelease(c, shown) : null;
+    if (!cur || cur.t <= list.t) {
+      await c.put(PAGE, await c.match(fileUrl('index.html', v)));
+      shown = v;
+    }
+  }
+  if (changed) {
+    // 只留這一版、正在跑的那一版、打開會用到的那一版，和另一個還在存的（剛上新版的幾分鐘，兩版會同時在存）；
+    // 同一個網域的另一份 App（公版、示範版）不動
+    for (const req of await c.keys()) {
+      const u = new URL(req.url), rv = u.searchParams.get('v') || u.searchParams.get('yc_av');
+      if (rv && ![v, keep, shown].includes(rv) && !storing.has(rv) && ownPath(u) !== null) await c.delete(req);
+    }
+  }
+  return true;
+}
+
+async function getFile(c, path, v, hash) {
+  // 上一版的同一個檔案，內容沒變就直接用
+  for (const old of await c.matchAll(at(path), { ignoreSearch: true })) {
+    if (await sameContent(old, hash)) return old;
+  }
+  // 內容要對得上清單才存：剛好碰到上版、拿到別版的檔案，就算這次沒存成
+  for (const cache of ['default', 'reload']) {
+    const res = await fetch(fileUrl(path, v), { cache, ...LOW });
+    if (res.ok && await sameContent(res, hash)) return res;
+  }
+  throw new Error('yc-release ' + path);
+}
+
+async function sameContent(res, hash) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer()));
+  return Array.from(d.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('') === hash;
+}
+
+async function cacheFirst(req) {
+  const c = await caches.open(STATIC);
+  const hit = await c.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok || res.type === 'opaque') { try { await c.put(req, res.clone()); } catch (e) {} }
+  return res;
+}
+
+async function networkFirst(req) {
+  const c = await app();
+  const net = fetch(req).then(async (res) => {
+    if (res.ok) { try { await c.put(req, res.clone()); } catch (e) {} }
+    return res;
+  });
+  const saved = await c.match(req);
+  if (!saved) return net;
+  // 有存過：網路 4 秒內回來就用新的，否則先用存的
+  try {
+    return (await Promise.race([net, wait(4000)])) || saved;
+  } catch (e) { return saved; }
+}
+
+// 手機推播（修改清單 #56、ops 0212；只在公版有人訂閱）：雲端程式 push-send 送來 {title, body, url, tag}
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) {}
+  event.waitUntil(self.registration.showNotification(d.title || '通知', {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    renotify: !!d.tag,
+    icon: 'icons/Icon-192.png',
+    data: { url: d.url || '' },
+  }));
+});
+
+// 點通知：App 開著就叫它切到那家店的班表，沒開就打開
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '', self.registration.scope).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of wins) {
+      if (c.url.startsWith(self.registration.scope)) {
+        c.postMessage({ type: 'yc-open', url });
+        try { return await c.focus(); } catch (e) { return; }
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
+});
