@@ -34,20 +34,21 @@ function makeCaches() {
     const find = (k, o) => [...m.keys()].filter((u) => (o && o.ignoreSearch ? bare(u) === bare(key(k)) : u === key(k)));
     return {
       m,
-      async match(k, o) { const u = find(k, o)[0]; return u && m.get(u).clone(); },
+      async match(k, o) { const u = find(k, o)[0], r = u && m.get(u).clone(); if (all.read) await all.read(key(k)); return r; },
       async matchAll(k, o) { return find(k, o).map((u) => m.get(u).clone()); },
       async put(k, r) { m.delete(key(k)); m.set(key(k), new Response(await r.arrayBuffer(), { headers: r.headers })); },
       async keys(k, o) { return (k ? find(k, o) : [...m.keys()]).map((url) => ({ url })); },
       async delete(k) { return m.delete(key(k)); },
     };
   };
-  return {
+  const all = {
     boxes,
     async open(n) { if (!boxes.has(n)) boxes.set(n, box()); return boxes.get(n); },
     async keys() { return [...boxes.keys()]; },
     async delete(n) { return boxes.delete(n); },
     app() { return boxes.get('yc-app') ? [...boxes.get('yc-app').m.keys()].map((u) => u.replace(SCOPE, '/')) : []; },
   };
+  return all;
 }
 
 // 開一個 service worker（每次打開 App 都可能是重新啟動的）
@@ -264,6 +265,26 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
         assert.strictEqual(await off.get(f + '?v=' + v), files[f], `${last} 最後存完：${v} 的 ${f} 還在`);
       }
     }
+  }
+
+  // 11. 同時存完：舊的那一版剛讀到「現在打開的是哪一版」，新版就換好了 → 不能拿過時的結果把 App 換回舊版（Codex P2）
+  {
+    const c = makeCaches(), n = { site: R2, edge: { aaaaaaaa: R1 } }, s = start(c, n);
+    let read = false;
+    const until = async (ok) => { while (!ok()) await new Promise(setImmediate); };
+    n.hold = (rest, v) => v === 'bbbbbbbb' && rest.startsWith('main.dart.js_') && until(() => read);
+    c.read = async (url) => {
+      if (url !== SCOPE || read) return;
+      read = true; // 舊版讀到了，等新版整套存好（和它後面能做的事都做完）再往下
+      await until(() => c.app().includes('/flutter_bootstrap.js?v=bbbbbbbb'));
+      for (let i = 0; i < 200; i++) await new Promise(setImmediate);
+    };
+    same(await Promise.all([s.ask('aaaaaaaa', 'aaaaaaaa'), s.ask('bbbbbbbb', 'aaaaaaaa')]), [[{ ack: true }, { ok: true }], [{ ack: true }, { ok: true }]]);
+    c.read = null; n.down = true;
+    const off = start(c, n);
+    assert.ok((await off.open()).includes('v=bbbbbbbb'), '打開的是新版');
+    assert.strictEqual(await off.get('main.dart.js?v=bbbbbbbb'), 'main-2');
+    assert.strictEqual(await off.get('main.dart.js?v=aaaaaaaa'), 'main-1');
   }
   console.log('sw_check OK');
 })().catch((e) => { console.error(e); process.exit(1); });
