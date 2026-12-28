@@ -59,16 +59,29 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     const p = await open('');
     const figs = await each(p, '#figs .v'), subs = await each(p, '#figs .s');
     ok(figs.join() === '9家,7家,819次,NT$1,680', '四個數字只算客戶（同一個老闆兩家店的月費算一次）', figs);
-    ok(subs.join() === '試用 5・付費 2・到期 2,2 家沒動,最多 豐年牛肉麵 一店,2 家店付費，照月價算', '數字下面各一句話', subs);
+    ok(subs.join() === '試用 5・付費 2・到期 2,2 家沒動,額度外 97 次,2 家店付費，照月價算', '數字下面各一句話', subs);
     const g = await p.$$eval('#ledger table:first-of-type tbody', (x) => x.map((t) => [t.querySelector('h2').textContent, ...[...t.querySelectorAll('tr[data-id]')].map((r) => r.querySelector('.who').textContent + '｜' + r.querySelector('.why').textContent)]));
     ok(g.length === 2 && g[0][0] === '要處理5 家' && g[1][0] === '其他店家4 家', '分成要處理、其他店家', g.map((x) => x[0]));
     const todo = g[0].slice(1);
     ok(todo.map((t) => t.split('｜')[0]).join() === '日光早午餐,海線小吃,木棉小館 中山北路旗艦店,小巷麵包坊,晚安滷味', '要處理照急的排：過期、到期沒付、快到期、還沒開始用、沒動', todo);
-    ok(/付到 .+，已經過期$/.test(todo[0]) && /試用 .+到期，還沒付費$/.test(todo[1]) && /試用剩 5 天，.+到期$/.test(todo[2]) && /加入 2 天還沒開始用・試用剩 58 天$/.test(todo[3]) && /11 天沒動・試用剩 31 天$/.test(todo[4]), '每一家寫出為什麼，還沒到期的也寫試用剩幾天', todo);
+    ok(/付到 .+，已經過期$/.test(todo[0]) && /試用 .+到期，還沒開通$/.test(todo[1]) && /試用剩 5 天，.+到期$/.test(todo[2]) && /加入 2 天還沒開始用・試用剩 58 天$/.test(todo[3]) && /11 天沒動・試用剩 31 天$/.test(todo[4]), '每一家寫出為什麼，還沒到期的也寫試用剩幾天', todo);
+    ok(!(await text(p, '#board')).includes('還沒付費'), '不寫「還沒付費」：可能已經匯了，系統只知道還沒開通');
     const all = await rows(p);
     ok(all.length === 9 && new Set(all).size === 9 && !all.some((n) => /測試|我的小店/.test(n)), '每一家只列一次，平常不列自己和測試的店', all);
     ok(/點單/.test(await cell(p, 's-coast', 'c-fn')) && !/訂位/.test(await cell(p, 's-coast', 'c-fn')) && /還沒用/.test(await cell(p, 's-alley', 'c-use')), '最近用過的功能：早餐店寫點單、不寫訂位；還沒用的寫還沒用', await cell(p, 's-coast', 'c-fn'));
     ok(!(await each(p, '#ledger .c-fn')).some((t) => /網路訂位/.test(t)), '網路訂位算在訂位裡，不重複寫');
+    {
+      // 清單寫的「三個＋另 N 項」跟單店頁用過的功能對得起來（北風酒吧每一項都是 7 天內用過的）
+      const n = 3 + +(await text(p, '#ledger tr[data-id="s-north"] .c-fn .slim')).replace(/[^\d]/g, ''), q = await open('?s=s-north'); await ready(q);
+      ok((await q.$$('.mods li')).length === n && /^訂位.+173 筆其中網路訂位 121 筆/.test(await text(q, '.mods li')) && !(await each(q, '.mods li')).some((t) => t.startsWith('網路訂位')), '兩頁算的功能一樣多，網路訂位寫在訂位下面', [n, await each(q, '.mods li')]);
+      await q.context().close();
+    }
+    {
+      // 手機沒有表頭：每一行自己寫清楚
+      const m = await open('', { w: 390 }), vis = (id) => m.$eval(`#ledger tr[data-id="${id}"]`, (r) => r.innerText.replace(/\s+/g, ' '));
+      ok(/40 分鐘前操作/.test(await vis('s-north')) && /近 7 天 154 次：訂位、營收、支出/.test(await vis('s-north')) && /這個月 AI 92 次 額度外 52 次/.test(await vis('s-north')) && /還沒用 這個月 AI 0 次/.test(await vis('s-alley')), '手機上寫出「近 7 天」「這個月 AI」', [await vis('s-north'), await vis('s-alley')]);
+      await m.context().close(); ok(!/近 7 天|這個月 AI/.test(await p.$eval('#ledger tr[data-id="s-north"]', (r) => r.innerText)), '電腦上有表頭，不重複寫');
+    }
     // 自己和測試的店：收在最下面
     ok((await text(p, '[data-own]')) === '自己和測試的店3 家這個月 AI 96 次', '最下面寫自己和測試的店有幾家、用了幾次 AI', await text(p, '[data-own]'));
     await p.click('[data-own]');
@@ -114,7 +127,8 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok(got.every(([id, n]) => n === ((want.stores[id] || {}).used || 0)) && got.reduce((a, x) => a + x[1], 0) === 819, '清單每一家的次數照資料庫，加起來等於上面那個數字', got);
     ok((await text(p, '#ledger thead')).includes('每家上限 600 次') && (await cell(p, 's-alley', 'c-ai')).includes('0 次') && (await cell(p, 's-braise', 'c-ai')).includes('0 次'), '沒用過的寫 0 次');
     ok((await cell(p, 's-beef1', 'c-ai')).includes('剩 88 次') && (await p.$$('#ledger .meter.warn')).length === 1, '用到八成才變色、寫剩幾次', await cell(p, 's-beef1', 'c-ai'));
-    ok((await cell(p, 's-north', 'c-ai')).includes('LINE 另外 40 次') && !(await cell(p, 's-river', 'c-ai')).includes('LINE'), 'LINE 助理不算額度，有用才另外寫');
+    const extra = await p.$$eval('#ledger tr[data-id]', (t) => t.map((r) => [r.dataset.id, +((r.querySelector('.c-ai .sub') || {}).textContent || '0').replace(/[^\d]/g, '')]));
+    ok(extra.every(([id, n]) => n === ((want.stores[id] || {}).line || 0) + ((want.stores[id] || {}).help || 0)) && extra.reduce((a, x) => a + x[1], 0) === 97 && (await cell(p, 's-north', 'c-ai')).endsWith('額度外 52 次'), '額度外、還是平台付錢的（LINE 助理＋問怎麼用）加在一起寫，合計跟上面一樣', extra);
     await p.selectOption('#sort', 'ai'); const n = await p.$$eval('#ledger tr[data-id] .ai b', (x) => x.map((e) => +e.textContent));
     ok(n[0] === 512 && n.every((x, i) => !i || x <= n[i - 1]) && p.url().includes('o=ai'), '排序：AI 用最多', n);
     await p.click('#ledger tr[data-id="s-north"] .who'); await ready(p);
@@ -122,7 +136,14 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     const t = await p.$$eval('.aibig ~ .tbl tr', (r) => r.map((x) => [...x.cells].map((c) => c.textContent))), at = t.findIndex((r) => r[0] === '合計'), sum = (i) => t.slice(1, at).reduce((a, r) => a + parseInt(r[i], 10), 0);
     ok(sum(1) === 92 && sum(2) === 68 && t[at].slice(1).join() === '92 次,68 次', '用在哪些功能，加起來等於合計（這個月、上個月）', t);
     ok(t.some((r) => r[0] === '用講的改訂位' && r[1] === '0 次' && r[2] === '2 次'), '上個月有用、這個月沒用的也列');
-    ok(t.slice(at + 1).map((r) => r.join()).join('｜') === '不算在 600 次裡的｜LINE 助理,40 次,11 次｜問小燈 App 怎麼用,12 次,5 次｜店家接自己的 AI（店家付錢）,35 次,0 次', '不算額度的分開列', t.slice(at + 1));
+    // 上個月才加入的不是整個月，不能直接比：表頭寫哪天加入；這個月才加入的寫還沒加入
+    const joined = await p.evaluate(async () => { const x = (await window.supabase.createClient().rpc('platform_admin_overview')).data.stores, t = (v) => new Date(new Date(v).getTime() + 288e5), m = (v) => v.getUTCFullYear() * 12 + v.getUTCMonth();
+      return x.map((s) => { const c = t(s.created_at), n = m(t(Date.now())) - m(c); return [s.id, '上個月' + (n === 1 ? `${c.getUTCMonth() + 1}/${c.getUTCDate()} 加入` : n < 1 ? '還沒加入' : '')]; }); });
+    for (const id of ['s-river', 's-north', 's-sun']) {
+      const j = await open('?s=' + id); await ready(j); const th = await text(j, '.aibig ~ .tbl th:last-child'), w = joined.find((x) => x[0] === id)[1];
+      ok(th === w && (await text(j, '#d-money th:last-child')) === w, `${id}：上個月那一欄寫「${w}」`, th); await j.context().close();
+    }
+    ok(t.slice(at + 1).map((r) => r.join()).join('｜') === '額度外，還是平台付錢｜LINE 助理,40 次,11 次｜問小燈 App 怎麼用,12 次,5 次｜店家自己付錢｜店家接自己的 AI,35 次,0 次', '不算額度的分開列，寫出誰付錢', t.slice(at + 1));
     await p.context().close();
     let q = await open('?s=s-north', { patch: '', late: "AI_MANY['s-north'] = 600;" }); await ready(q);
     ok((await text(q, '.aibig')).includes('已用完，下個月 1 號才能再用') && !!(await q.$('.aibig ~ .meter.warn')), '用完了會寫'); await q.context().close();

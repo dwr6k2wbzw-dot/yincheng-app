@@ -178,14 +178,15 @@ button, input, select { font: inherit; }
   .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-md); }
   .search { flex: 1 0 100%; max-width: none; font-size: var(--text-md); min-height: 44px; } .sort { flex: 1 1 8rem; min-height: 44px; }
   .list, .list tbody { display: block; } .list thead, .list colgroup { display: none; }
-  .list tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-md); padding: var(--space-sm) 0; border-top: 1px solid var(--color-rule); }
+  .list tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--space-md); padding: var(--space-sm) 0; border-top: 1px solid var(--color-rule); }
   .list .g { display: block; padding: 0; border: 0; } .list .g th { display: block; } .list .g + tr { border-top: 0; }
   .list td { padding: 0; border: 0; }
   .list .c-name { grid-column: 1 / -1; }
-  .list .c-use, .list .c-ai, .list .c-fn { font-size: var(--text-xs); line-height: 1.55; color: var(--color-ink-2); } .list .c-use .sub { display: inline; margin-left: var(--space-xs); }
-  .list .c-fn { grid-column: 1; } .list .c-fn.none { display: none; } .list .c-fn .slim { display: inline; margin-left: var(--space-xs); }
-  .list .c-ai { grid-column: 2; grid-row: 2 / span 2; } .list .c-ai .sub { margin: 0; } .list.mine tr:first-child { border-top: 0; }
-  .list .c-ai .meter { display: none; } .list .lbl { display: inline; color: var(--color-muted); }
+  .list .c-use, .list .c-ai, .list .c-fn { font-size: var(--text-xs); line-height: 1.55; color: var(--color-ink-2); } .list .lbl { display: inline; color: var(--color-muted); }
+  .list .c-use { white-space: nowrap; } .list .c-use .sub { display: none; } .list .c-use .lbl { color: inherit; }
+  .list .c-ai { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-xs); } .list .c-ai .meter { display: none; } .list .c-ai .sub { margin: 0; white-space: nowrap; }
+  .list .c-fn { grid-column: 1 / -1; grid-row: 3; } .list .c-fn.none { display: none; } .list .c-fn .slim { display: inline; margin-left: var(--space-xs); }
+  .list.mine tr:first-child { border-top: 0; }
   .ai { gap: 5px; } .ai b { font-size: inherit; } .ai i { order: 3; margin: 0; }
   .ownbtn { flex-wrap: wrap; }
 }
@@ -261,7 +262,8 @@ button, input, select { font: inherit; }
 
 /* 表：左邊項目、右邊數字，這個月和上個月並排 */
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
-.tbl th { padding: var(--space-sm) 0 var(--space-xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); text-align: right; white-space: nowrap; }
+.tbl th { padding: var(--space-sm) 0 var(--space-xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); text-align: right; white-space: nowrap; vertical-align: bottom; }
+.tbl th small { display: block; font-size: inherit; }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
 .tbl td { padding: var(--space-xs) 0; border-top: 1px solid var(--color-rule); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tbl td:first-child { color: var(--color-ink-2); white-space: normal; }
@@ -277,6 +279,7 @@ button, input, select { font: inherit; }
 .mods { list-style: none; margin: var(--space-sm) 0 0; padding: 0; font-size: var(--text-sm); }
 .mods li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-xs) 0; border-top: 1px solid var(--color-rule); break-inside: avoid; font-variant-numeric: tabular-nums; }
 .mods .c { text-align: right; } .mods .l { text-align: right; color: var(--color-muted); }
+.mods .in { grid-column: 1 / -1; margin-top: calc(var(--space-xs) * -1); font-size: var(--text-xs); color: var(--color-muted); }
 @media (min-width: 44rem) { .mods { columns: 2; column-gap: var(--space-xl); } }
 
 /* 橫條：每列一個名稱、一條、一個數字，只有一個系列所以不用圖例 */
@@ -643,7 +646,8 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   // 每家店的 AI 次數（0385）：跟店家在 App 看到的是同一個數字。讀不到是 null（寫「讀不到」，不能當成 0），沒列到的店是真的沒用過
   var ai = null;
   function aiOf(s) { return ai && ((ai.stores || {})[s.id] || { used: 0, prev: 0, help: 0, line: 0, own: 0, last: null, by: {} }); }
-  function aiSum(list) { return ai && list.reduce(function (n, s) { return n + aiOf(s).used; }, 0); }
+  function aiSum(list, f) { return ai && list.reduce(function (n, s) { var a = aiOf(s); return n + (f ? f(a) : a.used); }, 0); }
+  function aiExtra(a) { return (a.line || 0) + (a.help || 0); } // 不算額度、還是平台付錢的
   function aiHot(a) { return ai.limit > 0 && a.used >= ai.limit * 0.8; }
   function aiLeft(a) { return a.used >= ai.limit ? '已用完' : '剩 ' + num(ai.limit - a.used, '次'); }
   function aiMeter(a) {
@@ -690,17 +694,16 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     return String(s.name).toLowerCase().indexOf(q) >= 0 || (s.owners || []).some(function (e) { return String(e).toLowerCase().indexOf(q) >= 0; });
   }
   function renderFigs() {
-    var st = customers(), k = {}, paidOrgs = {}, mrr = 0, active = st.filter(function (s) { return !idle(s); }).length, used = aiSum(st);
+    var st = customers(), k = {}, paidOrgs = {}, mrr = 0, active = st.filter(function (s) { return !idle(s); }).length, used = aiSum(st), extra = aiSum(st, aiExtra);
     st.forEach(function (s) {
       var x = status(s).k; k[x] = (k[x] || 0) + 1;
       if (x === 'paid' && !paidOrgs[s.org_id]) { paidOrgs[s.org_id] = 1; mrr += monthly(s); }
     });
     var parts = [['trial', '試用'], ['paid', '付費'], ['ended', '到期']].filter(function (p) { return k[p[0]]; }).map(function (p) { return p[1] + ' ' + k[p[0]]; });
-    var top = ai && used ? st.slice().sort(function (a, b) { return aiOf(b).used - aiOf(a).used; })[0] : null;
     var figs = [
       ['客戶店家', st.length, '家', parts.join('・') || '還沒有客戶'],
       ['近 7 天有用', active, '家', st.length ? (active < st.length ? (st.length - active) + ' 家沒動' : '每一家都有') : ''],
-      ['這個月 AI', used == null ? null : num(used), '次', used == null ? '' : top ? '最多 ' + top.name : '還沒有人用'],
+      ['這個月 AI', used == null ? null : num(used), '次', used == null ? '' : extra ? '額度外 ' + num(extra, '次') : used ? '' : '還沒有人用'],
       ['每月收入', ntd(mrr), '', k.paid ? k.paid + ' 家店付費，照月價算' : '還沒有店家付費']
     ];
     $('figs').innerHTML = figs.map(function (f) {
@@ -713,7 +716,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var st = status(s), why = '', c = st.c, rank = 0, more = '';
     if (s.delete_after) { rank = 1; why = st.line; }
     else if (st.late) { rank = 2; why = st.line; }
-    else if (st.t === '試用到期') { if (daysLeft(s.trial_ends_at) > -30) { rank = 3; why = st.line + '，還沒付費'; } }
+    else if (st.t === '試用到期') { if (daysLeft(s.trial_ends_at) > -30) { rank = 3; why = st.line + '，還沒開通'; } } // 可能已經匯了、只是還沒按開通，不能寫沒付費
     else if (st.k === 'trial' && st.left <= SOON) { rank = 4; why = st.line + '，' + d(s.trial_ends_at) + '到期'; }
     else if (st.k === 'paid' && st.left != null && st.left <= SOON) { rank = 4; why = '付到 ' + d(ms(s.paid_until) - 1) + '，剩 ' + st.left + ' 天'; c = st.left <= 7 ? 's-warn' : 's-plain'; }
     if (st.k === 'trial' || st.k === 'paid') {
@@ -740,7 +743,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     return list.slice().sort(function (a, b) { var x = key(a), y = key(b); return x === y ? ms(b.created_at) - ms(a.created_at) : x < y ? -1 : 1; });
   }
   function badges(s) { var t = tag(s); return (t ? '<span class="badge">' + t + '</span>' : isNew(s) ? '<span class="badge new">新</span>' : ''); }
-  // 近 7 天用過的功能，最近用的在前面。網路訂位本來就算在訂位裡，不重複寫
+  // 近 7 天用過的功能，最近用的在前面。網路訂位是訂位的一部分，不另外算一項（單店頁也一樣）
   function recent(s) {
     return MODS.filter(function (m) { var u = (s.usage || {})[m[0]]; return m[0] !== 'reservations_web' && u && u.last && Date.now() - ms(u.last) < 7 * DAY; })
       .sort(function (a, b) { return ms(s.usage[b[0]].last) - ms(s.usage[a[0]].last); }).map(function (m) { return m[1]; });
@@ -749,12 +752,12 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function fnCell(s) {
     var r = recent(s), rest = function (n, c) { return r.length > n ? '<span class="sub ' + c + '">另 ' + (r.length - n) + ' 項</span>' : ''; };
     if (!r.length) return '<td class="c-fn none z">–<span class="vh">沒有</span></td>';
-    return '<td class="c-fn">' + r.slice(0, 3).join('、') + (r.length > 3 ? '<span class="wide">、' + r.slice(3, 5).join('、') + '</span>' : '') + rest(3, 'slim') + rest(5, 'wide') + '</td>';
+    return '<td class="c-fn"><span class="lbl">近 7 天' + (s.actions_7d ? ' ' + num(s.actions_7d, '次') : '') + '：</span>' + r.slice(0, 3).join('、') + (r.length > 3 ? '<span class="wide">、' + r.slice(3, 5).join('、') + '</span>' : '') + rest(3, 'slim') + rest(5, 'wide') + '</td>';
   }
   function aiCell(s) {
     if (!ai) return '<div class="ai z"><span class="lbl">這個月 AI</span>讀不到</div>';
     var a = aiOf(s);
-    return '<div class="ai' + (a.used ? '' : ' z') + '">' + (aiHot(a) ? '<i>' + aiLeft(a) + '</i>' : '') + '<span class="lbl">這個月 AI</span><span><b>' + num(a.used) + '</b> 次</span></div>' + aiMeter(a) + (a.line ? '<span class="sub">LINE 另外 ' + num(a.line, '次') + '</span>' : '');
+    return '<div class="ai' + (a.used ? '' : ' z') + '">' + (aiHot(a) ? '<i>' + aiLeft(a) + '</i>' : '') + '<span class="lbl">這個月 AI</span><span><b>' + num(a.used) + '</b> 次</span></div>' + aiMeter(a) + (aiExtra(a) ? '<span class="sub" title="LINE 助理 ' + num(a.line, '次') + '、問小燈 App 怎麼用 ' + num(a.help, '次') + '">額度外 ' + num(aiExtra(a), '次') + '</span>' : '');
   }
   // group：分組的時候「要處理」的標題已經有紅點，那幾列就不用再點一次
   function row(s, group) {
@@ -765,7 +768,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     return '<tr data-id="' + esc(s.id) + '"><td class="c-name"><div class="nm">' + (t && !group ? '<span class="seal" role="img" aria-label="要處理"></span>' : '') + link(s, 'who') + badges(s) + (cp ? copyBtn(mail, '複製 Email', ' quiet') : '') + '</div>' +
       '<div class="why">' + line + '</div></td>' +
       '<td class="c-mail"><div class="em"><span title="' + esc(mail || '') + '">' + esc(mail || '沒有老闆') + '</span>' + (cp ? copyBtn(mail, '複製', ' quiet') : '') + '</div></td>' +
-      '<td class="c-use">' + esc(s.last_activity ? ago(s.last_activity) : '還沒用') + '<span class="sub">' + (n7 ? '7 天 ' + num(n7, '次') : '') + '</span></td>' +
+      '<td class="c-use">' + (s.last_activity ? esc(ago(s.last_activity)) + '<span class="lbl">操作</span>' : '還沒用') + '<span class="sub">' + (n7 ? '7 天 ' + num(n7, '次') : '') + '</span></td>' +
       fnCell(s) + '<td class="c-ai">' + aiCell(s) + '</td></tr>';
   }
   function group(title, list, dot) {
@@ -850,7 +853,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     else if (st.k === 'paid') { big = '已付費' + (s.paid_until ? '，剩 ' + st.left + ' 天' : ''); sub = s.paid_until ? '付到 ' + ymdText(paidThrough(s)) : '每月 ' + ntd(monthly(s)); }
     else if (s.delete_after) sub = d(s.delete_after) + '會刪掉所有資料。' + acc;
     else if (st.late) sub = (s.paid_until ? '付到 ' + ymdText(paidThrough(s)) + '。' : s.past_due_since ? d(s.past_due_since) + '起。' : '') + (acc || '現在是寬限期，店家還能正常用。');
-    else if (st.t === '試用到期') sub = d(s.trial_ends_at) + '到期，還沒付費。' + acc;
+    else if (st.t === '試用到期') sub = d(s.trial_ends_at) + '到期，還沒開通付費。' + acc;
     else sub = acc;
     var done = justPaid && justPaid.id === s.id ? justPaid.text : '', can = s.managed && !s.delete_after;
     justPaid = null;
@@ -871,13 +874,15 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     Object.keys(a.by || {}).forEach(function (k) { var n = AIK[k] || '其他', v = a.by[k]; by[n] = by[n] || [0, 0]; by[n][0] += v[0]; by[n][1] += v[1]; });
     rows = Object.keys(by).sort(function (x, y) { return by[y][0] - by[x][0] || by[y][1] - by[x][1]; }).map(function (n) { return [n, num(by[n][0], '次'), num(by[n][1], '次')]; });
     if (rows.length > 1) rows.push(['合計', num(a.used, '次'), num(a.prev, '次'), 'sum']);
-    // 不算在每月次數裡的：前兩種還是平台付錢
-    out = [['LINE 助理', a.line, a.line_prev], ['問小燈 App 怎麼用', a.help, a.help_prev], ['店家接自己的 AI（店家付錢）', a.own, a.own_prev]]
-      .filter(function (r) { return r[1] || r[2]; }).map(function (r) { return [r[0], num(r[1], '次'), num(r[2], '次')]; });
-    if (out.length) rows = rows.concat([['不算在 ' + num(ai.limit, '次') + '裡的']], out);
+    out = function (title, list) {
+      list = list.filter(function (r) { return r[1] || r[2]; }).map(function (r) { return [r[0], num(r[1], '次'), num(r[2], '次')]; });
+      if (list.length) rows = rows.concat([[title]], list);
+    };
+    out('額度外，還是平台付錢', [['LINE 助理', a.line, a.line_prev], ['問小燈 App 怎麼用', a.help, a.help_prev]]);
+    out('店家自己付錢', [['店家接自己的 AI', a.own, a.own_prev]]);
     return '<p class="aibig"><span><b>' + num(a.used) + '</b> / ' + num(ai.limit, '次') + '</span><span' + (aiHot(a) ? ' class="hot"' : '') + '>' + (a.used >= ai.limit ? '已用完，下個月 1 號才能再用' : '還剩 ' + num(ai.limit - a.used, '次')) + '</span>' +
       (a.last ? '<span class="muted">最近一次' + esc(agoAfter(a.last)) + '</span>' : '') + '</p>' + aiMeter(a) +
-      (rows.length ? cmp(rows, '這個月到今天', '上個月') : '<p class="note">這個月和上個月都沒用過平台的 AI。</p>');
+      (rows.length ? cmp(rows, '這個月到今天', prevTh(s)) : '<p class="note">這個月和上個月都沒用過平台的 AI。</p>');
   }
 
   // 開通到某天（0284，匯款客戶）：只有自助註冊開的店；兩家店不收費、申請刪除中的要老闆先恢復
@@ -917,11 +922,11 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   }
 
   function usageHtml(s) {
-    var used = usedMods(s).sort(function (a, b) { return ms(s.usage[b[0]].last) - ms(s.usage[a[0]].last); });
-    var none = MODS.filter(function (m) { return !count(s, m[0]); }).map(function (m) { return m[1]; });
+    var web = s.usage.reservations_web, used = usedMods(s).filter(function (m) { return m[0] !== 'reservations_web'; }).sort(function (a, b) { return ms(s.usage[b[0]].last) - ms(s.usage[a[0]].last); });
+    var none = MODS.filter(function (m) { return !count(s, m[0]) && (m[0] !== 'reservations_web' || count(s, 'reservations')); }).map(function (m) { return m[1]; });
     if (!used.length) return '<p class="lead">還沒用過任何功能。</p>';
     return '<h3>用過的功能<small>筆數是開店到現在</small></h3><ul class="mods">' +
-      used.map(function (m) { var u = s.usage[m[0]]; return '<li><span>' + m[1] + '</span><span class="l">' + (u.last ? esc(ago(u.last)) : '') + '</span><span class="c">' + num(u.n, '筆') + '</span></li>'; }).join('') +
+      used.map(function (m) { var u = s.usage[m[0]]; return '<li><span>' + m[1] + '</span><span class="l">' + (u.last ? esc(ago(u.last)) : '') + '</span><span class="c">' + num(u.n, '筆') + '</span>' + (m[0] === 'reservations' && web && web.n ? '<span class="in">其中網路訂位 ' + num(web.n, '筆') + (web.last ? '，最近一筆' + esc(agoAfter(web.last)) : '') + '</span>' : '') + '</li>'; }).join('') +
       '</ul>' + (none.length ? '<p class="note">還沒用過：' + none.join('、') + '</p>' : '');
   }
   function kvHtml(kv) { return '<dl class="kv">' + kv.filter(Boolean).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>'; }
@@ -959,6 +964,11 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       }).join('') + '</div><div class="axis"><span>' + (act[0] ? md(act[0].day) : '') + '</span><span>今天</span></div>' +
       numsHtml('每天的次數', act.slice().reverse().filter(function (a) { return a.n; }).map(function (a) { return [md(a.day), a.n + ' 次']; }));
   }
+  // 「上個月」那一欄的表頭：上個月才加入的寫哪天加入（不是整個月，不能直接比），這個月才加入的寫還沒加入
+  function prevTh(s) {
+    var m = function (x) { return x.getUTCFullYear() * 12 + x.getUTCMonth(); }, n = m(tpe(Date.now())) - m(tpe(s.created_at));
+    return '上個月' + (n === 1 ? '<small>' + d(s.created_at).replace(/（.*/, '') + ' 加入</small>' : n < 1 ? '<small>還沒加入</small>' : '');
+  }
   // 這個月和上個月並排：同一列比，不用自己找。只有一格的那一列是小標題
   function cmp(rows, a, b) {
     return '<table class="tbl"><thead><tr><th scope="col"><span class="vh">項目</span></th><th scope="col">' + a + '</th><th scope="col">' + b + '</th></tr></thead><tbody>' +
@@ -982,7 +992,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
         ['粗估損益', ntd(p1.profit), ntd(p0.profit), 'sum']
       ]);
     }
-    return cmp(rows, '這個月到今天', '上個月') +
+    return cmp(rows, '這個月到今天', prevTh(s)) +
       '<p class="note">' + (p1 ? '粗估損益＝營收扣掉進貨、租金、人事、其他支出，只算店家登記的，跟店家 App 的本月損益不一定一樣。' + (p1.rent && p1.rent.by_bar_rate ? '租金照酒吧營收比例算。' : '') + (Number(p1.misc) ? '這個月進貨含雜項 ' + ntd(p1.misc) + '。' : '') : '客單、進貨、損益這幾項讀不到，請重新整理再試一次。') + '</p>' +
       (days.length ? numsHtml('這個月每天的營收', days.slice().reverse().map(function (a) { return [md(a.day), ntd(a.total)]; })) : '');
   }
@@ -997,14 +1007,14 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var p = x.pos, a = p && p.this_month || {}, c = p && p.last_month || {};
     if (!p) return POS_KIND[s.kind] ? '<p class="lead">' + (count(s, 'pos_orders') ? '一共 ' + count(s, 'pos_orders') + ' 張單。' : '還沒點過單。') + '</p>' : '';
     var f = function (k, u) { return [(a[k] || 0) + ' ' + u, (c[k] || 0) + ' ' + u]; };
-    return cmp([['張數'].concat(f('orders', '張'), 'sum'), ['金額', ntd(a.amount || 0), ntd(c.amount || 0)], ['掃碼點的'].concat(f('qr', '張')), ['取消、退款'].concat(f('cancelled', '張'))], '這個月', '上個月');
+    return cmp([['張數'].concat(f('orders', '張'), 'sum'), ['金額', ntd(a.amount || 0), ntd(c.amount || 0)], ['掃碼點的'].concat(f('qr', '張')), ['取消、退款'].concat(f('cancelled', '張'))], '這個月', prevTh(s));
   }
   function bookHtml(s, x) {
     var b = x.bookings || {}, a = b.this_month || {}, c = b.last_month || {}, up = b.upcoming || {};
     var f = function (k, u) { return [(a[k] || 0) + ' ' + u, (c[k] || 0) + ' ' + u]; };
     var pos = posHtml(s, x), two = function (l) { return '<div class="two"><div>' + l.filter(Boolean).join('</div><div>') + '</div></div>'; };
     if (!a.groups && !c.groups && !a.cancelled && !c.cancelled && !up.groups) return pos ? two([pos]) : '<p class="lead">這兩個月沒有訂位。</p>';
-    return two([pos, cmp([['組數'].concat(f('groups', '組'), 'sum'), ['人數'].concat(f('guests', '位')), ['網路訂的'].concat(f('web', '組')), ['已入座'].concat(f('arrived', '組')), ['未到'].concat(f('no_show', '組')), ['取消'].concat(f('cancelled', '組'))], '這個月', '上個月') +
+    return two([pos, cmp([['組數'].concat(f('groups', '組'), 'sum'), ['人數'].concat(f('guests', '位')), ['網路訂的'].concat(f('web', '組')), ['已入座'].concat(f('arrived', '組')), ['未到'].concat(f('no_show', '組')), ['取消'].concat(f('cancelled', '組'))], '這個月', prevTh(s)) +
       '<p class="note">接下來 7 天有 ' + (up.groups || 0) + ' 組、' + (up.guests || 0) + ' 位。照訂位日期算。</p>']);
   }
   function staffHtml(s, x) {
