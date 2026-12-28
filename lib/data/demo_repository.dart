@@ -72,6 +72,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       // ops 0185：營收照店自己的收款方式、營收分類記（範例店照店型帶入）
       _storeKinds['yc'] = 'bar';
       _storeKinds['xc'] = 'cafe';
+      if (Uri.base.queryParameters['tablets'] == '1') demoSeedTablets();
       _revLines['yc'] = _templateLines('bar');
       // 示範咖啡館的外送平台抽 30%（ops 0237）
       _revLines['xc'] = [for (final l in _templateLines('cafe')) l.isDelivery ? l.copyWith(feeRate: () => 30) : l];
@@ -9990,6 +9991,22 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   static const demoPairCode = 'K7PM3QXD';
   static const demoPunchCode = 'D4KA7XNP';
   static const _pairedEmail = 'kiosk-paired@demo';
+
+  /// 預覽用（網址加 &tablets=1）：店裡已經有兩台平板，退出密碼 2580。
+  /// 示範版的資料只在一個分頁裡，沒辦法一邊當平板、一邊用老闆的手機看清單、改名字、解除
+  void demoSeedTablets() {
+    final now = DateTime.now();
+    for (final (id, name, use, seen) in [
+      ('seed-tablet-1', '櫃檯', TabletUse.shared, now),
+      ('seed-tablet-2', '門口', TabletUse.punch, now.subtract(const Duration(hours: 20))),
+    ]) {
+      _demoUses[id] = use;
+      _kiosks.add(KioskInfo(
+          id: id, name: name, active: true, createdAt: now.subtract(const Duration(days: 9)), lastSeenAt: seen, accountUserId: id, accountName: name));
+    }
+    _demoExitPin = '2580';
+  }
+
   String? _demoPairLast; // 老闆最近產生的那組，和選的用途、名字、哪家店
   TabletUse _demoAskUse = TabletUse.punch;
   String _demoAskName = '';

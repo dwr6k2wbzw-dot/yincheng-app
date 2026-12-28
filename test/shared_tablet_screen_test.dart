@@ -15,6 +15,7 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/install_hint.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
+import 'package:yincheng_ops/data/subscription.dart';
 import 'package:yincheng_ops/main.dart';
 import 'package:yincheng_ops/screens/handover_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
@@ -151,13 +152,17 @@ Future<_Repo> _tablet(WidgetTester tester, {_Repo? repo}) => _app(tester,
 
 /// 只放一頁，用老闆的身分
 Future<_Repo> _page(WidgetTester tester, Widget page,
-    {_Repo? repo, Size size = const Size(390, 844)}) async {
+    {_Repo? repo,
+    Size size = const Size(390, 844),
+    SubscriptionStatus? sub}) async {
   _size(tester, size);
   SharedPreferences.setMockInitialValues({});
   final r = repo ?? _Repo();
   await tester.runAsync(() => r.signIn('owner@demo', 'x'));
+  final state = AppState(r);
+  if (sub != null) state.sub = sub;
   await tester.pumpWidget(AppScope(
-      state: AppState(r),
+      state: state,
       child: MaterialApp(theme: buildTheme(StorePalette.gold), home: page)));
   await _settle(tester);
   return r;
@@ -494,6 +499,35 @@ void main() {
       await _settle(tester);
       expect(find.text('吧台'), findsNothing);
       expect(find.text('只打卡・使用中'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('試用結束、只能看的店：不能加、不能改名字，解除照樣可以（平板掉了要停得掉）', (tester) async {
+      final repo = _Repo()..demoSeedTablets();
+      DemoRepository.debugReadOnly = true;
+      addTearDown(() => DemoRepository.debugReadOnly = null);
+      await _page(tester, StoreTabletsScreen(membership: _owner),
+          repo: repo,
+          sub: const SubscriptionStatus(managed: true, access: 'readonly'));
+      expect(find.text('店裡共用・使用中'), findsOneWidget);
+      expect(find.textContaining('只打卡・最後連線'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tablet-add')),
+          warnIfMissed: false);
+      await _settle(tester);
+      expect(find.byType(AddTabletScreen), findsNothing);
+      await tester.tap(find.text('櫃檯'));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('tablet-rename')));
+      await _settle(tester);
+      expect(find.byKey(const Key('tablet-name')), findsNothing);
+      await tester.tap(find.text('櫃檯'));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('tablet-remove')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('tablet-remove-go')));
+      await _settle(tester);
+      expect(find.text('櫃檯'), findsNothing);
+      expect(find.text('門口'), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
     });
 
