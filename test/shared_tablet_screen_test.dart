@@ -22,6 +22,7 @@ import 'package:yincheng_ops/screens/kiosk_pair_screen.dart';
 import 'package:yincheng_ops/screens/kiosk_setup_sheet.dart';
 import 'package:yincheng_ops/screens/login_screen.dart';
 import 'package:yincheng_ops/screens/pin_punch_screen.dart';
+import 'package:yincheng_ops/screens/pos_screen.dart';
 import 'package:yincheng_ops/screens/store_tablets_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -30,6 +31,7 @@ class _Repo extends DemoRepository {
   String pairState = 'waiting';
   bool? attendance; // null＝照示範資料
   bool offline = false;
+  String? mode; // 'pos'＝用點單的店；null＝照示範資料
   final created = <(TabletUse, String?)>[];
 
   @override
@@ -52,6 +54,9 @@ class _Repo extends DemoRepository {
         name: me.name,
         attendance: attendance ?? me.attendance);
   }
+
+  @override
+  Future<String> storeOrderMode(String storeId) async => mode ?? await super.storeOrderMode(storeId);
 
   @override
   Future<KioskMine?> kioskMine() async {
@@ -220,6 +225,16 @@ void main() {
       await _settle(tester);
       expect(_tabs(tester), ['打卡', '訂位', '庫存', '班表']);
       expect(_tab(tester), '訂位');
+      await _close(tester, repo);
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
+    testWidgets('早餐店、飲料店：訂位那一格是點單，打開就能點', (tester) async {
+      final repo = await _tablet(tester, repo: _Repo()
+        ..attendance = false
+        ..mode = 'pos');
+      expect(_tabs(tester), ['點單', '庫存', '班表']);
+      expect(_tab(tester), '點單');
+      expect(find.byType(PosScreen), findsOneWidget);
       await _close(tester, repo);
     }, timeout: const Timeout(Duration(seconds: 90)));
 

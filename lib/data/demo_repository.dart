@@ -9842,7 +9842,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<void> disableKiosk(String kioskId) async {
-    _roGuard();
+    // 只能看的店照樣解除得了（ops 0384）：不叫 _roGuard
     final i = _kiosks.indexWhere((k) => k.id == kioskId);
     final k = i < 0 ? null : _kiosks[i];
     if (k != null) {

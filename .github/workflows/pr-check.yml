@@ -112,7 +112,7 @@ jobs:
       - name: 其他畫面（公版的建置參數）
         if: ${{ !cancelled() }}
         shell: bash # 接 tee 之後，測試沒過還是要算沒過
-        run: flutter test --file-reporter json:t8.json --platform chrome --dart-define=SELF_SIGNUP=true test/product_import_screen_test.dart test/quote_ask_screen_test.dart test/role_perms_screen_test.dart test/schedule_buttons_layout_test.dart test/schedule_saas_entry_screen_test.dart test/staff_pay_ux_test.dart test/start_schedule_screen_test.dart test/stock_receive_prefill_test.dart test/stock_receive_screen_test.dart test/payroll_fix_browser.dart | tee t8.log
+        run: flutter test --file-reporter json:t8.json --platform chrome --dart-define=SELF_SIGNUP=true test/product_import_screen_test.dart test/quote_ask_screen_test.dart test/role_perms_screen_test.dart test/schedule_buttons_layout_test.dart test/schedule_saas_entry_screen_test.dart test/shared_tablet_screen_test.dart test/staff_pay_ux_test.dart test/start_schedule_screen_test.dart test/stock_receive_prefill_test.dart test/stock_receive_screen_test.dart test/payroll_fix_browser.dart | tee t8.log
       - name: 開放接口的畫面（示範版）
         if: ${{ !cancelled() }}
         shell: bash # 接 tee 之後，測試沒過還是要算沒過

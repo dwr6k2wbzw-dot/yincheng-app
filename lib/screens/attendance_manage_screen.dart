@@ -98,7 +98,9 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
           // 手機 390 寬六個分頁要排得下（重測 12/10：「打卡機」被切到右邊只剩一角）
           bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, labelPadding: const EdgeInsets.symmetric(horizontal: 10), tabs: [
             _tab('異常', _pending?.amendments ?? 0), const Tab(text: '比對班表'), _tab('加班', _pending?.overtime ?? 0),
-            const Tab(text: '出勤'), const Tab(text: '原始紀錄'), const Tab(text: '打卡機')
+            const Tab(text: '出勤'), const Tab(text: '原始紀錄'),
+            // 公版這一頁是「店裡的平板」（共用的、只打卡的都在；ops 0384）
+            const Tab(text: AppConfig.selfSignup ? '平板' : '打卡機')
           ]),
         ),
         body: TabBarView(children: [
