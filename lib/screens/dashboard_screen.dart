@@ -1932,7 +1932,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
       if (!mounted) return;
       if (r == 'downloaded') showMessage(context, '已下載 ${p.fileName}');
     } catch (e) {
-      if (mounted) showMessage(context, '匯出失敗：$e', error: true);
+      if (mounted) showMessage(context, '匯出失敗：${friendlyError(e)}', error: true);
     }
   }
 
@@ -1944,7 +1944,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
       if (!mounted) return;
       if (r == 'downloaded') showMessage(context, '已下載 ${st.fileName}');
     } catch (e) {
-      if (mounted) showMessage(context, '匯出失敗：$e', error: true);
+      if (mounted) showMessage(context, '匯出失敗：${friendlyError(e)}', error: true);
     }
   }
 

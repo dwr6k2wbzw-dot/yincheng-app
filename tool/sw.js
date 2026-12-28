@@ -16,6 +16,11 @@ const LOW = { priority: 'low' }; // 背景下載讓 App 自己的查詢先走
 
 let opened = null;
 const app = () => opened || (opened = caches.open(APP)); // 打開 App 時一次問十幾個檔案，暫存區開一次就好
+// 手機的暫存區偶爾會出錯（Safari 的「Internal error」：拿在手上的那一份失效了）：重開一份再試，還是不行就直接上網拿，
+// 不能因為這樣整個 App 打不開（2026-12-29）
+function answer(event, run) {
+  event.respondWith(run().catch(() => { opened = null; return run(); }).catch(() => fetch(event.request)));
+}
 const at = (path) => new URL(path, PAGE).href;
 const fileUrl = (path, v) => at(path + '?v=' + v);
 const okV = (v) => /^[0-9a-f]{6,40}$/.test(v || '');
@@ -58,13 +63,13 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (isStatic(url)) { event.respondWith(cacheFirst(req)); return; }
+  if (isStatic(url)) { answer(event, () => cacheFirst(req)); return; }
   const rest = ownPath(url);
   if (rest === null) return;
-  if (req.mode === 'navigate' && (rest === '' || rest === 'index.html')) { event.respondWith(page(event, url)); return; }
-  if (rest === 'flutter_bootstrap.js' && okV(url.searchParams.get('v'))) { event.respondWith(boot(event, url.searchParams.get('v'))); return; }
-  if (isProgram(rest) || isAsset(rest)) { event.respondWith(file(event, url, rest)); return; }
-  event.respondWith(networkFirst(req));
+  if (req.mode === 'navigate' && (rest === '' || rest === 'index.html')) { answer(event, () => page(event, url)); return; }
+  if (rest === 'flutter_bootstrap.js' && okV(url.searchParams.get('v'))) { answer(event, () => boot(event, url.searchParams.get('v'))); return; }
+  if (isProgram(rest) || isAsset(rest)) { answer(event, () => file(event, url, rest)); return; }
+  answer(event, () => networkFirst(req));
 });
 
 // 網頁本身：手機裡有就直接打開。自動更新的重新載入帶著 u=<時間>.<要換的版本>（tool/patch_index.py 的 ycReload）：
@@ -185,7 +190,7 @@ self.addEventListener('message', (event) => {
 const storing = new Map();
 function store(v, keep) {
   if (!storing.has(v)) {
-    storing.set(v, saveRelease(v, keep).catch(() => false).finally(() => storing.delete(v)));
+    storing.set(v, saveRelease(v, keep).catch(() => { opened = null; return false; }).finally(() => storing.delete(v)));
   }
   return storing.get(v);
 }

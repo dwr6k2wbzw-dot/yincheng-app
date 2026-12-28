@@ -11,6 +11,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/attendance_setup.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/repository.dart' show noNetworkText;
 import 'package:yincheng_ops/screens/attendance_setup_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -124,6 +125,7 @@ void main() {
 
   testWidgets('讀不到：顯示錯誤、可以重試', (tester) async {
     final repo = await _open(tester, offline: true);
+    expect(find.text(noNetworkText), findsOneWidget); // 不是「Failed to fetch」
     expect(find.text('重試'), findsOneWidget);
     repo.offline = false;
     await tester.tap(find.text('重試'));

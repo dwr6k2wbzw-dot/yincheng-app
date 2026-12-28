@@ -42,8 +42,17 @@ function makeCaches() {
     };
   };
   const all = {
-    boxes,
-    async open(n) { if (!boxes.has(n)) boxes.set(n, box()); return boxes.get(n); },
+    boxes, era: 0, broken: false,
+    async open(n) {
+      if (all.broken) throw new TypeError('Internal error');
+      if (!boxes.has(n)) boxes.set(n, box());
+      // 拿到的這一份之後可能失效（Safari 偶爾會給「Internal error」）：era 往上加，以前開的都不能用了
+      const born = all.era;
+      return new Proxy(boxes.get(n), { get: (b, k) => (typeof b[k] !== 'function' ? b[k] : async (...a) => {
+        if (all.broken || born !== all.era) throw new TypeError('Internal error');
+        return b[k](...a);
+      }) });
+    },
     async keys() { return [...boxes.keys()]; },
     async delete(n) { return boxes.delete(n); },
     app() { return boxes.get('yc-app') ? [...boxes.get('yc-app').m.keys()].map((u) => u.replace(SCOPE, '/')) : []; },
@@ -285,6 +294,32 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
     assert.ok((await off.open()).includes('v=bbbbbbbb'), '打開的是新版');
     assert.strictEqual(await off.get('main.dart.js?v=bbbbbbbb'), 'main-2');
     assert.strictEqual(await off.get('main.dart.js?v=aaaaaaaa'), 'main-1');
+  }
+
+  // 12. 手機的暫存區出錯：重開一份再讀；真的讀不到就上網拿，不能因為這樣整個 App 打不開
+  {
+    const wasm = '/flutter-canvaskit/abc/canvaskit.wasm';
+    const c = makeCaches(), n = { site: { ...R1, [wasm]: 'wasm' } };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    const s = start(c, n);
+    const all = async (why) => {
+      assert.ok((await s.open()).includes('v=aaaaaaaa'), why + '：網頁');
+      assert.ok((await s.get('flutter_bootstrap.js?v=aaaaaaaa')).includes('yc-release'), why + '：啟動檔');
+      assert.strictEqual(await s.get('main.dart.js?v=aaaaaaaa'), 'main-1', why + '：主程式');
+      assert.strictEqual(await s.get('assets/fonts/Icons.otf?v=aaaaaaaa'), 'icons-1', why + '：字型');
+    };
+    await all('平常');
+    n.down = true;
+    for (const f of ['', 'flutter_bootstrap.js?v=aaaaaaaa', 'main.dart.js?v=aaaaaaaa', 'assets/fonts/Icons.otf?v=aaaaaaaa']) {
+      c.era++; // 拿在手上的那一份失效了，又沒有網路
+      assert.ok(await s.get(f, f ? 'no-cors' : 'navigate'), '重開一份就讀得到 ' + f);
+    }
+    n.down = false; c.broken = true;
+    await all('暫存區整個壞掉、有網路');
+    assert.strictEqual(await s.get('https://www.gstatic.com' + wasm), 'wasm', '畫圖引擎');
+    same(await s.ask('aaaaaaaa', 'aaaaaaaa'), [{ ack: true }, { ok: false }]);
+    c.broken = false; n.site = R2;
+    same(await s.ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: true }], '好了之後照樣存得進新版');
   }
   console.log('sw_check OK');
 })().catch((e) => { console.error(e); process.exit(1); });
