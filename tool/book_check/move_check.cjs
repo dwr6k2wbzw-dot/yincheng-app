@@ -185,7 +185,9 @@ const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= doc
   // 訂位頁：至少幾小時前、每個時段都關掉的日子
   {
     const p = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'zh-TW', timezoneId: 'Asia/Taipei' });
-    const tp = new Date(Date.now() + 8 * 3600e3), iso = (n) => new Date(Date.UTC(tp.getUTCFullYear(), tp.getUTCMonth(), tp.getUTCDate() + n)).toISOString().slice(0, 10);
+    // 日子寫固定的、同一個月裡的三天：原本用今天、明天、後天，每月最後一天「明天」在下個月，月曆只畫一個月，找不到那一格，
+    // 這項檢查那一整天都會失敗（2026-12-31 就是）。這裡看的是「每個時段都關掉的日子」怎麼畫，跟今天幾號無關
+    const iso = (n) => '2099-12-' + (10 + n);
     await p.route('**/fonts.g*/**', (r) => r.abort());
     let notice = 120;
     await p.route('**/rest/v1/rpc/reservation_availability', (r) => reply(r, { enabled: true, display_name: '測試店', max_party: 6, large_party_size: 4, notice_minutes: notice, day_cutoff: '06:00', profile: { langs: ['zh', 'en', 'ja'] },

@@ -31,6 +31,15 @@ class BooksSpan {
       ];
 }
 
+/// 年度報表、打包的損益表一打開看哪一年：一月看去年整年。這家店今年 1 月才開始有帳（[since]，Repository.firstBooksMonth）的，
+/// 去年一個月都沒有，直接看今年（原本照樣給去年：畫面寫「去年還沒有帳」、打包沒有損益表）
+int defaultBooksYear(DateTime now, {DateTime? since}) =>
+    now.month == 1 && (since == null || since.year < now.year) ? now.year - 1 : now.year;
+
+/// 選的那一段在 [year] 還沒開始（一月看今年的「下半年」）：回到全年。自己換年、一月自動從去年換到今年都用這個，
+/// 不然畫面會寫「今年還沒有帳」、選中的那顆按鈕也不見（Codex P2）
+BooksSpan startedSpan(BooksSpan span, int year, DateTime now) => span.monthsOf(year, now).isEmpty ? BooksSpan.year : span;
+
 /// 一列：摘要、每個月多少
 class PeriodRow {
   const PeriodRow(this.label, this.amounts);

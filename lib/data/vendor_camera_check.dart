@@ -169,7 +169,9 @@ class VendorCameraCheck {
     } on FormatException catch (error) {
       return _stop(error.message);
     }
-    if (slip.date.year != month.year || slip.date.month != month.month) {
+    // 設了結帳日的廠商，這一期從上個月結帳日的隔天算起（ops 0370）：跟手動核對、Excel 對帳同一套（原本只收這個月的，12/26 的單子放不進 1 月的帳）
+    final from = _check.from;
+    if (from == null ? slip.date.year != month.year || slip.date.month != month.month : !inBillPeriod(slip.date, month, from)) {
       return _stop('日期不在這個帳期，請確認月份');
     }
     if (_first == null) {
