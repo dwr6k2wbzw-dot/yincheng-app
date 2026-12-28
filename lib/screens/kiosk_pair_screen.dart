@@ -181,7 +181,9 @@ class _TabletWatchState extends State<TabletWatch> {
 /// 平板上按「退出」：輸入老闆的退出密碼，對了這台就解除、登出
 Future<void> exitTablet(BuildContext context) async {
   final repo = AppScope.of(context).repo;
-  final ok = await showDialog<bool>(context: context, builder: (_) => const KioskExitDialog());
+  // 按外面不關：連按兩下「退出」的第二下剛好按到外面，會一閃就不見
+  final ok = await showDialog<bool>(
+      context: context, barrierDismissible: false, builder: (_) => const KioskExitDialog());
   if (ok == true) await repo.signOut();
 }
 
@@ -275,6 +277,7 @@ class _KioskExitDialogState extends State<KioskExitDialog> {
               controller: _pin,
               autofocus: true,
               obscureText: true,
+              autofillHints: const [AutofillHints.oneTimeCode], // 不然瀏覽器會當成網站的密碼：自動帶入、問要不要記住
               keyboardType: TextInputType.number,
               maxLength: 4,
               textAlign: TextAlign.center,

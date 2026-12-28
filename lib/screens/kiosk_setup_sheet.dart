@@ -397,6 +397,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
 /// 老闆設（或換）平板的退出密碼：4 位數、輸入兩次。設好回 true
 Future<bool?> showKioskExitPinSet(BuildContext context, String storeId, {required bool first}) => showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => KioskExitPinDialog(storeId: storeId, first: first),
     );
 
@@ -453,6 +454,7 @@ class _KioskExitPinDialogState extends State<KioskExitPinDialog> {
         key: key,
         controller: c,
         obscureText: true,
+        autofillHints: const [AutofillHints.oneTimeCode], // 不然瀏覽器會當成網站的密碼：自動帶入、問要不要記住
         keyboardType: TextInputType.number,
         maxLength: 4,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],

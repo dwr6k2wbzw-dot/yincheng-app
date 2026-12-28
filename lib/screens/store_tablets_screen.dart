@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -143,8 +145,11 @@ class _StoreTabletsViewState extends State<StoreTabletsView> {
 
   Future<void> _rename(KioskInfo k) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    // 這幾個視窗按外面都不關：連按兩下的第二下剛好按到外面，會一閃就不見
     final name = await showDialog<String>(
-        context: context, builder: (_) => _RenameDialog(_nameOf(k)));
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _RenameDialog(_nameOf(k)));
     if (name == null || !mounted) return;
     try {
       await _repo.renameKiosk(k.id, name, seen: _nameOf(k));
@@ -159,6 +164,7 @@ class _StoreTabletsViewState extends State<StoreTabletsView> {
   Future<void> _remove(KioskInfo k, {required bool paired}) async {
     final ok = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (d) => AlertDialog(
         title: Text(paired
             ? '解除「${_nameOf(k)}」？'
@@ -174,7 +180,7 @@ class _StoreTabletsViewState extends State<StoreTabletsView> {
           TextButton(
               onPressed: () => Navigator.pop(d, false),
               child: const Text('先不要')),
-          FilledButton(
+          _SureButton(
               key: const Key('tablet-remove-go'),
               onPressed: () => Navigator.pop(d, true),
               child: Text(paired
@@ -356,6 +362,40 @@ class _RenameDialogState extends State<_RenameDialog> {
       );
 }
 
+/// 確認視窗裡的那一顆：剛跳出來的半秒內不收。連按兩下的第二下剛好按到它，會直接跳過確認
+/// （手機上「就用這台」跟視窗裡的「登出，就用這台」疊在同一個位置）
+class _SureButton extends StatefulWidget {
+  const _SureButton({super.key, required this.onPressed, required this.child});
+  final VoidCallback onPressed;
+  final Widget child;
+  @override
+  State<_SureButton> createState() => _SureButtonState();
+}
+
+class _SureButtonState extends State<_SureButton> {
+  bool _ready = false;
+  late final Timer _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait = Timer(const Duration(milliseconds: 500), () => _ready = true);
+  }
+
+  @override
+  void dispose() {
+    _wait.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+      onPressed: () {
+        if (_ready) widget.onPressed();
+      },
+      child: widget.child);
+}
+
 /// 加一台平板：選用途（不預選，兩種差很多）→ 取名字 → 在平板上輸入 8 碼，或就用手上這台
 class AddTabletScreen extends StatefulWidget {
   const AddTabletScreen({super.key, required this.membership, this.way});
@@ -418,18 +458,20 @@ class _AddTabletScreenState extends State<AddTabletScreen> {
     }
     final ok = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (d) => AlertDialog(
         title: const Text('就用這台當店裡的平板？'),
         content: Text([
           '這台會登出你的帳號，直接變成店裡的平板。',
           '之後要在這台看營收、改設定，先用退出密碼退出，再登入你自己的帳號。',
+          '\n這台如果存過你的密碼，先到瀏覽器的設定刪掉，不然店裡的人也能用你的帳號登入。',
           if (tabletHomeFirst(widget.way)) '\n這台還沒加到主畫面。請先加到主畫面、從那裡打開登入，再來按「就用這台」；不然之後從主畫面打開要再設一次。',
         ].join('\n')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(d, false),
               child: const Text('先不要')),
-          FilledButton(
+          _SureButton(
               key: const Key('tablet-here-go'),
               onPressed: () => Navigator.pop(d, true),
               child: const Text('登出，就用這台')),

@@ -147,6 +147,20 @@ Future<List<String>> _menu(WidgetTester tester) async {
   ];
 }
 
+/// 正在打的那一格，App 跟瀏覽器說它是什麼欄位。沒說的話，瀏覽器會把遮起來的格子當成這個網站的密碼：
+/// 點進去就自動帶入存過的密碼，還會問要不要記住（GPT 驗收 2026-12-28；記住的是退出密碼，誰都退得出去）
+List<Object?> _browserHints(WidgetTester tester) =>
+    (tester.testTextInput.setClientArgs!['autofill'] as Map)['hints'] as List;
+
+/// 同一個地方連按兩下（隔 0.09 秒）：第二下會按到剛跳出來的視窗外面
+Future<void> _twice(WidgetTester tester, Key key) async {
+  final at = tester.getCenter(find.byKey(key));
+  await tester.tapAt(at);
+  await tester.pump(const Duration(milliseconds: 90));
+  await tester.tapAt(at);
+  await _settle(tester);
+}
+
 Future<_Repo> _tablet(WidgetTester tester, {_Repo? repo}) => _app(tester,
     repo: repo, signIn: (r) => r.kioskPairClaim(DemoRepository.demoPairCode));
 
@@ -346,6 +360,23 @@ void main() {
       await _close(tester, repo);
     }, timeout: const Timeout(Duration(seconds: 90)));
 
+    testWidgets('連按兩下「退出」：輸入密碼的視窗不會一閃就關掉', (tester) async {
+      final repo = await _app(tester,
+          signIn: (r) => r.kioskPairClaim(DemoRepository.demoPunchCode));
+      await _twice(tester, const Key('kiosk-exit'));
+      expect(find.byKey(const Key('kiosk-exit-pin')), findsOneWidget);
+      await _close(tester, repo);
+    });
+
+    testWidgets('退出密碼不是網站的密碼：瀏覽器不會自己帶入，也不會問要不要記住', (tester) async {
+      final repo = await _app(tester,
+          signIn: (r) => r.kioskPairClaim(DemoRepository.demoPunchCode));
+      await tester.tap(find.byKey(const Key('kiosk-exit')));
+      await _settle(tester);
+      expect(_browserHints(tester), [AutofillHints.oneTimeCode]);
+      await _close(tester, repo);
+    });
+
     testWidgets('以前用 Email 開的公用帳號：一樣的分頁，照舊自己登出', (tester) async {
       final repo = await _app(tester, signIn: (r) => r.signIn('kiosk@x', 'x'));
       expect(_tabs(tester), ['打卡', '訂位', '庫存', '班表']);
@@ -447,6 +478,8 @@ void main() {
       await tester.tap(find.byKey(const Key('tablet-here')));
       await _settle(tester);
       expect(find.textContaining('登出你的帳號'), findsOneWidget);
+      expect(find.textContaining('存過你的密碼'), findsOneWidget,
+          reason: '老闆剛在這台登入過：瀏覽器記住密碼的話，店裡的人也進得了他的帳號');
       await tester.tap(find.byKey(const Key('tablet-here-go')));
       await _settle(tester);
       await setPin(tester);
@@ -459,6 +492,75 @@ void main() {
           isFalse);
       await _close(tester, repo);
     }, timeout: const Timeout(Duration(seconds: 90)));
+
+    testWidgets('連按兩下「就用這台」「產生 8 碼」：跳出來的視窗不會一閃就關掉', (tester) async {
+      await _page(tester, AddTabletScreen(membership: _owner));
+      await tester.tap(find.byKey(const Key('tablet-use-shared')));
+      await _settle(tester);
+      await _twice(tester, const Key('tablet-here'));
+      expect(find.text('就用這台當店裡的平板？'), findsOneWidget);
+      await tester.tap(find.text('先不要'));
+      await _settle(tester);
+      await _twice(tester, const Key('tablet-code'));
+      expect(find.text('先設一組退出密碼'), findsOneWidget);
+    });
+
+    testWidgets('連按兩下，第二下剛好按到確認那一顆：不算，要看過再按一次', (tester) async {
+      // 手機上「就用這台」跟視窗裡的「登出，就用這台」會疊在同一個位置
+      Future<void> through(Key press, Key go) async {
+        await tester.tap(find.byKey(press));
+        await tester.pump(const Duration(milliseconds: 90));
+        await tester.tap(find.byKey(go));
+        await _settle(tester);
+        expect(find.byKey(go), findsOneWidget, reason: '$go 還在，沒有跳過確認');
+      }
+
+      final repo = await _page(tester, StoreTabletsScreen(membership: _owner),
+          repo: _Repo()..demoSeedTablets());
+      await tester.tap(find.text('櫃檯'));
+      await _settle(tester);
+      await through(const Key('tablet-remove'), const Key('tablet-remove-go'));
+      expect((await repo.kiosks('yc')).where((k) => k.active), hasLength(2));
+      await tester.tap(find.byKey(const Key('tablet-remove-go')));
+      await _settle(tester);
+      expect(find.text('櫃檯'), findsNothing, reason: '看過再按就解除');
+      await tester.tap(find.byKey(const Key('tablet-add')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('tablet-use-shared')));
+      await _settle(tester);
+      await through(const Key('tablet-here'), const Key('tablet-here-go'));
+      expect(repo.created, isEmpty);
+      await tester.pump(const Duration(seconds: 6)); // 提示條收掉
+    });
+
+    testWidgets('設退出密碼的兩格：瀏覽器也不當成網站的密碼', (tester) async {
+      await _page(tester, AddTabletScreen(membership: _owner));
+      await tester.tap(find.byKey(const Key('tablet-use-shared')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('tablet-code')));
+      await _settle(tester);
+      for (final k in const [Key('kiosk-exit-pin-a'), Key('kiosk-exit-pin-b')]) {
+        await tester.tap(find.byKey(k));
+        await _settle(tester, 2);
+        expect(_browserHints(tester), [AutofillHints.oneTimeCode]);
+      }
+    });
+
+    testWidgets('連按兩下「改名字」「解除」：一樣不會一閃就關掉', (tester) async {
+      await _page(tester, StoreTabletsScreen(membership: _owner),
+          repo: _Repo()..demoSeedTablets());
+      for (final (press, shown) in const [
+        (Key('tablet-rename'), Key('tablet-name')),
+        (Key('tablet-remove'), Key('tablet-remove-go')),
+      ]) {
+        await tester.tap(find.text('櫃檯'));
+        await _settle(tester);
+        await _twice(tester, press);
+        expect(find.byKey(shown), findsOneWidget);
+        await tester.tap(find.byType(TextButton).last);
+        await _settle(tester);
+      }
+    });
 
     testWidgets('就用這台：iPad 用瀏覽器打開的，先說要加到主畫面；從主畫面打開的不用', (tester) async {
       for (final (way, warn) in [(InstallWay.ios, true), (InstallWay.installed, false)]) {

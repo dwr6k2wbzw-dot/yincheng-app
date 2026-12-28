@@ -396,6 +396,9 @@ void main() {
       expect(find.textContaining('4 位數字，不能相同或連號（如 1111、1234）'), findsOneWidget, reason: '規則在輸入的地方就寫出來');
       expect(find.textContaining('請找店長重設'), findsOneWidget);
       expect(_dialog(find.byType(TextField)), findsNWidgets(2), reason: '自己輸入，打兩次確認');
+      for (final f in tester.widgetList<TextField>(_dialog(find.byType(TextField)))) {
+        expect(f.autofillHints, [AutofillHints.oneTimeCode], reason: '瀏覽器不能當成這個網站的密碼：會自動帶入登入密碼、問要不要換成這 4 碼');
+      }
       await _enterPin(tester, '1593', '1539');
       expect(find.text('兩次輸入的不一樣，請再輸入一次'), findsOneWidget);
       await _enterPin(tester, '1111', '1111');
