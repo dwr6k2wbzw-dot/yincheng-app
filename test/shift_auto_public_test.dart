@@ -50,12 +50,15 @@ class _PlanRepo extends DemoRepository {
   }
 
   @override
-  Future<ShiftPlanSetup> shiftPlanSetup(String storeId, DateTime month) async => const ShiftPlanSetup(
-    requests: {'a': {1: 'off'}},
-    rules: {'a': ShiftRule(personId: 'a', weekdayMarks: {6: '15:30-22:00'})},
+  Future<ShiftPlanSetup> shiftPlanSetup(String storeId, DateTime month) async => ShiftPlanSetup(
+    staffing: staffing,
+    requests: const {'a': {1: 'off'}},
+    rules: const {'a': ShiftRule(personId: 'a', weekdayMarks: {6: '15:30-22:00'})},
   );
+  StoreHours? hours;
+  Map<int, StaffingNeed> staffing = const {};
   @override
-  Future<StoreHours?> storeHours(String storeId) async => null;
+  Future<StoreHours?> storeHours(String storeId) async => hours;
   @override
   Future<List<ReservationSpecialDay>> specialDays(String storeId, DateTime from, DateTime to) async => [];
   @override
@@ -78,13 +81,14 @@ void main() {
   final now = DateTime.now();
   final next = DateTime(now.year, now.month + 1);
   Future<_PlanRepo> pump(WidgetTester t, DateTime month,
-      {double width = 390, bool draft = true, bool missingTimes = false, Role role = Role.owner, ShiftStats? stats}) async {
+      {double width = 390, bool draft = true, bool missingTimes = false, Role role = Role.owner, ShiftStats? stats, void Function(_PlanRepo r)? set}) async {
     SharedPreferences.setMockInitialValues({});
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(width, 844);
     addTearDown(t.view.reset);
     final repo = _PlanRepo()..draft = draft..missingTimes = missingTimes;
     if (stats != null) repo.stats['a'] = stats;
+    set?.call(repo);
     final m = Membership(storeId: 'plan-demo', storeName: '雨天咖啡', role: role, displayName: '範例');
     await t.pumpWidget(AppScope(
       state: AppState(repo)..current = m,
@@ -173,6 +177,17 @@ void main() {
   });
 
   group('公版草稿', () {
+    testWidgets('人數夠、但營業時間有一段沒人：格子標「!」，下面說是哪一段（GPT 驗收 ZD30-02）', (t) async {
+      await pump(t, next, width: 1200, set: (r) => r
+        ..hours = const StoreHours(open: '17:00', close: '02:00', saas: true)
+        ..staffing = {for (var w = 1; w <= 7; w++) w: const StaffingNeed(1, 0)});
+      // 1 號兩個人最晚到 23:00（週五的 V 到 01:30），2 號只到 22:00：人數都夠
+      expect(find.text('2/1!'), findsOneWidget);
+      expect(find.text('1/1!'), findsOneWidget);
+      final m = next.month;
+      expect(find.text('・$m/2 人數夠，但 22:00–02:00 沒人上班'), findsOneWidget);
+    });
+
     testWidgets('星期例外跨夜班、個人時段和缺時間分開呈現', (t) async {
       // 2038/1/1 是星期五。
       await pump(t, DateTime(2038, 1), width: 320);

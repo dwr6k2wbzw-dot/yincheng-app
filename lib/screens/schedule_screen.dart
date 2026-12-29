@@ -2182,26 +2182,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
 
   /// 這一天營業時間內沒人上班的時段（BIZ-1218 #10，只在公版）。還沒排、公休、有人的班沒設時間（算不出來）都回空的
   List<String> _gapsOn(_Col c) {
-    final h = _hours;
-    if (!c.ok || h == null || !h.hasHours) return const [];
+    if (!c.ok) return const [];
     final cd = c.data!, day = c.day!, date = c.date!;
-    if (h.closed.contains(date.weekday)) return const [];
     final cm = DateTime(date.year, date.month);
     if (c.setup != null && dayNeed(cm, day, c.setup) == 0) return const [];
-    final shifts = <String>[];
-    for (final p in cd.people) {
-      final m = cd.mark(p.id, day);
-      if (!ShiftMonth.isOn(m)) continue;
-      final t = ShiftMonth.isRange(m)
-          ? m
-          : (m == 'V' || m == 'O')
-              ? markTimeOn(_markTimes, m!, date)
-              : _codeTimes[m];
-      if (t == null || t.isEmpty) return const []; // 有人的班沒設時間：算不出來，不標
-      shifts.add(t);
-    }
-    if (shifts.isEmpty) return const []; // 這天還沒排
-    return [for (final (o, c) in h.partsOn(date.weekday)) ...uncoveredTimes(o, c, shifts)];
+    return nobodyTimes(_hours, date, [
+      for (final p in cd.people)
+        if (cd.mark(p.id, day) case final m? when ShiftMonth.isOn(m))
+          ShiftMonth.isRange(m)
+              ? m
+              : (m == 'V' || m == 'O')
+                  ? markTimeOn(_markTimes, m, date)
+                  : _codeTimes[m],
+    ]);
   }
 
   /// 這一天人數夠、但有一段時間少人（實測 2026-12-30 A02）；營業時間內完全沒人的那一段已經另外寫了，不重複

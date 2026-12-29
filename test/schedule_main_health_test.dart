@@ -89,5 +89,18 @@ void main() {
       expect(check.partial, {4: ['12:00–16:00 少 1 人'], 5: ['12:00–16:00 少 1 人']});
       expect(check.clean, isTrue);
     });
+
+    test('整天只算人數的店：人數夠、但營業時間有一段沒人，草稿也說得出來（GPT 驗收 ZD30-02：公布後主班表才說 00:30 之後沒人）', () {
+      PlanCheck of(Map<int, String> marks, {Map<int, Map<String, int>> need = const {}, Map<String, String?> times = const {}}) => validateSchedule(
+          year: 2027, month: 1, people: const [PlanPerson(id: 'a', name: '甲', full: false, marks: ['18:00-00:30'])], entries: {'a': marks},
+          needByDay: {for (var d = 4; d <= 6; d++) d: 1}, minFullByDay: const {}, markNeedByDay: need, codeTimes: times,
+          nobody: (d, m) => uncoveredTimes('18:00', '01:00', [for (final x in m) times[x] ?? x]));
+      final c = of({4: '18:00-00:30', 5: '18:00-01:00'});
+      expect(c.partial, {4: ['00:30–01:00 沒人上班']}, reason: '6 號本來就少人，另外說「少 1 人」，不重複');
+      expect(c.issues.where((i) => i.code == 'partial').map((i) => (i.level, i.text)), [(3, '1/4 人數夠，但 00:30–01:00 沒人上班')]);
+      // 照班別設人數的店：同一段不說兩次
+      final n = of({4: '18:00-23:00'}, need: {4: const {'N': 1}}, times: const {'N': '18:00-01:00'});
+      expect(n.partial, {4: ['23:00–01:00 沒人上班']});
+    });
   });
 }
