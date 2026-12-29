@@ -131,6 +131,28 @@ void main() {
     expect(_cash(await _rev(r)), (100, 0, 200, 0));
   });
 
+  test('分開付收滿之後才改付款方式：先收的那一份照原本收的時間，不會當成點完之後才收的（Codex P2）', () async {
+    final r = await _open();
+    final a = await r.posCheckout(_st, clientKey: 'a', dine: 'out', lines: [await _d(r, '套餐')]);
+    await r.posCollect('k1', 'cash', PosBill([await _o(r, a.id)]).spread(45));
+    await _tally(r, 45);
+    await r.posCollect('k2', 'mobile', PosBill([await _o(r, a.id)]).rest);
+    expect(_cash(await _rev(r)), (45, 0, 0, 0));
+    Future<void> fix(String method, [List<PosPart> pays = const []]) async {
+      final o = await _o(r, a.id);
+      await r.posChangePay(a.id, method, pays: pays, expect: o.payMethod, expectPays: o.pays);
+    }
+
+    await fix('split', [(method: 'cash', amount: 45), (method: 'card', amount: 55)]);
+    expect(_cash(await _rev(r)), (45, 0, 0, 0), reason: '現金沒動');
+    await fix('card');
+    expect(_cash(await _rev(r)), (0, 0, 0, 45), reason: '這是更正，差額跟著變');
+    await fix('split', [(method: 'cash', amount: 45), (method: 'card', amount: 55)]);
+    expect(_cash(await _rev(r)), (45, 0, 0, 0), reason: '改了幾次還是認得那 45 是點之前收的');
+    await fix('cash');
+    expect(_cash(await _rev(r)), (45, 0, 55, 0), reason: '後來那 55 是點完之後收的');
+  });
+
   test('從收銀機拿現金付貨款：每天那一列、日結明細、總覽合計同一個短溢（第三份報告 數字 1：短收 78／溢收 3,439）', () async {
     final r = DemoRepository();
     await r.signIn('owner@demo.tw', 'demo');

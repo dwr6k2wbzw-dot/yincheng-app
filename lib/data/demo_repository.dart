@@ -13921,6 +13921,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final ready = now.makeStatus == 'done' || now.makeStatus == 'served';
     if (ready && !(old.makeStatus == 'done' || old.makeStatus == 'served')) _posReadyAt[now.id] = DateTime.now();
     if (!ready) _posReadyAt.remove(now.id);
+    if (now.isUnpaid) {
+      _posTakeTimes.remove(now.id);
+    } else if (old.takes.isNotEmpty && now.takes.isEmpty) {
+      _posTakeTimes[now.id] = old.takes;
+    }
     _posPublishCall(store);
     // 同資料庫觸發器（ops 0278）：收款、退款一變，那天的每日營收自動跟著改
     if (now.payStatus != old.payStatus || now.payMethod != old.payMethod || !identical(now.pays, old.pays) || now.refunded != old.refunded ||
@@ -13930,7 +13935,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         for (final d in [
           now.paidBizDate ?? now.bizDate,
           if (now.refunded != old.refunded) now.refundBizDate ?? bizToday(),
-          for (final t in [...old.takes, ...now.takes]) _posTakenOn(t),
+          for (final t in [...old.takes, ...now.takes, ...?_posTakeTimes[now.id]]) _posTakenOn(t),
         ]) DateTime(d.year, d.month, d.day)
       };
       for (final d in days) {
@@ -13939,11 +13944,37 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     }
   }
 
-  /// 那天抽屜的現金（同資料庫 app.pos_drawer_cash，ops 0387）：[open]＝分開付先收、還沒算進那天營收的（今天收滿、錢是前一天先收的是負的）；
-  /// [since]＝某個時間之後點單又收進來、退出去的
   /// 這一份是哪個營業日收的
   DateTime _posTakenOn(PosTake t) => t.at == null ? bizToday() : bizToday(toTaipei(t.at!));
 
+  /// 分開付的單收滿之後改過付款方式：原本一份一份幾點收的（同資料庫 pos_orders.take_times，ops 0387）
+  final Map<String, List<PosTake>> _posTakeTimes = {};
+
+  /// 一份一份收了多少、幾點收的。改過付款方式的，照現在的付款方式對回原本收的時間（同資料庫 app.pos_take_times_now：同一種的先對，剩下的照先後）
+  List<PosTake> _posTakesNow(PosOrder o) {
+    final was = _posTakeTimes[o.id];
+    if (o.takes.isNotEmpty || was == null) return o.takes;
+    final need = <String, int>{};
+    for (final p in o.pays.isEmpty ? [(method: o.payMethod ?? 'other', amount: o.total)] : o.pays) {
+      need[p.method] = (need[p.method] ?? 0) + p.amount;
+    }
+    final left = [for (final t in was) t.amount], out = <PosTake>[];
+    for (final same in const [true, false]) {
+      for (final (i, t) in was.indexed) {
+        for (final m in same ? [t.method] : (need.keys.toList()..sort())) {
+          final a = math.min(left[i], need[m] ?? 0);
+          if (a <= 0) continue;
+          out.add(PosTake(key: t.key, method: m, amount: a, at: t.at));
+          left[i] -= a;
+          need[m] = need[m]! - a;
+        }
+      }
+    }
+    return out;
+  }
+
+  /// 那天抽屜的現金（同資料庫 app.pos_drawer_cash，ops 0387）：[open]＝分開付先收、還沒算進那天營收的（今天收滿、錢是前一天先收的是負的）；
+  /// [since]＝某個時間之後點單又收進來、退出去的
   ({double open, double since}) _posDrawerCash(String storeId, DateTime day, DateTime? since) {
     final d = _day(day);
     var open = 0, moved = 0;
@@ -13951,14 +13982,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) {
       if (o.status == 'cancelled' && o.isUnpaid) continue;
       final paidOn = o.payStatus == 'unpaid' ? null : _day(o.paidBizDate ?? o.bizDate);
-      for (final t in o.takes) {
+      final takes = _posTakesNow(o);
+      for (final t in takes) {
         if (t.method != 'cash') continue;
         final here = _day(_posTakenOn(t)) == d;
         if (here && paidOn != d) open += t.amount;
         if (!here && paidOn == d) open -= t.amount;
         if (here && late(t.at)) moved += t.amount;
       }
-      if (o.takes.isEmpty && paidOn == d && late(o.paidAt)) moved += posCashDue(o.payMethod ?? 'other', o.total, o.pays);
+      if (takes.isEmpty && paidOn == d && late(o.paidAt)) moved += posCashDue(o.payMethod ?? 'other', o.total, o.pays);
     }
     for (final r in _posRefunds) {
       if (r.store == storeId && _day(r.day) == d && late(r.at)) moved -= posPartsSum(r.pays.where((p) => p.method == 'cash').toList());
