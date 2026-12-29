@@ -39,18 +39,21 @@ class _LineNotifyEventsScreenState extends State<LineNotifyEventsScreen> {
     }
   }
 
+  int _loads = 0;
+
   Future<void> _load() async {
+    final load = ++_loads; // 只認最後一次讀的：先送的晚回來，不能蓋掉已經在改的（GPT 複查 SP30）
     setState(() => _loadError = null);
     try {
       final v = await _repo.lineNotifyEvents(_store);
-      if (mounted) {
+      if (mounted && load == _loads) {
         setState(() {
           _saved = {...v};
           _on = {...v};
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _loadError = friendlyError(e));
+      if (mounted && load == _loads) setState(() => _loadError = friendlyError(e));
     }
   }
 

@@ -4,6 +4,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,9 +30,16 @@ class _NewStore extends DemoRepository {
 class _Repo extends DemoRepository {
   BookingProfile? saved;
   bool offline = false;
+  List<Completer<void>>? asked; // 有給就先扣著，每一次什麼時候回來由測試決定
   @override
-  Future<BookingProfile?> bookingProfile(String storeId) async =>
-      offline ? throw Exception('ClientException: Load failed, uri=https://x') : super.bookingProfile(storeId);
+  Future<BookingProfile?> bookingProfile(String storeId) async {
+    if (asked case final list?) {
+      list.add(Completer<void>());
+      await list.last.future;
+    }
+    return offline ? throw Exception('ClientException: Load failed, uri=https://x') : super.bookingProfile(storeId);
+  }
+
   @override
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
     saved = p;
@@ -88,6 +97,27 @@ void main() {
     expect(find.text(noNetworkText), findsNothing);
     await _save(tester);
     expect(repo.saved!.infoRows, hasLength(rows), reason: '資訊卡的列不能多一份');
+  });
+
+  testWidgets('同時讀了兩次：後送的先讀到，先送的晚回來卻失敗，留在表單、不會卡回連不上（GPT 複查 SP30-15）', (tester) async {
+    addTearDown(NetBack.reset);
+    NetBack.reset(probe: () async => false); // 自動重讀先不管，只看這兩次
+    final repo = await _open(tester, offline: true);
+    final asked = repo.asked = [];
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('重試'));
+      await tester.pump();
+    }
+    expect(asked, hasLength(2));
+    repo.offline = false;
+    asked[1].complete();
+    await tester.pumpAndSettle();
+    expect(find.text(noNetworkText), findsNothing);
+    asked[0].completeError(Exception('ClientException: Load failed, uri=https://x'));
+    await tester.pumpAndSettle();
+    expect(find.text(noNetworkText), findsNothing, reason: '已經讀到了，晚回來的失敗不算');
+    await _save(tester);
+    expect(repo.saved, isNotNull, reason: '表單照樣能存');
   });
 
   testWidgets('開店設定略過訂位網址，即使已有圖片也只提示先設定，能直接回上一步', (tester) async {

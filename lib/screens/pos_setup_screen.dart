@@ -57,11 +57,14 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
   }
 
   /// 菜單和上次走到哪一步：接著做
+  int _loads = 0;
+
   Future<void> _loadMenu() async {
+    final load = ++_loads; // 只認最後一次讀的：先送的晚回來，不能蓋掉已經在改的（GPT 複查 SP30）
     setState(() => _err = null);
     try {
       final m = await _repo.posMenu(_store);
-      if (mounted) {
+      if (mounted && load == _loads) {
         setState(() {
           _menu = m;
           _habits = m.settings;
@@ -69,7 +72,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _err = e);
+      if (mounted && load == _loads) setState(() => _err = e);
     }
   }
 
@@ -661,13 +664,16 @@ class _PosCounterSettingsScreenState extends State<PosCounterSettingsScreen> {
     if (_v == null && _err == null) _load();
   }
 
+  int _loads = 0;
+
   Future<void> _load() async {
+    final load = ++_loads; // 只認最後一次讀的：先送的晚回來，不能蓋掉已經在改的（GPT 複查 SP30）
     try {
       final m =
           await AppScope.of(context).repo.posMenu(widget.membership.storeId);
-      if (mounted) setState(() => _v = _saved = m.settings);
+      if (mounted && load == _loads) setState(() => _v = _saved = m.settings);
     } catch (e) {
-      if (mounted) setState(() => _err = e);
+      if (mounted && load == _loads) setState(() => _err = e);
     }
   }
 

@@ -2,6 +2,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -260,15 +262,55 @@ void main() {
     expect(find.text(noNetworkText), findsNothing, reason: '切回來馬上重讀');
     expect(repo.marked, 1);
   });
+
+  testWidgets('交接還在讀、資料回來前就切到班表：沒看到的不算讀過，切回來才算（GPT 複查 SP30）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = _Offline()..offline = false;
+    final m = (await tester.runAsync(() async {
+      await repo.signIn('owner@demo', 'x');
+      return repo.myMemberships();
+    }))!
+        .firstWhere((m) => m.role == Role.owner);
+    final state = AppState(repo);
+    Future<void> tab(int i) => tester.pumpWidget(AppScope(
+        state: state,
+        child: MaterialApp(
+            theme: buildTheme(StorePalette.gold),
+            home: Scaffold(
+                body: LazyIndexedStack(
+                    index: i,
+                    ids: const ['交接', '班表'],
+                    scope: m.storeId,
+                    children: [HandoverScreen(membership: m, embedded: true), const Text('班表頁')])))));
+
+    repo.slow = Completer<void>();
+    await tab(0);
+    await tester.pump();
+    await tab(1);
+    repo.slow!.complete();
+    await tester.pumpAndSettle();
+    expect(repo.marked, 0, reason: '資料回來的時候人在看班表');
+    await tab(0);
+    await tester.pumpAndSettle();
+    expect(repo.marked, 1, reason: '切回來看到了');
+    await tab(1);
+    await tab(0);
+    await tester.pumpAndSettle();
+    expect(repo.marked, 1, reason: '同一則只標一次');
+  });
 }
 
 class _Offline extends DemoRepository {
   bool offline = true;
+  Completer<void>? slow;
   int marked = 0;
 
   @override
-  Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false}) async =>
-      offline ? throw Exception('ClientException: Load failed, uri=https://x') : super.handoverBoard(storeId, withSchedule: withSchedule);
+  Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false}) async {
+    await slow?.future;
+    if (offline) throw Exception('ClientException: Load failed, uri=https://x');
+    return super.handoverBoard(storeId, withSchedule: withSchedule);
+  }
 
   @override
   Future<void> markHandoverRead(String storeId, List<String> noteIds) {

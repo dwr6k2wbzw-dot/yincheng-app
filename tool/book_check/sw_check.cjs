@@ -645,6 +645,11 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
     assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R1['flutter_bootstrap.js'], '主程式 404');
     assert.strictEqual(await s.get('main.dart.js?v=aaaaaaaa'), 'main-1');
     n.site = R2;
+    for (const slow of ['main.dart.js', 'flutter_bootstrap.js']) { // 訊號很差、一直沒回來：不能一直等（GPT 複查 SP30-16）
+      n.hold = (f) => (f === slow ? new Promise(() => {}) : null);
+      assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R1['flutter_bootstrap.js'], slow + ' 一直沒回來');
+    }
+    n.hold = null;
     assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R2['flutter_bootstrap.js'], '網站好了就是新的');
   }
   console.log('sw_check OK');

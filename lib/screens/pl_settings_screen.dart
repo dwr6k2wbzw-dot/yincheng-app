@@ -90,7 +90,10 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
     super.dispose();
   }
 
+  int _loads = 0;
+
   Future<void> _load() async {
+    final load = ++_loads; // 只認最後一次讀的：先送的晚回來，不能蓋掉已經在改的（GPT 複查 SP30）
     try {
       final r = await Future.wait<Object?>([
         _repo.plAccounts(_store),
@@ -111,7 +114,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           tErr = friendlyError(e);
         }
       }
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() {
         _accounts = accounts;
         _rate = r[1] as double;
@@ -126,7 +129,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         _loadError = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() => _loadError = friendlyError(e));
     }
   }

@@ -150,12 +150,11 @@ async function boot(event, v) {
     }));
     return old.res;
   }
-  const res = await online(event.request).catch((e) => { if (!old) throw e; });
-  // 換到一半網站出錯、斷線，或只少了主程式：先用原本那一版打開
-  return !old || (res && res.ok && await onSite('main.dart.js', v)) ? res : old.res;
+  if (!old) return online(event.request);
+  // 換到一半網站出錯、斷線、只少了主程式，或 4 秒還沒回來（訊號很差）：先用原本那一版打開
+  const fresh = online(event.request).then(async (res) => (res.ok && (await fetch(fileUrl('main.dart.js', v), { method: 'HEAD' })).ok ? res : null));
+  return await Promise.race([fresh.catch(() => null), wait(4000)]) || old.res;
 }
-
-const onSite = (path, v) => fetch(fileUrl(path, v), { method: 'HEAD' }).then((res) => res.ok, () => false);
 
 async function reloading(clientId) {
   const client = clientId && await self.clients.get(clientId);
