@@ -128,7 +128,7 @@ void main() {
     });
 
     test('「早班不排在班表上」關掉：中午先來的那天變成早到；打開又分開算', () async {
-      Future<AttendanceTodo> day() async => (await repo.attendanceTodo('yc', from, to)).firstWhere((t) => t.personId == 'p0' && t.mark != null);
+      Future<AttendanceTodo> day() async => (await repo.attendanceTodo('yc', from, to)).firstWhere((t) => t.personId == 'p0' && t.pieces.length == 2); // 昨天那筆只有一段
       final on = await day();
       expect(([for (final i in on.issues) i.kind], [for (final p in on.pieces) p.early]).toString(), '([late_in], [true, false])');
       await repo.saveAttendanceSettings('yc', {'early_before': null});
@@ -149,7 +149,7 @@ void main() {
     });
 
     test('送補登的是誰就寫誰；半夜的算前一個營業日', () async {
-      final d = from.add(const Duration(days: 20));
+      final d = DateTime(from.year, from.month, from.day + 20);
       await repo.requestAmendment('yc', 'f2', 'out', taipeiInstant(d, 0, 30), '忘了');
       final t = (await repo.attendanceTodo('yc', from, to)).firstWhere((t) => t.has('amendment'));
       expect((t.personId, t.businessDate), ('f2', d));
@@ -169,6 +169,61 @@ void main() {
       expect([for (final i in (await day())!.issues) i.key], ['early_out:50']);
       await fill('out', t.planEnd!);
       expect(await day(), isNull);
+    });
+
+    test('唯一一筆按「多按的，不算」：出勤不再叫人補下班；那天有排班，變成有排班沒打卡', () async {
+      final t = (await repo.attendanceTodo('yc', from, to)).firstWhere((t) => t.issues.any((i) => i.punchId == 'demo0'));
+      await repo.reviewPunch('demo0', false, '多按的');
+      expect((await repo.attendanceSessions('yc', from, to)).where((s) => s.personId == t.personId && s.businessDate == t.businessDate), isEmpty);
+      expect([for (final x in await repo.attendanceTodo('yc', from, to)) if (x.id == t.id) ...x.issues.map((i) => i.kind)], ['no_punch']);
+    });
+
+    test('同一個人補了兩天：兩天都在（只補上班的那天列漏打下班，跟班表差多少照樣比）', () async {
+      final list = await repo.attendanceTodo('yc', from, to);
+      final busy = {for (final t in list) if (t.personId == 'f2') t.businessDate.day};
+      final sm = await repo.shiftMonth('yc', DateTime(to.year, to.month));
+      final days = <DateTime>[
+        for (var k = 2; k < 28; k++)
+          if (DateTime(to.year, to.month, to.day - k) case final d
+              when d.month == to.month && sm.mark('f2', d.day) == 'V' && !busy.contains(d.day))
+            d
+      ];
+      if (days.length < 2) return; // 月初：這個月還沒有兩天可以補
+      final [a, b, ...] = days;
+      Future<void> fill(DateTime d, String type, int h, int m) async =>
+          repo.decideAmendment(await repo.requestAmendment('yc', 'f2', type, taipeiInstant(d, h, m), '忘了'), true);
+      await fill(a, 'in', 18, 0);
+      await fill(a, 'out', 1, 30);
+      await fill(b, 'in', 21, 0);
+      final s = (await repo.attendanceSessions('yc', from, to)).where((s) => s.personId == 'f2').map((s) => s.businessDate);
+      expect(s, containsAll([a, b]));
+      expect((await repo.attendanceExport('yc', from, to)).where((r) => r.personName == '張哲瑋').length, 3);
+      final after = (await repo.attendanceTodo('yc', from, to)).where((t) => t.personId == 'f2');
+      expect(after.firstWhere((t) => t.businessDate == b).issues.map((i) => i.kind), containsAll(['missing_out', 'late_in']));
+    });
+
+    test('我的出勤只有自己的：老闆替別人補的不會跑到正職那裡', () async {
+      await repo.amendFor('yc', 'f0', 'out', taipeiInstant(DateTime(to.year, to.month, to.day - 1), 0, 30), '忘了');
+      await repo.signOut();
+      await repo.signIn('staff@demo.tw', 'x');
+      expect(await repo.myAttendance('yc', from, to), isEmpty);
+    });
+
+    test('原始紀錄跟著：替誰補的都看得到；改成下班的寫下班', () async {
+      final t = (await repo.attendanceTodo('yc', from, to)).firstWhere((t) => t.personId == 'f2');
+      for (final (type, at) in [('in', t.planStart!), ('out', t.planEnd!)]) {
+        await repo.decideAmendment(
+            await repo.requestAmendment('yc', 'f2', type, taipeiInstant(t.businessDate, at.hour, at.minute), '忘了'), true);
+      }
+      final d = DateTime(to.year, to.month, to.day - 1);
+      await repo.correctPunchType('demo2', 'out', '其實是下班');
+      await repo.decideAmendment(await repo.requestAmendment('yc', 'p0', 'in', taipeiInstant(d, 12, 0), '忘了'), true);
+      final raw = await repo.attendanceExport('yc', from, to);
+      List<String> of(String name) =>
+          [for (final r in raw) if (r.personName == name) '${r.punchType} ${r.punchedAt.hour}:${r.punchedAt.minute} ${r.businessDate.day}'];
+      expect(of(t.personName), ['in ${t.planStart!.hour}:0 ${t.businessDate.day}', 'out ${t.planEnd!.hour}:30 ${t.businessDate.day}']);
+      expect(of('余曉雯').where((x) => x.endsWith(' ${d.day}')), ['in 12:0 ${d.day}', 'out 19:2 ${d.day}']);
+      expect(missingInPunchIds(raw), isNot(contains('demo2')));
     });
 
     test('店長不能確認自己的，別筆照過', () async {

@@ -352,6 +352,16 @@ void main() {
     expect(find.text('確認正常（1 筆）'), findsOneWidget);
   });
 
+  testWidgets('店長只剩自己那一筆：沒有東西可以勾，不放「全選」和「確認正常」', (tester) async {
+    final repo = _Repo()..list = [_t('p1', '阿凱', 1, [_i('late_in', m: 45)], mine: true)];
+    await _open(tester, repo, email: 'manager@x', role: Role.manager);
+    expect(find.textContaining('全選'), findsNothing);
+    expect(find.byKey(const Key('todo-confirm')), findsNothing);
+    expect(find.text('${_day(1).month} 月'), findsOneWidget, reason: '哪個月、幾筆照樣寫');
+    expect(find.text('1 筆'), findsOneWidget);
+    expect(find.text('自己的，請老闆或另一位店長確認'), findsOneWidget);
+  });
+
   testWidgets('筆數多才放分類；換分類就把勾的清掉，全選只選看得到的', (tester) async {
     final repo = _Repo()
       ..list = [

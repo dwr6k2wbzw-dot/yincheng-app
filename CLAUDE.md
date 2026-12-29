@@ -275,6 +275,7 @@
   - 晚回來的讀取不能蓋掉新的（`_reads`）；單獨處理的按鈕走 `_run(哪一件, …)`，同一件連按兩下只送一次。
   - 讀的時候走 `loadAttendanceTodo`（`lib/data/attendance_todo.dart`）：資料庫還沒有 0386 就把舊的兩份清單合起來（`mergeTodos`，示範版也用它），不知道班表的那一筆 `planKnown` 是 false。
   - 早班不排在班表上：打卡設定 → 規則（`AttendanceSettings.earlyBefore`，空白＝關），資料庫只替小城外打開。「跟班表比對」的匯出（出勤 → 匯出）、小燈的出勤也照同一套算。
+  - 示範版：只打一邊的那兩筆和補登，實際幾點上下班只看 `DemoRepository._actual`，出勤、漏打、跟班表比都從它來（GPT 驗收 2026-12-29 找到四個地方各寫各的、對不起來）；要加示範的打卡從那裡加。範例落在哪一天跟著班表找，改了用 `tool/date_check` 的做法多撥幾天看。
   - 測試 `test/attendance_todo_test.dart`、`test/attendance_todo_screen_test.dart`（瀏覽器，兩種建置都跑）。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 

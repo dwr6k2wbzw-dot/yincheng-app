@@ -313,7 +313,7 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
               ]),
             ),
           ),
-          if (d != null && d.list.isNotEmpty) _bar(),
+          if (d != null && d.list.any((t) => !t.mine)) _bar(), // 只剩自己的：沒有可以勾的
         ]);
       },
     );
@@ -361,7 +361,7 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
     );
   }
 
-  /// 每個月一列「全選」（算薪水是一個月一個月看）；自己的不會勾到
+  /// 每個月一列「全選」（算薪水是一個月一個月看）；自己的不會勾到，只剩自己的就只寫幾月、幾筆
   Widget _monthHead(DateTime day, List<AttendanceTodo> shown) {
     final can = [for (final t in shown) if (t.businessDate.year == day.year && t.businessDate.month == day.month && !t.mine) t];
     final on = can.where((t) => _picked.containsKey(t.id)).length;
@@ -378,8 +378,11 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
         borderRadius: BorderRadius.circular(AppRadius.sm),
         onTap: can.isEmpty ? null : toggle,
         child: Row(children: [
-          Checkbox(value: all ? true : on > 0 ? null : false, tristate: true, onChanged: can.isEmpty ? null : (_) => toggle()),
-          Text('全選 ${day.month} 月', style: const TextStyle(fontWeight: AppFont.label)),
+          if (can.isEmpty)
+            const SizedBox(width: 14, height: 44)
+          else
+            Checkbox(value: all ? true : on > 0 ? null : false, tristate: true, onChanged: (_) => toggle()),
+          Text('${can.isEmpty ? '' : '全選 '}${day.month} 月', style: const TextStyle(fontWeight: AppFont.label)),
           const SizedBox(width: 8),
           Text('${shown.where((t) => t.businessDate.year == day.year && t.businessDate.month == day.month).length} 筆',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),

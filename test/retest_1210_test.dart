@@ -62,7 +62,7 @@ void main() {
     final s = (await repo.attendanceSessions(sid, from, to))
         .firstWhere((x) => x.personId == 'f0');
     expect(s.outAt, isNotNull);
-    expect(s.countedMinutes, 6 * 60 + 30);
+    expect(s.countedMinutes, 24 * 60 + 30 - s.inAt!.hour * 60); // 週五、六那一班 19:00 開始
   });
 
   test('示範：阿明漏打下班那天不是打卡比對有上下班的那天', () async {
