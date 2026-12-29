@@ -695,9 +695,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     final large = booked.where((r) => r.party >= lim.largeSize).length;
     String cap(int used, int? max) => max == null ? '$used' : '$used/$max';
     final total = '${active.length} 組・$guests 位';
-    final quota = lim.closed
-        ? null
-        : '訂位 ${cap(booked.length, lim.maxGroups)} 組／${cap(bookedGuests, lim.maxGuests)} 位${walkIns > 0 ? '・現場 $walkIns 組' : ''}';
+    final booking = lim.closed ? null : '訂位 ${cap(booked.length, lim.maxGroups)} 組／${cap(bookedGuests, lim.maxGuests)} 位';
+    final quota = booking == null || walkIns == 0 ? booking : '$booking・現場 $walkIns 組';
     final isToday = _day == _today();
     final webOff = isToday && settings.webOffOnDay(_day);
     // 今天先不收（老闆；店長要資料庫更新到 0365 才能按）：線上訂位開著、今天沒有公休才有
@@ -752,13 +751,14 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     return LayoutBuilder(builder: (context, box) {
       // 平板橫放、電腦：日期、合計、三種看法、工具收成一行（B-13：原本佔掉一半，時間軸只看得到 3 張桌）
       final wide = box.maxWidth >= 700;
+      final narrow = box.maxWidth < 800; // iPad mini 直放：日期收窄一點，幾組幾位才不會被截掉（GPT 驗收 SP29）
       return RefreshIndicator(
       onRefresh: () async => _reload(),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
         if (wide)
           Row(key: const Key('res-wide-head'), children: [
             _dayArrow(-1),
-            SizedBox(width: 212, child: _dateBox(tight: true)),
+            SizedBox(width: narrow ? 180 : 212, child: _dateBox(tight: true)),
             _dayArrow(1),
             const SizedBox(width: 8),
             Expanded(
@@ -771,9 +771,16 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                   child: Row(children: [
                     Flexible(
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(total, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700, fontFeatures: tabular)),
-                        if (quota != null)
+                        // 放不下就縮小一點，不能截掉：這是整頁最要看的數字
+                        FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(total,
+                                style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700, fontFeatures: tabular))),
+                        if (booking != null && narrow)
+                          FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(booking, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontFeatures: tabular)))
+                        else if (quota != null)
                           Text(quota, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontFeatures: tabular)),
                       ]),

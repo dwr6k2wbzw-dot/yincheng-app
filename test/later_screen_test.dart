@@ -12,10 +12,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/later.dart';
 import 'package:yincheng_ops/services/net_back.dart';
 
+import 'pick_error_browser.dart' as pick_error;
 import 'retry_online_browser.dart' as retry_online;
 
 void main() {
   retry_online.main();
+  pick_error.main();
 
   Future<void> open(WidgetTester t, LaterPart part) => t.pumpWidget(MaterialApp(home: LaterPage(part, () => const Text('那一頁'))));
 

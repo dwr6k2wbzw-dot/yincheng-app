@@ -1913,7 +1913,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       photo = await (widget.selectPhoto?.call(fromLibrary) ??
           pickSlipImage(fromLibrary: fromLibrary));
     } catch (e) {
-      if (mounted) showMessage(context, '照片讀取失敗：$e', error: true);
+      if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
     }
     if (photo == null || !mounted || _saving || _saved || !_sameSession) return;

@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -306,6 +307,28 @@ void main() {
     await tester.tap(find.byKey(const Key('res-print')));
     await _settle(tester);
     expect(find.text('這天沒有訂位可以印'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('iPad mini 直放：最上面「幾組・幾位」整串看得到，不會變成「15 組・…」（GPT 驗收 SP29）', (tester) async {
+    final repo = _Repo(), d = _day(20);
+    await tester.runAsync(() async {
+      for (var i = 0; i < 15; i++) {
+        await repo.addReservation('yc', date: d, time: i.isEven ? '19:00' : '20:00', party: 8, name: '客人$i', phone: '09112233${10 + i}');
+      }
+    });
+    await _pump(tester, repo, ReservationsScreen(membership: _m(Role.owner), initialDay: d, embedded: true, labeled: true));
+    for (final w in [744.0, 768.0, 800.0]) {
+      tester.view.physicalSize = Size(w, 1133);
+      await _settle(tester);
+      for (final t in ['15 組・120 位', if (w < 800) '訂位 15 組／120 位']) {
+        final text = find.descendant(of: find.byKey(const Key('res-wide-head')), matching: find.text(t));
+        expect(tester.renderObject<RenderParagraph>(find.descendant(of: text, matching: find.byType(RichText))).didExceedMaxLines, isFalse,
+            reason: '$w $t');
+        final arrow = find.descendant(of: find.byKey(const Key('res-summary')), matching: find.byIcon(Icons.keyboard_arrow_down));
+        expect(tester.getRect(text).right, lessThanOrEqualTo(tester.getRect(arrow).left + 0.5), reason: '$w $t');
+      }
+    }
     await tester.pumpWidget(const SizedBox());
   });
 }

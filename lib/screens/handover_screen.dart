@@ -331,7 +331,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                           final p = await pickSlipImage();
                           if (p != null) set(() => photo = p);
                         } catch (e) {
-                          if (c.mounted) showMessage(c, '照片讀取失敗：$e', error: true);
+                          if (c.mounted) showMessage(c, friendlyError(e), error: true);
                         }
                       },
                       icon: const Icon(Icons.photo_camera_outlined),

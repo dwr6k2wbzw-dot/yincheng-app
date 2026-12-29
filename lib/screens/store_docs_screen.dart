@@ -598,9 +598,7 @@ class _DocUploadSheetState extends State<DocUploadSheet> {
         _fileName = '照片 ${DateFormat('M-d HHmm').format(DateTime.now())}.jpg';
       });
     } catch (e) {
-      if (mounted)
-        setState(() => _error =
-            e.toString().replaceFirst(RegExp(r'^(Exception|Error): '), ''));
+      if (mounted) setState(() => _error = friendlyError(e));
     }
   }
 
@@ -619,9 +617,7 @@ class _DocUploadSheetState extends State<DocUploadSheet> {
         _fileName = f.name;
       });
     } catch (e) {
-      if (mounted)
-        setState(() => _error =
-            e.toString().replaceFirst(RegExp(r'^(Exception|Error): '), ''));
+      if (mounted) setState(() => _error = friendlyError(e));
     }
   }
 

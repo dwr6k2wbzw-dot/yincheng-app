@@ -1243,7 +1243,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
     try {
       photo = await pickSlipImage(fromLibrary: true); // 從相簿選已拍好的班表照片
     } catch (e) {
-      if (mounted) showMessage(context, '照片讀取失敗：$e', error: true);
+      if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
     }
     if (photo == null) return;
