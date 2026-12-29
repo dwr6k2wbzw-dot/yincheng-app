@@ -5260,8 +5260,12 @@ class SupabaseRepository implements Repository {
       _rpcRows(await _db.rpc('attendance_confirmed', params: _range(storeId, from, to))).map(AttendanceConfirmed.fromRow).toList();
 
   @override
-  Future<void> unconfirmTodo(String storeId, String personId, DateTime day) => _db.rpc('attendance_todo_unconfirm',
-      params: {'p_store': storeId, 'p_person': personId, 'p_date': _day.format(day)});
+  Future<void> unconfirmTodo(String storeId, AttendanceConfirmed seen) => _stale(() => _db.rpc('attendance_todo_unconfirm', params: {
+        'p_store': storeId,
+        'p_person': seen.personId,
+        'p_date': _day.format(seen.businessDate),
+        'p_seen': seen.version,
+      }));
 
   @override
   Future<List<AttendanceSession>> attendanceSessions(String storeId, DateTime from, DateTime to) async =>

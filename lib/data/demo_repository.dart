@@ -9396,11 +9396,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<void> unconfirmTodo(String storeId, String personId, DateTime day) async {
+  Future<void> unconfirmTodo(String storeId, AttendanceConfirmed seen) async {
     _roGuard();
     _deny('attendance', storeId);
-    if (_mineToSkip(personId)) throw Exception('message: 自己的要請老闆或另一位店長改,');
-    _todoDone[storeId]?.remove('$personId|${day.year}-${day.month}-${day.day}');
+    if (_mineToSkip(seen.personId)) throw Exception('message: 自己的要請老闆或另一位店長改,');
+    final d = seen.businessDate, key = '${seen.personId}|${d.year}-${d.month}-${d.day}';
+    final now = _todoDone[storeId]?[key];
+    if (now != null && now.confirmedAt != seen.confirmedAt) throw const StaleWrite('這一筆剛剛有人重新確認過，這次沒有改回');
+    _todoDone[storeId]?.remove(key);
   }
 
   /// 營業日在 [from]～[to] 之間（只看日期，同正式的 business_date between）

@@ -208,7 +208,9 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
       widget.changed.value++;
     } catch (e) {
       _acting.remove(key);
-      if (mounted) showMessage(context, friendlyError(e), error: true, above: _barKey);
+      if (!mounted) return;
+      showMessage(context, e is StaleWrite ? e.message : friendlyError(e), error: true, above: _barKey);
+      if (e is StaleWrite) widget.changed.value++; // 剛剛被別人改過：換成最新的
     }
   }
 
@@ -480,11 +482,13 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
   /// 要動手的那幾種：哪一筆打卡、可以怎麼處理。跟班表的差異沒有東西要按
   Widget _fix(AttendanceTodo t, TodoIssue i) {
     final punch = i.punchId;
-    Widget b(String key, String label, VoidCallback f) => TextButton(
-        key: Key(key),
-        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(44, 44)),
-        onPressed: _busy ? null : f,
-        child: Text(label));
+    Widget b(String key, String label, VoidCallback f) => ReadOnlyGate(
+        label: label,
+        child: TextButton(
+            key: Key(key),
+            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(44, 44)),
+            onPressed: _busy ? null : f,
+            child: Text(label)));
     final canAmend = widget.data.hasActivePerson(t.personId);
     final (String? say, List<Widget> buttons) = switch (i.kind) {
       'pending' || 'duplicate' when punch != null => (
@@ -580,7 +584,7 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
                     label: '改回',
                     child: TextButton(
                         key: Key('todo-undo-${_cardKey(c.personId, c.businessDate)}'),
-                        onPressed: () => _run('undo:${_cardKey(c.personId, c.businessDate)}', () => _repo.unconfirmTodo(_store, c.personId, c.businessDate), '已改回，重新列在上面'),
+                        onPressed: () => _run('undo:${_cardKey(c.personId, c.businessDate)}', () => _repo.unconfirmTodo(_store, c), '已改回，重新列在上面'),
                         child: const Text('改回')),
                   ),
                 ]),

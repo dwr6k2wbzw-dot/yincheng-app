@@ -15,6 +15,7 @@ import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
+import 'package:yincheng_ops/data/subscription.dart';
 import 'package:yincheng_ops/screens/attendance_manage_screen.dart';
 import 'package:yincheng_ops/screens/attendance_settings_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -96,8 +97,10 @@ class _Repo extends DemoRepository {
   @override
   Future<List<AttendanceConfirmed>> attendanceConfirmed(String storeId, DateTime from, DateTime to) async => List.of(confirmed);
   @override
-  Future<void> unconfirmTodo(String storeId, String personId, DateTime day) async =>
-      confirmed.removeWhere((c) => c.personId == personId && c.businessDate == day);
+  Future<void> unconfirmTodo(String storeId, AttendanceConfirmed seen) async {
+    if (!confirmed.contains(seen)) throw const StaleWrite('這一筆剛剛有人重新確認過，這次沒有改回');
+    confirmed.remove(seen);
+  }
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -107,15 +110,17 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _open(WidgetTester tester, DemoRepository repo, {String email = 'owner@x', Role role = Role.owner, Size size = const Size(390, 1500), int tab = 0}) async {
+Future<void> _open(WidgetTester tester, DemoRepository repo, {String email = 'owner@x', Role role = Role.owner, Size size = const Size(390, 1500), int tab = 0, bool readOnly = false}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   await tester.runAsync(() => repo.signIn(email, 'x'));
   final sm = (await tester.runAsync(() => repo.shiftMonth('yc', bizMonth())))!;
+  final state = AppState(repo);
+  if (readOnly) state.sub = const SubscriptionStatus(managed: true, access: 'readonly');
   await tester.pumpWidget(AppScope(
-      state: AppState(repo),
+      state: state,
       child: MaterialApp(
           theme: buildTheme(StorePalette.gold),
           home: AttendanceManageScreen(
@@ -209,6 +214,26 @@ void main() {
     await _settle(tester);
     expect(find.text('已確認（1）'), findsOneWidget);
     expect(_pick('f1', 2), findsOneWidget, reason: '改回就又列出來');
+  });
+
+  testWidgets('改回的時候別人剛重新確認過：說沒有改回，換成最新的', (tester) async {
+    AttendanceConfirmed done(String by) => AttendanceConfirmed(
+        businessDate: _day(2), personId: 'f1', personName: '小安', keys: const ['late_in:45'], confirmedBy: by, confirmedAt: DateTime.now());
+    final repo = _Repo()
+      ..list = [_t('f1', '小安', 2, [_i('late_in', m: 45)])]
+      ..confirmed.add(done('店長甲'));
+    await _open(tester, repo);
+    await tester.tap(find.text('已確認（1）'));
+    await _settle(tester);
+    expect(find.textContaining('店長甲'), findsOneWidget);
+    repo.confirmed
+      ..clear()
+      ..add(done('店長乙')); // 別台：改回、又重新確認
+    await tester.tap(find.byKey(Key('todo-undo-${_id('f1', 2)}')));
+    await _settle(tester);
+    expect(find.text('這一筆剛剛有人重新確認過，這次沒有改回'), findsOneWidget);
+    expect(find.textContaining('店長乙'), findsOneWidget, reason: '換成最新的');
+    expect(repo.confirmed, hasLength(1), reason: '新的那次還在');
   });
 
   testWidgets('全選這個月；有補登、重複按、沒打卡、漏打的先說會怎樣，取消就什麼都不動', (tester) async {
@@ -425,6 +450,23 @@ void main() {
     expect(find.textContaining('沒有打卡', findRichText: true), findsNothing);
     expect(find.text('18:00 上班之後沒有打下班'), findsOneWidget);
     expect(find.text('補下班時間'), findsOneWidget);
+  });
+
+  testWidgets('只能看的店（試用結束）：按鈕看得到，點了說原因，什麼都沒送', (tester) async {
+    final d = _day(1);
+    final repo = _Repo()
+      ..list = [
+        _t('f1', '小安', 1, [_i('pending', punch: 'u1', type: 'in', at: _tp(d, 18, 5), detail: 'QR 碼過期')]),
+        _t('f2', '阿哲', 1, [_i('missing_out', punch: 'u2', type: 'in', at: _tp(d, 18, 0))]),
+      ];
+    await _open(tester, repo, readOnly: true);
+    for (final label in ['算數', '補下班時間']) {
+      await tester.tap(find.text(label), warnIfMissed: false);
+      await _settle(tester);
+      expect(find.byType(SnackBar), findsOneWidget, reason: '$label：說只能看');
+      expect(find.text('補登・阿哲'), findsNothing);
+    }
+    expect(repo.reviews, 0);
   });
 
   testWidgets('匯出：打卡紀錄、跟班表比對都在「出勤」的匯出裡', (tester) async {

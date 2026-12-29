@@ -1046,8 +1046,9 @@ class AttendanceConfirmed {
   final List<String> keys;
   final String? confirmedBy;
   final DateTime confirmedAt;
+  final String version; // 確認時間的原字串：改回的時候帶回去，後來有人重新確認過就擋
   const AttendanceConfirmed(
-      {required this.businessDate, required this.personId, required this.personName, required this.keys, this.confirmedBy, required this.confirmedAt});
+      {required this.businessDate, required this.personId, required this.personName, required this.keys, this.confirmedBy, required this.confirmedAt, this.version = ''});
   factory AttendanceConfirmed.fromRow(Map<String, dynamic> r) => AttendanceConfirmed(
         businessDate: _date(r['business_date']),
         personId: r['person_id'] as String,
@@ -1055,6 +1056,7 @@ class AttendanceConfirmed {
         keys: _strs(r['keys']),
         confirmedBy: r['confirmed_name'] as String?,
         confirmedAt: _ts(r['confirmed_at']),
+        version: r['confirmed_at'] as String,
       );
 }
 

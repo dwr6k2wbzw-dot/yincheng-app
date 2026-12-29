@@ -1042,7 +1042,8 @@ abstract class Repository {
   Future<List<TodoFailure>> confirmTodos(String storeId, List<AttendanceTodo> items);
   /// 按過確認正常的（可以改回）
   Future<List<AttendanceConfirmed>> attendanceConfirmed(String storeId, DateTime from, DateTime to);
-  Future<void> unconfirmTodo(String storeId, String personId, DateTime day);
+  /// 改回。[seen]＝畫面上看到的那一次確認：後來有人重新確認過就丟 [StaleWrite]，不把新的撤掉
+  Future<void> unconfirmTodo(String storeId, AttendanceConfirmed seen);
   Future<List<AttendanceSession>> attendanceSessions(String storeId, DateTime from, DateTime to);
   Future<List<AttendanceExportRow>> attendanceExport(String storeId, DateTime from, DateTime to);
   /// 打卡跟班表比對（ops 0127；老闆、店長）：早到、遲到、早退、晚走超過 30 分鐘、沒排班有打卡、有排班沒打卡

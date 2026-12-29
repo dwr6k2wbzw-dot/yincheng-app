@@ -107,10 +107,14 @@ void main() {
       final done = await repo.attendanceConfirmed('yc', from, to);
       expect(done, isNotEmpty);
       final d = done.firstWhere((c) => c.keys.any((k) => k.startsWith('late_in')));
-      await repo.unconfirmTodo('yc', d.personId, d.businessDate);
+      await repo.unconfirmTodo('yc', d);
       final after = await repo.attendanceTodo('yc', from, to);
       expect([for (final t in after) t.personId], [d.personId]);
       expect((await repo.attendanceConfirmed('yc', from, to)).length, done.length - 1);
+      // 又確認了一次：拿舊的那一次來改回，不會把新的撤掉
+      await repo.confirmTodos('yc', after);
+      await expectLater(repo.unconfirmTodo('yc', d), throwsA(isA<StaleWrite>()));
+      expect((await repo.attendanceConfirmed('yc', from, to)).length, done.length);
     });
 
     test('待確認的打卡確認之後算數，補登確認之後核准', () async {
@@ -132,6 +136,14 @@ void main() {
       expect([for (final b in bad) b.personId].toSet(), {mine.first.personId});
       expect(bad.first.reason, contains('自己的'));
     });
+  });
+
+  test('改回帶的是讀到的那一次確認：時間照資料庫給的原字串（網頁的時間只到毫秒，換過就對不上）', () {
+    const raw = '2026-12-29T06:23:23.123456+00:00';
+    final c = AttendanceConfirmed.fromRow({
+      'business_date': '2026-12-05', 'person_id': 'p1', 'person_name': '小安', 'keys': ['late_in:45'], 'confirmed_name': '店長甲', 'confirmed_at': raw,
+    });
+    expect(c.version, raw);
   });
 
   group('資料庫還沒有 0386（App 先換好了，或資料庫退回）：舊的兩份清單合起來看', () {
