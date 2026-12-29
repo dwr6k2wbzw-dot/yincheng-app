@@ -205,6 +205,10 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('時薪 205 元'), findsOneWidget);
     await _tap(t, 'staff-rate-save');
+    // 低於最低工資：存之前先問一次（第三份報告 2026-12-30）
+    expect(find.byKey(const Key('wage-low')), findsOneWidget);
+    expect(changed, 0, reason: '還沒存');
+    await _tap(t, 'wage-low-go');
     expect(changed, 1);
     expect(find.textContaining('1 月適用'), findsOneWidget);
     expect(find.textContaining('薪資已儲存，其他資料請另存'), findsOneWidget);

@@ -112,6 +112,10 @@ StaleWrite leaveHoursStale(double? now) => StaleWrite(now == null
     ? '剛剛有人改過這個時數，這次沒有存'
     : '剛剛有人改成一天 ${now == now.roundToDouble() ? now.toInt() : now} 小時，這次沒有存');
 
+/// 到職日：畫面打開之後別人改過了（蓋掉的話，薪資、排班會照錯的日子算；Codex P1）
+StaleWrite hireDateStale(DateTime? now) =>
+    StaleWrite(now == null ? '剛剛有人把到職日清掉了，這次沒有存' : '剛剛有人改成 ${now.year} 年 ${now.month} 月 ${now.day} 日開始上班，這次沒有存');
+
 /// 廠商資料打開之後，別支手機改過、刪掉了（結帳日也在這裡，蓋掉會讓貨款算錯月份；Codex P1）
 const vendorStaleText = '你打開之後，這家廠商的資料被改過了。為了不蓋掉，這次沒有存';
 const vendorGoneText = '你打開之後，這家廠商的資料被刪掉了，這次沒有存';
@@ -1134,7 +1138,8 @@ abstract class Repository {
   Future<void> saveStaffHr(String storeId, String personId,
       {String? phone, String? emergencyContact, String? emergencyPhone, DateTime? leaveDate, String? payType, Set<String>? only});
   /// 到職日（班表人員 shift_people.hire_date；老闆、店長能改，ops 0028）；null＝清掉
-  Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate);
+  /// [seen]＝畫面上看到的那一天：別人先改過就不存、丟 [StaleWrite]，不會蓋掉他改的
+  Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate, {({DateTime? date})? seen});
   Future<List<PayRate>> payRates(String personId);
   /// 這家店每個人的薪率歷史（人員 id → 新到舊）；公版勞健保試算照薪資月份挑投保級距用（只有看得到薪率的人讀得到）
   Future<Map<String, List<PayRate>>> storePayRates(String storeId);
@@ -1516,6 +1521,18 @@ abstract class Repository {
   /// 新增（[id] 空白）或修改桌子（老闆、店長）；QR 的代號資料庫產生、改不了
   /// 新增一張（[id] 是 null）；改的時候只送有給的欄位，別台剛停用、剛改名的不會被舊畫面蓋回去（GPT CR-POS-28）
   Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active});
+}
+
+extension RevenueDays on Repository {
+  /// 那幾天的營收（含頭尾，新到舊），帶上每天從收銀機拿走的現金（付貨款、還代墊、放零用金）：短收溢收要跟修改畫面、總覽的合計同一個數字，
+  /// 就要用這個（第三份報告 2026-12-30：同一天清單寫短收 78、修改畫面溢收 3,439）
+  Future<List<RevenueEntry>> revenueDays(String storeId, DateTime from, DateTime to) async {
+    final (rows, out) = await (revenueEntriesBetween(storeId, from, to), drawerCashDays(storeId, from, to)).wait;
+    return [
+      for (final e in rows)
+        if (out[DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day)] case final o?) e.withDrawer(o) else e
+    ];
+  }
 }
 
 /// 登入系統查到這組密碼在別的網站外洩過（公版打開「外洩過的密碼不能用」之後；資安檢查 2026-12-22）

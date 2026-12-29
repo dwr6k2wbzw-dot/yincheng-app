@@ -424,7 +424,6 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             controller: c,
             grouping: false,
             enabled: active,
-            selectAllOnFocus: true,
             decoration: InputDecoration(
                 prefixText: '\$',
                 isDense: true,

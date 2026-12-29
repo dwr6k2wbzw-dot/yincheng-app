@@ -118,4 +118,22 @@ void main() {
     await pump(t, [r('a', '周 先生', '19:00'), cancelled]);
     expect(find.byKey(const Key('timeline-clash')), findsNothing);
   });
+
+  testWidgets('一打開左邊停在整點，不會把「23:00」切成「:00」；捲到最右邊也是（第二份報告 2026-12-30）', (t) async {
+    addTearDown(t.view.reset);
+    t.view.devicePixelRatio = 1;
+    for (final w in const [390.0, 320.0, 768.0]) {
+      t.view.physicalSize = Size(w, 900);
+      for (final time in const ['19:00', '20:30', '23:00']) {
+        await t.pumpWidget(const SizedBox());
+        await pump(t, [r('a', '周 先生', time)]);
+        final p = t.state<ScrollableState>(find.descendant(of: find.byType(ReservationTimeline), matching: find.byType(Scrollable)).first).position;
+        expect(p.pixels % 104, closeTo(0, 0.01), reason: '$w $time');
+        expect(p.maxScrollExtent % 104, closeTo(0, 0.01), reason: '$w $time 捲到底');
+        final list = t.getRect(find.byWidget(t.widget(find.descendant(of: find.byType(ReservationTimeline), matching: find.byType(SingleChildScrollView)).first)));
+        final block = t.getRect(find.text('周 先生'));
+        expect(block.left, inInclusiveRange(list.left, list.right), reason: '$w $time 那組看得到');
+      }
+    }
+  });
 }

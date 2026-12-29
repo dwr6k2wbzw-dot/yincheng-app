@@ -70,7 +70,7 @@ Reservation _r(String id, {String time = '20:00', String? email, String phone = 
 final _booked = [
   _r('甲', email: 'a@example.com', phone: '0912-000-001'),
   _r('乙', time: '21:00'),
-  _r('包場的', time: '19:00', email: 'c@example.com'),
+  _r('包場的', time: '19:00', email: 'c@example.com', phone: '0912-000-003'),
   _r('隔天', email: 'd@example.com', date: _wed.add(const Duration(days: 1))),
 ];
 
@@ -134,7 +134,7 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
     });
 
-    testWidgets('取消勾選的：先存公休，再取消、寄信道歉；要打電話的列出來', (tester) async {
+    testWidgets('取消勾選的：先存公休，再取消、寄信道歉；沒寄信的列出來', (tester) async {
       final repo = _Repo()..booked = _booked;
       await _closeWed(tester, repo);
       expect(_label(tester, 'booked-cancel'), '取消這 3 組，寄信通知');
@@ -145,13 +145,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('取消這 2 組訂位？'), findsOneWidget);
       expect(find.textContaining('1 組會收到信'), findsOneWidget);
-      expect(find.textContaining('1 組沒有 Email，取消後請打電話'), findsOneWidget);
+      // 乙連電話都沒留：不要叫人打電話（全店實測 2026-12-30 C10）
+      expect(find.textContaining('1 組沒有 Email，取消後請用原本聯絡的方式告訴客人'), findsOneWidget);
       expect(repo.log, isEmpty, reason: '還沒按確定');
       await tester.enterText(find.byKey(const Key('guest-note')), '颱風天停業');
       await tester.tap(find.byKey(const Key('booked-cancel-go')));
       await tester.pumpAndSettle();
       expect(repo.log, ['存 [3]', '取消 甲,乙 notify=true sorry=true note=颱風天停業']);
-      expect(find.text('還有 1 組要打電話'), findsOneWidget);
+      expect(find.text('還有 1 組要自己告訴客人'), findsOneWidget);
+      expect(find.textContaining('沒留電話，請用原本聯絡的方式告訴客人'), findsOneWidget);
       expect(find.byKey(const Key('booked-乙')), findsOneWidget);
       expect(find.byKey(const Key('booked-甲')), findsNothing);
       await tester.tap(find.byKey(const Key('booked-result-ok')));

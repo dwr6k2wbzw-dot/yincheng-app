@@ -1040,6 +1040,13 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   ),
                 const SizedBox(height: 12),
               ],
+              // 人數夠、但早班只排到中午這種：公布前說一次是哪一段（實測 2026-12-30 A02）
+              if (c.issues.any((i) => i.code == 'partial')) ...[
+                for (final i in c.issues)
+                  if (i.code == 'partial')
+                    Text('・${i.text}', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+                const SizedBox(height: 12),
+              ],
               Text(
                 [
                   if (hasData)
@@ -1820,7 +1827,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           ]),
           if (_legendOpen)
             Text(
-              '缺＝人力不足，金框＝與主班表不同，紅框＝要檢查。\n橘點＝指休／不能上，綠點＝可以上，紅點＝另一家店有班。',
+              '缺＝人力不足，「!」＝人數夠但有一段時間少人，金框＝與主班表不同，紅框＝要檢查。\n橘點＝指休／不能上，綠點＝可以上，紅點＝另一家店有班。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
             ),
         ] else ...[
@@ -1909,11 +1916,11 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                             d <= _pastDays
                                 ? _cell('${c.staffed[d]}', gap: gapOf(d), color: AppColors.muted)
                                 : _cell(
-                              '${c.staffed[d]}/${need[d]}',
+                              '${c.staffed[d]}/${need[d]}${c.partial.containsKey(d) && c.staffed[d]! >= need[d]! ? '!' : ''}',
                               gap: gapOf(d),
                               color: c.staffed[d]! < need[d]!
                                   ? AppColors.bad
-                                  : (c.staffed[d]! > need[d]!
+                                  : (c.staffed[d]! > need[d]! || c.partial.containsKey(d)
                                       ? AppColors.warn
                                       : AppColors.primary),
                               bg: c.staffed[d]! < need[d]!

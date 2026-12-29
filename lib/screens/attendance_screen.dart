@@ -72,7 +72,7 @@ Future<void> punchAndShow(BuildContext context, PunchLink link) async {
       title: Text('${r.storeName}・${punchTypeLabel(r.punchType)}'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(_taipeiHm(r.punchedAt), style: const TextStyle(fontSize: AppType.hero, fontWeight: AppFont.hero, fontFeatures: tabular)),
-        Text('伺服器時間・營業日 ${_md.format(r.businessDate)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        Text('台北時間・營業日 ${_md.format(r.businessDate)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 12),
         if (r.pending)
           Text('已記下，待店長確認：${r.flags.map(punchFlagLabel).join('、')}',
@@ -360,6 +360,13 @@ class _AttendanceCardState extends State<AttendanceCard> {
                           ? '${me.personName ?? ''}・最近沒有打卡'
                           : '${me.personName ?? ''}・上次${punchTypeLabel(me.lastPunchType ?? 'in')} ${_taipeiMdHm(last)}',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                // 手機上找「打卡」的人：這裡只能查，上下班要到店裡的平板打（全店實測 2026-12-30 A09、第三份報告）
+                if (mine && !me.bindingPending && _myPin?.hasPin != false && AppScope.of(context).kiosk == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text('上下班請到店裡的平板，輸入你的 4 位數密碼',
+                        key: const Key('punch-where'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  ),
                 if (mine && _myPin != null && !_myPin!.hasPin)
                   if (_myPin!.canSet)
                     // 老闆 2026-11-16：員工自己設密碼。沒設的人一定要看到
@@ -516,7 +523,7 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
                   ),
                 ),
               const InfoLine(
-                  text: '近 62 天・伺服器時間（台北）',
+                  text: '近 62 天・台北時間',
                   icon: Icons.info_outline,
                   detail: '補登需經核准。待確認的打卡由店長確認。原始紀錄不得修改或刪除。'),
               if (rows.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('還沒有打卡紀錄'))),

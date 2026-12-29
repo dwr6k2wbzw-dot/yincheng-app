@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
@@ -69,6 +70,11 @@ void registerExpenseSalaryBrowserTests() => group('其他支出「列入薪資�
         await tester.pump(const Duration(seconds: 5));
       }
 
+      /// 掌燈的科目、待匯款收在「更多設定」（2026-12-30）；兩家店照舊直接列著
+      Future<void> more(WidgetTester tester) async {
+        if (AppConfig.selfSignup) await _tap(tester, _k('expense-more'));
+      }
+
       Future<PayableItem> row(WidgetTester tester, String name) async =>
           (await tester.runAsync(() => repo.payablesMonth(_store, last)))!.singleWhere((i) => i.name == name);
 
@@ -78,6 +84,7 @@ void registerExpenseSalaryBrowserTests() => group('其他支出「列入薪資�
         await _tap(tester, find.text('新增').first);
         await tester.enterText(find.widgetWithText(TextField, '項目（例：勞保、電費、營業稅）'), '活動支援');
         await tester.enterText(find.widgetWithText(TextField, '金額'), '6000');
+        await more(tester);
         await _tap(tester, find.byKey(const ValueKey('payable-null')));
         for (final x in ['不列入', '列入租金', '列入薪資', '列入雜項']) {
           expect(find.text(x), findsWidgets, reason: x);
@@ -90,6 +97,8 @@ void registerExpenseSalaryBrowserTests() => group('其他支出「列入薪資�
 
         // 改這一筆：選單帶得回來
         await _tap(tester, find.text('活動支援').first);
+        if (AppConfig.selfSignup) expect(find.textContaining('待匯款列入薪資'), findsOneWidget, reason: '收起來也看得到設過什麼');
+        await more(tester);
         expect(find.byKey(const ValueKey('payable-salary')), findsOneWidget);
         await _tap(tester, find.text('取消'));
 
@@ -173,6 +182,7 @@ void registerExpenseSalaryBrowserTests() => group('其他支出「列入薪資�
         expect(shown.dueDate, DateTime(last.year, last.month, 15));
         await _show(tester, repo, (m) => _expenses(m, last));
         await _tap(tester, find.text('活動支援').first);
+        await more(tester);
         final page = '${prev.month} 月的帳，${last.month} 月付';
         expect(find.textContaining('「$page」'), findsOneWidget, reason: '跟待匯款那一頁上面寫的一樣');
         expect(find.textContaining('列進 ${last.month} 月的帳'), findsNothing);

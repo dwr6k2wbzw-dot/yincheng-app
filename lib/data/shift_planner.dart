@@ -165,6 +165,61 @@ String? markSlotOf(String mark, Map<String, String?> codeTimes) {
   return best;
 }
 
+/// 人數夠、但有一段時間少人：早班 8–16 點要 1 人，只排到 12 點，人數還是 1/1（實測 2026-12-30 A02）。
+/// [need] 每個班別要幾人；[marks] 那天上班的每一格；[codeTimes] 班別代碼 → 時段。回「12:00–16:00 少 1 人」。
+/// 人數本來就少的不在這裡說（另外寫「早班少 1 人」）；有人看不出幾點上班就不猜；不到半小時的不提。
+List<String> partialShiftGaps(Map<String, int> need, List<String> marks, Map<String, String?> codeTimes) {
+  final count = <String, int>{};
+  final on = <ShiftSpan>[];
+  for (final m in marks) {
+    final slot = markSlotOf(m, codeTimes);
+    final span = ShiftSpan.parse(codeTimes.containsKey(m) ? codeTimes[m] : m);
+    if (slot != null) count[slot] = (count[slot] ?? 0) + 1;
+    if (span != null) {
+      on.add(span);
+    } else if (slot == null) {
+      return const [];
+    }
+  }
+  // 照人數以為有的：每個班別「要幾人」跟「排到幾人」取少的
+  final want = [
+    for (final e in need.entries)
+      if (min(e.value, count[e.key] ?? 0) case final n when n > 0)
+        if (ShiftSpan.parse(codeTimes[e.key]) case final c?)
+          for (final (a, b) in c.parts) (a, b, n),
+  ];
+  int cover((int, int) p, int k) =>
+      want.fold(0, (t, w) => t + max(0, min(p.$2 + k, w.$2) - max(p.$1 + k, w.$1)));
+  final have = <(int, int)>[];
+  for (final s in on) {
+    // 過半夜的班：凌晨那一段對到前一天晚上的班
+    var k = 0, best = -1;
+    for (final x in const [0, 1440, -1440]) {
+      final o = s.parts.fold(0, (t, p) => t + cover(p, x));
+      if (o > best) (k, best) = (x, o);
+    }
+    for (final (a, b) in s.parts) {
+      have.add((a + k, b + k));
+    }
+  }
+  final cuts = {for (final (a, b, _) in want) ...[a, b], for (final (a, b) in have) ...[a, b]}.toList()..sort();
+  final out = <String>[];
+  var from = 0, lack = 0;
+  void close(int at) {
+    if (lack > 0 && at - from >= 30) out.add('${ShiftSpan.hm(from)}–${ShiftSpan.hm(at)} 少 $lack 人');
+  }
+
+  for (final (i, t) in cuts.indexed) {
+    final g = i == cuts.length - 1
+        ? 0
+        : want.where((w) => w.$1 <= t && t < w.$2).fold(0, (n, w) => n + w.$3) - have.where((h) => h.$1 <= t && t < h.$2).length;
+    if (max(g, 0) == lack) continue;
+    close(t);
+    (from, lack) = (t, max(g, 0));
+  }
+  return out;
+}
+
 /// 沒設排班條件、也沒有上個月的班可以參考的人，上班排哪些（公版；第一個優先）：店裡使用中的班別都能排。
 /// 兼職排時段；沒有時段對得到的班別直接排班別代碼。
 /// 測試報告 2026-12-23 D-06：原本正職只排前兩個班別、兼職只排第一個時段，午班整個月 0 人、兼職一個都沒排到
@@ -615,8 +670,10 @@ class PlanCheck {
   final List<int> score; // 字典序，越小越好
   /// 照班別設人數的日子：日 → 班別 → 排到幾人（0191）
   final Map<int, Map<String, int>> markStaffed;
+  /// 人數夠、但有一段時間少人的日子（[partialShiftGaps]）
+  final Map<int, List<String>> partial;
   const PlanCheck(this.issues, this.staffed, this.fulls, this.workDays, this.restDays, this.targets, this.score,
-      {this.markStaffed = const {}});
+      {this.markStaffed = const {}, this.partial = const {}});
 
   int count(int level) => issues.where((i) => i.level == level).length;
 
@@ -816,6 +873,7 @@ PlanCheck validateSchedule({
 
   // 缺人、缺正職用平方算分數：同樣少幾個人，分散在幾天比集中在同一天好（例：兩位正職不要同一天休）
   final markStaffed = <int, Map<String, int>>{};
+  final partial = <int, List<String>>{};
   for (var d = 1; d <= days; d++) {
     final need = needByDay[d] ?? 0;
     final mf = min(minFullByDay[d] ?? 0, need);
@@ -849,6 +907,8 @@ PlanCheck validateSchedule({
         }
       }
       markStaffed[d] = cov;
+      final gaps = partialShiftGaps(mn, [for (final p in people) if (work[p.id]!.contains(d)) entries[p.id]![d]!], codeTimes);
+      if (gaps.isNotEmpty) partial[d] = gaps;
       final lack = [for (final c in mn.keys) if (cov[c]! < mn[c]!) c];
       if (lack.isNotEmpty) {
         for (final c in lack) {
@@ -870,6 +930,11 @@ PlanCheck validateSchedule({
     }
   }
 
+  // 每天都一樣的合成一條
+  final sameGap = <String, List<int>>{};
+  partial.forEach((d, g) => sameGap.putIfAbsent(g.join('、'), () => []).add(d));
+  sameGap.forEach((g, ds) => issues.add(PlanIssue('partial', 3, '${_dayList(month, ds)} 人數夠，但 $g', days: ds)));
+
   // 兼職之間差太多（只算分數）
   final parts = [for (final p in people) if (!p.full && p.minShifts == null && p.maxShifts == null) work[p.id]!.length];
   if (parts.length > 1) soft += parts.reduce(max) - parts.reduce(min);
@@ -877,7 +942,7 @@ PlanCheck validateSchedule({
   issues.sort((a, b) => a.level.compareTo(b.level));
   return PlanCheck(issues, staffed, fulls, {for (final p in people) p.id: work[p.id]!.length}, restDays, targets,
       [hard, rule, fullShort, short, dev, over, soft],
-      markStaffed: markStaffed);
+      markStaffed: markStaffed, partial: partial);
 }
 
 bool _better(List<int> a, List<int> b) {

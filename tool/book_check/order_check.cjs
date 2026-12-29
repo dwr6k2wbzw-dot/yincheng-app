@@ -36,6 +36,34 @@ async function page(b, url, routes) {
 (async () => {
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
 
+  console.log('示範版：跟示範 App 對得上（店名、取餐號；全店實測 2026-12-30 C02、第三份報告 三-2、三-7）');
+  {
+    const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+    const wrap = (x) => JSON.stringify(JSON.stringify(x)), at = Date.now();
+    await p.addInitScript(([next]) => { if (!localStorage.getItem('flutter.zg_demo_qr_next')) localStorage.setItem('flutter.zg_demo_qr_next', next); },
+      [wrap({ drink: { n: 21, at, store: '街角飲料' }, meal: { n: 8, at, store: '巷口早餐' } })]);
+    await p.goto(`http://localhost:${port}/demo/?k=demo`);
+    await p.waitForSelector('[data-item]');
+    ok(await p.locator('h1').first().textContent() === '巷口早餐', '早餐店的點餐頁：店名跟示範 App 一樣');
+    ok((await p.textContent('body')).includes('正式版在店家休息時間不收單'), '寫清楚示範版幾點都能點');
+    await p.locator('[data-item="i7"]').click();
+    await p.locator('#barGo').click();
+    await p.fill('#gname', '王先生');
+    await p.fill('#gtail', '1234');
+    await p.locator('#send').click();
+    await p.waitForSelector('.big, .num', { timeout: 4000 }).catch(() => {});
+    await p.waitForTimeout(600);
+    ok(/(^|\D)8(\D|$)/.test(await p.innerText('body')) && !/21/.test(await p.innerText('body')), '取餐號照早餐店那一份的下一號（不是飲料店的 21）');
+    // 別的示範分頁剛占住、還沒給號碼：客人這一頁照舊顯示原本的號碼
+    const v = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('zg_demo_orders')))[0]);
+    await p.evaluate(([v, s]) => localStorage.setItem('flutter.zg_demo_qr_state', s), [v, wrap({ [v]: { by: 'x', at } })]);
+    await p.waitForTimeout(6500);
+    ok(!/undefined|NaN/.test(await p.innerText('body')), '還沒給號碼時不會顯示 undefined');
+    await p.goto(`http://localhost:${port}/demo/?k=demodrink1`);
+    await p.waitForSelector('[data-item]');
+    ok(await p.locator('h1').first().textContent() === '街角飲料', '飲料店的點餐頁：照飲料店那一份');
+    await p.close();
+  }
   console.log('示範版：點一份紅茶送出');
   {
     const { p } = await page(b, `http://localhost:${port}/demo/?k=demo`);

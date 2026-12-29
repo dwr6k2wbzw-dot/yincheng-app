@@ -111,8 +111,7 @@ class _EditLineState extends State<_EditLine> {
           ),
           _space,
           NumberField(
-            key: const Key('statement-amount'), controller: _amount, keepInvalid: true, decimals: true, selectAllOnFocus: true,
-            decoration: const InputDecoration(labelText: '金額（元）'),
+            key: const Key('statement-amount'), controller: _amount, keepInvalid: true, decimals: true,            decoration: const InputDecoration(labelText: '金額（元）'),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero, title: const Text('退貨，從合計扣除'),

@@ -107,6 +107,14 @@ void main() {
       );
     });
 
+    test('主按鈕寫還有幾杯沒選、少哪幾種；都選好了就沒有（實測 2026-12-30：亮著、按了才在上面說）', () {
+      PosDraftLine cup(List<String> ids, [int qty = 1]) => PosDraftLine(itemId: 'milk', name: '珍珠奶茶', unitPrice: 50, qty: qty, optionIds: ids);
+      expect(draftMissingText([cup(['m', 'half', 'less'])], _menu), isNull);
+      expect(draftMissingText([cup(['m', 'half', 'less']), cup(['m'])], _menu), '還有 1 份沒選甜度、冰塊');
+      expect(draftMissingText([cup(['m', 'half'], 2), cup(['l', 'less'])], _menu), '還有 3 份沒選甜度、冰塊');
+      expect(draftMissingText([const PosDraftLine(itemId: 'gone', name: '刪掉的', unitPrice: 10, optionIds: [])], _menu), isNull);
+    });
+
     test('按「大 60」：大小選好了，甜度、冰塊不先幫忙選，沒選不能結帳', () {
       final r = tapAddLine(const [], _milk, _groups, sizeId: 'l');
       final l = r.lines.single;
@@ -286,6 +294,14 @@ void main() {
         [for (final d in posQuickDiscounts) d.label],
         ['9 折', '85 折', '8 折', '折 \$5', '折 \$10', '招待'],
       );
+    });
+
+    test('折得比這張單還多＝打錯了（85 元折 888）：先擋下；不收錢的走「招待」（實測 2026-12-30 A03）', () {
+      expect([for (final n in [8, 84, 85, 88, 888]) PosDiscount.off(n).tooMuchFor(85)], [false, false, true, true, true]);
+      expect(PosDiscount.free.tooMuchFor(85), isFalse);
+      expect(const PosDiscount.off(5).tooMuchFor(0), isFalse, reason: '還沒點東西先選好折扣，不算錯');
+      expect(posDiscountLimitText(85), '這張單 \$85，最多折 \$84；不收錢請按「招待」');
+      expect(posDiscountLimitText(1), '這張單 \$1，不收錢請按「招待」');
     });
 
     test('分攤到每一樣：加起來剛好等於折掉的', () {

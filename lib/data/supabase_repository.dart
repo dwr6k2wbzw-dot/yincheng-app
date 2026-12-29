@@ -648,17 +648,20 @@ class SupabaseRepository implements Repository {
       // ops 0197：差額原因、待核對（也只有公版）
       // ops 0288：退款／折讓（手記、點單跨日退款）；ops 0295：手記退款從收銀機退的現金（不讀的話打開再存會被改回 0，Codex P2）
       '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee, refund, pos_refund, pos_refund_cash, refund_cash' : ''}';
-  // ops 0370：各自費率的手續費。資料庫還沒有這兩欄時少讀這兩欄，營收照常看得到
-  static bool _revCard = AppConfig.selfSignup;
-  static String get _revCols => _revCard ? '$_revBase, card_own, card_fee' : _revBase;
+  // 後來才加的欄位，新的在後面：ops 0370 各自費率的手續費、ops 0387 分開付先收的和點完之後進出的現金。
+  // 資料庫還沒有的就少讀那幾欄，營收照常看得到
+  static const _revMore = [', card_own, card_fee', ', pos_open_cash, cash_since, cash_counted_at'];
+  static int _revLevel = AppConfig.selfSignup ? _revMore.length : 0;
+  static String get _revCols => '$_revBase${_revMore.take(_revLevel).join()}';
   Future<T> _revRead<T>(Future<T> Function() read) async {
-    final had = _revCard; // 這一次有沒有帶新欄位：同時送出好幾個時，別的先退回來把 [_revCard] 關掉了，這個照樣要重讀（Codex P1）
-    try {
-      return await read();
-    } on PostgrestException catch (e) {
-      if (!had || e.code != '42703') rethrow;
-      _revCard = false;
-      return read();
+    while (true) {
+      final had = _revLevel; // 這一次帶到哪幾欄：同時送出好幾個時，別的先退回來把它調低了，這個照樣要重讀（Codex P1）
+      try {
+        return await read();
+      } on PostgrestException catch (e) {
+        if (had == 0 || e.code != '42703') rethrow;
+        if (_revLevel >= had) _revLevel = had - 1;
+      }
     }
   }
 
@@ -762,6 +765,11 @@ class SupabaseRepository implements Repository {
     }
   }
 
+  /// 重新點過現金：送一個新的時間，資料庫就從現在算「點完之後」（金額打一樣的也算重新點過；ops 0387，時間用資料庫自己的）
+  Map<String, dynamic> _recounted(RevenueEntry e) => e.recount && e.cashCounted != null && _revLevel >= _revMore.length
+      ? {'cash_counted_at': DateTime.now().toUtc().toIso8601String()}
+      : const {};
+
   @override
   Future<void> saveRevenueEntry(String storeId, RevenueEntry e) async {
     if (e.id == null) {
@@ -773,6 +781,7 @@ class SupabaseRepository implements Repository {
           'kind': 'daily',
           ...e.toValues(),
           if (AppConfig.selfSignup) ...e.gapValues(),
+          ..._recounted(e),
         });
       } on PostgrestException catch (x) {
         // 打開時這天還沒有，存的時候別人已經登記了（收費前報告 資料準確性 8）
@@ -786,7 +795,7 @@ class SupabaseRepository implements Repository {
       // （App 每次改營收資料庫都會把 updated_at 換新，ops 0005）。舊的資料沒有修改時間就照舊不比。
       var q = _db
           .from('daily_revenue')
-          .update({...e.toValues(), if (AppConfig.selfSignup) ...e.gapValues()})
+          .update({...e.toValues(), if (AppConfig.selfSignup) ...e.gapValues(), ..._recounted(e)})
           .eq('id', e.id!);
       final opened = e.updatedAt;
       if (opened != null) q = q.eq('updated_at', opened);
@@ -4248,29 +4257,25 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<RevenueEntry>> allRevenueEntries(String storeId) async {
-    // 資料庫還沒有 0168、0370 時讀不到 file_import_id、card_own：拿掉再讀一次
-    var select = '$_revCols, file_import_id';
+    // 資料庫還沒有後來加的欄位（0370、0387）、file_import_id（0168）時：一批一批拿掉再讀一次
+    var withFile = true;
     final out = <RevenueEntry>[];
     const page = 1000;
     for (var from = 0;; from += page) {
+      final had = _revLevel; // 這一次帶到哪幾欄（別的請求可能剛把它調低了）
       List<Map<String, dynamic>> rows;
       try {
-        rows = await _db.from('daily_revenue').select(select).eq('store_id', storeId).eq('kind', 'daily')
+        rows = await _db.from('daily_revenue').select(withFile ? '$_revCols, file_import_id' : _revCols).eq('store_id', storeId).eq('kind', 'daily')
             .order('biz_date', ascending: true).range(from, from + page - 1);
       } on PostgrestException catch (e) {
-        // 看這一次有沒有帶（別的請求可能剛把 [_revCard] 關掉）
-        if (from == 0 && e.code == '42703' && select.contains('card_own')) {
-          _revCard = false;
-          select = '$_revCols, file_import_id';
-          from -= page;
-          continue;
+        if (from != 0 || e.code != '42703' || (had == 0 && !withFile)) rethrow;
+        if (had == 0) {
+          withFile = false;
+        } else if (_revLevel >= had) {
+          _revLevel = had - 1;
         }
-        if (from == 0 && select != _revCols && e.code == '42703') {
-          select = _revCols;
-          from -= page;
-          continue;
-        }
-        rethrow;
+        from -= page;
+        continue;
       }
       out.addAll(rows.map(RevenueEntry.fromRow));
       if (rows.length < page) return out;
@@ -5536,14 +5541,20 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate) async {
-    final rows = await _db
+  Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate, {({DateTime? date})? seen}) async {
+    var q = _db
         .from('shift_people')
         .update({'hire_date': hireDate == null ? null : _day.format(hireDate)})
         .eq('id', personId)
-        .eq('store_id', storeId)
-        .select('id');
-    if (rows.isEmpty) throw Exception('message: 沒有權限修改到職日,');
+        .eq('store_id', storeId);
+    if (seen != null) q = seen.date == null ? q.isFilter('hire_date', null) : q.eq('hire_date', _day.format(seen.date!));
+    if ((await q.select('id')).isNotEmpty) return;
+    if (seen != null) {
+      final now = _rows(await _db.from('shift_people').select('hire_date').eq('id', personId).eq('store_id', storeId)).firstOrNull;
+      final d = DateTime.tryParse('${now?['hire_date']}');
+      if (now != null && d != seen.date) throw hireDateStale(d);
+    }
+    throw Exception('message: 沒有權限修改到職日,');
   }
 
   @override

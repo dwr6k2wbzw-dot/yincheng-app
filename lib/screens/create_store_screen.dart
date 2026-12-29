@@ -74,6 +74,13 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   void initState() {
     super.initState();
     autoUpdateBlockers.add(_filled);
+    // 先帶的「老闆」點進去整個選起來，打自己的名字就蓋掉（第三份報告 2026-12-30：打阿明變成「老闆阿明」）
+    _meFocus.addListener(() {
+      if (!_meFocus.hasFocus || _me.text != '老闆') return;
+      Future.delayed(const Duration(milliseconds: 30), () {
+        if (mounted && _meFocus.hasFocus && _me.text == '老闆') _me.selection = const TextSelection(baseOffset: 0, extentOffset: 2);
+      });
+    });
     maybeShowDemoWelcome(context, fresh: true); // 公版示範版：一進來就講明（自己開的店從空白開始）
   }
 

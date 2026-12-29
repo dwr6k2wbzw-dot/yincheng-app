@@ -243,11 +243,18 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
         context, MaterialPageRoute(builder: (_) => PurchaseFormScreen(membership: membership, editing: p)));
     return saved == true ? 'edited' : null;
   }
+  final stock = AppScope.of(context).stockRevision;
+  // 入過庫的刪掉會一起扣回：先講清楚是哪幾樣、多少（實測 2026-12-30 B03）。讀不到就不寫，照樣能刪
+  final stocked = AppConfig.selfSignup
+      ? await repo.stockReceiveLines(p.id).then((l) => purchaseStockBackText(l), onError: (_) => null)
+      : null;
+  if (!context.mounted) return null;
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('刪除這筆進貨？'),
-      content: Text('${DateFormat('M/d').format(p.purchaseDate)}　$name　${ntd(p.amount)}'),
+      content: Text('${DateFormat('M/d').format(p.purchaseDate)}　$name　${ntd(p.amount)}${stocked == null ? '' : '\n\n$stocked'}',
+          key: const Key('purchase-delete-text')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
         FilledButton(
@@ -262,6 +269,7 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
   try {
     await repo.deletePurchase(p.id);
     markOverviewDataChanged();
+    stock.value++; // 入過庫的也扣回去了：庫存清單、點開看的那一項馬上重讀（實測 2026-12-30 B03）
     if (!context.mounted) return 'deleted';
     showMessage(context, '已刪除');
     return 'deleted';

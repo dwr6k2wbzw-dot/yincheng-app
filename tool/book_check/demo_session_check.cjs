@@ -151,15 +151,21 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   check('撤回後不會再送成新申請',await back(2).then(() => false,e => e.message.includes('PARTY_CHANGED')),true);
 
   // 半夜的時段＝隔天凌晨才到：當天白天照樣可以取消、改人數（GPT CR-BK-36）；過了的那天不行
-  const bizToday = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
-  const before = new Date(Date.now() + 2 * 3600e3 - 86400e3).toISOString().slice(0, 10);
+  // 時鐘固定在下午三點：原本用真的時間，凌晨 1 點到 6 點跑會失敗（2026-12-30）
+  at('15:00');
+  const bizToday = today, before = yday;
   store['flutter.zg_demo_booked'] = enc([{ ...old, session: 'S2', date: bizToday, time: '01:00' }]);
   const late = await ctx.YC.rpc('reservation_by_token', { p_token: old.token });
   check('半夜的訂位：當天可以取消、改人數', [late.can_cancel, late.can_change], [true, true]);
+  // 店家剛改過的，取消要先擋下來（跟正式版一樣；全店實測 2026-12-30 B04：示範版照樣取消，確認的字還是舊的人數）
+  check('取消時人數已經被店家改過：先不取消', await ctx.YC.rpc('cancel_reservation', { p_token: old.token, p_expect: { date: bizToday, time: '01:00', party: '9' } })
+    .then(() => 'ok', (e) => e.message.slice(0, 19)), 'RESERVATION_CHANGED');
+  check('沒有被取消', dec('flutter.zg_demo_booked')[0].status, 'confirmed');
   store['flutter.zg_demo_booked'] = enc([{ ...old, session: 'S2', date: before, time: '01:00' }]);
   const gone = await ctx.YC.rpc('reservation_by_token', { p_token: old.token });
   check('昨天的：不能取消', [gone.can_cancel, gone.can_change], [false, false]);
-  check('昨天的：送出也擋', await ctx.YC.rpc('cancel_reservation', { p_token: old.token }).then(() => 'ok', (e) => e.message), '找不到可以取消的訂位');
+  check('昨天的：送出也擋', await ctx.YC.rpc('cancel_reservation', { p_token: old.token }).then(() => 'ok', (e) => e.message), '訂位時間已經過了，要取消或更改請直接聯絡店家');
+  delete ctx.Date;
 
   // 每週公休、但這天特別開放：訂得到（GPT CR-BK-38）
   setConf({ closed_weekdays: [1, 2, 3, 4, 5, 6, 7] }, { [tomorrow]: { closed: false } });

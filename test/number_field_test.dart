@@ -136,6 +136,22 @@ void main() {
     });
   });
 
+  testWidgets('點進去先把原本的數字全選，打 12 就是 12，不會接成 112（第三份報告 操作 2）；金額欄照舊接著改', (tester) async {
+    final qty = TextEditingController(text: '1'), money = TextEditingController(text: '1257');
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Column(children: [
+      NumberField(controller: qty, decimals: true, decoration: const InputDecoration(labelText: '數量')),
+      NumberField.money(controller: money, decoration: const InputDecoration(labelText: '金額')),
+    ]))));
+    await tester.tap(find.byType(TextField).first);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(qty.selection, const TextSelection(baseOffset: 0, extentOffset: 1));
+    await tester.tap(find.byType(TextField).last);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(money.selection.isCollapsed, isTrue);
+  });
+
   testWidgets('打了不收的字：欄位不變、下面寫原因；提示留 4 秒', (tester) async {
     final c = TextEditingController(text: '500');
     await tester.pumpWidget(MaterialApp(

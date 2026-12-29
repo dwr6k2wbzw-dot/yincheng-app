@@ -47,6 +47,7 @@ import '../widgets/pos_bill_card.dart';
 import '../widgets/pos_collect_sheet.dart';
 import '../widgets/pos_dialogs.dart';
 import '../widgets/pos_format.dart';
+import '../widgets/slide_hint.dart';
 import '../widgets/pos_label_print.dart';
 import '../widgets/pos_menu_copy.dart';
 import '../widgets/pos_option_panel.dart';
@@ -168,7 +169,7 @@ class _PosScreenState extends State<PosScreen>
   DateTime? _pickupAt; // 電話預訂：幾點來拿
   int _fails = 0; // 連續讀不到幾次（2 次以上才說連不上，不要一閃一閃；GPT 第二輪 P1-07）
   bool _noNet = false; // 最近一次讀不到是因為沒網路（不是資料庫出錯）
-  _Undo? _undo; // 剛拿掉一樣：5 秒內可以復原
+  _Undo? _undo; // 剛拿掉一樣：10 秒內可以復原
   Timer? _undoTimer;
 
   /// 剛做完的事（收好了、完成了、賣完了）：寫在上面那條狀態列，不蓋按鈕（GPT 第四輪 P1-5、P2-1）；
@@ -275,6 +276,19 @@ class _PosScreenState extends State<PosScreen>
   int get _sum => draftTotal(_lines);
   int get _off => _discount?.amountOf(_sum) ?? 0;
   int get _total => _sum - _off;
+
+  /// 折扣比這張單多（打錯一位，或折好之後又拿掉餐點）：不能一路按成免費，先改折扣（實測 2026-12-30 A03）
+  bool get _discountTooBig => _canDiscount && (_discount?.tooMuchFor(_sum) ?? false);
+
+  Future<void> _fixDiscount() async {
+    final d = await askPosDiscount(context, _discount, sum: _sum);
+    if (d != null && mounted) _up(() => _discount = d);
+  }
+
+  /// 還不能送的原因，主按鈕直接寫；按了照樣走 [_checkout]，會停在那一杯、或打開折扣
+  String? get _notYet => _lines.isEmpty || _busy || _unsure || _menu == null
+      ? null
+      : draftMissingText(_lines, _menu!) ?? (_discountTooBig ? '折扣比這張單多，先改折扣' : null);
 
   /// 這個人能不能打折（老闆可以關掉正職、兼職的；真正擋的是資料庫）
   bool get _canDiscount => widget.membership.isManager || _settings.staffDiscount;
@@ -1434,6 +1448,7 @@ class _PosScreenState extends State<PosScreen>
       _say(short.text, color: AppColors.warn, icon: Icons.info_outline);
       return;
     }
+    if (_discountTooBig && !_unsure) return _fixDiscount();
     final pick = _payPick;
     final each = pick.method == 'each'; // 先送出，接著一個一個收（ops 0375）
     String? sent; // 送好了、要接著收的那一張
@@ -2075,7 +2090,8 @@ class _PosScreenState extends State<PosScreen>
     })) return;
     _undoTimer?.cancel();
     setState(() => _undo = (line: removed, index: i, name: name, discount: discount, guest: guest));
-    _undoTimer = Timer(const Duration(seconds: 5), () {
+    // 垃圾桶就在份數旁邊，手滑按到的不一定馬上發現（第三份報告 2026-12-30：5 秒太短）
+    _undoTimer = Timer(const Duration(seconds: 10), () {
       if (mounted) setState(() => _undo = null);
     });
   }
@@ -3220,14 +3236,22 @@ class _PosScreenState extends State<PosScreen>
     if (same != null) {
       return Semantics(
         button: true,
-        label: '跟上一杯一樣：${same.text}',
+        label: '套用上一杯：${same.text}',
         child: InkWell(
           key: Key('pos-same-$i'),
           onTap: () => _sameCup(i, same.options),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              name,
+              // 名字後面寫「還沒選」：下面那一格是要按的，不是已經選好的
+              //（原本只寫「同上 半糖・少冰」，看起來像選好了；第三份報告 2026-12-30）
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: name),
+                if (missing.isNotEmpty)
+                  Text('　還沒選',
+                      key: Key('pos-missing-$i'),
+                      style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
+              ]),
               Container(
                 margin: const EdgeInsets.only(top: 3),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -3238,7 +3262,8 @@ class _PosScreenState extends State<PosScreen>
                   Icon(Icons.replay, size: 14, color: AppColors.primary),
                   const SizedBox(width: 4),
                   Flexible(
-                      child: Text('同上 ${same.text}',
+                      // 手機窄，全寫會被切成「半糖…」：只寫套用什麼
+                      child: Text('${MediaQuery.sizeOf(context).width < 600 ? '套用 ' : '套用上一杯：'}${same.text}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: AppColors.primary, fontSize: AppType.small, height: 1.2))),
@@ -3519,13 +3544,15 @@ class _PosScreenState extends State<PosScreen>
         // 電腦用滑鼠也拖得動
         behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
         // 不用 ListView：按鈕換過之後它會自己修正位置，回到最前面時第一顆被切掉一點
-        child: SingleChildScrollView(
-          key: const Key('pos-pay-row'),
-          controller: _chipCtl,
-          scrollDirection: Axis.horizontal,
-          child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final w in chips) Padding(padding: const EdgeInsets.only(right: 6), child: w)]),
+        child: SlideHint(
+          child: SingleChildScrollView(
+            key: const Key('pos-pay-row'),
+            controller: _chipCtl,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final w in chips) Padding(padding: const EdgeInsets.only(right: 6), child: w)]),
+          ),
         ),
       ),
     );
@@ -3602,9 +3629,10 @@ class _PosScreenState extends State<PosScreen>
   }
 
   Widget _mainButton(int total, PosPayPick p, bool swipe) {
-    final label = _mainLabel(total, p);
+    final notYet = _notYet;
+    final label = notYet ?? _mainLabel(total, p);
     final can = _lines.isNotEmpty && !_busy;
-    if (swipe) {
+    if (swipe && notYet == null) {
       return SwipeToConfirm(
         key: const Key('pos-swipe'),
         label: label,
@@ -3617,6 +3645,11 @@ class _PosScreenState extends State<PosScreen>
       height: 56,
       child: FilledButton(
         key: const Key('pos-checkout'),
+        // 還不能收錢的時候不用金色：遠遠看就知道還沒好
+        style: notYet == null
+            ? null
+            : FilledButton.styleFrom(
+                backgroundColor: AppColors.card, foregroundColor: AppColors.warn, side: BorderSide(color: AppColors.warn.withValues(alpha: 0.6))),
         onPressed: can ? _checkout : null,
         child: Text(label,
             style: const TextStyle(
@@ -3702,6 +3735,7 @@ class _PosScreenState extends State<PosScreen>
                   const SizedBox(height: 6),
                   PosDiscountRow(
                       value: _discount,
+                      sum: _sum,
                       onChanged: (d) {
                         _up(() => _discount = d);
                         set(() {});
@@ -4854,6 +4888,8 @@ class _PosScreenState extends State<PosScreen>
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ]),
           ),
+          // 「⋯」放右上角，跟全螢幕的單子一樣（原本排在按鈕後面，電腦三欄時被擠出卡片外、點不到；全店實測 2026-12-30 C04）
+          if (o.status != 'cancelled') _orderMenu(o, inSheet: inSheet),
         ]),
         const SizedBox(height: 8),
         if (o.pickupAt != null)
@@ -4908,34 +4944,34 @@ class _PosScreenState extends State<PosScreen>
           Text('${o.payStatus == 'refunded' ? '退款' : '取消'}原因：${o.cancelReason}',
               style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
-        Row(children: [
-          // 等接單的：左邊直接一顆「不接」（測試報告 E-19）；窄的卡片不再寫「等你接單」，按鈕才放得下
-          if (o.status == 'pending' && _settings.hasSmallTools)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ReadOnlyGate(
-                label: '不接',
-                child: TextButton(
-                    key: Key('pos-reject-${o.number}'),
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            if (inSheet) Navigator.pop(context);
-                            _reject([o]);
-                          },
-                    child: const Text('不接')),
-              ),
-            ),
-          if (o.status == 'pending' ? !compact : !compact || o.status != 'open' || o.makeStatus == 'served')
-            Text(o.stateText,
-                style: TextStyle(
-                    color: o.status == 'pending'
-                        ? AppColors.warn
-                        : AppColors.muted)),
-          const Spacer(),
-          ..._orderButtons(o, inSheet: inSheet, hidePay: hidePay),
-          if (o.status != 'cancelled') _orderMenu(o, inSheet: inSheet),
-        ]),
+        // 放不下就換到下一行，不會擠出卡片
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              // 等接單的：左邊直接一顆「不接」（測試報告 E-19）；窄的卡片不再寫「等你接單」，按鈕才放得下
+              if (o.status == 'pending' && _settings.hasSmallTools)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ReadOnlyGate(
+                    label: '不接',
+                    child: TextButton(
+                        key: Key('pos-reject-${o.number}'),
+                        onPressed: _busy
+                            ? null
+                            : () {
+                                if (inSheet) Navigator.pop(context);
+                                _reject([o]);
+                              },
+                        child: const Text('不接')),
+                  ),
+                ),
+              if (o.status == 'pending' ? !compact : !compact || o.status != 'open' || o.makeStatus == 'served')
+                Text(o.stateText, style: TextStyle(color: o.status == 'pending' ? AppColors.warn : AppColors.muted)),
+            ]),
+            Wrap(alignment: WrapAlignment.end, runSpacing: 6, children: _orderButtons(o, inSheet: inSheet, hidePay: hidePay)),
+          ]),
+        ),
       ]),
     );
   }
@@ -5263,7 +5299,7 @@ Future<PosPayDone?> showPosPaySheet(
                 ),
               if (onDiscount != null && openDiscount) ...[
                 const SizedBox(height: 8),
-                AbsorbPointer(absorbing: busy, child: PosDiscountRow(value: o.discountRule, onChanged: discount)),
+                AbsorbPointer(absorbing: busy, child: PosDiscountRow(value: o.discountRule, sum: o.total + o.discount, onChanged: discount)),
               ],
               const SizedBox(height: 12),
               PosPayChoice(
@@ -5479,7 +5515,7 @@ class _PosTodayCardState extends State<PosTodayCard> with WidgetsBindingObserver
                   [
                     if (making > 0) '$making 張還沒做好',
                     if (old.isNotEmpty) oldOpenText(old, now),
-                    if (unpaid.isNotEmpty) '${unpaid.length} 張還沒收錢${money ? '（${ntd(unpaid.fold<int>(0, (s, o) => s + o.total))}）' : ''}',
+                    if (unpaid.isNotEmpty) posUnpaidText(unpaid, money: money),
                   ].join('・'),
                   style: TextStyle(color: unpaid.any((o) => o.servedUnpaid) ? AppColors.bad : AppColors.warn)),
             ],

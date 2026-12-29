@@ -21,7 +21,7 @@ import '../data/quote_match.dart';
 import '../data/purchase_slip.dart';
 import '../data/purchase_review.dart';
 import '../data/repository.dart';
-import '../data/stock_math.dart' show fmtReceiveQty;
+import '../data/stock_math.dart' show fmtReceiveQty, purchaseStockBackText;
 import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../services/slip_scan.dart';
@@ -434,7 +434,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> with FollowBizDay {
                           Text(
                               // 明細裡還有不計入的（日報表已經記過那幾天）：摘要先說，跟「依日期看每一筆」對得起來（ZG-05）
                               '本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，計入 ${list.length} 筆'
-                              '${covered.isEmpty ? '' : '，另有 ${covered.length} 筆不計入（${AppConfig.selfSignup ? '已從報表帶入' : '日報表已經記過那幾天'}）'}',
+                              '${covered.isEmpty ? '' : AppConfig.selfSignup ? '\n另有 ${covered.length} 筆沒算進來：報表裡已經有同一筆，才不會算兩次' : '，另有 ${covered.length} 筆不計入（日報表已經記過那幾天）'}',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                   color: AppColors.muted,
@@ -1334,6 +1334,40 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool get _receive => widget.stockReceive ?? AppConfig.selfSignup;
   // 既有明細可能已經入庫，修改進貨只開放替「原本完全沒品項」的單補登。
   bool get _review => _receive && _itemsLoaded && !_hadItems;
+  /// 掌燈：修改已經有品項的單，改了金額也要看得到跟品項差多少（實測 2026-12-30 A04：存好才看得到）
+  ({double entered, double items, double diff})? get _difference =>
+      _review || (AppConfig.selfSignup && widget.editing != null && _itemsLoaded && _hadItems)
+          ? purchaseDifference(withoutDiffLine(_items), _amount.text)
+          : null;
+
+  void _fillItemsTotal(double total) => setState(() {
+        _amount.text = total == total.roundToDouble() ? total.toStringAsFixed(0) : total.toStringAsFixed(2);
+        _photoAmount = null;
+        _amountErr = null;
+      });
+
+  /// 自己打的金額跟品項差很多：存之前先問。回 true＝就是這個金額，接著存。
+  /// 照片讀到的總額不問（單子長、品項沒讀全很常見，差多少已經寫在按鈕上面）；原本就差這麼多、沒改金額的也不問
+  Future<bool> _farOffOk(double raw) async {
+    final d = _difference;
+    final fromPhoto = _photoAmount != null && _amount.text == _photoAmount;
+    if (!purchaseFarOff(d) || fromPhoto || raw == widget.editing?.amount.abs()) return true;
+    final r = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('金額是不是打錯了？'),
+        content: Text('打的是 ${ntdExact(d!.entered)}，品項加起來是 ${ntdExact(d.items)}，${d.diff > 0 ? '多' : '少'}了 ${ntdExact(d.diff.abs())}。',
+            style: const TextStyle(height: 1.5)),
+        actions: [
+          TextButton(key: const Key('purchase-far-ok'), onPressed: () => Navigator.pop(c, 'ok'), child: const Text('就是這個金額')),
+          FilledButton(key: const Key('purchase-far-items'), onPressed: () => Navigator.pop(c, 'items'), child: Text('改成 ${ntdExact(d.items)}')),
+        ],
+      ),
+    );
+    if (r == 'items' && mounted) _fillItemsTotal(d!.items);
+    return r == 'ok' && mounted;
+  }
+
   void _discardAutoItems() {
     // 已手動改過一行時，其他沒有改的辨識結果仍應該跟舊照片一起撤回。
     _items = _itemsTouched ? _items.where((it) => it.editedInReview).toList() : [];
@@ -2363,9 +2397,27 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     return first == null;
   }
 
+  /// 「海鹽琴酒 3 瓶、橄欖 2 罐」；很多項的只寫前三項
+  static String _stockWords(List<PurchaseItem> lines) =>
+      '${lines.take(3).map((l) => '${l.name.trim()} ${fmtReceiveQty(l.qty)}${(l.unit ?? '').isEmpty ? '' : ' ${l.unit}'}').join('、')}'
+      '${lines.length > 3 ? ' 等 ${lines.length} 項' : ''}';
+
+  /// 進貨改成退貨、退貨改回進貨：原本加進庫存的會被拿掉，要再確認一次。問得到「還有沒確認的」才問
+  Future<bool> _flippedPending(String id, bool isReturn) async {
+    final e = widget.editing;
+    if (!_receive || e == null || (e.amount < 0) == isReturn) return false;
+    try {
+      final list = await AppScope.of(context).repo.pendingStockPurchases(widget.membership.storeId, _date!);
+      return list.any((x) => x.id == id);
+    } catch (_) {
+      return false; // 問不到不擋：照舊留在庫存頁的「待入庫」
+    }
+  }
+
   /// 只有明確選擇只記帳才寫入跳過決定，返回與稍後都保留待辦。
+  /// [flipped]：進貨改成退貨、或退貨改回進貨，原本加進庫存的已經拿掉（全店實測 2026-12-30 C08）
   Future<void> _askReceive(String purchaseId, List<PurchaseItem> lines,
-      bool isReturn, String vendor) async {
+      bool isReturn, String vendor, {bool flipped = false}) async {
     final recent = !_date!.isBefore(bizToday().subtract(const Duration(days: 30)));
     final pending = isReturn ? '退貨待扣庫存' : '待入庫';
     final now = await showDialog<bool>(
@@ -2373,8 +2425,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       barrierDismissible: false,
       builder: (c) => AlertDialog(
         scrollable: true,
-        title: Text(isReturn ? '退貨已記帳，要扣庫存嗎？' : '進貨已記帳，要入庫嗎？'),
-        content: Text('共 ${lines.length} 項，${isReturn ? '確認後才會扣除庫存。' : '以前入過的會先帶好，確認後才會增加庫存。'}'
+        title: Text(flipped
+            ? (isReturn ? '改成退貨了，要扣庫存嗎？' : '改回進貨了，要加回庫存嗎？')
+            : (isReturn ? '退貨已記帳，要扣庫存嗎？' : '進貨已記帳，要入庫嗎？')),
+        content: Text(flipped
+            ? '${_stockWords(lines)}\n${isReturn ? '原本加進庫存的已經拿掉，退掉的數量還沒扣。' : '還沒加回庫存，確認後才會加。'}'
+                '\n\n${recent ? '稍後可到庫存頁的「$pending」繼續。' : '這張已超過 30 天，不會出現在「$pending」，請現在確認。'}'
+            : '共 ${lines.length} 項，${isReturn ? '確認後才會扣除庫存。' : '以前入過的會先帶好，確認後才會增加庫存。'}'
             '\n\n${recent ? '稍後可到庫存頁的「$pending」繼續。' : '這張已超過 30 天，不會出現在「$pending」，請現在確認。'}'
             '選「這張只記帳」就不再提醒。'),
         actions: [
@@ -2467,6 +2524,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       showMessage(context, '照片還在讀取中，請稍等', error: true);
       return;
     }
+    if (!await _farOffOk(raw)) return;
+    if (!mounted) return;
     // 同一天、同付款方式、同金額已經有一筆 App 進貨：先問是不是重複登記（2026-11 查到重複登記的例子）
     // 查的這段時間先把表單鎖住（跟存檔中一樣），不然查到一半又改欄位、又按一次儲存，會存到不一致的內容（Codex 審查）
     if (widget.editing == null) {
@@ -2600,6 +2659,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           await _askReceive(savedId, stockLines, isReturn, name);
           return;
         }
+        if (stockLines.isNotEmpty && await _flippedPending(savedId, isReturn)) {
+          if (mounted) await _askReceive(savedId, stockLines, isReturn, name, flipped: true);
+          return;
+        }
+        if (!mounted) return;
         if (_asksQuotes && !isReturn) {
           await _askQuotes(rows, name);
           if (!mounted) return;
@@ -2644,7 +2708,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             if (!snap.hasData)
               return const Center(child: CircularProgressIndicator());
             final (cats, sups) = snap.data!;
-            final diff = _review ? purchaseDifference(_items, _amount.text) : null;
+            final diff = _difference;
             return ListView(padding: const EdgeInsets.all(16), children: [
               if (widget.editing != null && !_itemsLoaded)
                 Container(
@@ -2991,13 +3055,21 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     Text('單據 ${ntdExact(diff.entered)}・品項 ${ntdExact(diff.items)}'),
                     Text('單據${diff.diff > 0 ? '多' : '少'} ${ntdExact(diff.diff.abs())}，請核對運費、稅或折讓。',
                         style: TextStyle(color: AppColors.warn, fontWeight: FontWeight.w600)),
-                    TextButton(
-                      onPressed: _saving ? null : () {
-                        final ctx = _reviewKey.currentContext;
-                        if (ctx != null) Scrollable.ensureVisible(ctx, duration: AppMotion.fast);
-                      },
-                      child: const Text('回去補品項或改金額'),
-                    ),
+                    Wrap(children: [
+                      TextButton(
+                        key: const Key('purchase-fill-items'),
+                        onPressed: _saving ? null : () => _fillItemsTotal(diff.items),
+                        child: Text('照品項合計填 ${ntdExact(diff.items)}'),
+                      ),
+                      if (_review)
+                        TextButton(
+                          onPressed: _saving ? null : () {
+                            final ctx = _reviewKey.currentContext;
+                            if (ctx != null) Scrollable.ensureVisible(ctx, duration: AppMotion.fast);
+                          },
+                          child: const Text('回去補品項或改金額'),
+                        ),
+                    ]),
                   ]),
                 ),
               FilledButton(

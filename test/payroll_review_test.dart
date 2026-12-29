@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/payroll.dart';
 import 'package:yincheng_ops/data/payroll_review.dart';
+import 'package:yincheng_ops/data/payroll_snapshot.dart';
 
 void main() {
   const premium = LsaHours(ot1: 3, hol: 8);
@@ -76,6 +77,28 @@ void main() {
     expect(parts.base, 10200);
     expect(parts.additional, 1804);
     expect(parts.deductions, 449);
+  });
+  test('列進待匯款之後班表又改：說幾個人要再核對、實發多多少（實測 2026-12-30 A01：草稿 0 元，待匯款寫沒有薪資要匯）', () {
+    PayrollSnapshot shot(List<PayrollRow> rows, PayrollEstimate? est, {String status = 'draft'}) => (
+          storeId: 'a', month: DateTime(2026, 12), settings: const PayrollSettings(otMode: 'lsa'),
+          report: PayrollReport(status: status, people: rows.length), rows: rows, estimate: est, plan: null, insured: null, pensions: const {});
+    const zero = PayrollRow(personId: 'a', name: '甲', payType: 'hourly', baseAmount: 237, scheduleBased: true, autoHours: 0, hours: 0, gross: 0, otMode: 'lsa', lsaAuto: LsaHours());
+    PayrollEstimate hours(double h, {double rate = 237, String type = 'hourly'}) => PayrollEstimate([
+          PayrollEstimateRow(personId: 'a', name: '甲', payType: type, rate: rate, basis: 'schedule', hours: h, schedHours: h, schedLsa: const LsaHours()),
+        ]);
+    expect(shot([zero], hours(8)).recheck, (people: 1, delta: 1896));
+    expect(shot([zero], hours(0)).recheck, isNull, reason: '一樣就不用說');
+    expect(shot([zero], hours(8), status: 'published').recheck, isNull, reason: '發布了就照發布的');
+    expect(shot([zero], null).recheck, isNull, reason: '讀不到預估不亂猜');
+    expect(shot([zero], hours(8, rate: 250)).recheck, (people: 1, delta: null), reason: '薪率也改了：要重新帶入才知道');
+    // 班表上有班、草稿裡沒有這個人（建立草稿之後才加進來的）
+    expect(shot([], hours(8)).recheck, (people: 1, delta: null));
+    expect(shot([], hours(0)).recheck, isNull, reason: '這個月沒有他的班，不用提');
+    final other = PayrollEstimate([
+      ...hours(0).rows,
+      const PayrollEstimateRow(personId: 'b', name: '乙', payType: 'hourly', rate: 200, basis: 'schedule', hours: 4, schedHours: 4, schedLsa: LsaHours()),
+    ]);
+    expect(shot([zero], other).recheck, (people: 1, delta: null), reason: '乙還沒帶入草稿');
   });
   test('舊草稿沒有自動帶入值，仍比對時數、日數並保留手動 0', () {
     const rows = [

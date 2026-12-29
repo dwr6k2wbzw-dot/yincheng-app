@@ -27,6 +27,10 @@ class PosDiscount {
     return sum - (sum * (100 - value) + 50) ~/ 100;
   }
 
+  /// 折得比這張單多、或剛好折光：多半是多打一位（85 元折 888，下一步就免費送出；實測 2026-12-30 A03）。
+  /// 真的不收錢的走「招待」。還沒點東西（[sum] 0）先選好折扣不算錯
+  bool tooMuchFor(int sum) => !isPct && sum > 0 && value >= sum;
+
   /// 「9 折」「85 折」「折 $20」「招待」
   String get label {
     if (!isPct) return '折 \$$value';
@@ -40,6 +44,9 @@ class PosDiscount {
   @override
   int get hashCode => Object.hash(isPct, value);
 }
+
+/// 折太多時說的話：最多可以折多少
+String posDiscountLimitText(int sum) => '這張單 \$$sum，${sum > 1 ? '最多折 \$${sum - 1}；' : ''}不收錢請按「招待」';
 
 /// 一下就選好的折扣
 const posQuickDiscounts = [

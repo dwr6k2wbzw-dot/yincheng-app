@@ -131,6 +131,9 @@ class MoreMenuButton extends StatelessWidget {
     ].where((g) => g.isNotEmpty).toList();
     final all = {for (final g in groups) for (final i in g) i.key: i};
 
+    final screen = MediaQuery.of(context);
+    final rowH = moreRowHeight(
+        screen.size.height - screen.viewPadding.vertical - 32 - (groups.length - 1) * _moreDivider, all.length);
     // 有等你處理的（目前只有掌櫃商圈的新邀請、新訊息、新留言）：⋯ 和那一列都亮朱紅小點
     final dot = groups.any((g) => g.any((i) => i.dot));
     return PopupMenuButton<String>(
@@ -146,12 +149,15 @@ class MoreMenuButton extends StatelessWidget {
       onSelected: (v) => all[v]?.open(),
       itemBuilder: (_) => [
         for (final (gi, g) in groups.indexed) ...[
-          if (gi > 0) const PopupMenuDivider(),
+          if (gi > 0) const PopupMenuDivider(height: _moreDivider),
           for (final i in g)
             PopupMenuItem<String>(
               key: Key('more-${i.key}'),
               value: i.key,
+              height: rowH,
               child: ListTile(
+                minTileHeight: rowH,
+                minVerticalPadding: 0,
                 leading: i.leading,
                 title: Text(i.title),
                 trailing: i.dot
@@ -163,6 +169,17 @@ class MoreMenuButton extends StatelessWidget {
       ],
     );
   }
+}
+
+const _moreDivider = 12.0;
+
+/// 選單一列多高（[room]＝放得下的高度，[rows]＝幾列）：平常 56，螢幕矮一點就縮到 46，全部看得到；
+/// 再矮就讓最後一列露半截，看得出下面還有（第三份報告 2026-12-30：「登出」被切掉，畫面沒有提示）
+double moreRowHeight(double room, int rows) {
+  final each = room / rows;
+  if (each >= 46) return each > 56 ? 56 : each;
+  final shown = (room / 50 - 0.5).floor().clamp(1, rows);
+  return (room / (shown + 0.5)).clamp(44.0, 56.0).toDouble();
 }
 
 /// 公版右上角 ⋯ 要不要列「信箱與雲端」：有任何一個雲端服務開通了才列（公版正式上線整理 2026-12-09：

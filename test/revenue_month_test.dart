@@ -182,6 +182,18 @@ void main() {
     expect(on(ntd(prev + 500)), findsOneWidget);
   });
 
+  testWidgets('平均每天：只有退款的那天不算一天，退的錢照樣扣（跟月合計同一筆帳，Codex P2）', (tester) async {
+    final repo = await _pump(tester);
+    repo.entries.add(RevenueEntry(id: 'r', bizDate: DateTime(_prev.year, _prev.month, 16), cash: 0, guests: 0, refund: 200, refundCash: 200));
+    await tester.tap(find.byTooltip('上個月'));
+    await tester.pumpAndSettle();
+    final prev = [for (final e in repo.entries) if (e.bizDate.year == _prev.year && e.bizDate.month == _prev.month) e];
+    final sum = prev.fold<double>(0, (a, e) => a + e.netReceived), days = prev.where((e) => e.received != 0).length;
+    expect(find.descendant(of: _total, matching: find.text(ntd(sum))), findsOneWidget);
+    expect(find.descendant(of: _total, matching: find.text('登記 $days 天')), findsOneWidget);
+    expect(find.descendant(of: _total, matching: find.text('平均每天 ${ntd((sum / days).round())}')), findsOneWidget);
+  });
+
   testWidgets('活動收入讀不到：說合計讀不到，不能少算了還當成對的；下拉重讀就好（Codex P2）', (tester) async {
     final repo = await _pump(tester, event: 500, eventFails: true);
     expect(find.descendant(of: _total, matching: find.text('合計讀不到，往下拉再試一次')), findsOneWidget);

@@ -166,8 +166,11 @@ void main() {
     expect(find.byKey(const Key('pos-missing-0')), findsNothing);
     // 第二杯：同上一杯
     await _tap(tester, _size(menu, '珍珠奶茶', '中杯'));
-    expect(find.textContaining('半糖・少冰'), findsOneWidget);
+    // 看得出要按一下才套用，不是已經選好了（第三份報告 2026-12-30：原本寫「同上 半糖・少冰」）
+    expect(find.text('套用 半糖・少冰'), findsOneWidget, reason: '手機窄，寫短一點才看得到全部');
+    expect(find.descendant(of: find.byKey(const Key('pos-line-1')), matching: find.textContaining('還沒選')), findsOneWidget);
     await _tap(tester, find.byKey(const Key('pos-same-1')));
+    expect(find.descendant(of: find.byKey(const Key('pos-line-1')), matching: find.textContaining('還沒選')), findsNothing);
     // 第三杯跟第一杯一樣：併成 ×2
     await _tap(tester, _size(menu, '紅茶', '大杯'));
     await _tap(tester, find.byKey(const Key('pos-same-2')));
@@ -194,7 +197,8 @@ void main() {
     await _tap(tester, find.byKey(const Key('pos-cart-summary')));
     await _tap(tester, find.byKey(const Key('pos-minus-0')));
     expect(find.text('9 折・王先生'), findsNothing);
-    // 復原：餐點、折扣、稱呼一起回來
+    // 復原：餐點、折扣、稱呼一起回來（手滑按到不一定馬上發現：8 秒後還在）
+    await tester.pump(const Duration(seconds: 8));
     await _tap(tester, find.byKey(const Key('pos-undo')));
     expect(find.text('9 折・王先生'), findsOneWidget);
     expect(total(), '\$27');
@@ -204,6 +208,59 @@ void main() {
     await _tap(tester, _size(app.menu, '紅茶', '中杯'));
     expect(total(), '\$30');
     expect(find.textContaining('王先生'), findsNothing);
+    await tester.pump(const Duration(seconds: 60));
+  });
+
+  testWidgets('甜度、冰塊還沒選：主按鈕直接寫還有幾份沒選，按了跳到那一杯，選好才變回收款（實測 2026-12-30）', (tester) async {
+    final app = await _pump(tester, home: (m) => Scaffold(body: PosScreen(membership: m)));
+    String main() => tester.widget<Text>(find.descendant(of: find.byKey(const Key('pos-checkout')), matching: find.byType(Text))).data!;
+    await _tap(tester, _size(app.menu, '紅茶', '中杯'));
+    expect(main(), '還有 1 份沒選甜度、冰塊');
+    await _tap(tester, find.byKey(const Key('pos-checkout')));
+    expect(find.byKey(const Key('pos-missing-0')), findsOneWidget, reason: '停在那一杯，沒有送出');
+    for (final g in app.menu.groupsOf(_item(app.menu, '紅茶')).where((g) => g.mustAsk && !g.isSize)) {
+      await _tap(tester, find.byKey(Key('pos-opt-0-${g.liveOptions.first.id}')));
+    }
+    expect(main(), '現金收訖 \$30');
+    await tester.pump(const Duration(seconds: 60));
+  });
+
+  testWidgets('折扣打錯一位數：30 元的單折 88，打的時候就擋、說最多折多少；拿掉餐點變成折太多的，主按鈕也先叫人改（A03）', (tester) async {
+    final app = await _pump(tester, home: (m) => Scaffold(body: PosScreen(membership: m)));
+    String main() => tester.widget<Text>(find.descendant(of: find.byKey(const Key('pos-checkout')), matching: find.byType(Text))).data!;
+    Future<void> cup(int at, String name) async {
+      await _tap(tester, _size(app.menu, name, '中杯'));
+      for (final g in app.menu.groupsOf(_item(app.menu, name)).where((g) => g.mustAsk && !g.isSize)) {
+        await _tap(tester, find.byKey(Key('pos-opt-$at-${g.liveOptions.first.id}')));
+      }
+    }
+
+    await cup(0, '紅茶'); // 30
+    await _tap(tester, find.byKey(const Key('pos-extra')), 3);
+    await _tap(tester, find.byKey(const Key('pos-disc-custom')));
+    await tester.enterText(find.byKey(const Key('pos-disc-input')), '88');
+    await _tap(tester, find.byKey(const Key('pos-disc-ok')));
+    expect(find.text('這張單 \$30，最多折 \$29；不收錢請按「招待」'), findsOneWidget);
+    expect(find.byKey(const Key('pos-disc-input')), findsOneWidget, reason: '還在打折扣的視窗，沒有套用');
+    await tester.enterText(find.byKey(const Key('pos-disc-input')), '8');
+    await _tap(tester, find.byKey(const Key('pos-disc-ok')));
+    await _tap(tester, find.text('好了'), 3);
+    expect(main(), '現金收訖 \$22');
+    // 先折 40（兩杯的時候沒問題），再拿掉一杯：不會變成「送出・不用收錢」
+    await cup(1, '珍珠奶茶'); // 30 + 50
+    await _tap(tester, find.byKey(const Key('pos-extra')), 3);
+    await _tap(tester, find.byKey(const Key('pos-disc-custom')));
+    await tester.enterText(find.byKey(const Key('pos-disc-input')), '40');
+    await _tap(tester, find.byKey(const Key('pos-disc-ok')));
+    await _tap(tester, find.text('好了'), 3);
+    expect(main(), '現金收訖 \$40');
+    await _tap(tester, find.byKey(const Key('pos-cart-summary')));
+    await _tap(tester, find.byKey(const Key('pos-minus-1')));
+    expect(main(), '折扣比這張單多，先改折扣');
+    await _tap(tester, find.byKey(const Key('pos-checkout')));
+    await tester.enterText(find.byKey(const Key('pos-disc-input')), '10');
+    await _tap(tester, find.byKey(const Key('pos-disc-ok')));
+    expect(main(), '現金收訖 \$20');
     await tester.pump(const Duration(seconds: 60));
   });
 

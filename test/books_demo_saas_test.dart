@@ -53,6 +53,20 @@ void main() {
     expect(p.profit.total, closeTo(p.statements.fold<double>(0, (t, s) => t + s.profit), 0.001));
   });
 
+  test('逐月顯示的數字加起來就是合計，不會差 1 元；手續費算到元（實測 2026-12-30 B07）', () async {
+    final repo = DemoRepository();
+    final first = (await repo.firstBooksMonth('yc'))!;
+    final all = [for (var m = first; !m.isAfter(now); m = DateTime(m.year, m.month + 1)) m];
+    final books = await loadMonthBooks(repo, 'yc', all);
+    for (final b in books) {
+      expect(b.cardFee(b.summary!) % 1, 0, reason: '${b.month.month} 月手續費 ${b.cardFee(b.summary!)}');
+    }
+    final p = PeriodStatement(all, [for (final b in books) b.statement(b.summary!, storeId: 'yc', storeName: '示範酒吧')]);
+    for (final r in [p.revenueTotal, p.purchaseTotal, p.miscTotal, p.rentTotal, p.payrollTotal, p.profit]) {
+      expect(r.amounts.fold<int>(0, (t, v) => t + v.round()), r.total.round(), reason: r.label);
+    }
+  });
+
   test('從哪個月開始有帳：最早的營收、進貨、支出、房租；自己開的新店什麼都沒有', () async {
     final repo = DemoRepository();
     final first = (await repo.firstBooksMonth('yc'))!;

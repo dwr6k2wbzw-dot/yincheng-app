@@ -859,6 +859,28 @@ int draftCount(List<PosDraftLine> lines) => lines.fold(0, (s, l) => s + l.qty);
   return null;
 }
 
+/// 收款按鈕直接寫還差什麼：「還有 1 份沒選甜度、冰塊」；都選夠了回 null
+/// （實測 2026-12-30：按鈕亮著、按了才在最上面說「甜度要選」，忙起來看不到）
+String? draftMissingText(List<PosDraftLine> lines, PosMenu menu) {
+  var cups = 0;
+  final missing = <String>{};
+  for (final l in lines) {
+    final it = menu.items.where((x) => x.id == l.itemId).firstOrNull;
+    if (it == null) continue;
+    final short = [
+      for (final g in menu.groupsOf(it))
+        if (g.liveOptions.where((o) => l.optionIds.contains(o.id)).length < g.min) g.id,
+    ];
+    if (short.isEmpty) continue;
+    cups += l.qty;
+    missing.addAll(short);
+  }
+  if (cups == 0) return null;
+  // 照菜單上的先後說（甜度、冰塊）；兩樣餐點各有一組叫「甜度」的只說一次
+  final names = {for (final g in menu.groups) if (missing.contains(g.id)) g.name};
+  return '還有 $cups 份沒選${names.join('、')}';
+}
+
 /// 選了哪些選項合不合群組的規定；回錯的那一句（null＝可以）
 String? optionProblem(List<PosOptionGroup> groups, Set<String> picked) {
   for (final g in groups) {
@@ -1795,6 +1817,9 @@ class PosDaySummary {
   /// 打折、招待（已收、沒退款的單；ops 0344）
   final int discount;
   final int discountCount;
+
+  /// 分開付先收了多少、哪一種（ops 0387）：單還沒收滿，不在 [paid] 裡，但現金已經在抽屜裡了
+  final Map<String, int> partPaid;
   const PosDaySummary({
     required this.date,
     this.orders = 0,
@@ -1813,6 +1838,7 @@ class PosDaySummary {
     this.byCategory = const [],
     this.discount = 0,
     this.discountCount = 0,
+    this.partPaid = const {},
   });
 
   factory PosDaySummary.fromJson(DateTime date, Map<String, dynamic> j) =>
@@ -1836,6 +1862,9 @@ class PosDaySummary {
         cancelUnpaid: (j['cancel_unpaid'] as num?)?.toInt(),
         discount: (j['discount'] as num?)?.toInt() ?? 0,
         discountCount: (j['discount_count'] as num?)?.toInt() ?? 0,
+        partPaid: {
+          for (final e in ((j['part_paid'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt()
+        },
         byCategory: [
           for (final x in (j['by_category'] as List? ?? const []))
             PosCategoryAmount(

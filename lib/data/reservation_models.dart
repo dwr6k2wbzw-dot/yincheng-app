@@ -426,9 +426,12 @@ class Reservation {
   String? get mailProblem => emailError == null
       ? null
       : guestMail != null && !guestMailSent
-          ? '${guestMail == 'cancel' ? '取消' : '更改'}通知信沒寄出去，請打電話'
+          ? '${guestMail == 'cancel' ? '取消通知信沒寄出去' : '更改通知信沒寄出去'}，${phone.trim().isEmpty ? tellGuestText('') : '請打電話'}'
           : '確認信寄送失敗';
 }
+
+/// 信寄不到的時候，店家怎麼告訴客人：沒留電話的不要叫人打電話（全店實測 2026-12-30 C10）
+String tellGuestText(String phone) => phone.trim().isEmpty ? '請用原本聯絡的方式告訴客人' : '請打電話告訴客人';
 
 /// 店家取消訂位的結果（ops 0362），一筆一個。
 /// [result]：cancelled 取消了／already 本來就取消了／changed 剛剛被別人改過、沒有動／gone 找不到。

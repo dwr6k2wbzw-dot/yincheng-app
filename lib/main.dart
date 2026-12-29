@@ -27,6 +27,7 @@ import 'services/load_timing.dart';
 import 'services/missed_punch.dart';
 import 'services/theme_pref.dart';
 import 'theme.dart';
+import 'widgets/after_close_guard.dart';
 import 'widgets/auto_updater.dart';
 import 'widgets/content_width_limit.dart';
 import 'zh_tw.dart';
@@ -61,7 +62,7 @@ Future<void> _start() async {
     _ycStage = '日期格式完成，連線 Supabase 中';
     final Repository repo;
     if (AppConfig.demo) {
-      repo = DemoRepository();
+      repo = DemoRepository(paidMonth: true);
     } else {
       // 忘記密碼信裡的連結（網址帶 reset=1）：Supabase 初始化會把網址上的登入資料用掉，先記下來
       SupabaseRepository.recoveryLink = Uri.base.queryParameters['reset'] == '1';
@@ -139,6 +140,7 @@ class YinchengApp extends StatefulWidget {
 
 class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
   StorePalette? _shown;
+  final _closed = AfterCloseObserver();
   final _navKey = GlobalKey<NavigatorState>();
 
   @override
@@ -201,6 +203,7 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
           // 公版那一份在電腦上放寬一點（老闆 2026-12-02：手機優先，電腦先放寬；櫃台用電腦排班、對帳）
           // 公版的主畫面在電腦上改成左側導覽＋寬版面（修改清單 #55），一欄的限制改由主畫面、各頁自己決定
           navigatorKey: _navKey,
+          navigatorObservers: [_closed],
           // 自動更新：找到新版、這時候換不會打斷人才自己重新載入（老闆 2026-12-08；示範版重新整理資料就重來，不自動換）
           builder: (context, child) => AutoUpdater(
             navigatorKey: _navKey,
@@ -210,9 +213,13 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
             check: checkAppUpdate,
             reload: autoReloadApp,
             prepare: prepareAppUpdate,
-            child: widget.state.kiosk != null || AppConfig.selfSignup
-                ? child!
-                : ContentWidthLimit(maxWidth: 640, child: child!),
+            // 連按兩下「儲存」，第二下不會落到後面那一頁（實測 2026-12-30）
+            child: AfterCloseGuard(
+              observer: _closed,
+              child: widget.state.kiosk != null || AppConfig.selfSignup
+                  ? child!
+                  : ContentWidthLimit(maxWidth: 640, child: child!),
+            ),
           ),
           locale: const Locale('zh', 'TW'),
           supportedLocales: const [Locale('zh', 'TW')],

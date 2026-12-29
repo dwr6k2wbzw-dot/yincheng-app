@@ -744,7 +744,6 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
               maxDigits: moneyMaxDigits,
               tooLong: moneyTooLong,
               negative: '請款金額不能打負號',
-              selectAllOnFocus: true,
               textInputAction: TextInputAction.done,
               onChanged: (_) => _billChanged(),
               onSubmitted: (_) => _saveBill(),

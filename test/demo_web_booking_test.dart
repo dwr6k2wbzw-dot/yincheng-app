@@ -119,6 +119,34 @@ void main() {
     expect(r.tableIds, ['A1']);
   });
 
+  test('客人取消、申請改人數也進小鈴鐺，點了到那一天那一筆（全店實測 2026-12-30 A05、第三份報告 三-1）', () async {
+    final repo = await open();
+    final id = await book('林 小姐');
+    await repo.allReservations('yc');
+    await guest(id, {'party_request_status': 'pending', 'requested_party': 4});
+    await repo.allReservations('yc');
+    await guest(id, {'status': 'cancelled'});
+    await repo.allReservations('yc');
+    await repo.allReservations('yc'); // 再讀一次不重複
+    final r = (await repo.allReservations('yc')).firstWhere((x) => x.id == id);
+    final mine = [for (final e in await repo.reservationEvents('yc')) if (e.refId == id) e];
+    expect([for (final e in mine) e.title], ['訂位取消', '改人數申請', '新訂位'], reason: '新的在前');
+    expect(mine[1].body, contains('2 → 4 位'));
+    for (final e in mine) {
+      expect(e.refMonth, r.date, reason: '${e.title} 點了要到那一天');
+      expect(e.body, contains('林 小姐・${r.date.month}/${r.date.day} 23:30'));
+    }
+    // 小鈴鐺（通知清單）也是同一份；範例的那一則也點得到那一天那一筆
+    final bell = (await repo.notifications('yc')).items.where((n) => n.kind == 'reservation').toList();
+    expect(bell.where((n) => n.refId == id).length, 3);
+    final all = await repo.allReservations('yc');
+    for (final n in bell) {
+      final x = all.firstWhere((x) => x.id == n.refId, orElse: () => fail('${n.title} ${n.body} 沒有連到訂位'));
+      expect(n.refMonth, x.date);
+      expect(n.body, contains(x.name.split(' ').first));
+    }
+  });
+
   test('客人自己改了日期、時間（ops 0365）：App 看得到新的時間、桌子要重排、小鈴鐺多一則；店家排好之後再讀一次不會變回去', () async {
     final repo = await open();
     final id = await book('林 小姐');

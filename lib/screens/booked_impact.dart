@@ -220,7 +220,9 @@ class _BookedDialogState extends State<_BookedDialog> {
         content: _DialogBody(children: [
           Text([
             if (n > noMail) '${noMail == 0 ? '會寄信給客人' : '${n - noMail} 組會收到信'}，寫很抱歉這個時間沒辦法接待，附上重新訂位的連結。',
-            if (noMail > 0) '${noMail == n ? '客人' : '$noMail 組'}沒有 Email，取消後請打電話。',
+            if (noMail > 0)
+              '${noMail == n ? '客人' : '$noMail 組'}沒有 Email，取消後請'
+                  '${hit.any((r) => (r.email ?? '').isEmpty && r.phone.trim().isNotEmpty) ? '打電話' : '用原本聯絡的方式告訴客人'}。',
           ].join('\n')),
           if (n > noMail) ...[
             const SizedBox(height: 12),
@@ -334,6 +336,7 @@ Future<void> cancelBooked(BuildContext context, Repository repo, String storeId,
   final mailed = rows.where((x) => x.mail == 'queued').length;
   final why = {for (final x in rows) if (x.mail == 'no_email' || x.mail == 'failed') x.id: x.mail == 'failed' ? '信沒寄出去' : '沒有 Email'};
   final call = [for (final r in hit) if (why.containsKey(r.id)) r];
+  final noPhone = call.every((r) => r.phone.trim().isEmpty);
   final moved = {for (final x in rows) if (x.result == 'changed') x.id};
   final changed = [for (final r in hit) if (moved.contains(r.id)) r];
   if (call.isEmpty && changed.isEmpty) {
@@ -344,12 +347,13 @@ Future<void> cancelBooked(BuildContext context, Repository repo, String storeId,
     builder: (c) => AlertDialog(
       key: const Key('booked-result'),
       insetPadding: _listInset,
-      title: Text(call.isEmpty ? '有訂位沒有取消' : '還有 ${call.length} 組要打電話'),
+      title: Text(call.isEmpty ? '有訂位沒有取消' : '還有 ${call.length} 組要${noPhone ? '自己告訴客人' : '打電話'}'),
       content: _DialogBody(children: [
         Text('$saved，取消了 $done 組訂位${mailed > 0 ? '，$mailed 組的通知信寄出中' : ''}。'),
         if (call.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text('這${call.length == 1 ? '' : '幾'}組要打電話告訴客人：', style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(noPhone ? '這${call.length == 1 ? '' : '幾'}組沒留電話，請用原本聯絡的方式告訴客人：' : '這${call.length == 1 ? '' : '幾'}組要打電話告訴客人：',
+              style: const TextStyle(fontWeight: FontWeight.w600)),
           BookedList(call, why: why),
         ],
         if (changed.isNotEmpty) ...[

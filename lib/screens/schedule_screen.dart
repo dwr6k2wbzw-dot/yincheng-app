@@ -373,6 +373,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
     }
   }
 
+  /// 這一週跨到兩個月：薪資按鈕、月統計看的是其中一個月，寫出來、可以直接換
+  /// （原本從前一週、後一週過來看的是不同的月份，畫面上看不出來；全店實測 2026-12-30 A08）
+  Widget _weekMonthPick() {
+    final other = spillMonthOf(_weekStart, _month);
+    if (other == null) return const SizedBox.shrink();
+    final two = [_month, other]..sort();
+    return Padding(
+      key: const Key('week-month'),
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('薪資、月統計看', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        for (final m in two)
+          SelectChip(
+            label: Text('${m.month} 月'),
+            selected: m == _month,
+            onSelected: (_) async {
+              if (m == _month) return;
+              bool ready() => _spill?.month.year == m.year && _spill?.month.month == m.month;
+              if (!ready()) await _ensureSpill(); // 另一個月還沒讀到：讀完再換
+              if (mounted && ready()) await _useOtherMonth();
+            },
+          ),
+      ]),
+    );
+  }
+
   /// 週檢視：點了另一個月的格子 → 把那個月換成主要的月份（畫面上還是同一週），再照原本的流程改
   Future<void> _useOtherMonth() async {
     final o = _spill;
@@ -513,18 +539,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
     );
   }
 
-  ({int need, List<String> notes}) _coverage(ShiftMonth data, int day, ShiftPlanSetup setup) =>
+  ({int need, List<String> notes, List<String> gaps}) _coverage(ShiftMonth data, int day, ShiftPlanSetup setup) =>
       scheduleDayCoverage(data, day, setup, byCode: AppConfig.selfSignup && StoreFeatures.ofStore(_store).shiftCodes);
 
-  Map<int, String> _monthShortages(ShiftMonth d) {
+  /// 今天起哪幾天缺人；[partial]＝人數夠、但有一段時間少人的日子（實測 2026-12-30 A02）
+  Map<int, String> _monthShortages(ShiftMonth d, {bool partial = false}) {
     final setup = _setup;
     if (!_canEdit || setup == null || !d.marks.values.any((r) => r.isNotEmpty)) return {};
     final today = bizToday();
-    return {
-      for (var day = 1; day <= d.days; day++)
-        if (!DateTime(d.month.year, d.month.month, day).isBefore(today))
-          if (_coverage(d, day, setup).notes case final notes when notes.isNotEmpty) day: notes.join('、')
-    };
+    final out = <int, String>{};
+    for (var day = 1; day <= d.days; day++) {
+      if (DateTime(d.month.year, d.month.month, day).isBefore(today)) continue;
+      final c = _coverage(d, day, setup);
+      // 本來就列在缺人的那天，把少人的時段接在後面，不列兩次
+      final says = partial ? (c.notes.isEmpty ? c.gaps : const <String>[]) : (c.notes.isEmpty ? c.notes : [...c.notes, ...c.gaps]);
+      if (says.isNotEmpty) out[day] = says.join('、');
+    }
+    return out;
   }
 
   void _jumpToDay(int day) {
@@ -558,7 +589,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
 
   Future<void> _publish() async {
     final m = _month;
-    final missing = _monthShortages(_data!);
+    final missing = _monthShortages(_data!), partial = _monthShortages(_data!, partial: true);
     final result = await showDialog<int>(
       context: context,
       builder: (c) => AlertDialog(
@@ -568,6 +599,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
           if (missing.isNotEmpty) ...[
             Text('還有 ${missing.length} 天缺人，點日期回去調整。', style: TextStyle(color: AppColors.warn)),
             _shortageList(c, missing),
+          ],
+          if (partial.isNotEmpty) ...[
+            Text('有 ${partial.length} 天人數夠，但有一段時間少人：', key: const Key('publish-partial'), style: TextStyle(color: AppColors.warn)),
+            _shortageList(c, partial),
           ],
           if (_setup == null) const Text('讀不到排班條件，暫時無法檢查缺班。'),
           if (_hasDraft) const Text('另有未公布的自動排班草稿，這次不會套用。'),
@@ -1462,7 +1497,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
               ]),
             if (_setup != null)
               _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25),
-                  AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「4!」＝有一班缺人，或營業中有空檔' : '紅色＝比需要的人少'),
+                  AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「4!」＝有一班缺人，或營業中有空檔、少人' : '紅色＝比需要的人少'),
           ]);
           // 這個月已經排好了，老闆、店長打開就先看到班表，打卡薪資、填指休移到班表下面
           // （操作驗收 2026-12-22：原本要滑過五塊才看得到格子；兩家店也開）；還沒排的月份、正職兼職照舊在上面
@@ -1522,6 +1557,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
                   ),
                   IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
                 ]),
+              if (_weekView) _weekMonthPick(),
               if (AppConfig.selfSignup && _canEdit && AppScope.of(context).kiosk?.storeId != _store)
                 _scheduleActions(d),
               // 還沒有人的新店不先提醒「還沒公布」（操作驗收 2026-12-22）
@@ -2106,22 +2142,26 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
                 final need = coverage?.need ?? 0;
                 final n = cd.staffing(day);
                 final gaps = _gapsOn(c), gap = gaps.isNotEmpty;
+                // 人數夠、但早班只排到中午這種：橘色的「1!」，哪一段寫在格子下面（實測 2026-12-30 A02）
+                final partial = _partialOn(c), thin = !short && !gap && partial.isNotEmpty;
                 // 保留班別與正職不足的判斷，沿用原本人力列的數字和顏色。
                 // 人數夠、但有一班缺人或營業中有空檔：數字後面加「!」（第 5 批：原本只是紅色的「4」，圖例沒有寫是什麼意思）
                 final count = Text(
                     AppConfig.selfSignup && short && n < need
                         ? '$n/$need'
-                        : '$n${gap || (AppConfig.selfSignup && short) ? '!' : ''}',
-                    semanticsLabel: short || gap
-                        ? '$n 人，${[...details, if (gap) '${gaps.join('、')} 沒人上班'].join('、')}'
+                        : '$n${gap || thin || (AppConfig.selfSignup && short) ? '!' : ''}',
+                    semanticsLabel: short || gap || thin
+                        ? '$n 人，${[...details, if (gap) '${gaps.join('、')} 沒人上班', ...partial].join('、')}'
                         : null,
                     style: TextStyle(
                         fontSize: AppType.small,
                         fontWeight: FontWeight.w800,
-                        color: short || gap ? AppColors.bad : AppColors.primary));
+                        color: short || gap ? AppColors.bad : thin ? AppColors.warn : AppColors.primary));
                 return cell(
-                  short && _canEdit ? Tooltip(message: details.join('、'), excludeFromSemantics: true, child: count) : count,
-                  bg: short || gap ? AppColors.bad.withValues(alpha: 0.18) : null,
+                  (short || thin) && _canEdit
+                      ? Tooltip(message: [...details, ...partial].join('、'), excludeFromSemantics: true, child: count)
+                      : count,
+                  bg: short || gap ? AppColors.bad.withValues(alpha: 0.18) : thin ? AppColors.warn.withValues(alpha: 0.18) : null,
                 );
               }(),
             sum(''),
@@ -2164,20 +2204,33 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
     return [for (final (o, c) in h.partsOn(date.weekday)) ...uncoveredTimes(o, c, shifts)];
   }
 
-  /// 週格下面一行：哪幾天、幾點到幾點沒人上班
-  Widget _gapNote(List<_Col> cols) {
-    final rows = [
-      for (final c in cols)
-        if (_gapsOn(c) case final g when g.isNotEmpty)
-          '${c.date!.month}/${c.date!.day}（${const ['日', '一', '二', '三', '四', '五', '六'][c.date!.weekday % 7]}）${g.join('、')}'
+  /// 這一天人數夠、但有一段時間少人（實測 2026-12-30 A02）；營業時間內完全沒人的那一段已經另外寫了，不重複
+  List<String> _partialOn(_Col c) {
+    if (!c.ok || !_canEdit || c.setup == null) return const [];
+    final nobody = _gapsOn(c);
+    return [
+      for (final g in _coverage(c.data!, c.day!, c.setup!).gaps)
+        if (!nobody.any((n) => g.startsWith('$n '))) g
     ];
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      key: const Key('schedule-gaps'),
-      padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-      child: Text('營業時間內沒人上班：${rows.join('；')}',
-          style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.45)),
-    );
+  }
+
+  /// 週格下面：哪幾天、幾點到幾點沒人上班；人數夠、但少人的時段
+  Widget _gapNote(List<_Col> cols) {
+    List<String> rows(List<String> Function(_Col c) of) => [
+          for (final c in cols)
+            if (of(c) case final g when g.isNotEmpty)
+              '${c.date!.month}/${c.date!.day}（${const ['日', '一', '二', '三', '四', '五', '六'][c.date!.weekday % 7]}）${g.join('、')}'
+        ];
+    final nobody = rows(_gapsOn), partial = rows(_partialOn);
+    Widget line(String key, String text, Color color) => Padding(
+          key: Key(key),
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+          child: Text(text, style: TextStyle(color: color, fontSize: AppType.small, height: 1.45)),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (nobody.isNotEmpty) line('schedule-gaps', '營業時間內沒人上班：${nobody.join('；')}', AppColors.bad),
+      if (partial.isNotEmpty) line('schedule-partial', '人數夠，但有一段時間少人：${partial.join('；')}', AppColors.warn),
+    ]);
   }
 
   /// 用 V／O 的店（隱城）一格幾小時：時段照實際時間；V、O 照「班的時間」（那天的星期另設的優先）。

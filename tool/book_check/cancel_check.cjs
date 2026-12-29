@@ -70,6 +70,35 @@ const visibleLangs = (p) => p.evaluate(() => [...document.querySelectorAll('nav.
     check('被店家改過：說明剛剛被改過、沒有取消', /店家剛剛改過這筆訂位/.test(await p.textContent('body')), true);
     await b.close();
   }
+  // 店家同意改人數、改了時間：客人這一頁自己換成新的，不用重新整理（第三份報告 2026-12-30）
+  {
+    const { b, p } = await open(['zh'], 6, 'zh-TW', { party: 3, requested_party: 4, party_request_status: 'pending' });
+    check('先是等待店家確認', /已申請改為 4 位，等待/.test(await p.textContent('#box')), true);
+    let now = { ...booking(['zh']), party: 4, requested_party: 4, party_request_status: 'approved' }, asked = 0;
+    await p.route('**/rest/v1/rpc/reservation_by_token', (r) => { asked++; r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(now) }); });
+    const back = () => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await back();
+    await p.waitForTimeout(400);
+    check('切回這一頁：馬上換成店家確認過的 4 位', [/店家已確認改為 4 位/.test(await p.textContent('#box')), await p.textContent('#pv')], [true, '4']);
+    // 正在改人數、正在看取消的確認：不換掉，才不會把客人選到一半的蓋掉
+    await p.click('#pm');
+    now = { ...now, time: '20:30' };
+    await back();
+    await p.waitForTimeout(400);
+    check('人數改到一半：先不換', [/19:00/.test(await p.textContent('#box')), await p.textContent('#pv')], [true, '3']);
+    await p.click('#pp');
+    await p.click('#go');
+    await back();
+    await p.waitForTimeout(400);
+    check('正在看取消的確認：先不換', [await p.isVisible('#cfm'), /19:00/.test(await p.textContent('#cfmText'))], [true, true]);
+    await p.click('#cno');
+    await back();
+    await p.waitForTimeout(400);
+    check('沒有在改：換成新的時間', /20:30/.test(await p.textContent('#box')), true);
+    check('隔一段時間自己問一次（不用切走再回來）', await p.evaluate(() => window.YC_WATCH > 0 && window.YC_WATCH <= 30000), true);
+    check('有去問店家的資料', asked > 0, true);
+    await b.close();
+  }
   // GPT63-06：申請改人數後取消，不再寫「已申請改為 3 位，等待店家確認」
   {
     const { b, p } = await open(['zh'], 6, 'zh-TW', { requested_party: 3, party_request_status: 'pending' });

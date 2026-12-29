@@ -72,8 +72,8 @@ List<Product> _sorted(List<Product> list, List<String> base) => [...list]
 
 bool _isLow(Product p, double? current) => p.parLevel != null && current != null && current < p.parLevel!;
 
-/// 品項、最後盤點、（公版）盤點之後加進庫存的進貨、待入庫的進貨
-typedef _StockData = (List<Product>, Map<String, LastCount>, Map<String, StockLevel>, List<PendingStockPurchase>, int);
+/// 品項、最後盤點、（公版）盤點之後加進庫存的進貨、待入庫的進貨、盤到一半的有幾項、那一輪只盤哪幾項（null＝全部）
+typedef _StockData = (List<Product>, Map<String, LastCount>, Map<String, StockLevel>, List<PendingStockPurchase>, int, Set<String>?);
 
 class StockCountsScreen extends StatefulWidget {
   const StockCountsScreen({super.key, required this.membership, this.saas});
@@ -131,12 +131,17 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     final products = _sorted(r[0] as List<Product>, stockCategoriesOf(widget.membership));
     final draft = r[2] as Map<String, dynamic>?;
     final lines = draft?['lines'] as Map?;
+    final scope = {
+      for (final p in products)
+        if ((draft?['only'] as List?)?.contains(p.id) ?? false) p.id
+    };
     return (
       products,
       r[1] as Map<String, LastCount>,
       _saas ? r[3] as Map<String, StockLevel> : const <String, StockLevel>{},
       _saas ? r[4] as List<PendingStockPurchase> : const <PendingStockPurchase>[],
       products.where((p) => lines?[p.id] is num).length,
+      scope.isEmpty || scope.length == products.length ? null : scope,
     );
   }
 
@@ -214,7 +219,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
           final data = snap.data;
           final count = data?.$1.where((p) => _cat == '全部' || p.category == _cat).length ?? 0;
           final label = data != null && data.$5 > 0
-              ? '繼續盤點 ${data.$5}/${data.$1.length}'
+              ? '繼續盤點 ${data.$5}/${data.$6?.length ?? data.$1.length}'
               : _cat == '全部' ? '開始盤點' : '盤點$_cat $count 項';
           // 往下捲時「開始盤點」收起來，不蓋住右邊的數量（試用報告 2026-12-02）
           return ScrollHidesFab(builder: (_, showFab) => Scaffold(
@@ -222,6 +227,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                 ? null
                 : ReadOnlyGate(label: label, child: FloatingActionButton.extended(
                     onPressed: () => _open(StockCountScreen(membership: widget.membership, saas: _saas, products: data.$1, last: data.$2, current: _currentMap(data.$1, data),
+                        only: data.$5 > 0 ? data.$6 : null, // 上次只盤重點那幾項，接著盤還是那幾項
                         initialCategory: count == 0 ? '全部' : _cat)),
                     icon: const Icon(Icons.fact_check_outlined),
                     label: ConstrainedBox(
@@ -239,7 +245,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
       );
 
   Widget _body(_StockData data) {
-    final (products, last, _, pending, _) = data;
+    final (products, last, _, pending, _, _) = data;
     // 品項管理：老闆、店長、正職（0051，老闆 2026-10-16）＋兼職（0067，老闆 2026-10-26）
     final isMgr = widget.membership.isManager || widget.membership.role == Role.staff || widget.membership.isPartTime;
     final low = products.where((p) => _isLow(p, _current(p, data))).toList();
@@ -354,7 +360,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                   ),
                 const SizedBox(height: 10),
                 FilledButton.tonalIcon(
-                  onPressed: () => _open(StockCountScreen(membership: widget.membership, saas: _saas, products: due, last: last, current: _currentMap(due, data))),
+                  onPressed: () => _open(StockCountScreen(membership: widget.membership, saas: _saas, products: products, only: {for (final p in due) p.id}, last: last, current: _currentMap(products, data))),
                   icon: const Icon(Icons.fact_check_outlined, size: 18),
                   label: Text('盤這 ${due.length} 項'),
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
@@ -632,10 +638,14 @@ class _QuickCountSheetState extends State<_QuickCountSheet> {
 
 /// 盤點保留兩位小數，瓶裝可選幾成。只有輸入或按確認的品項才會送出。
 class StockCountScreen extends StatefulWidget {
-  const StockCountScreen({super.key, required this.membership, required this.products, required this.last, this.current = const {}, this.initialCategory = '全部', this.saas = AppConfig.selfSignup});
+  const StockCountScreen({super.key, required this.membership, required this.products, required this.last, this.only, this.current = const {}, this.initialCategory = '全部', this.saas = AppConfig.selfSignup});
   final bool saas;
   final Membership membership;
   final List<Product> products;
+
+  /// 這一輪只盤哪幾項（重點品項）；null＝全部。暫存時一起記著，接著盤還是同一份清單
+  /// （原本只記盤了什麼，回來變成全部 6 項；全店實測 2026-12-30 C06）
+  final Set<String>? only;
   final Map<String, LastCount> last;
   /// 上次盤點之後有加進庫存的品項：現在的量（公版，0203）。預填和確認按鈕使用同一個數量
   final Map<String, double> current;
@@ -657,6 +667,9 @@ class _StockCountScreenState extends State<StockCountScreen> {
   String? _triedRid;
   Map<String, double>? _triedLines;
   int _restored = 0; // 帶回上次沒送出的幾項
+  late Set<String>? _only = widget.only;
+  List<Product> get _products =>
+      _only == null ? widget.products : [for (final p in widget.products) if (_only!.contains(p.id)) p];
   // 草稿裡不在這次清單的品項（例：整張盤到一半，先去盤「重點品項」那幾項）：原樣留著，不能被這次蓋掉（Codex 審查）
   final _otherDraft = <String, double>{};
 
@@ -710,7 +723,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
       final d = await _readDraft(_draftKey);
       if (d == null || !mounted) return;
       final lines = (d['lines'] as Map).cast<String, dynamic>();
-      final mine = {for (final p in widget.products) p.id};
+      final mine = {for (final p in _products) p.id};
       if (d['rid'] is String && d['tried'] is Map) {
         _triedRid = d['rid'] as String;
         _triedLines = {for (final e in (d['tried'] as Map).entries) e.key as String: (e.value as num).toDouble()};
@@ -745,6 +758,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
           jsonEncode({
             't': DateTime.now().millisecondsSinceEpoch,
             'lines': lines,
+            // 還有別的品項盤到一半（先盤整張、再去盤重點品項）：那就是整張的，不記範圍
+            if (_only != null && _otherDraft.isEmpty) 'only': [..._only!],
             if (_triedRid != null && _triedLines != null) ...{'rid': _triedRid, 'tried': _triedLines},
           }));
     }
@@ -767,6 +782,20 @@ class _StockCountScreenState extends State<StockCountScreen> {
       }
     });
     _dropDraft();
+  }
+
+  /// 本來只盤重點品項，想順便補盤其他的
+  void _showAll() {
+    setState(() {
+      _only = null;
+      for (final p in widget.products) {
+        final q = _otherDraft.remove(p.id);
+        if (q == null) continue;
+        _put(p.id, q);
+        _done.add(p.id);
+      }
+    });
+    _saveDraft();
   }
 
   void _undoClear() {
@@ -840,7 +869,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
 
   /// 跟上次差很多的（差 3 以上、而且超過上次的一半）：送出前請盤的人再看一眼，多半是按錯
   List<Product> _bigChanges() => [
-        for (final p in widget.products)
+        for (final p in _products)
           if (_done.contains(p.id) && widget.last[p.id] != null)
             if ((_qty(p.id) - widget.last[p.id]!.qty).abs() >= 3 &&
                 (_qty(p.id) - widget.last[p.id]!.qty).abs() >= widget.last[p.id]!.qty * 0.5)
@@ -853,9 +882,9 @@ class _StockCountScreenState extends State<StockCountScreen> {
       showMessage(context, '還沒有盤任何品項', error: true);
       return;
     }
-    final left = widget.products.length - _done.length;
+    final left = _products.length - _done.length;
     final dueLeft = widget.saas
-        ? widget.products.where((p) => !_done.contains(p.id) && isCountDue(p, widget.last[p.id])).length
+        ? _products.where((p) => !_done.contains(p.id) && isCountDue(p, widget.last[p.id])).length
         : 0;
     final big = _bigChanges();
     if (left > 0 || outside > 0 || big.isNotEmpty) {
@@ -922,18 +951,18 @@ class _StockCountScreenState extends State<StockCountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final list = widget.products
+    final list = _products
         .where((p) => _q.isEmpty || p.name.toLowerCase().contains(_q.toLowerCase()))
         .where((p) => _cat == '全部' || p.category == _cat)
         .toList();
     // 分類和搜尋只控制顯示，確認時要說清楚會連同其他已盤品項一起送出。
     final outside = _done.length - list.where((p) => _done.contains(p.id)).length;
     // 類別：照品項管理的順序，再接店裡自己加的類別
-    final present = {for (final p in widget.products) p.category};
+    final present = {for (final p in _products) p.category};
     final base = stockCategoriesOf(widget.membership);
     final cats = ['全部', ...base.where(present.contains), ...present.where((c) => !base.contains(c))];
     String chipLabel(String c) {
-      final items = c == '全部' ? widget.products : widget.products.where((p) => p.category == c);
+      final items = c == '全部' ? _products : _products.where((p) => p.category == c);
       final done = items.where((p) => _done.contains(p.id)).length;
       return '$c $done/${items.length}';
     }
@@ -1013,6 +1042,15 @@ class _StockCountScreenState extends State<StockCountScreen> {
             const SizedBox(height: 6),
             for (final p in groups[cat]!) ...[_countRow(p), const SizedBox(height: 8)],
           ],
+          if (_only != null && _products.length < widget.products.length)
+            Center(
+              child: TextButton.icon(
+                key: const Key('count-all'),
+                onPressed: _saving ? null : _showAll,
+                icon: const Icon(Icons.unfold_more, size: 18),
+                label: Text('展開全部 ${widget.products.length} 項'),
+              ),
+            ),
           const SizedBox(height: 10),
           Text(
               countHelpText(list.where((p) => !widget.saas || !_done.contains(p.id)).map(_keepLabel),

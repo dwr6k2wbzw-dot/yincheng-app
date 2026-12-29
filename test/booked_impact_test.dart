@@ -14,9 +14,9 @@ final _mon = DateTime(2026, 12, 28), _tue = DateTime(2026, 12, 29);
 final _now = DateTime.utc(2026, 12, 24, 15); // 台北牆上時鐘
 
 Reservation _r(String name, DateTime date, String time,
-        {String status = 'confirmed', String? email = 'a@example.com', bool walkIn = false, String? emailError, String? guestMail, bool sent = false}) =>
+        {String status = 'confirmed', String? email = 'a@example.com', bool walkIn = false, String? emailError, String? guestMail, bool sent = false, String phone = ''}) =>
     Reservation(
-        id: name, date: date, time: time, party: 2, name: name, phone: '', email: email, status: status, source: 'app',
+        id: name, date: date, time: time, party: 2, name: name, phone: phone, email: email, status: status, source: 'app',
         walkIn: walkIn, emailError: emailError, guestMail: guestMail, guestMailSent: sent, createdAt: DateTime(2026, 12, 1));
 
 const _slots = ['18:00', '19:00', '20:00', '00:30'];
@@ -94,8 +94,10 @@ void main() {
     test('沒寄出去的那一行字：分得出是哪一封；補寄成功就不寫', () {
       expect(_r('a', _mon, '18:00').mailProblem, isNull);
       expect(_r('a', _mon, '18:00', emailError: 'x').mailProblem, '確認信寄送失敗');
-      expect(_r('a', _mon, '18:00', emailError: 'x', guestMail: 'cancel').mailProblem, '取消通知信沒寄出去，請打電話');
-      expect(_r('a', _mon, '18:00', emailError: 'x', guestMail: 'change').mailProblem, '更改通知信沒寄出去，請打電話');
+      expect(_r('a', _mon, '18:00', emailError: 'x', guestMail: 'cancel', phone: '0912-000-111').mailProblem, '取消通知信沒寄出去，請打電話');
+      expect(_r('a', _mon, '18:00', emailError: 'x', guestMail: 'change', phone: '0912-000-111').mailProblem, '更改通知信沒寄出去，請打電話');
+      // 沒留電話的不要叫人打電話（全店實測 2026-12-30 C10）
+      expect(_r('a', _mon, '18:00', emailError: 'x', guestMail: 'cancel').mailProblem, '取消通知信沒寄出去，請用原本聯絡的方式告訴客人');
       expect(_r('a', _mon, '18:00', guestMail: 'change', sent: true).mailProblem, isNull);
     });
 

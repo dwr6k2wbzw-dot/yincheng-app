@@ -227,7 +227,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     return new Promise(function (ok, bad) {
       setTimeout(function () {
         try {
-          if (fn === 'pos_menu_public') { var m = demoHours(JSON.parse(JSON.stringify(DEMO_MENU))); if (a.p_table_key) m.table = { name: 'A1' }; return ok(m); }
+          if (fn === 'pos_menu_public') { var m = demoHours(JSON.parse(JSON.stringify(DEMO_MENU))); m.store = demoStore(); if (a.p_table_key) m.table = { name: 'A1' }; return ok(m); }
           var all = JSON.parse(localStorage.getItem('zg_demo_orders') || '{}');
           if (fn === 'pos_order_place') {
             var total = 0, lines = [];
@@ -240,7 +240,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
             });
             // 取餐號：示範版 App 開著就照它的下一號；沒開就接在範例單（到 3 號）後面。App 接到這張單會照它自己的號碼蓋過來（demoState）
             var n = demoNext(all), vk = uuid().replace(/-/g, '');
-            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null, pre: !!a.p_pickup_at && dayText(new Date(a.p_pickup_at)) !== '今天', k: K };
+            all[vk] = { store: demoStore(), number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null, pre: !!a.p_pickup_at && dayText(new Date(a.p_pickup_at)) !== '今天', k: K };
             localStorage.setItem('zg_demo_orders', JSON.stringify(all));
             demoPublish(all);
             return ok({ number: n, view_key: vk, total: total, status: 'pending' });
@@ -273,13 +273,22 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       localStorage.setItem('flutter.zg_demo_qr', JSON.stringify(JSON.stringify(list)));
     } catch (e) {}
   }
+  // 示範版 App 寫的下一號、店名（飲料店、早餐店分開記，兩種示範店同時開著也不會弄混）
+  function demoShared() {
+    try { return JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_next') || '"{}"'))[K.indexOf('demodrink') === 0 ? 'drink' : 'meal'] || null; } catch (e) { return null; }
+  }
+  // 店名照示範版 App 那家店的（自己取名字的早餐店也對得上）；半天沒開過 App 就用範例的
+  function demoStore() {
+    var x = demoShared();
+    return x && x.store && Date.now() - x.at < 12 * 3600e3 ? String(x.store) : DEMO_MENU.store;
+  }
   // 示範版 App 開著（一分鐘內寫過下一號）：照它的號碼，再加上還沒被它接走的單
   function demoNext(all) {
     try {
-      var x = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_next') || '"null"'));
+      var x = demoShared();
       if (x && x.n > 0 && Date.now() - x.at < 60e3) {
         var st = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_state') || '"{}"'));
-        return x.n + demoRecent(all).filter(function (k) { return !st[k]; }).length;
+        return x.n + demoRecent(all).filter(function (k) { return !(st[k] && st[k].number); }).length;
       }
     } catch (e) {}
     return 4 + demoRecent(all).length;
@@ -289,7 +298,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     if (o.status === 'cancelled') return o; // 客人自己取消了
     try {
       var st = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_state') || '"{}"'))[v];
-      if (st) { o = JSON.parse(JSON.stringify(o)); o.number = st.number; o.status = st.status; o.make_status = st.make_status; o.pay_status = st.pay_status; }
+      if (st && st.number) { o = JSON.parse(JSON.stringify(o)); o.number = st.number; o.status = st.status; o.make_status = st.make_status; o.pay_status = st.pay_status; }
     } catch (e) {}
     return o;
   }
@@ -407,6 +416,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
 
   function render() {
     var h = '<header><h1>' + esc(menu.store) + '</h1><div class="where">' + (menu.table ? esc(menu.table.name) + ' 桌・內用點餐' : '線上點餐・到店取餐') + (menu.accepting && menu.waiting > 0 ? '　前面有 ' + menu.waiting + ' 張單' : '') + '</div></header>';
+    if (DEMO) h += '<p class="muted" style="margin:0 0 12px">示範版幾點都能點；正式版在店家休息時間不收單</p>';
     var mine = myOrders();
     if (mine.length) {
       var due = mine[0].p > Date.now() + 3600e3 ? new Date(mine[0].p) : null; // 先訂的寫哪天幾點，不寫「剛剛」
