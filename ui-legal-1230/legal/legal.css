@@ -31,5 +31,5 @@ li ul { margin: .3rem 0; padding-left: 1.2rem; }
 /* 以前的版本：最上面一行 */
 .old { margin: 1.2rem 0 0; padding: .7rem 1rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; font-size: .95rem; }
 footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
-@media (max-width: 480px) { body { font-size: 15.5px; } h1 { font-size: 1.5rem; } th { white-space: normal; } }
+@media (max-width: 480px) { body { font-size: 15.5px; } h1 { font-size: 1.5rem; } th { white-space: normal; min-width: 6.2em; } }
 @media print { body { background: #fff; } .draft { border-color: #000; } nav.docs { display: none; } }
