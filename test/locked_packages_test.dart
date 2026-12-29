@@ -9,26 +9,27 @@ const _create =
     'flutter create --platforms web --project-name yincheng_ops --org tw.yincheng .';
 const _back = 'git checkout -- pubspec.lock';
 
-/// 裝好 Flutter 到核對鎖定檔之間，只准有這幾行，一個字都不能差。
+/// 裝好 Flutter 到核對鎖定檔之間，只准有這幾行，一個字都不能差（只有步驟的名字、Flutter 版本可以換）。
 /// 不去猜哪一種寫法會跳過核對（加條件、|| true、set +e、先跑測試…每次驗收都找得到新的），多出來的一律算錯；
 /// 真的要加一行，先確定它不會用到套件、不會動到鎖定檔、也不會讓核對沒跑，再寫進來
 final _before = [
   // 流程檔自己的設定
   'with:', 'env:', 'run: |', 'channel: stable', 'cache: true',
   RegExp(r'flutter-version: "[\d.]+"'), RegExp(r'- name: .*'),
-  RegExp(r'NAME: \$\{\{ steps\.name\.outputs\.name \}\}'),
+  r'NAME: ${{ steps.name.outputs.name }}',
   // 產生 web/：這一行會自己寫一份新的 pubspec.lock，要馬上還原
   'if [ ! -d web ]; then $_create; $_back; fi',
   'if [ ! -d web ]; then $_create > /dev/null; $_back; fi',
   'rm -f test/widget_test.dart',
   'python3 tool/patch_index.py',
   // App 圖示、名字
-  RegExp(
-      r'(mkdir -p web/icons && )?(cp( tool/icons/[\w*.-]+)+ web/[\w./-]+( && )?)+'),
-  RegExp(r"sed -i 's/[^']*' web/manifest\.json"),
+  'mkdir -p web/icons && cp tool/icons/Icon-*.png tool/icons/apple-touch-icon.png web/icons/ && cp tool/icons/favicon.png web/favicon.png',
+  'cp tool/icons/apple-touch-icon.png web/icons/xcw-touch-180-v2.png && cp tool/icons/favicon.png web/icons/xcw-favicon-v2.png',
+  for (final color in ['#0A0A09', '#0F1115'])
+    'sed -i \'s/"name": ".*"/"name": "小城外"/; s/"short_name": ".*"/"short_name": "小城外"/; '
+        's/"background_color": ".*"/"background_color": "$color"/; s/"theme_color": ".*"/"theme_color": "$color"/\' web/manifest.json',
   // 截圖檢查：新、舊兩份一起做
-  RegExp(
-      r'sed -i "s/ bool _signedIn = [^"]*" old/lib/data/demo_repository\.dart'),
+  'sed -i "s/ bool _signedIn = false;/ bool _signedIn = Uri.base.queryParameters.containsKey(\'auto\');/" old/lib/data/demo_repository.dart',
   r'for d in new old; do', r'(cd $d',
 ];
 
@@ -53,7 +54,7 @@ bool _isCheck(String line) =>
 
 /// 會自己換套件版本、或動到鎖定檔的
 bool _changes(String line) => RegExp(
-        r'\b(pub|packages) (get|upgrade|add|remove|downgrade)\b|flutter create|pubspec\.lock')
+        r'\b(pub|packages) (get|upgrade|add|remove|downgrade)\b|flutter create|\.lock\b')
     .hasMatch(line);
 
 /// 用到套件的：直接叫 flutter、dart（dart run 會自己去裝），或叫 tool/ 底下自己會去叫的程式
@@ -133,21 +134,36 @@ List<String> lockGaps(String path, String text) {
       for (final l in [...lines.take(setup), ...lines.skip(check + 1)])
         if (_changes(l)) '別的地方又動到套件：$l',
     ]);
-    // 核對的那一步：不能有條件、不能失敗也算過、不能跑去別的資料夾核對
-    bool step(String l) => RegExp(r'^      - ').hasMatch(l);
-    final from = job.lastIndexWhere(step, check),
-        to = job.indexWhere(step, check + 1);
-    final whole = job.sublist(from, to < 0 ? null : to);
+    // 核對的那一步：自己一行（- run: …），或寫在 run: | 底下。不准有別的設定（失敗也算過、不一定會跑、換資料夾、換 shell）。
+    // 寫在名字、環境變數底下的看起來一樣，其實不會跑；「- run: 核對」下一行縮排接著寫，會接成同一句（Codex P2）
+    bool script(String l) => l.startsWith(' ' * 9);
+    final head = job.lastIndexWhere((l) => !script(l), check);
+    final next = job.indexWhere((l) => l.startsWith('      - '), check + 1);
+    final rest = job.sublist(check + 1, next < 0 ? null : next);
+    if (!RegExp(head == check ? '^      - run: ' : r'^      (- |  )run: \|$')
+        .hasMatch(job[head])) {
+      gaps.add('不在 run 底下，不會核對：${_tidy(job[head])}');
+    }
     gaps.addAll([
-      for (final l in whole)
-        if (RegExp(r'^      (- |  )(continue-on-error|if|working-directory):')
-            .hasMatch(l))
-          '核對沒過也會繼續，或不一定會核對：${_tidy(l)}'
+      for (final l in rest)
+        if (head == check || !script(l)) '核對的那一步多了別的：${_tidy(l)}',
+    ]);
+    // 後面設成「前面沒過也照跑」的，不能去建置（跑測試的沒關係，那個工作已經算沒過）
+    final steps = job
+        .skip(check + 1)
+        .join('\n')
+        .split(RegExp(r'^      - ', multiLine: true));
+    gaps.addAll([
+      for (final s in steps)
+        if (RegExp(r'^( {8})?if:.*(always|failure|cancelled)\(',
+                    multiLine: true)
+                .hasMatch(s) &&
+            RegExp(r'flutter build|build_demo').hasMatch(s))
+          '核對沒過也會建置：${_tidy(s.split('\n').first)}',
     ]);
     // 包在 for、(…) 裡的：外面接 ||、&&、管線的話，裡面出錯就不會停
     if (before.any((l) => l.startsWith('for ') || l.startsWith('('))) {
-      final after =
-          whole.skip(check - from + 1).join('\n').replaceAll('\\\n', ' ');
+      final after = rest.join('\n').replaceAll('\\\n', ' ');
       gaps.addAll([
         for (final m in RegExp(r'(\)|\bdone\b)[^;\n]*[|&].*').allMatches(after))
           '外面把核對的失敗吃掉了：${m[0]}'
@@ -203,6 +219,17 @@ void main() {
       '核對完又升級': [_install, 'flutter pub upgrade'],
       '藏在看起來像註解的後面': [_install, "echo ' # '; flutter pub upgrade"],
       '核對完又產生一次 web/': [_install, _create],
+      '核對完把鎖定檔拿掉': [_install, 'rm -f *.lock'],
+      '藏在雙引號裡，sed 之前就先建置了': [
+        r'sed -i "s/ bool _signedIn = $(flutter build web)/x/" old/lib/data/demo_repository.dart',
+        _install
+      ],
+    };
+    // 看起來一樣，其實不會跑
+    const hidden = {
+      '寫在步驟的名字裡': ['- name: |', '    $_install'],
+      '名字下一行縮排接著寫': ['- name: 核對', '    $_install'],
+      '寫在環境變數裡': ['- env:', '    X: |', '      $_install'],
     };
     var spots = 0;
     for (final MapEntry(key: path, value: text) in files.entries) {
@@ -217,14 +244,38 @@ void main() {
         for (final MapEntry(key: why, value: to) in bad.entries) {
           caught(why, [
             ...lines.take(i),
-            if (step) '      - run: |',
+            if (step) ...['      - name: 核對', '        run: |'],
             for (final l in to) '          $l',
             ...lines.skip(i + 1),
           ]);
         }
         if (path.endsWith('.sh')) continue;
+        for (final MapEntry(key: why, value: to) in hidden.entries) {
+          caught(why, [
+            ...lines.take(i),
+            for (final l in to) '      $l',
+            '        run: |',
+            '          echo ok',
+            ...lines.skip(i + 1),
+          ]);
+        }
+        if (step) {
+          for (final more in ['|| true', '; echo ok', '--offline']) {
+            caught(
+                '下一行縮排接著寫 $more', [...lines]..insert(i + 1, '          $more'));
+          }
+        }
         final job =
             lines.indexWhere((l) => RegExp(r'^  [\w-]+:').hasMatch(l), i);
+        for (final when in ['always()', r'${{ !cancelled() }}']) {
+          caught(
+              '後面的步驟沒過也去建置（$when）',
+              [...lines]..insertAll(job < 0 ? lines.length : job, [
+                  '      - name: 建置',
+                  '        if: $when',
+                  '        run: flutter build web'
+                ]));
+        }
         caught(
             '移到這個工作的最後面',
             [...lines]
