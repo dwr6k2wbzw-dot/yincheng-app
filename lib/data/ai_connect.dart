@@ -260,6 +260,7 @@ String aiTableLabel(String t) => const {
       'payroll_entries': '薪資',
       'payroll_months': '薪資月份',
       'attendance_punches': '打卡',
+      'attendance_confirms': '出勤確認正常',
       'payable_marks': '已匯款',
       'payable_manual': '待匯款',
       'store_settings': '店家設定',

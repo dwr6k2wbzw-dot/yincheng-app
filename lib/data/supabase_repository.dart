@@ -5223,8 +5223,38 @@ class SupabaseRepository implements Repository {
       {'p_store': storeId, 'p_from': _day.format(from), 'p_to': _day.format(to)};
 
   @override
-  Future<List<AttendanceAnomaly>> attendanceAnomalies(String storeId, DateTime from, DateTime to) async =>
-      _rpcRows(await _db.rpc('attendance_anomalies', params: _range(storeId, from, to))).map(AttendanceAnomaly.fromRow).toList();
+  Future<List<AttendanceTodo>> attendanceTodo(String storeId, DateTime from, DateTime to) async =>
+      _rpcRows(await _db.rpc('attendance_todo', params: _range(storeId, from, to))).map(AttendanceTodo.fromRow).toList();
+
+  @override
+  Future<List<TodoFailure>> confirmTodos(String storeId, List<AttendanceTodo> items) async {
+    const most = 200; // 資料庫一次最多 300 筆
+    final bad = <TodoFailure>[];
+    for (var i = 0; i < items.length; i += most) {
+      final part = items.sublist(i, i + most > items.length ? items.length : i + most);
+      final rows = _rpcRows(await _db.rpc('attendance_todo_confirm', params: {
+        'p_store': storeId,
+        'p_items': [
+          for (final t in part)
+            {'person': t.personId, 'date': _day.format(t.businessDate), 'keys': [for (final x in t.issues) x.key]},
+        ],
+      }));
+      bad.addAll([
+        for (final r in rows)
+          if (r['ok'] != true)
+            (personId: r['person_id'] as String, businessDate: DateTime.parse(r['business_date'] as String), reason: r['reason'] as String? ?? ''),
+      ]);
+    }
+    return bad;
+  }
+
+  @override
+  Future<List<AttendanceConfirmed>> attendanceConfirmed(String storeId, DateTime from, DateTime to) async =>
+      _rpcRows(await _db.rpc('attendance_confirmed', params: _range(storeId, from, to))).map(AttendanceConfirmed.fromRow).toList();
+
+  @override
+  Future<void> unconfirmTodo(String storeId, String personId, DateTime day) => _db.rpc('attendance_todo_unconfirm',
+      params: {'p_store': storeId, 'p_person': personId, 'p_date': _day.format(day)});
 
   @override
   Future<List<AttendanceSession>> attendanceSessions(String storeId, DateTime from, DateTime to) async =>

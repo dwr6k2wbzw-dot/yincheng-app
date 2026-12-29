@@ -157,7 +157,7 @@ void main() {
     expect(find.textContaining('補登・'), findsOneWidget);
   });
 
-  testWidgets('Q29 出勤管理：選「今天」只列今天的（示範版原本選什麼期間都一樣）', (tester) async {
+  testWidgets('Q29 出勤管理：出勤選「今天」只列今天的（示範版原本選什麼期間都一樣）；待處理不用選期間', (tester) async {
     final repo = await signIn(tester);
     final sm =
         (await tester.runAsync(() => repo.shiftMonth('yc', bizMonth())))!;
@@ -168,10 +168,16 @@ void main() {
             membership: _owner, data: sm, codeTimes: const {}),
         size: const Size(800, 1600));
     expect(find.byKey(const Key('anomaly-amend-f0')), findsOneWidget,
-        reason: '近 7 天看得到昨天的漏打下班');
-    await tester.tap(find.text('今天').first);
+        reason: '待處理列最近兩個月還沒處理的，看得到前幾天的漏打下班');
+    expect(find.text('近 7 天'), findsNothing);
+    await tester.tap(find.widgetWithText(Tab, '出勤'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('anomaly-amend-f0')), findsNothing);
+    await tester.tap(find.text('近 7 天'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsWidgets);
+    await tester.tap(find.text('今天'));
+    await tester.pumpAndSettle();
+    expect(find.text('這段期間沒有出勤'), findsOneWidget);
   });
 
   testWidgets('Q25 選人清單右上角有「關閉」', (tester) async {

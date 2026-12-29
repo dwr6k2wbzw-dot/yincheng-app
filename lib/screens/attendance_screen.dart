@@ -174,7 +174,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
     } catch (_) {} // 讀不到就不放數字
   }
 
-  /// 出勤管理。[tab]＝先看哪一頁（0 異常、2 加班）；回來時重讀等核准的數字和班表名單
+  /// 出勤管理。[tab]＝先看哪一頁（0 待處理、1 加班）；回來時重讀等核准的數字和班表名單
   void _openManage([int tab = 0]) => Navigator.of(context)
           .push(MaterialPageRoute(
               builder: (_) => AttendanceManageScreen(
@@ -193,7 +193,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
           child: InkWell(
             key: const Key('attendance-pending'),
             borderRadius: BorderRadius.circular(AppRadius.sm),
-            onTap: () => _openManage(p.amendments == 0 ? 2 : 0),
+            onTap: () => _openManage(p.amendments == 0 ? 1 : 0),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(children: [
@@ -555,6 +555,7 @@ Future<bool?> showAmendmentForm(BuildContext context,
     required Map<String, String> codeTimes,
     DateTime? date,
     String? punchType,
+    String? planRange,
     bool approveNow = false}) =>
     showModalBottomSheet<bool>(
       context: context,
@@ -567,6 +568,7 @@ Future<bool?> showAmendmentForm(BuildContext context,
           codeTimes: codeTimes,
           date: date,
           punchType: punchType,
+          planRange: planRange,
           approveNow: approveNow),
     );
 
@@ -579,6 +581,7 @@ class _AmendmentForm extends StatefulWidget {
       required this.codeTimes,
       this.date,
       this.punchType,
+      this.planRange,
       this.approveNow = false});
   final String storeId, personId, personName;
   /// 老闆、店長替別人補登（實測 12/9）：送出就直接核准，不用再審一次
@@ -587,6 +590,8 @@ class _AmendmentForm extends StatefulWidget {
   final Map<String, String> codeTimes;
   final DateTime? date;
   final String? punchType;
+  /// [date] 那天的班幾點到幾點（待處理帶過來的）：班表頁不在那個月的時候也帶得出時間
+  final String? planRange;
   @override
   State<_AmendmentForm> createState() => _AmendmentFormState();
 }
@@ -618,8 +623,9 @@ class _AmendmentFormState extends State<_AmendmentForm> {
   String? _error;
   bool _tried = false;
 
-  /// 班表那天這個人的記號（只看班表頁目前那個月）
+  /// 班表那天這個人的記號（只看班表頁目前那個月；[planRange] 有給的那一天直接用它）
   String? get _mark {
+    if (widget.planRange != null && _date == widget.date) return widget.planRange;
     final m = widget.data.month;
     if (_date.year != m.year || _date.month != m.month) return null;
     return widget.data.mark(widget.personId, _date.day);

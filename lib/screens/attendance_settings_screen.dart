@@ -8,10 +8,11 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/time_picker24.dart';
 import '../widgets/unsaved_guard.dart';
 
-/// 打卡設定（ops 0163，公版；只有老闆能改）：開不開放打卡、跟班表差幾分鐘算異常、
-/// 異常從哪天起列、補登幾次後要老闆核准、店長看不看得到薪資。改了會記在出勤異動紀錄。
+/// 打卡設定（ops 0163；只有老闆能改）：開不開放打卡、跟班表差幾分鐘算異常、早班排不排在班表上（ops 0386）、
+/// 待處理從哪天起列、補登幾次後要老闆核准、店長看不看得到薪資。改了會記在出勤異動紀錄。
 class AttendanceSettingsScreen extends StatefulWidget {
   const AttendanceSettingsScreen({super.key, required this.membership, this.embedded = false});
   final Membership membership;
@@ -148,11 +149,25 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
       initialDate: d.checkFrom ?? DateTime(now.year, now.month, now.day),
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 1, now.month, now.day),
-      helpText: '異常從哪天起列',
+      helpText: '待處理從哪天起列',
     );
     if (picked != null) {
       setState(() => _draft = d.copyWith(checkFrom: () => picked));
     }
+  }
+
+  /// 幾點以前上班的算早班（早上 8 點到晚上 6 點，跟資料庫同一個範圍）
+  Future<void> _pickEarly() async {
+    final p = _draft!.earlyBefore!.split(':');
+    final t = await pickTime24(context, TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1])));
+    if (t == null || !mounted) return;
+    final m = t.hour * 60 + t.minute;
+    if (m < 8 * 60 || m > 18 * 60) {
+      showMessage(context, '早班的時間要在早上 8 點到晚上 6 點之間', error: true);
+      return;
+    }
+    final v = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    setState(() => _draft = _draft!.copyWith(earlyBefore: () => v));
   }
 
   @override
@@ -175,7 +190,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                   icon: Icons.info_outline,
                   text: _canEdit ? '修改會記入出勤異動紀錄' : '僅老闆可修改',
                   detail:
-                      '新規則適用於異常清單、班表比對與補登核准。原始打卡紀錄不得修改或刪除。',
+                      '新規則適用於「待處理」、跟班表比對的報表與補登核准。原始打卡紀錄不得修改或刪除。',
                 ),
                 // 開放打卡只留一個開關，在「開始使用」（老闆 2026-12-12）
                 _section(
@@ -194,13 +209,41 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                         helperText: '早到、遲到、早退、晚走都照這個算（5～180）',
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 6),
+                    // 老闆 2026-12-29：沒排在班表上的早班不算異常；同一天後面有排班的，兩段分開算
+                    SwitchListTile(
+                      key: const Key('att-early'),
+                      contentPadding: EdgeInsets.zero,
+                      value: d.earlyBefore != null,
+                      onChanged: _canEdit && !_busy
+                          ? (v) => setState(() => _draft = d.copyWith(earlyBefore: () => v ? _saved?.earlyBefore ?? '16:00' : null))
+                          : null,
+                      title: const Text('早班不排在班表上'),
+                      subtitle: const Text('沒排班的早班打卡不算異常；同一天後面有排班的，兩段分開算',
+                          style: TextStyle(fontSize: AppType.small)),
+                    ),
+                    if (d.earlyBefore != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(children: [
+                          Expanded(
+                            child: Text('${d.earlyBefore} 以前上班、晚上 8 點以前下班的算早班',
+                                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+                          ),
+                          if (_canEdit)
+                            OutlinedButton(
+                                key: const Key('att-early-time'),
+                                onPressed: _busy ? null : _pickEarly,
+                                child: const Text('改時間')),
+                        ]),
+                      ),
+                    const SizedBox(height: 8),
                     Row(children: [
                       Expanded(
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('異常從哪天起列'),
+                              const Text('待處理從哪天起列'),
                               const SizedBox(height: 2),
                               Text(
                                   d.checkFrom == null

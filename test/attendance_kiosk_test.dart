@@ -187,10 +187,10 @@ void reviewTests() {
               theme: buildTheme(StorePalette.gold),
               home: AttendanceManageScreen(membership: m, data: _emptyMonth, codeTimes: const {}))));
       await tester.pumpAndSettle();
-      for (final t in ['異常', '比對班表', '加班', '出勤', '原始紀錄', '打卡機']) {
+      for (final t in ['待處理', '加班', '出勤', '原始紀錄', '打卡機']) {
         expect(find.widgetWithText(Tab, t), findsOneWidget, reason: t);
       }
-      expect(find.byType(Tab), findsNWidgets(6));
+      expect(find.byType(Tab), findsNWidgets(5));
       expect(find.widgetWithText(Tab, '員工資料'), findsNothing);
       await tester.pumpWidget(const SizedBox());
 

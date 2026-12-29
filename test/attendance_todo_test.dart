@@ -1,0 +1,134 @@
+// 出勤管理「待處理」（ops 0386，老闆 2026-12-29）：資料怎麼讀、寫什麼字、確認前要先說什麼、示範版照正式版的規則
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/repository.dart';
+
+TodoIssue _i(String kind, [int? m]) => TodoIssue(key: m == null ? kind : '$kind:$m', kind: kind, minutes: m);
+AttendanceTodo _t(List<TodoIssue> issues) =>
+    AttendanceTodo(businessDate: DateTime(2026, 12, 5), personId: 'p1', personName: '小安', issues: issues);
+
+void main() {
+  test('讀一筆：班表、每一段打卡（早班有標）、每一個問題', () {
+    final t = AttendanceTodo.fromRow({
+      'business_date': '2026-12-05',
+      'person_id': 'p1',
+      'person_name': '小安',
+      'mark': 'BH',
+      'plan_start': '2026-12-05T09:00:00+00:00',
+      'plan_end': '2026-12-05T17:30:00+00:00',
+      'pieces': [
+        {'in': '2026-12-05T04:54:00+00:00', 'out': '2026-12-05T09:01:00+00:00', 'early': true},
+        {'in': '2026-12-05T09:02:00+00:00', 'out': null, 'early': false},
+      ],
+      'issues': [
+        {'key': 'missing_out:u1', 'kind': 'missing_out', 'punch_id': 'u1', 'at': '2026-12-05T09:02:00+00:00', 'punch_type': 'in', 'detail': '上班後 14 小時內沒有下班'},
+        {'key': 'late_out:43', 'kind': 'late_out', 'min': 43},
+      ],
+      'ot_approved': null,
+      'ot_pending': false,
+      'mine': false,
+    });
+    expect(t.planRange, '17:00-01:30', reason: '台北時間');
+    expect([for (final p in t.pieces) p.early], [true, false]);
+    expect(t.pieces.last.outAt, isNull);
+    expect([for (final i in t.issues) i.text], ['漏打下班', '晚走 43 分']);
+    expect(t.issues.first.punchId, 'u1');
+    expect(t.id, 'p1|2026-12-5');
+    expect(t.content, 'missing_out:u1,late_out:43');
+    expect([t.inGroup('missing'), t.inGroup('late_out'), t.inGroup('late_in')], [true, true, false]);
+  });
+
+  test('已確認的那幾項寫什麼', () {
+    expect([for (final k in ['late_in:45', 'early_out:90', 'no_punch', 'no_schedule:9ad2f00e-423d-43ad-8fb6-34add1cc839a', 'missing_out:9ad2f00e-423d-43ad-8fb6-34add1cc839a', 'long_shift:9ad2f00e-423d-43ad-8fb6-34add1cc839a:760']) todoKeyText(k)],
+        ['遲到 45 分', '早退 1 小時 30 分', '有排班沒打卡', '沒排班有打卡', '漏打下班', '超過 12 小時']);
+  });
+
+  test('每一種問題都篩得到，而且只在一類裡', () {
+    const kinds = ['amendment', 'pending', 'duplicate', 'missing_in', 'missing_out', 'no_punch', 'no_schedule', 'late_in', 'early_in', 'early_out', 'late_out', 'short_shift', 'long_shift'];
+    for (final k in kinds) {
+      expect(todoGroups.where((g) => g.$3.contains(k)).length, 1, reason: k);
+    }
+  });
+
+  test('確認之前：只有早到遲到這類差異不用先問；會動到別的東西的先說清楚', () {
+    expect(todoConfirmNotes([_t([_i('late_in', 45)]), _t([_i('early_in', 60), _i('no_schedule')])]), isEmpty);
+    final notes = todoConfirmNotes([
+      _t([_i('amendment'), _i('missing_out')]),
+      _t([_i('duplicate')]),
+      _t([_i('pending')]),
+      _t([_i('no_punch')]),
+      _t([_i('no_punch')]),
+    ]).join('\n');
+    expect(notes, contains('補登 1 筆會核准'));
+    expect(notes, contains('重複按的 1 筆不算'));
+    expect(notes, contains('待確認的打卡 1 筆會算數'));
+    expect(notes, contains('沒打卡的 2 天當成有來上班，薪水照班表算'));
+    expect(notes, contains('漏打的 1 筆只是收起來，那一段還是沒有工時'));
+  });
+
+  test('早班的設定：讀、改、關', () {
+    final s = AttendanceSettings.fromJson({'enabled': true, 'grace_min': 30, 'early_before': '16:00', 'can_edit': true});
+    expect(s.earlyBefore, '16:00');
+    expect(AttendanceSettings.fromJson({'enabled': true}).earlyBefore, isNull);
+    expect(s.copyWith(earlyBefore: () => null).changesFrom(s), {'early_before': null});
+    expect(s.copyWith(earlyBefore: () => '15:30').changesFrom(s), {'early_before': '15:30'});
+    expect(s.copyWith(graceMin: 40).changesFrom(s), {'grace_min': 40}, reason: '沒改的不送');
+  });
+
+  group('示範版', () {
+    late DemoRepository repo;
+    final to = bizToday(), from = DateTime(to.year, to.month, to.day - 62);
+    setUp(() async {
+      repo = DemoRepository();
+      await repo.signIn('owner@x', 'x');
+    });
+
+    test('一個人一天只有一筆；申請過加班的不列', () async {
+      final list = await repo.attendanceTodo('yc', from, to);
+      expect(list, isNotEmpty);
+      expect({for (final t in list) t.id}.length, list.length);
+      final ot = [for (final o in await repo.overtimeList('yc', from, to)) if (o.status == 'pending' || o.status == 'approved') o];
+      expect(ot, isNotEmpty);
+      for (final o in ot) {
+        final same = list.where((t) => t.personId == o.personId && t.businessDate == o.businessDate);
+        expect(same.expand((t) => t.issues).map((i) => i.kind).toSet().intersection({'late_out', 'early_in', 'no_schedule', 'long_shift'}), isEmpty,
+            reason: '${o.personName} ${o.businessDate}');
+      }
+    });
+
+    test('一次確認好幾筆：不再列，已確認裡看得到，可以改回', () async {
+      final before = await repo.attendanceTodo('yc', from, to);
+      final bad = await repo.confirmTodos('yc', before);
+      expect(bad, isEmpty);
+      expect(await repo.attendanceTodo('yc', from, to), isEmpty);
+      final done = await repo.attendanceConfirmed('yc', from, to);
+      expect(done, isNotEmpty);
+      final d = done.firstWhere((c) => c.keys.any((k) => k.startsWith('late_in')));
+      await repo.unconfirmTodo('yc', d.personId, d.businessDate);
+      final after = await repo.attendanceTodo('yc', from, to);
+      expect([for (final t in after) t.personId], [d.personId]);
+      expect((await repo.attendanceConfirmed('yc', from, to)).length, done.length - 1);
+    });
+
+    test('待確認的打卡確認之後算數，補登確認之後核准', () async {
+      await repo.requestAmendment('yc', 'f0', 'in', DateTime.now().subtract(const Duration(hours: 30)), '忘了');
+      final list = await repo.attendanceTodo('yc', from, to);
+      expect(list.expand((t) => t.issues).map((i) => i.kind).toSet(), containsAll(['pending', 'amendment']));
+      await repo.confirmTodos('yc', list);
+      final p = await repo.attendancePending('yc');
+      expect(p!.amendments, 0);
+      expect((await repo.attendanceExport('yc', from, to)).where((r) => r.review == 'confirmed'), isNotEmpty);
+    });
+
+    test('店長不能確認自己的，別筆照過', () async {
+      await repo.signIn('manager@x', 'x');
+      final list = await repo.attendanceTodo('yc', from, to);
+      final mine = list.where((t) => t.mine).toList();
+      if (mine.isEmpty) return; // 示範的店長那幾天沒有自己的（日子會變）
+      final bad = await repo.confirmTodos('yc', list);
+      expect([for (final b in bad) b.personId].toSet(), {mine.first.personId});
+      expect(bad.first.reason, contains('自己的'));
+    });
+  });
+}

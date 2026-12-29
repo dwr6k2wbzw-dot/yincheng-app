@@ -100,7 +100,8 @@ void main() {
         },
         'attendance': {
           'attendanceSessions': (r) async => n(await r.attendanceSessions('yc', from, t)),
-          'attendanceAnomalies': (r) async => n(await r.attendanceAnomalies('yc', from, t)),
+          'attendanceTodo': (r) async => n(await r.attendanceTodo('yc', from, t)),
+          'attendanceConfirmed': (r) async => n(await r.attendanceConfirmed('yc', from, t)),
           'attendanceExport': (r) async => n(await r.attendanceExport('yc', from, t)),
           'attendancePending': (r) async => (await r.attendancePending('yc'))?.total ?? 0,
           'overtimeList': (r) async => n(await r.overtimeList('yc', from, t)),

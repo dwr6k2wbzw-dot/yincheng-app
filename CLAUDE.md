@@ -267,6 +267,13 @@
   - 外面的 AI 不能邀請人、新增員工、改身分和權限：同意頁的「它不會」App（`AiConsentScreen`）和 `tool/connect` 一起寫。
   - 測試 `test/demo_perm_reads_test.dart`、`test/two_shops_7_1_saas_screen_test.dart`、`test/ai_connect_screen_test.dart`、`tool/book_check/connect_check.cjs`。
 - LINE 群組問不問得到營業額、進貨，自己一個開關（老闆 2026-12-28；ops 0383，**只在公版**）：設定 → LINE「群組裡可以問營業額、進貨」（`line-group-money`，`lineGroupMoney`／`saveLineGroupMoney`，`lib/data/line_group_money.dart`＝`store_settings.line_group_money`，只有老闆），預設關；存的時候帶那一列的版本，別台改過就不存（早送出、晚到的「打開」不能蓋掉剛存好的「關閉」），所以同一頁改了同一列的別的設定要叫 `_loadGroupMoney()`；原本跟著正職看不看得到營收，現在沒有關係，所以關掉正職的營收、進貨時，`roleDefaultEffects` 會提醒群組不會跟著關。`lineGroupScopeText(money:)` 還沒讀到開關是 null，那時候不能說問不到。說明整份給小燈的字數剛好在上限（看得到商圈的店 8,996／9,000），**改說明要一樣長或更短**，超過的後面會被切掉。測試 `test/line_bind_test.dart`、`test/role_perms_screen_test.dart`。
+- 出勤管理的「待處理」（老闆 2026-12-29；ops 0386，兩家店和公版，全部在 ops `docs/handover/功能紀錄.md`「出勤管理的「待處理」」）：原本的「異常」「比對班表」合成一個分頁（`lib/screens/attendance_todo_tab.dart`），一個人一天一筆、不用選期間；勾起來一次「確認正常」，最下面「已確認」可以改回。之後會踩到的：
+  - 分頁剩五個，加班是第二個（`AttendanceManageScreen(initialTab: 1)`；從通知、班表頁打開加班都用它）。
+  - 一筆裡有好幾個問題（`TodoIssue`，代號 `key` 由資料庫給：打卡、班表改了代號就變）：勾的是「當時看到的內容」（`AttendanceTodo.content`），重讀後內容不一樣就不算勾過，送出去的也是看到的那幾個代號，資料庫才不會把沒看過的一起確認。
+  - 確認正常通常只是收起來；會動到別的東西的（補登＝核准、待確認＝算數、重複＝不算，和沒打卡、漏打要先知道的事）寫在 `todoConfirmNotes`，按下去先說。**之後多一種問題，要想一下確認是什麼意思、要不要先說。**
+  - 晚回來的讀取不能蓋掉新的（`_reads`）；單獨處理的按鈕走 `_run(哪一件, …)`，同一件連按兩下只送一次。
+  - 早班不排在班表上：打卡設定 → 規則（`AttendanceSettings.earlyBefore`，空白＝關），資料庫只替小城外打開。「跟班表比對」的匯出（出勤 → 匯出）、小燈的出勤也照同一套算。
+  - 測試 `test/attendance_todo_test.dart`、`test/attendance_todo_screen_test.dart`（瀏覽器，兩種建置都跑）。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

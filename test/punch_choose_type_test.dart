@@ -1,4 +1,4 @@
-// 打卡自己按上班／下班、異常一鍵處理（ops 0254，老闆 2026-12-12）。人名都是示範資料（虛構）。要用瀏覽器跑：
+// 打卡自己按上班／下班、漏打和待確認一鍵處理（ops 0254，老闆 2026-12-12；2026-12-29 起在「待處理」）。人名都是示範資料（虛構）。要用瀏覽器跑：
 //   flutter test --platform chrome test/punch_choose_type_test.dart
 @TestOn('browser')
 library;
@@ -65,7 +65,7 @@ void main() {
         .firstWhere((r) => r.punchId == 'demo0');
     expect((row.punchType, row.review), ('out', 'as_out'));
     final h = (await tester.runAsync(() => repo.punchHistory('demo0')))!;
-    expect(h.last.reason, contains('店長在異常清單處理'), reason: '原因自動寫好、記在歷程');
+    expect(h.last.reason, contains('店長在待處理按的'), reason: '原因自動寫好、記在歷程');
     // 按錯了：再按「其實是上班」＝改回原本的
     await tester.tap(find.byKey(const Key('anomaly-flip-demo0')));
     await tester.pumpAndSettle();

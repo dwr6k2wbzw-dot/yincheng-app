@@ -6894,7 +6894,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<AttendanceSettings> attendanceSettings(String storeId) async =>
       _attSettings[storeId] ??
       AttendanceSettings(
-          enabled: storeId == 'yc', graceMin: 30, canEdit: !_isStaff && !_isManager, managerPayroll: _managerPayrollOf(storeId));
+          enabled: storeId == 'yc', graceMin: 30, canEdit: !_isStaff && !_isManager, managerPayroll: _managerPayrollOf(storeId),
+          earlyBefore: storeId == 'yc' ? '16:00' : null); // 範例：早班沒排在班表上（小魚那天中午先來上早班）
   @override
   Future<void> saveAttendanceSettings(String storeId, Map<String, Object?> changes) async {
     _roGuard();
@@ -6909,6 +6910,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         'check_from' => s.copyWith(checkFrom: () => v == null ? null : DateTime.parse(v as String)),
         'amend_owner_after' => s.copyWith(amendOwnerAfter: () => v as int?),
         'manager_payroll' => s.copyWith(managerPayroll: v as bool),
+        'early_before' => s.copyWith(earlyBefore: () => v as String?),
         _ => throw Exception('不認得的設定：${e.key}'),
       };
     }
@@ -9225,7 +9227,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     return _daysAgo(1);
   }
 
-  @override
+  /// 打卡本身的問題（漏打、重複、待確認、待審補登）；待處理、等核准的筆數都從這裡來
   Future<List<AttendanceAnomaly>> attendanceAnomalies(
     String storeId,
     DateTime from,
@@ -9237,7 +9239,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     for (final a in [
       // 漏打下班的是阿明昨天 18:00 那筆（跟出勤、原始紀錄、匯出同一筆；掌櫃功能測試 #21：原本寫小安，
       // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
-      // 店長在異常清單按「其實是下班」（ops 0254）→ 變成漏打上班；「多按的」（不採用）→ 不列
+      // 店長按「其實是下班」（ops 0254）→ 變成漏打上班；「多按的」（不採用）→ 不列
       // 改成下班之後，要補的是上班（Codex P2：補了上班要不再列）
       if (!_fresh && !_amendFixed.containsKey(_lastReview('demo0') == 'as_out' ? 'f0|in' : 'f0|out') && _lastReview('demo0') != 'rejected')
       AttendanceAnomaly(
@@ -9293,6 +9295,135 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     ])
       if (_inDays(a.businessDate, from, to)) a,
   ];
+
+  /// 按過「確認正常」的：店 → 「人|日子」 → 哪幾項
+  final _todoDone = <String, Map<String, AttendanceConfirmed>>{};
+  static const _todoOrder = [
+    'amendment', 'pending', 'duplicate', 'missing_in', 'missing_out', 'no_punch', 'no_schedule', //
+    'late_in', 'early_in', 'early_out', 'late_out', 'short_shift', 'long_shift',
+  ];
+
+  /// 待處理（ops 0386）：上面那些和跟班表比的合成一個人一天一筆；申請過加班的、確認過的不列
+  @override
+  Future<List<AttendanceTodo>> attendanceTodo(String storeId, DateTime from, DateTime to) async {
+    _deny('attendance', storeId);
+    final anomalies = await attendanceAnomalies(storeId, from, to), checks = await scheduleCheck(storeId, from, to);
+    final sessions = await attendanceSessions(storeId, from, to);
+    final names = <(String, DateTime), String>{}, found = <(String, DateTime), List<TodoIssue>>{};
+    void add(String person, String name, DateTime d, TodoIssue i) {
+      final day = DateTime(d.year, d.month, d.day);
+      names[(person, day)] = name;
+      (found[(person, day)] ??= []).add(i);
+    }
+
+    for (final a in anomalies) {
+      if (a.personId == null || a.businessDate == null) continue;
+      add(a.personId!, a.personName, a.businessDate!, TodoIssue(
+          key: '${a.kind}:${a.punchId ?? a.amendmentId}', kind: a.kind, punchId: a.punchId, amendmentId: a.amendmentId,
+          at: a.at, punchType: a.punchType, detail: a.detail));
+    }
+    for (final r in checks) {
+      for (final k in r.issues) {
+        final m = r.minutesOf(k);
+        add(r.personId, r.personName, r.businessDate,
+            TodoIssue(key: m != null ? '$k:$m' : k == 'no_schedule' ? '$k:${r.personId}' : k, kind: k, minutes: m));
+      }
+    }
+    final months = <int, ShiftMonth>{};
+    final out = <AttendanceTodo>[];
+    for (final MapEntry(key: (person, day), value: list) in found.entries) {
+      final ot = _ot.where((o) => o.personId == person && o.businessDate == day && (o.pending || o.status == 'approved'));
+      final done = _todoDone[storeId]?['$person|${day.year}-${day.month}-${day.day}']?.keys ?? const <String>[];
+      final left = [
+        for (final i in list)
+          if (!(ot.isNotEmpty && const {'early_in', 'late_out', 'no_schedule', 'long_shift'}.contains(i.kind)) && !done.contains(i.key)) i,
+      ]..sort((a, b) => _todoOrder.indexOf(a.kind).compareTo(_todoOrder.indexOf(b.kind)));
+      if (left.isEmpty) continue;
+      final c = checks.where((r) => r.personId == person && r.businessDate == day).firstOrNull;
+      final month = months[day.year * 12 + day.month] ??= await shiftMonth(storeId, DateTime(day.year, day.month));
+      final mark = c?.mark ?? month.mark(person, day.day);
+      final plan = c != null ? null : ShiftSpan.parse(mark == null
+          ? null
+          : mark.contains(':') ? mark : markTimeOn(_markTimes[storeId] ?? const [], mark, day) ?? _optsOf(storeId).where((o) => o.mark == mark).firstOrNull?.timeRange);
+      String hm(int m) => '${(m ~/ 60 % 24).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+      final punched = sessions.where((x) => x.personId == person && x.businessDate == day);
+      out.add(AttendanceTodo(
+        businessDate: day,
+        personId: person,
+        personName: names[(person, day)]!,
+        mark: mark,
+        planStart: c != null ? c.planStart : plan == null ? null : _at(day, hm(plan.start)),
+        planEnd: c != null ? c.planEnd : plan == null ? null : _at(day, hm(plan.end)),
+        pieces: [
+          // 小魚遲到那天：中午先上了早班（沒排在班表上），晚班分開算
+          if (person == 'p0' && left.any((i) => i.kind == 'late_in'))
+            (inAt: _at(day, '12:30'), outAt: _at(day, '15:00'), early: true),
+          if (c != null && (c.firstIn != null || c.lastOut != null))
+            (inAt: c.firstIn, outAt: c.lastOut, early: false)
+          else
+            for (final x in punched) (inAt: x.inAt, outAt: x.outAt, early: false),
+        ],
+        issues: left,
+        otApproved: ot.fold<double?>(null, (a, o) => o.approvedHours == null ? a : (a ?? 0) + o.approvedHours!),
+        otPending: ot.any((o) => o.pending),
+        mine: _mineToSkip(person),
+      ));
+    }
+    return out..sort((a, b) => b.businessDate.compareTo(a.businessDate));
+  }
+
+  /// 不是老闆的人不能確認自己的
+  bool _mineToSkip(String person) => (_isManager || _isStaff) && person == _mePid;
+
+  @override
+  Future<List<TodoFailure>> confirmTodos(String storeId, List<AttendanceTodo> items) async {
+    _roGuard();
+    _deny('attendance', storeId);
+    final bad = <TodoFailure>[];
+    for (final t in items) {
+      if (_mineToSkip(t.personId)) {
+        bad.add((personId: t.personId, businessDate: t.businessDate, reason: '自己的要請老闆或另一位店長確認'));
+        continue;
+      }
+      final keep = <String>[];
+      for (final i in t.issues) {
+        switch (i.kind) {
+          case 'pending':
+            await reviewPunch(i.punchId!, true, '算數（在待處理確認正常）');
+          case 'duplicate':
+            await reviewPunch(i.punchId!, false, '重複按的（在待處理確認正常）');
+          case 'amendment':
+            await decideAmendment(i.amendmentId!, true);
+          default:
+            keep.add(i.key);
+        }
+      }
+      if (keep.isEmpty) continue;
+      final old = _todoDone[storeId]?[t.id]?.keys ?? const <String>[];
+      (_todoDone[storeId] ??= {})[t.id] = AttendanceConfirmed(
+          businessDate: t.businessDate, personId: t.personId, personName: t.personName,
+          keys: [...keep, for (final k in old) if (!keep.any((n) => n.split(':').first == k.split(':').first)) k],
+          confirmedBy: _isManager ? '示範店長' : _isStaff ? '示範正職' : '示範老闆', confirmedAt: DateTime.now());
+    }
+    return bad;
+  }
+
+  @override
+  Future<List<AttendanceConfirmed>> attendanceConfirmed(String storeId, DateTime from, DateTime to) async {
+    _deny('attendance', storeId);
+    return [
+      for (final c in (_todoDone[storeId]?.values ?? const <AttendanceConfirmed>[]).toList().reversed)
+        if (_inDays(c.businessDate, from, to)) c,
+    ];
+  }
+
+  @override
+  Future<void> unconfirmTodo(String storeId, String personId, DateTime day) async {
+    _roGuard();
+    _deny('attendance', storeId);
+    if (_mineToSkip(personId)) throw Exception('message: 自己的要請老闆或另一位店長改,');
+    _todoDone[storeId]?.remove('$personId|${day.year}-${day.month}-${day.day}');
+  }
 
   /// 營業日在 [from]～[to] 之間（只看日期，同正式的 business_date between）
   static bool _inDays(DateTime? d, DateTime from, DateTime to) {
