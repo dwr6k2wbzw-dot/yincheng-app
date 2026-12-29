@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/repository.dart' show noNetworkText;
 import 'package:yincheng_ops/data/store_line.dart';
 import 'package:yincheng_ops/screens/store_line_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -84,6 +85,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CircularProgressIndicator), findsNothing,
         reason: '不能一直卡在處理中');
+    expect(find.text(noNetworkText), findsOneWidget);
     expect(find.text('驗證並接上'), findsOneWidget);
     repo.offline = false;
     await tester.tap(find.text('驗證並接上'));

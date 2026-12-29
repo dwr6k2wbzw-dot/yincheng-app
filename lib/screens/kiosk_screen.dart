@@ -152,7 +152,7 @@ class _KioskScreenState extends State<KioskScreen> {
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
                   if (_error != null) ...[
                     const SizedBox(height: 8),
-                    Text(_error!.startsWith('!') ? _error!.substring(1) : '連不上伺服器，重試中：$_error', textAlign: TextAlign.center, style: TextStyle(color: AppColors.bad)),
+                    Text(_error!.startsWith('!') ? _error!.substring(1) : '連不上伺服器，重試中${_error == noNetworkText ? '' : '：$_error'}', textAlign: TextAlign.center, style: TextStyle(color: AppColors.bad)),
                     if (_halted)
                       TextButton(
                           onPressed: () {
