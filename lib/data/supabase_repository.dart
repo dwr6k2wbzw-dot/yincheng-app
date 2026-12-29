@@ -5541,14 +5541,20 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate) async {
-    final rows = await _db
+  Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate, {({DateTime? date})? seen}) async {
+    var q = _db
         .from('shift_people')
         .update({'hire_date': hireDate == null ? null : _day.format(hireDate)})
         .eq('id', personId)
-        .eq('store_id', storeId)
-        .select('id');
-    if (rows.isEmpty) throw Exception('message: 沒有權限修改到職日,');
+        .eq('store_id', storeId);
+    if (seen != null) q = seen.date == null ? q.isFilter('hire_date', null) : q.eq('hire_date', _day.format(seen.date!));
+    if ((await q.select('id')).isNotEmpty) return;
+    if (seen != null) {
+      final now = _rows(await _db.from('shift_people').select('hire_date').eq('id', personId).eq('store_id', storeId)).firstOrNull;
+      final d = DateTime.tryParse('${now?['hire_date']}');
+      if (now != null && d != seen.date) throw hireDateStale(d);
+    }
+    throw Exception('message: 沒有權限修改到職日,');
   }
 
   @override

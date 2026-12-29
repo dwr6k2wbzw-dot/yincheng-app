@@ -391,5 +391,25 @@ void main() {
     final e = (await tester.runAsync(() => repo.staffDirectory('yc')))!.firstWhere((e) => e.name == '周大雄');
     expect(e.hireDate, bizToday());
     expect(_all(tester, row), contains('${bizToday().month} 月 ${bizToday().day} 日'));
+
+    // 這一頁還開著，別台從員工資料改成別天：再改一次不能蓋掉，換成現在存的那一天（Codex P1）
+    final other = DateTime(bizToday().year, bizToday().month, bizToday().day == 15 ? 16 : 15);
+    await tester.runAsync(() => repo.saveHireDate('yc', e.personId, other));
+    await tester.tap(row);
+    await settle(tester, 2);
+    await tester.tap(find.descendant(of: find.byType(DatePickerDialog), matching: find.byType(TextButton)).last);
+    await settle(tester, 3);
+    Future<DateTime?> saved() async => (await tester.runAsync(() => repo.staffDirectory('yc')))!.firstWhere((x) => x.personId == e.personId).hireDate;
+    expect(await saved(), other, reason: '別人剛改的留著');
+    expect(find.textContaining('剛剛有人改成'), findsOneWidget);
+    expect(_all(tester, row), contains('${other.month} 月 ${other.day} 日'));
+    // 看過了再改，就存得進去
+    await tester.tap(row);
+    await settle(tester, 2);
+    await tester.tap(find.descendant(of: find.byType(DatePickerDialog), matching: find.text('20')));
+    await settle(tester, 1);
+    await tester.tap(find.descendant(of: find.byType(DatePickerDialog), matching: find.byType(TextButton)).last);
+    await settle(tester, 3);
+    expect(await saved(), DateTime(other.year, other.month, 20));
   });
 }

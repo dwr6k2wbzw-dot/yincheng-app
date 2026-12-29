@@ -10698,13 +10698,13 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   @override
-  Future<void> saveHireDate(
-    String storeId,
-    String personId,
-    DateTime? hireDate,
-  ) async {
+  Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate, {({DateTime? date})? seen}) async {
     _roGuard();
     if ((_isStaff || _isManager) && !_can('staff', storeId)) throw Exception('message: 沒有權限修改到職日,');
+    if (seen != null) {
+      final now = (await staffDirectory(storeId)).where((e) => e.personId == personId).firstOrNull?.hireDate;
+      if (now != seen.date) throw hireDateStale(now);
+    }
     _hire[personId] = hireDate;
   }
 

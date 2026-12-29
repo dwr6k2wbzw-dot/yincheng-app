@@ -8,7 +8,7 @@ import 'members_screen.dart' show invitableRolesIn;
 import '../config.dart';
 import '../data/invite_link.dart';
 import '../data/models.dart';
-import '../data/repository.dart' show friendlyError;
+import '../data/repository.dart' show StaleWrite, friendlyError;
 import '../data/staff_add.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -97,11 +97,18 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         lastDate: DateTime(today.year + 1, 12, 31),
         helpText: '哪一天開始上班');
     if (d == null || !mounted || _busy) return;
+    final repo = AppScope.of(context).repo, store = widget.current.storeId;
     setState(() => _busy = true);
     try {
-      await AppScope.of(context).repo.saveHireDate(widget.current.storeId, personId, d);
+      await repo.saveHireDate(store, personId, d, seen: (date: _hire));
       markOverviewDataChanged();
       if (mounted) setState(() => _hire = d);
+    } on StaleWrite catch (e) {
+      // 別台先改了：換成現在存的那一天，要改再點一次
+      final now = await repo.staffDirectory(store).then((l) => l.where((x) => x.personId == personId).firstOrNull, onError: (_) => null);
+      if (!mounted) return;
+      if (now != null) setState(() => _hire = now.hireDate);
+      showMessage(context, e.message, error: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
