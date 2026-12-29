@@ -1912,7 +1912,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         // 上次點完之後又收錢、退款：這次照現在的算（ops 0387）
         if (_staleCount) ...[
           Text(
-              '${_existing!.cashCountedAt == null ? '上次' : timeText(_existing!.cashCountedAt!)}點過 \$${NumberFormat('#,##0.##').format(double.parse(_countedText(_existing!)))}，'
+              '${_existing!.cashCountedAt == null ? '上次' : '${timeText(_existing!.cashCountedAt!)} '}點過 \$${NumberFormat('#,##0.##').format(double.parse(_countedText(_existing!)))}，'
               '${cashDiffText(_existing!.cashDiff!)}。之後${_existing!.cashSince > 0 ? '又收了' : '又退了'} ${ntd(_existing!.cashSince.abs())} 現金，'
               '照現在抽屜裡的錢重新點一次。',
               key: const Key('cash-recount'),

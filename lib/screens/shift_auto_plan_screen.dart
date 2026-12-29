@@ -1840,7 +1840,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           ]),
           if (_legendOpen)
             Text(
-              '缺＝人力不足，「!」＝人數夠但有一段時間少人，金框＝與主班表不同，紅框＝要檢查。\n橘點＝指休／不能上，綠點＝可以上，紅點＝另一家店有班。',
+              '缺＝人力不足，「!」＝人數夠但有一段時間少人或沒人，金框＝與主班表不同，紅框＝要檢查。\n橘點＝指休／不能上，綠點＝可以上，紅點＝另一家店有班。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
             ),
         ] else ...[
