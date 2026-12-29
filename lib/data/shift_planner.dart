@@ -935,7 +935,8 @@ PlanCheck validateSchedule({
   // 人數夠、營業時間裡卻有一段沒人（原本公布後班表頁才說；GPT 驗收 ZD30-02）。同一段少人的不再說一次
   if (nobody != null) {
     for (var d = 1; d <= days; d++) {
-      if (staffed[d]! == 0 || staffed[d]! < (needByDay[d] ?? 0)) continue;
+      final need = needByDay[d] ?? 0;
+      if (need == 0 || staffed[d]! < need) continue; // 那天不用排人；人數本來就少，另外說
       final none = nobody(d, [for (final p in people) if (work[p.id]!.contains(d)) entries[p.id]![d]!]);
       if (none.isEmpty) continue;
       partial[d] = [

@@ -345,6 +345,15 @@ void main() {
     expect(find.text(r'$3,100'), findsOneWidget);
     final note = tester.widget<Text>(find.byKey(const Key('cash-recount'))).data!;
     expect(note, allOf(contains(r'點過 $3,050，對得上'), contains(r'又收了 $50 現金'), contains('重新點一次')));
+    // 只寫備註、沒重新點：先不存，上次點的不會不見
+    await tester.enterText(find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '備註（選填）'), '找零少給');
+    await _tap(tester, find.text('存好'), 3);
+    await _tap(tester, find.text('存好'), 6); // 再按一次也一樣
+    expect(find.text('填一下抽屜裡點到多少現金'), findsOneWidget);
+    final kept = (await tester.runAsync(() async => app.repo.revenueEntryFor(_store, await app.repo.businessDate(_store))))!;
+    expect((kept.cashCounted, kept.cashSince), (50, 50));
+    await tester.enterText(find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '備註（選填）'), '');
+    await _settle(tester, 1);
     // 改成補別的收入：上次點的留著，存了不會不見
     await _key(tester, 'rev-closing-more', 2);
     expect(counted().replaceAll(',', ''), '3050');

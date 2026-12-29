@@ -2236,7 +2236,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         FilledButton(
           onPressed: _saving || _ichefRetrying || _ichefError != null
               ? null
-              : _closingOnly && _cashCount.text.trim().isEmpty && _snap() == _start
+              : _closingOnly && _cashCount.text.trim().isEmpty && (_staleCount || _snap() == _start) // 還沒重新點就存，上次點的會不見
                   ? () => setState(() => _countErr = '填一下抽屜裡點到多少現金')
                   : _save,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),

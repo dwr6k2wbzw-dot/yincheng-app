@@ -53,6 +53,7 @@ class _AfterCloseGuardState extends State<AfterCloseGuard> {
   @override
   void dispose() {
     _resting?.cancel();
+    _resting = null; // 換配色會整棵重建，新的那一個還會經過這裡
     final d = WidgetsBinding.instance.platformDispatcher;
     if (d.onSemanticsActionEvent == _mine) d.onSemanticsActionEvent = _was;
     widget.observer._closed = null;
