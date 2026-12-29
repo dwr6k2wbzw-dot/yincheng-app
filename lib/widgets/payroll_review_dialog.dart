@@ -41,32 +41,27 @@ String payrollChangeMessage(PayrollChange c) {
   ].join('\n');
 }
 
-/// 兩邊分別按人員 ID 核對，避免同名、同人數或未帶入的人被當作已核對。
+/// 算不出完整實發的人，一人一句（哪些人看 [PayrollSnapshotReview.gaps]）
 List<String> payrollReviewGaps(PayrollSnapshot d) {
   final draft = {for (final r in d.rows) r.personId: r};
   final scheduled = {for (final e in d.estimate!.rows) e.personId: e};
-  final gaps = <String>[];
-  for (final id in {...draft.keys, ...scheduled.keys}) {
-    final r = draft[id], e = scheduled[id];
-    if (r?.hidden == true || r?.exempt == true || r?.published == true || e?.hidden == true || e?.basis == 'exempt') {
-      continue;
-    }
-    if (e == null || e.basis == 'none' || e.rate == null || e.payType == null) {
-      if (r != null || (e?.schedDays ?? 0) > 0 || (e?.schedHours ?? 0) > 0) {
-        gaps.add('${r?.name ?? e!.name}　缺少班表預估或薪率，無法核對實發。');
-      }
-    } else if (r == null || r.missingRate) {
-      final qty = switch (e.payType) {
-        'hourly' => '，主班表 ${_n(e.schedHours)} 小時',
-        'daily' => '，主班表 ${_n(e.schedPaidDays ?? e.schedDays.toDouble())} 天',
-        _ => '',
-      };
-      gaps.add('${e.name}　尚未帶入薪資草稿，${payrollTypeLabel(e.payType)} ${ntdExact(e.rate!)}$qty。');
-    } else if (r.lsaApplies && !keepScheduleExtras(r) && e.schedLsa == null) {
-      gaps.add('${r.name}　缺少加班或假日加給明細，無法核對完整實發。');
-    }
-  }
-  return gaps;
+  return [
+    for (final MapEntry(:key, :value) in d.gaps.entries)
+      switch (value) {
+        PayrollGap.noRate => '${draft[key]?.name ?? scheduled[key]!.name}　缺少班表預估或薪率，無法核對實發。',
+        PayrollGap.notInDraft => _notInDraft(scheduled[key]!),
+        PayrollGap.noExtras => '${draft[key]!.name}　缺少加班或假日加給明細，無法核對完整實發。',
+      },
+  ];
+}
+
+String _notInDraft(PayrollEstimateRow e) {
+  final qty = switch (e.payType) {
+    'hourly' => '，主班表 ${_n(e.schedHours)} 小時',
+    'daily' => '，主班表 ${_n(e.schedPaidDays ?? e.schedDays.toDouble())} 天',
+    _ => '',
+  };
+  return '${e.name}　尚未帶入薪資草稿，${payrollTypeLabel(e.payType!)} ${ntdExact(e.rate!)}$qty。';
 }
 
 /// 只顯示看得見的薪資。更新、保留與取消分開處理，關閉視窗視為取消。

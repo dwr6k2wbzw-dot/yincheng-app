@@ -235,3 +235,20 @@ String fmtReceiveQty(double q) {
   final s = r.toStringAsFixed(2);
   return s.endsWith('0') ? s.substring(0, s.length - 1) : s;
 }
+
+/// 刪掉這張單，庫存會怎麼變：「庫存會扣回：海鹽琴酒 3 瓶、檸檬 2」。沒有入過庫的回 null
+String? purchaseStockBackText(List<StockReceiveLine> lines) {
+  final take = <String>[], give = <String>[];
+  for (final l in lines) {
+    final q = l.stockQty ?? l.qty;
+    if (!l.done || l.productId == null || q == 0) continue;
+    // 單位只有跟單據同一個數量時才寫（一箱入庫成 12 瓶的，單據的單位是箱）
+    (q > 0 ? take : give).add('${l.name} ${fmtReceiveQty(q.abs())}${q == l.qty && l.unit != null ? ' ${l.unit}' : ''}');
+  }
+  if (take.isEmpty && give.isEmpty) return null;
+  return [
+    if (take.isNotEmpty) '庫存會扣回：${take.join('、')}',
+    if (give.isNotEmpty) '庫存會加回：${give.join('、')}',
+    '之後盤點過的，照盤點的數字，不會變。',
+  ].join('\n');
+}

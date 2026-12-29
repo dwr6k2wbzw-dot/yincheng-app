@@ -454,7 +454,6 @@ class _DraftRowState extends State<_DraftRow> {
             grouping: false,
             maxDigits: 5,
             enabled: d.on && !had && !widget.locked,
-            selectAllOnFocus: true,
             decoration: InputDecoration(
                 prefixText: '\$',
                 isDense: true,

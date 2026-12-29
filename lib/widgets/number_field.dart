@@ -173,7 +173,7 @@ class NumberField extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.style,
-    this.selectAllOnFocus = false,
+    this.selectAllOnFocus = true,
     this.keepInvalid = false,
   });
 
@@ -220,7 +220,9 @@ class NumberField extends StatefulWidget {
   /// 字的樣式（盤點的大字）；沒給照 TextField 預設
   final TextStyle? style;
 
-  /// 點進去就把原本的數字全選，直接打新的（開店改價錢；GPT 第二輪：$45 打 49 變成 $4495）
+  /// 點進去就把原本的數字全選，直接打新的（開店改價錢；GPT 第二輪：$45 打 49 變成 $4495）。
+  /// 數量、天數這種平常都是整個換掉的，一律先全選（第三份報告 2026-12-30：數量先放了 1，打 12 存成 112 顆）；
+  /// 再點一次就能把游標放到要改的那個字。金額欄（[NumberField.money]）照舊接著改
   final bool selectAllOnFocus;
 
   /// 由表單驗證完整原文並擋下存檔。薪資欄逐鍵輸入 -500 或 1:30 時不能吞掉符號。
@@ -232,7 +234,7 @@ class NumberField extends StatefulWidget {
 
 class _NumberFieldState extends State<NumberField> {
   String? _problem;
-  Timer? _clear;
+  Timer? _clear, _selectAll;
   late NumberInputGuard _guard = _makeGuard();
 
   NumberInputGuard _makeGuard() => NumberInputGuard(
@@ -261,7 +263,8 @@ class _NumberFieldState extends State<NumberField> {
     final c = widget.controller;
     if (c == null || !(_focus?.hasFocus ?? false)) return;
     // 等點下去的游標位置放好再全選（不然會被蓋掉）
-    Future.delayed(const Duration(milliseconds: 30), () {
+    _selectAll?.cancel();
+    _selectAll = Timer(const Duration(milliseconds: 30), () {
       if (mounted && (_focus?.hasFocus ?? false)) {
         c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
       }
@@ -271,6 +274,7 @@ class _NumberFieldState extends State<NumberField> {
   @override
   void dispose() {
     _clear?.cancel();
+    _selectAll?.cancel();
     _focus?.dispose();
     super.dispose();
   }

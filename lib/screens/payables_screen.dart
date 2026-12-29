@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/member_perms.dart';
 import '../data/models.dart';
+import '../data/payroll_snapshot.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/vendor_check_service.dart';
@@ -19,6 +20,8 @@ import '../widgets/salary_confirm.dart';
 import '../data/gmail_link.dart';
 import '../services/open_external.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen;
+import 'payroll_screen.dart' show PayrollScreen;
+import 'staff_screen.dart' show StaffScreen;
 import 'vendor_contacts_screen.dart' show VendorContactFormScreen;
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
@@ -87,6 +90,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
       _items = null;
       _vendors = null;
       _vendorsFailed = false;
+      _recheck = null;
       _error = null;
     });
     try {
@@ -138,7 +142,61 @@ class _PayablesScreenState extends State<PayablesScreen> {
     } catch (e) {
       if (!current()) return;
       setState(() => _error = e);
+      return;
     }
+    // 薪資已經列進來、還是草稿：班表後來改了要說，不然清單空空的，以為沒有薪水要付（實測 2026-12-30 A01）。
+    // 讀不到就不說（勾已匯款前還會再核對一次）
+    if (!_seesPayroll || !(_confirms?.contains('salary') ?? false)) return;
+    try {
+      final report = await _repo.payrollReport(sid, m);
+      if (report.published || !current()) return;
+      final shot = await readPayrollSnapshot(_repo, sid, m, report: report);
+      if (current()) setState(() => _recheck = shot.recheck);
+    } catch (_) {}
+  }
+
+  /// 列進來的薪資草稿跟現在的班表、薪率不一樣
+  ({int people, int? delta})? _recheck;
+
+  String _recheckText(({int people, int? delta}) r) => '班表或薪資改過，${r.people} 人的薪資要再核對'
+      '${switch (r.delta) {
+        null => '',
+        0 => '，實發總額不變',
+        final d => '，照現在的班表實發${d > 0 ? '多' : '少'} ${ntd(d.abs())}',
+      }}。';
+
+  Widget _recheckNote(({int people, int? delta}) r) => Container(
+        key: const Key('payable-salary-recheck'),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        decoration: BoxDecoration(
+          color: AppColors.warn.withValues(alpha: 0.08),
+          border: Border.all(color: AppColors.warn.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        child: Row(children: [
+          Expanded(child: Text(_recheckText(r), style: const TextStyle(fontSize: AppType.small, height: 1.45))),
+          TextButton(key: const Key('payable-salary-recheck-go'), onPressed: _openPayroll, child: const Text('去薪資核對')),
+        ]),
+      );
+
+  Future<void> _openPayroll() async {
+    final month = _month, i = widget.initialMonth;
+    // 從薪資頁過來、還在同一個月：回去就是
+    if (widget.openSalary && i != null && month == DateTime(i.year, i.month) && Navigator.canPop(context)) return Navigator.pop(context);
+    final raw = _raw, member = raw.inArea('payroll') ?? raw;
+    final me = await _repo.attendanceMe(_sid).then<AttendanceMe?>((v) => v, onError: (_) => null);
+    if (!mounted || _month != month) return;
+    final staff = AppScope.of(context).staffPage(member);
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => PayrollScreen(
+            membership: member,
+            attendanceEnabled: me?.enabled ?? false,
+            initialMonth: month,
+            onOpenStaff: staff == null
+                ? null
+                : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: staff))))));
+    if (mounted) await _load();
   }
 
   bool _manualBusy = false;
@@ -407,6 +465,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 _summary(items),
                 const SizedBox(height: 12),
               ],
+              if (_recheck case final r?) _recheckNote(r),
               _tabs(items),
               const SizedBox(height: 12),
               ..._tabBody(items),
@@ -537,6 +596,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
     } else if (waiting) {
       out.add(_salaryNote(const Key('payable-waiting'), '${_month.month} 月${list.isEmpty ? '' : '員工'}薪資尚未列入。核對好實發金額後，打開上方開關。',
           alone: list.isEmpty, warn: true));
+    } else if (list.isEmpty && _tab == 'salary' && _recheck != null) {
+      out.add(_salaryNote(const Key('payable-salary-empty'), '薪資草稿裡還沒有要匯的，先到「薪資」照班表帶入。', alone: true));
     } else if (list.isEmpty) {
       out.add(Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -899,7 +960,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final saving = _busy.isNotEmpty;
     final done = t.unpaidCount == 0;
     // 全部匯完才打勾：還有廠商沒核對（還沒列進來）、或讀不到核對進度，都不說完成
-    final clear = done && !saving && _vendors != null && _vendorWaiting() == null;
+    final clear = done && !saving && _vendors != null && _vendorWaiting() == null && _recheck == null;
     return SectionCard(
       child: Row(children: [
         Expanded(

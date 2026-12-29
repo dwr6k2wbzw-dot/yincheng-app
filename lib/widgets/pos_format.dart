@@ -20,6 +20,13 @@ String posRefundIdentity(PosOrder o) {
   ].join('・');
 }
 
+/// 總覽「今日點單」卡：「5 張還沒收錢（$385，分開付已經先收 $75）」。
+/// 照每張還差多少算，跟點單「待收款」同一個數字（實測 2026-12-30：總覽寫 $460、點單寫 $415）
+String posUnpaidText(List<PosOrder> unpaid, {required bool money}) {
+  final due = unpaid.fold<int>(0, (s, o) => s + o.due), taken = unpaid.fold<int>(0, (s, o) => s + o.taken);
+  return '${unpaid.length} 張還沒收錢${money ? '（${ntd(due)}${taken > 0 ? '，分開付已經先收 ${ntd(taken)}' : ''}）' : ''}';
+}
+
 /// 今日新單按建單日算，今日已收按收款日算。看不到金額的人連有沒有跨日收款也不顯示。
 String posTodaySummary(int count, int paid, {required bool money}) {
   if (count == 0 && (!money || paid == 0)) return '今天還沒有點單';

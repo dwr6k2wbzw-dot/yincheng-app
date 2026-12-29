@@ -189,6 +189,9 @@
     cancel_reservation: (a) => update(a.p_token, (r) => {
       if (r.status !== 'confirmed') fail('找不到可以取消的訂位');
       if (!notYet(r.date, r.time)) fail('訂位時間已經過了，要取消或更改請直接聯絡店家');
+      // 客人看到的跟現在的不一樣（店家剛改過）：先不取消（同正式 ops 0308）
+      const e = a.p_expect;
+      if (e && (e.date !== r.date || e.time !== r.time || e.party !== String(r.party))) fail('RESERVATION_CHANGED：這筆訂位剛剛被店家改過');
       r.status = 'cancelled';
     }),
     // 客人自己改日期、時間（ops 0365）

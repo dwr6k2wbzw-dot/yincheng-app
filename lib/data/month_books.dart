@@ -120,7 +120,8 @@ class MonthBooks {
   /// 當月刷卡手續費＝刷卡金額 × 費率（歸雜項）。
   /// 若該月已有手動輸入的「刷卡手續費」明細，則自動費用不計（避免與舊資料重複計算）。
   /// 有填自己費率的那幾種（ops 0370）照每天存好的算，其他照共用的費率。
-  double cardFee(MonthlySummary s) => hasManualCardFee ? 0 : (s.card - s.cardOwn) * cardFeeRate + s.cardFee;
+  /// 算到元：畫面寫 8,108、底下存 8,107.6 的話，一季、一年加起來會跟逐月相加差 1 元（實測 2026-12-30 B07）
+  double cardFee(MonthlySummary s) => hasManualCardFee ? 0 : ((s.card - s.cardOwn) * cardFeeRate + s.cardFee).roundToDouble();
   /// 外送平台抽成（ops 0237，公版：每天照當時的抽成 % 算好的合計）。
   /// 這個月已經手動記了「外送抽成／外送平台抽成」的支出，就不再自動算（避免重複）
   bool get hasManualDeliveryFee => _handEntered(const {'外送抽成', '外送平台抽成'});
@@ -140,7 +141,7 @@ class MonthBooks {
     final ls = [for (final l in lineSet.pay) if (l.bucket == 'card') '${l.name} ${ntd(s.lineAmounts![l.id] ?? 0)}'];
     return ls.isEmpty ? null : ls.join('、');
   }
-  double deliveryFee(MonthlySummary s) => hasManualDeliveryFee ? 0 : s.deliveryFee;
+  double deliveryFee(MonthlySummary s) => hasManualDeliveryFee ? 0 : s.deliveryFee.roundToDouble();
   /// 有外送收入、抽成卻沒扣到（公版；測試報告 C-09：損益偏高、完全沒提醒）：還沒填 % 的收了多少；
   /// 都填了、以前的日子還沒重算的（[rateSet]）。自己記了抽成、抽成填 0＝沒有問題
   ({double amount, bool rateSet})? deliveryNotDeducted(MonthlySummary s) {

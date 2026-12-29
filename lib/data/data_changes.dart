@@ -28,6 +28,9 @@ final ValueNotifier<int> reservationsChanged = ValueNotifier<int>(0);
 /// 要「帳務」分頁切到哪個月（點了「月結廠商請重新核對」的通知，ops 0342）：帳務收到就切過去、清成 null
 final ValueNotifier<DateTime?> ledgerMonthRequest = ValueNotifier<DateTime?>(null);
 
+/// 從總覽點「其他支出明細」過來的那個月：帳務那一段讀好、看得到的時候捲過去、清成 null（實測 2026-12-30）
+final ValueNotifier<DateTime?> ledgerExpensesRequest = ValueNotifier<DateTime?>(null);
+
 /// 點單的菜單改了（ops 0278）：菜單頁存檔、標賣完後 +1，點單分頁看到就重讀菜單
 final ValueNotifier<int> posMenuChanged = ValueNotifier<int>(0);
 void markPosMenuChanged() => posMenuChanged.value++;

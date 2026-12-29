@@ -1185,9 +1185,11 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Expanded(
-              child: Text('每月固定支出',
-                  style: TextStyle(
+          // 這一頁上面已經有房租、公司負擔：這裡只放其他的（原本也叫「每月固定支出」、空白時寫「還沒有」，
+          // 看起來像房租沒算到，會再加一次；全店實測 2026-12-30 A10）
+          Expanded(
+              child: Text(widget.fixedCosts ? '其他固定支出' : '每月固定支出',
+                  style: const TextStyle(
                       fontSize: AppType.title, fontWeight: AppFont.heading))),
           TextButton.icon(
               onPressed: () => _editRecurring(null, fromMonth: widget.fixedCosts ? _month : null),
@@ -1199,7 +1201,12 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         if (_recurring.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text('還沒有每月固定支出',
+            child: Text(
+                !widget.fixedCosts
+                    ? '還沒有每月固定支出'
+                    : AppConfig.selfSignup
+                        ? '還沒有其他的。房租、勞健保公司負擔已經算在上面，不用再加一次'
+                        : '還沒有其他的。房租已經算在上面，不用再加一次',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),

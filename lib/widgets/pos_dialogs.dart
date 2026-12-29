@@ -28,7 +28,6 @@ Future<int?> askPosQty(BuildContext context, String name, int now) {
             key: const Key('pos-qty-input'),
             controller: ctl,
             autofocus: true,
-            selectAllOnFocus: true,
             grouping: false,
             maxDigits: 2,
             tooLong: '一樣最多 99 份',
@@ -99,7 +98,6 @@ Future<int?> askPosFloat(BuildContext context, int now) {
           key: const Key('pos-float-input'),
           controller: ctl,
           autofocus: true,
-          selectAllOnFocus: true,
           maxDigits: 6,
           decoration: const InputDecoration(prefixText: '\$ ', hintText: '例如 3,000'),
           onSubmitted: (_) => ok(),
@@ -166,7 +164,6 @@ Future<PosDraftLine?> askPosCustom(BuildContext context) {
                 controller: qty,
                 grouping: false,
                 maxDigits: 2,
-                selectAllOnFocus: true,
                 decoration: const InputDecoration(labelText: '幾份'),
                 onSubmitted: (_) => go(),
               ),
@@ -290,8 +287,11 @@ class PosPickupDays extends StatelessWidget {
 
 /// 折扣那一排：常用的幾種一下就選好，其他的自己打。再按一次選著的＝不打折
 class PosDiscountRow extends StatelessWidget {
-  const PosDiscountRow({super.key, required this.value, required this.onChanged});
+  const PosDiscountRow({super.key, required this.value, required this.sum, required this.onChanged});
   final PosDiscount? value;
+
+  /// 折扣前多少錢：折得比它多就擋下
+  final int sum;
   final ValueChanged<PosDiscount?> onChanged;
 
   @override
@@ -304,7 +304,7 @@ class PosDiscountRow extends StatelessWidget {
           large: true,
           label: Text(d.label),
           selected: value == d,
-          onSelected: (_) => onChanged(value == d ? null : d),
+          onSelected: value != d && d.tooMuchFor(sum) ? null : (_) => onChanged(value == d ? null : d),
         ),
       SelectChip(
         key: const Key('pos-disc-custom'),
@@ -312,7 +312,7 @@ class PosDiscountRow extends StatelessWidget {
         label: Text(custom ? value!.label : '自己打'),
         selected: custom,
         onSelected: (_) async {
-          final d = await askPosDiscount(context, custom ? value : null);
+          final d = await askPosDiscount(context, custom ? value : null, sum: sum);
           if (d != null) onChanged(d);
         },
       ),
@@ -322,8 +322,8 @@ class PosDiscountRow extends StatelessWidget {
   }
 }
 
-/// 自己打折扣：折多少元，或打幾折（打 9＝9 折、85＝85 折）
-Future<PosDiscount?> askPosDiscount(BuildContext context, PosDiscount? now) {
+/// 自己打折扣：折多少元，或打幾折（打 9＝9 折、85＝85 折）。[sum]＝折扣前多少錢，折得比它多不收
+Future<PosDiscount?> askPosDiscount(BuildContext context, PosDiscount? now, {required int sum}) {
   var pct = now?.isPct ?? false;
   final ctl = TextEditingController(text: now == null ? '' : (now.isPct ? '${100 - now.value}' : '${now.value}'));
   String? err;
@@ -339,7 +339,9 @@ Future<PosDiscount?> askPosDiscount(BuildContext context, PosDiscount? now) {
           return Navigator.pop(c, PosDiscount.pct(100 - left));
         }
         if (n == null || n < 1 || n > 99999) return set(() => err = '請填要折多少元');
-        Navigator.pop(c, PosDiscount.off(n));
+        final d = PosDiscount.off(n);
+        if (d.tooMuchFor(sum)) return set(() => err = posDiscountLimitText(sum));
+        Navigator.pop(c, d);
       }
 
       return AlertDialog(
@@ -366,7 +368,7 @@ Future<PosDiscount?> askPosDiscount(BuildContext context, PosDiscount? now) {
             grouping: false,
             maxDigits: pct ? 2 : 5,
             decoration: InputDecoration(
-                prefixText: pct ? null : '\$', suffixText: pct ? '折' : null, errorText: err, helperText: pct ? '9 折填 9，85 折填 85' : ' '),
+                prefixText: pct ? null : '\$', suffixText: pct ? '折' : null, errorText: err, errorMaxLines: 2, helperText: pct ? '9 折填 9，85 折填 85' : ' '),
             onChanged: (_) => set(() => err = null),
             onSubmitted: (_) => ok(),
           ),

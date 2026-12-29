@@ -17,6 +17,7 @@ import '../theme.dart';
 import '../widgets/stale_dialog.dart';
 import '../widgets/number_field.dart';
 import '../widgets/common.dart';
+import '../widgets/copy_text.dart';
 import '../widgets/unsaved_guard.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen, canEditStaffRate;
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
@@ -736,6 +737,25 @@ class _PayrollScreenState extends State<PayrollScreen> {
         error: failed.isNotEmpty);
   }
 
+  /// 只差店長自己的薪資：寫清楚誰能處理、怎麼做，順手複製一段話傳給老闆
+  Widget _askOwnerForMine(PayrollSnapshot d, PayrollRow mine) => Padding(
+        key: const Key('payroll-missing-self'),
+        padding: const EdgeInsets.only(top: 2),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${mine.name}是你自己的薪資，要老闆來帶入：請老闆打開這個月的薪資，按「$payrollPrepareLabel」。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          TextButton.icon(
+              key: const Key('payroll-ask-owner'),
+              onPressed: () => copyAndTell(
+                  context,
+                  '${widget.membership.storeName} ${d.month.month} 月薪資還差我（${mine.name}）自己的，我不能帶入自己的。'
+                      '麻煩你打開「班表 → ${d.month.month} 月薪資」，按「$payrollPrepareLabel」，就能發布了。',
+                  '已複製，貼給老闆就好'),
+              icon: const Icon(Icons.copy, size: 18),
+              label: const Text('複製提醒，傳給老闆')),
+        ]),
+      );
+
   /// locked：載入中（切月、重新整理）或正在做事，所有按鈕都先停用
   Widget _summary(PayrollSnapshot d, bool locked) {
     final r = d.report, s = d.settings, rows = d.rows, month = d.month;
@@ -750,6 +770,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final ready = AppConfig.selfSignup ? _newRates(d).map((e) => e.personId).toSet() : const <String>{};
     final needRates = rows.where((x) => x.missingRate && !x.exempt && !x.hidden && !ready.contains(x.personId)).toList();
     final canFix = AppConfig.selfSignup && !r.published && _staffAccess != null;
+    // 店長自己那一列：自己的薪資只有老闆能帶入，叫他去員工資料也改不了（全店實測 2026-12-30 A07）
+    final mine = r.published ? null : rows.where((x) => x.hidden && x.missingRate).firstOrNull;
     final missingCount = r.missingNames.isNotEmpty ? r.missingNames.length : r.missingRate;
     // 公版：這個月的薪資低於最低工資的人（#17；兼職的月薪、日薪不比）
     final wage = AppConfig.selfSignup ? minWageOn(month) : null;
@@ -815,9 +837,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(ready.isNotEmpty ? '$missingCount 人薪資待更新，還不能發布' : '$missingCount 人缺少薪資，還不能發布',
                   style: TextStyle(color: AppColors.bad, fontSize: AppType.small, fontWeight: AppFont.heading)),
-              if (r.missingNames.isNotEmpty && (!canFix || needRates.length + ready.length != missingCount))
+              if (r.missingNames.isNotEmpty &&
+                  (!canFix || needRates.length + ready.length + (mine == null ? 0 : 1) != missingCount))
                 Text(r.missingNames.join('、'), style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
-              if (canFix)
+              if (mine != null) _askOwnerForMine(d, mine),
+              if (mine != null && missingCount == 1)
+                const SizedBox.shrink()
+              else if (canFix)
                 _fixLinks(d, '補薪資', needRates, locked)
               else if (AppConfig.selfSignup && needRates.isNotEmpty)
                 Text('請有權限的同事補上本月薪資。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
@@ -836,7 +862,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       onPressed: locked ? null : () => _prepare(d, true),
                       child: Text(ready.isNotEmpty && needRates.isNotEmpty ? '已補上 ${ready.length} 人，預覽更新' : '薪資已補上，更新草稿')),
                 ),
-              if (widget.onOpenStaff != null && (!AppConfig.selfSignup ||
+              if (widget.onOpenStaff != null && !(mine != null && missingCount == 1) && (!AppConfig.selfSignup ||
                   (!r.published && actual?.sees('staff') != false && (actual == null || needRates.isEmpty && ready.isEmpty))))
                 TextButton.icon(
                     onPressed: locked
@@ -847,6 +873,21 @@ class _PayrollScreenState extends State<PayrollScreen> {
                           },
                     icon: const Icon(Icons.badge_outlined, size: 18),
                     label: const Text('前往員工資料')),
+            ]),
+          ),
+        // 實發是負的：待匯款只列要付錢的人，不說的話兩頁的合計對不起來（第三份報告 2026-12-30 數字 3）
+        if (payrollNegative(rows) case final minus when minus.isNotEmpty)
+          Padding(
+            key: const Key('payroll-negative'),
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('實發是負的：${payrollNegativeNames(minus)}',
+                  style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
+              Text(
+                  '扣的比領的多。待匯款不會列，所以那邊的員工薪資合計會多 ${ntd(-minus.fold<double>(0, (t, x) => t + x.gross!))}。'
+                  '${r.published ? '' : '這個月沒上班的，點他把保費清成 0；還沒開始上班的，到員工資料填到職日。'}',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+              if (AppConfig.selfSignup && !r.published) _fixLinks(d, '核對保費', minus, locked, insurance: true),
             ]),
           ),
         if (insDiff.isNotEmpty || insNone.isNotEmpty || insGuess.isNotEmpty)

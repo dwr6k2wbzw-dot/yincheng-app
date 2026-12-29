@@ -208,7 +208,7 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                                   leading: Icon(Icons.percent, color: AppColors.primary),
                                   title: Text('刷卡手續費率 ${_pctText(_rate!)}%'),
                                   subtitle: Text(
-                                      '標「算刷卡手續費」${_set!.hasOwnCardRate ? '、沒填自己費率' : ''}的收款加起來 × 這個費率，每個月自動算進雜項',
+                                      '標「算刷卡手續費」${_set!.hasOwnCardRate ? '、沒填自己費率' : ''}的收款加起來 × 這個費率，每個月自動從本月損益扣掉（「收款手續費」那一行）',
                                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                                   trailing: const Icon(Icons.chevron_right),
                                   onTap: _editRate,

@@ -318,13 +318,13 @@ void main() {
     });
 
     test('員工：不能看薪資清單；綁定沒確認就沒有薪資單', () async {
-      final staff = DemoRepository();
+      final staff = DemoRepository(paidMonth: true);
       await staff.signIn('staff@x', 'x');
       await expectLater(staff.payrollMonth('yc', DateTime(2026, 9, 1)), throwsA(anything));
       await expectLater(staff.setPayrollExempt('yc', 'someone', true), throwsA(anything));
       expect(await staff.myPayslips('yc'), isNotEmpty);
 
-      final pending = DemoRepository();
+      final pending = DemoRepository(paidMonth: true);
       await pending.signIn('unverified-staff@x', 'x');
       expect(await pending.myPayslips('yc'), isEmpty);
     });

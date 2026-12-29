@@ -2,6 +2,8 @@
 // 金額以資料庫算的為準（payroll_entries.gross）；這裡的 [payrollTotal] 和資料庫 app.payroll_total 同一套公式，
 // 只用在編輯畫面「按儲存前先試算」。
 
+import 'package:intl/intl.dart' show NumberFormat;
+
 import 'insurance.dart' show insuredPayType;
 import 'person_names.dart';
 
@@ -1284,6 +1286,10 @@ List<String> payrollPublishWarnings(DateTime month, DateTime today, List<Payroll
   // 只在最後確認提醒人數，不在薪資頁或對話框逐人列出差異。
   final count = payrollScheduleGaps(rows, est).length;
   if (count > 0) out.add('有 $count 人排了班，計薪時數或天數仍是 0。請確認後再發布。');
+  final minus = payrollNegative(rows);
+  if (minus.isNotEmpty) {
+    out.add('${payrollNegativeNames(minus)} 的實發是負的（扣的比領的多），待匯款不會列。沒上班的月份，請先把保費清成 0 或設為不計薪');
+  }
   final unpaid = est?.leaveUnpaid ?? const <PayrollEstimateRow>[];
   if (unpaid.isNotEmpty) {
     out.add('${[for (final r in unpaid) fullNameOfPerson(r.personId, r.name)].join('、')} 劃了特休，還沒填特休一天給幾小時，這幾天沒算錢。'
@@ -1291,6 +1297,11 @@ List<String> payrollPublishWarnings(DateTime month, DateTime today, List<Payroll
   }
   return out;
 }
+
+/// 實發是負的人：這個月沒上班（或上得很少）、保費照扣（第三份報告 2026-12-30：薪資頁合計少了 449，跟待匯款對不起來）
+List<PayrollRow> payrollNegative(List<PayrollRow> rows) => [for (final r in rows) if (!r.hidden && !r.exempt && (r.gross ?? 0) < 0) r];
+String payrollNegativeNames(List<PayrollRow> minus) =>
+    [for (final r in minus) '${r.name} −\$${NumberFormat('#,##0').format((r.gross ?? 0).abs().round())}'].join('、');
 
 /// 班表有排、薪資草稿卻是 0 的時薪／日薪人員（GPT63D-04：預估照班表 1,250、草稿 0 元，畫面沒說差在哪、怎麼補）。
 /// 僅供發布前統計。

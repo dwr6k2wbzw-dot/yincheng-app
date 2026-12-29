@@ -22,7 +22,7 @@ import 'booking_profile.dart';
 import 'home_icon_settings.dart';
 import 'comp_leave.dart';
 import 'help_topics.dart' show searchFaq;
-import 'insurance.dart' show insuredPayType, calcInsurance, calcEmployerInsurance, pensionSelfMonth;
+import 'insurance.dart' show insuredPayType, calcEmployerInsurance, pensionSelfMonth;
 import 'line_notify_events.dart';
 import 'demo_books.dart';
 import 'models.dart';
@@ -65,7 +65,8 @@ import 'invite_link.dart' show normalizeInviteCode;
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
 class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSource {
-  DemoRepository() {
+  /// [paidMonth]＝有一份已經發布過的薪資（前兩個月那一份）。打開示範版的都有；測試自己建的沒有，每個月都還沒建立
+  DemoRepository({this.paidMonth = false}) {
     if (AppConfig.selfSignup) {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
       StoreFeatures.remember('yc', _ycName, const StoreFeatures(schedule: true, storeKind: 'bar'));
@@ -666,6 +667,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _payRows.clear();
     _payPendingSelf.clear();
     _payStatus.clear();
+    _paidSeed = null;
     _payExempt.clear();
     // 資料庫（文件）
     _docs[_demoNewStoreId] = [];
@@ -851,8 +853,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             fullName: _demoFullNames[n],
             kind: 'part',
             sortOrder: 10 + i,
-            userId: i == 1 ? 'u2' : null,
-            userVerified: i == 1,
+            // 兼職的示範帳號登入時，小魚就是他：原本班表頁寫「你的帳號還沒連到班表」，同一頁打卡卻認得他
+            // （第三份報告 2026-12-30 三-7）；老闆那邊照舊還沒對應，留給人試「對應帳號」
+            userId: i == 1 ? 'u2' : (i == 0 && _isPart ? 'demo-part' : null),
+            userVerified: i == 1 || (i == 0 && _isPart),
             linkId: _demoLinks['p$i'],
           )),
         // 公版示範：名冊匯入的人（ops 0170）
@@ -1448,12 +1452,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   Future<String> shiftPhotoUrl(String path) async => '';
 
   // 自動排班（示範：只存在記憶體）
-  final _shiftReq = <String, Map<int, String>>{};
+  // 用完整的日期記：原本只記幾號，填二月的，一月、三月也跟著變（全店實測 2026-12-30 C01）
+  final _shiftReq = <String, Map<DateTime, String>>{};
   final _shiftRules = <String, ShiftRule>{};
   var _staffing = <int, StaffingNeed>{
     for (var w = 1; w <= 7; w++) w: StaffingNeed(w >= 5 && w <= 6 ? 4 : 3, 1),
   };
-  final _staffDays = <int, int>{};
+  final _staffDays = <DateTime, int>{};
+  static Map<int, T> _inMonth<T>(Map<DateTime, T> all, DateTime month) =>
+      {for (final e in all.entries) if (e.key.year == month.year && e.key.month == month.month) e.key.day: e.value};
   var _deadline = 20;
   Set<String> _departedBefore(DateTime month) => {
     for (final e in _hr.entries)
@@ -1481,10 +1488,13 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       // 都給複本：畫面會先改自己拿到的那份再存（只能看的時候存不進去），給同一份的話示範資料會跟著被改掉
       ShiftPlanSetup(
         staffing: Map.of(_staffing),
-        specialDays: Map.of(_staffDays),
+        specialDays: _inMonth(_staffDays, month),
         deadline: _deadline,
         rules: Map.of(_shiftRules),
-        requests: {for (final e in _shiftReq.entries) e.key: Map.of(e.value)},
+        requests: {
+          for (final e in _shiftReq.entries)
+            if (_inMonth(e.value, month) case final days when days.isNotEmpty) e.key: days
+        },
         pairRules: [..._pairRules],
         preferRun: _preferRun,
         offPerDay: _offPerDay,
@@ -1625,11 +1635,17 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     String? kind,
   ) async {
     _roGuard();
+    final day = DateTime(date.year, date.month, date.day), now = DateTime.now();
+    // 員工過了截止日不能改（同資料庫 app.shift_request_ok）；老闆、店長可以替他改
+    if ((_isStaff || _isPart) &&
+        DateTime(now.year, now.month, now.day).isAfter(ShiftPlanSetup.deadlineFor(DateTime(day.year, day.month), _deadline))) {
+      throw Exception('message: 已經過了填寫截止日，請找老闆或店長改,');
+    }
     final m = _shiftReq.putIfAbsent(personId, () => {});
     if (kind == null) {
-      m.remove(date.day);
+      m.remove(day);
     } else {
-      m[date.day] = kind;
+      m[day] = kind;
     }
   }
 
@@ -1653,10 +1669,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     int? need,
   ) async {
     _roGuard();
+    final d = DateTime(day.year, day.month, day.day);
     if (need == null) {
-      _staffDays.remove(day.day);
+      _staffDays.remove(d);
     } else {
-      _staffDays[day.day] = need;
+      _staffDays[d] = need;
     }
   }
 
@@ -4427,6 +4444,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       }
     }
     if (e.cashFloat case final f?) _posFloatUsed['$storeId|${_day(e.bizDate)}'] = f;
+    // 重新點過現金就從現在算「點完之後」；沒有重新點的照舊（同資料庫 0387 的觸發器）
+    final had = _revList(storeId).where((x) => x.id == e.id).firstOrNull;
+    final again = e.cashCounted != null && (e.recount || e.cashCounted != had?.cashCounted);
     return RevenueEntry.withLines(
       id: e.id ?? 'rev${++_seq}',
       bizDate: e.bizDate,
@@ -4441,8 +4461,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       cashCounted: e.cashCounted,
       // 退款／折讓（ops 0288）：手記的照存；點單的只有點單自己寫
       refund: e.refund,
-      posRefund: _revList(storeId).where((x) => x.id == e.id).firstOrNull?.posRefund ?? 0,
-      posRefundCash: _revList(storeId).where((x) => x.id == e.id).firstOrNull?.posRefundCash ?? 0,
+      posRefund: had?.posRefund ?? 0,
+      posRefundCash: had?.posRefundCash ?? 0,
+      posOpenCash: had?.posOpenCash ?? 0,
+      cashSince: e.cashCounted == null || again ? 0 : had?.cashSince ?? 0,
+      cashCountedAt: e.cashCounted == null ? null : again ? DateTime.now() : had?.cashCountedAt,
       // 手記退現金（ops 0295）：資料庫擋 0 ≤ 退現金 ≤ 退款
       refundCash: e.refundCash < 0 ? 0 : (e.refundCash > e.refund ? e.refund : e.refundCash),
       updatedAt: updatedAt ?? e.updatedAt,
@@ -5193,7 +5216,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   @override
   Future<List<StockCount>> stockCounts(String storeId) async => _barred('stock', storeId) ? [] : [
-        for (final c in _counts.reversed) if (_cafeDemo(storeId) == _cafeCountIds.contains(c.id)) c,
+        // 幾點盤的跟正式版一樣帶著：沒有的話「當天第幾次」照清單先後算，盤一次就全部往後跳（全店實測 2026-12-30 B06）
+        for (final c in _counts.reversed)
+          if (_cafeDemo(storeId) == _cafeCountIds.contains(c.id))
+            StockCount(
+                id: c.id, bizDate: c.bizDate, countedBy: c.countedBy, status: c.status, note: c.note, lineCount: c.lineCount, countedAt: _countedAt[c.id]),
         ..._seedCounts(storeId).map((x) => x.$1),
       ];
 
@@ -5212,7 +5239,12 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final out = [
       for (final g in groups.entries)
         (
-          StockCount(id: g.key, bizDate: g.value.$1, countedBy: g.value.$2, status: CountStatus.submitted, lineCount: g.value.$3.length),
+          StockCount(
+              id: g.key, bizDate: g.value.$1, countedBy: g.value.$2, status: CountStatus.submitted, lineCount: g.value.$3.length,
+              // 今天盤過的那筆放在打開示範版之前，之前的放晚上打烊前
+              countedAt: g.value.$1.isBefore(bizToday(_openedAt))
+                  ? DateTime(g.value.$1.year, g.value.$1.month, g.value.$1.day, 21, 30)
+                  : _openedAt.subtract(const Duration(minutes: 40))),
           g.value.$3
         )
     ]..sort((a, b) => b.$1.bizDate.compareTo(a.$1.bizDate));
@@ -5406,6 +5438,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   }
 
   final _countedAt = <String, DateTime>{};
+  final _openedAt = DateTime.now();
 
   @override
   Future<Map<String, LastCount>> stockLastCounts(String storeId) async {
@@ -5712,6 +5745,21 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   final _webEvents = <String, List<AppNotification>>{};
   // 每筆網路訂位上次讀進來時客人那邊的樣子：一樣＝客人沒有新動作，不動 App 這邊（Codex 審查）
   final _webSeen = <String, String>{};
+  /// 客人在訂位頁做的事進小鈴鐺，跟正式版資料庫同一套（標題、哪一天、哪一筆；
+  /// 原本只有新訂位、沒寫哪一天，點了開到今天；全店實測 2026-12-30 A05）
+  void _webEvent(String storeId, String title, Reservation r, String body, {DateTime? at}) {
+    final list = _webEvents.putIfAbsent(storeId, () => []);
+    list.add(AppNotification(
+        id: 1950 + list.length,
+        kind: 'reservation',
+        title: title,
+        body: '${r.name}・$body',
+        actorName: '客人',
+        refMonth: r.date,
+        refId: r.id,
+        createdAt: at ?? DateTime.now()));
+  }
+
   static String _webSig(Map b) =>
       '${b['status']}|${b['party']}|${b['requested_party']}|${b['party_request_status']}|${b['moves'] ?? 0}';
   Future<void> _pullWebBookings(String storeId) async {
@@ -5722,6 +5770,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       await prefs.reload();
       final list = jsonDecode(prefs.getString(_bookedKey) ?? '[]') as List;
       final res = _demoRes[storeId] ??= _fresh ? [] : _seedReservations(storeId);
+      String when(Reservation x) => '${x.date.month}/${x.date.day} ${x.time}';
       for (final b in list.whereType<Map>()) {
         if (b['slug'] != slug || b['session'] != _session) continue;
         final id = 'web-${b['token']}';
@@ -5752,21 +5801,19 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           _webSeen[id] = sig;
           // 客人在「我的訂位」取消、申請或撤回改人數：只改那幾欄（店家在 App 排的桌、備註、處理結果都留著）
           var cur = res[i];
-          if (r.status == 'cancelled' && cur.status == 'confirmed') cur = cur.copyWith(status: 'cancelled');
+          if (r.status == 'cancelled' && cur.status == 'confirmed') {
+            cur = cur.copyWith(status: 'cancelled');
+            _webEvent(storeId, '訂位取消', cur, '${when(cur)}・${cur.party} 位');
+          }
           if (moved && cur.status == 'confirmed') {
-            String when(Reservation x) => '${x.date.month}/${x.date.day} ${x.time}';
-            _webEvents.putIfAbsent(storeId, () => []).add(AppNotification(
-              id: 1950 + (_webEvents[storeId]?.length ?? 0),
-              kind: 'reservation',
-              title: '客人改時間',
-              body: '${cur.name}・${when(cur)} → ${when(r)}・${cur.party} 位${cur.tableIds.isEmpty ? '' : '，原本排的桌要重新排'}',
-              actorName: '客人',
-              refMonth: r.date,
-              createdAt: DateTime.now(),
-            ));
+            _webEvent(storeId, '客人改時間', r,
+                '${when(cur)} → ${when(r)}・${cur.party} 位${cur.tableIds.isEmpty ? '' : '，原本排的桌要重新排'}');
             cur = cur.copyWith(date: r.date, time: r.time, tableIds: const []);
           }
           if (r.partyRequestStatus == 'pending' && r.requestedParty != null) {
+            if (cur.status == 'confirmed' && (cur.partyRequestStatus != 'pending' || cur.requestedParty != r.requestedParty)) {
+              _webEvent(storeId, '改人數申請', cur, '${when(cur)}・${cur.party} → ${r.requestedParty} 位，待確認');
+            }
             cur = cur.copyWith(requestedParty: r.requestedParty, partyRequestStatus: 'pending');
           } else if (r.partyRequestStatus == null && cur.partyRequestStatus == 'pending') {
             cur = cur.copyWith(clearPartyRequest: true);
@@ -5776,14 +5823,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         }
         _webSeen[id] = sig;
         res.add(r);
-        _webEvents.putIfAbsent(storeId, () => []).add(AppNotification(
-          id: 950 + res.length,
-          kind: 'reservation',
-          title: '新訂位',
-          body: '${r.name}・${r.date.month}/${r.date.day} ${r.time}・${r.party} 位',
-          actorName: '客人',
-          createdAt: r.createdAt,
-        ));
+        _webEvent(storeId, '新訂位', r, '${when(r)}・${r.party} 位', at: r.createdAt);
       }
     } catch (_) {}
   }
@@ -5900,8 +5940,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     address: {'en': AppConfig.selfSignup ? 'No. 8, Demo Rd., Taipei' : '2F, No. 15, Demo Rd., Taipei'},
     minSpend: 600,
     minSpendText: {
-      'zh': '每人一杯飲品\n{amount}',
-      'en': 'One drink per person.\n{amount}',
+      // 原本兩行都沒寫什麼時候，看不出是兩個都要還是擇一（第三份報告 2026-12-30 三-8）
+      'zh': '平日每人一杯飲品\n週五、週六{amount}',
+      'en': 'Sun–Thu: one drink per person.\nFri & Sat: {amount}',
     },
     infoRows: [
       BookingInfoRow(
@@ -6409,6 +6450,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       gapPending: x.gapPending,
       cashCounted: x.cashCounted,
       cashExpected: x.cashExpected,
+      posOpenCash: x.posOpenCash,
+      cashSince: x.cashSince,
+      cashCountedAt: x.cashCountedAt,
       deliveryFee: x.deliveryFee,
       cardOwn: x.cardOwn,
       cardFee: x.cardFee);
@@ -6484,7 +6528,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
               : DateTime(now.year, int.parse(md!.group(1)!), int.parse(md.group(2)!));
       if (d.isBefore(DateTime(now.year, now.month, now.day))) d = DateTime(d.year + 1, d.month, d.day);
       final iso = d.toIso8601String().substring(0, 10);
-      final cur = _staffDays[d.day];
+      final cur = _staffDays[DateTime(d.year, d.month, d.day)];
       changes.add({'op': 'staffing_day', 'date': iso, 'before': cur == null ? null : {'need': cur}, 'after': {'need': int.parse(need.group(1)!)}});
       parts.add('${AssistChange.dayLabel(iso)}要 ${need.group(1)} 人');
     }
@@ -6524,9 +6568,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           'staffing' => _staffing[c['weekday']] == null
               ? null
               : {'need': _staffing[c['weekday']]!.need, 'min_full': _staffing[c['weekday']]!.minFull},
-          'staffing_day' => _staffDays[DateTime.parse(c['date'] as String).day] == null
+          'staffing_day' => _staffDays[DateTime.parse(c['date'] as String)] == null
               ? null
-              : {'need': _staffDays[DateTime.parse(c['date'] as String).day]},
+              : {'need': _staffDays[DateTime.parse(c['date'] as String)]},
           'setting' => switch (c['field']) {
               'request_deadline' => _deadline,
               'prefer_run' => _preferRun,
@@ -6561,7 +6605,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
                       : StaffingNeed.byMarks(scaleMarkNeed(old, (a as Map)['need'] as int), a['min_full'] as int? ?? 0),
                 };
         case 'staffing_day':
-          final d = DateTime.parse(c['date'] as String).day;
+          final d = DateTime.parse(c['date'] as String);
           a == null ? _staffDays.remove(d) : _staffDays[d] = (a as Map)['need'] as int;
         case 'setting':
           switch (c['field']) {
@@ -8847,6 +8891,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       kind: 'reservation',
       title: '新訂位',
       body: '王先生・${_seedDay.month}/${_seedDay.day} ${_cafeDemo(storeId) ? '12:00' : '20:00'}・2 位',
+      refMonth: _seedDay,
+      refId: '$storeId-seed3',
       actorName: '客人',
       createdAt: DateTime.now().subtract(const Duration(minutes: 12)),
     ),
@@ -10822,10 +10868,31 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       !AppConfig.selfSignup && storeId == 'yc' && _payStatus[k] == 'draft';
   String _payKey(String storeId, DateTime m) => '$storeId|${m.year}-${m.month}';
 
+  /// 範例店已經有一份發布過的薪資（前兩個月那一份）：員工的薪資單、老闆店長的薪資頁看的是同一份。
+  /// 原本員工那邊另外編一份上個月的，店裡卻寫上個月還沒建立，金額、工時都對不起來（全店實測 2026-12-30 C03）；
+  /// 上個月照舊還沒建立，留給人自己試
+  final bool paidMonth;
+  Future<void>? _paidSeed;
+  DateTime get _paidMonth => DateTime(bizToday().year, bizToday().month - 2);
+  Future<void> _ensurePaid() => !paidMonth || _fresh ? Future.value() : _paidSeed ??= () async {
+        final m = _paidMonth, k = _payKey('yc', m);
+        if (_payStatus[k] != null) return;
+        final sm = await shiftMonth('yc', m);
+        final rows = <String, PayrollRow>{
+          for (final (i, p) in sm.people.indexed)
+            if (_seedPerson(p.id)) p.id: _payDraft('yc', m, i, p, null, await _payInput('yc', m, sm, p.id)),
+        };
+        if (_payStatus[k] != null) return;
+        _payRows[k] = {for (final e in rows.entries) e.key: _payCalc(e.value, status: 'published')};
+        _payStatus[k] = 'published';
+      }();
+
   /// 這個人在 [month] 以前最近一個月的薪資列（同正式 payroll_prepare：新的月份先帶上個月的勞保、健保、眷屬健保）
   PayrollRow? _payPrev(String storeId, String personId, DateTime month) {
     for (var i = 1; i <= 36; i++) {
-      final r = _payRows[_payKey(storeId, DateTime(month.year, month.month - i))]?[personId];
+      final m = DateTime(month.year, month.month - i);
+      if (paidMonth && storeId == 'yc' && m == _paidMonth && !_fresh) continue; // 範例那一份不算，自己建的第一個月照舊帶範例保費
+      final r = _payRows[_payKey(storeId, m)]?[personId];
       if (r != null) return r;
     }
     return null;
@@ -10964,6 +11031,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _roGuard();
     _payNeedManager(storeId);
     _payLock(storeId, month);
+    await _ensurePaid();
     final k = _payKey(storeId, month);
     if (_payStatus[k] == 'published')
       throw Exception('message: 這個月已經發布，要先由老闆重新開啟,');
@@ -11087,7 +11155,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         old?.extras ??
         (prev != null
             ? _payCarryIns(prev, type)
-            : _fresh
+            // 自己新增的人跟正式版一樣從空的開始（原本也給範例保費，還沒上班的人變成實發 −449；第三份報告 2026-12-30）
+            : _fresh || !_seedPerson(p.id)
             ? const PayExtras()
             : type == 'monthly'
             ? PayExtras(
@@ -11210,6 +11279,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month) async {
     _payNeedManager(storeId);
+    await _ensurePaid();
     return _payMonthOf(storeId, month);
   }
 
@@ -11278,6 +11348,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   ) async {
     _payNeedManager(storeId);
     if (_fresh) return _freshPayrollEstimate(storeId, month);
+    await _ensurePaid();
     final k = _payKey(storeId, month), sm = await shiftMonth(storeId, month);
     final pub = _payStatus[k] == 'published',
         self = _isManager ? _mePid : null; // 店長自己那一列（原本拿第一位＝老闆阿明）
@@ -11482,6 +11553,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   @override
   Future<PayrollReport> payrollReport(String storeId, DateTime month) async {
     _payNeedManager(storeId);
+    await _ensurePaid();
     final k = _payKey(storeId, month),
         rows = _payRows[k]?.values.toList() ?? const <PayrollRow>[];
     if (_payStatus[k] == null) return const PayrollReport();
@@ -11674,7 +11746,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         leave: LeaveCut(sick: r.leave.sick, personal: r.leave.personal, override: cut),
       ),
     );
-    if (ex.cashPaid > (n.gross ?? 0)) {
+    if (ex.cashPaid > math.max(n.gross ?? 0, 0)) {
       throw Exception('message: 領現金額不能比實發金額多（實發 ${(n.gross ?? 0).round()} 元）,');
     }
     _payRows[k]![personId] = n;
@@ -12414,43 +12486,17 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 跟正式版 payroll_my_slips 一樣只給「班表上綁到這個帳號、已經確認」的那一位（掌櫃全 10 情境重測 P0 #2：
     // 原本不管誰登入都給阿明的薪資單）。範例咖啡館裡示範帳號沒有對應到班表上的人＝沒有薪資單
     if (_bindingPending || _fresh || _isKiosk || storeId != 'yc') return const [];
-    final m = DateTime(DateTime.now().year, DateTime.now().month - 1, 1);
-    final rate = _seedRate(_mePid);
-    final type = rate.payType, base = rate.amount;
-    // 照薪資類型編一份上個月已發布的：日薪 22 天、時薪 82.5 小時、月薪整月＋全勤
-    final days = type == 'daily' ? 22.0 : null, hours = type == 'hourly' ? 82.5 : null;
-    final ins = calcInsurance(m, rate.insuredSalary ?? (type == 'monthly' ? base : 27470));
-    final extras = PayExtras(
-      attendanceBonus: type == 'monthly' ? 1000 : 0,
-      laborIns: (ins?.labor ?? 277).toDouble(),
-      healthIns: (ins?.healthPerPerson ?? 172).toDouble(),
-      incomeTax: 0,
-      cashPaid: type == 'monthly' ? 0 : 5000,
-      items: const [
-        PayItem(income: true, label: '交通津貼', amount: 600),
-        PayItem(income: false, label: '制服', amount: 300),
-      ],
-    );
-    const bonus = 500.0;
-    final pay = switch (type) { 'daily' => base * days!, 'hourly' => base * hours!, _ => base };
-    final income = pay + bonus + extras.attendanceBonus + 600;
-    final less = extras.laborIns + extras.healthIns + 300;
+    // 已經發布的月份（跟老闆、店長的薪資頁同一份），新的在前
+    await _ensurePaid();
+    final months = [
+      for (final e in _payStatus.entries)
+        if (e.value == 'published' && e.key.startsWith('$storeId|') && _payRows[e.key]?[_mePid] != null)
+          DateTime(int.parse(e.key.split('|').last.split('-').first), int.parse(e.key.split('-').last))
+    ]..sort((x, y) => y.compareTo(x));
     return [
-      PayrollSlip(
-        month: m,
-        storeName: _ycName,
-        companyName: _payCompany[storeId] ?? (_cafeDemo(storeId) ? '示範咖啡有限公司' : '示範餐飲股份有限公司'),
-        personName: _dn(_mePid, _meShort),
-        payType: type,
-        baseAmount: base,
-        days: days,
-        hours: hours,
-        bonus: bonus,
-        extras: extras,
-        note: type == 'hourly' ? '11/3 支援$_xcName一天' : null,
-        gross: (income - less).roundToDouble(),
-        publishedAt: DateTime(m.year, m.month + 1, 5),
-      ),
+      for (final m in months)
+        PayrollSlip.fromPayrollRow(_payRows[_payKey(storeId, m)]![_mePid]!, m, _ycName,
+            companyName: _payCompany[storeId] ?? '示範餐飲股份有限公司'),
     ];
   }
 
@@ -13726,23 +13772,54 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     ];
     final body = jsonEncode({'store': _posStoreName(storeId), 'making': making, 'ready': ready});
     SharedPreferences.getInstance().then((p) => p.setString('zg_demo_call_$key', body)).catchError((_) => false);
-    // 示範點餐頁下一張單會是幾號（那一頁照這個號碼先給客人看，兩邊一開始就對得上）
+    // 示範點餐頁下一張單會是幾號、這家店叫什麼（那一頁照這個先給客人看，兩邊一開始就對得上）；飲料店、早餐店分開記
     final next = (_posOrdersBy[storeId] ?? const <PosOrder>[]).fold<int>(0, (m, o) => math.max(m, o.number)) + 1;
-    SharedPreferences.getInstance()
-        .then((p) => p.setString('zg_demo_qr_next', jsonEncode({'n': next, 'at': DateTime.now().millisecondsSinceEpoch})))
-        .catchError((_) => false);
+    final at = DateTime.now().millisecondsSinceEpoch;
+    _qrShare('zg_demo_qr_next', {key.startsWith('demodrink') ? 'drink' : 'meal': {'n': next, 'at': at, 'store': _posStoreName(storeId)}});
     // 示範點餐頁送進來的單：做到哪也寫回去，客人那一頁跟著變（_posPullQr）
     if (_posQrOrder.isNotEmpty) {
       final byId = {for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) o.id: o};
-      final state = {
+      _qrShare('zg_demo_qr_state', {
         for (final e in _posQrOrder.entries)
           if (byId[e.value] case final o?)
-            e.key: {'number': o.number, 'status': o.status, 'make_status': o.makeStatus, 'pay_status': o.payStatus}
-      };
-      if (state.isNotEmpty) {
-        SharedPreferences.getInstance().then((p) => p.setString('zg_demo_qr_state', jsonEncode(state))).catchError((_) => false);
-      }
+            e.key: {'by': _session, 'at': at, 'number': o.number, 'status': o.status, 'make_status': o.makeStatus, 'pay_status': o.payStatus}
+      });
     }
+  }
+
+  /// 跟示範點餐頁共用的資料（同一個瀏覽器），只改自己那幾筆，別的示範分頁寫的留著；一天沒動的拿掉
+  Future<void> _qrShare(String key, Map<String, dynamic> mine) async {
+    if (mine.isEmpty) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.reload();
+      final old = _qrRead(p, key)..removeWhere((_, x) => x is! Map || DateTime.now().millisecondsSinceEpoch - ((x['at'] as num?) ?? 0) > 86400000);
+      await p.setString(key, jsonEncode({...old, ...mine}));
+    } catch (_) {}
+  }
+
+  static Map<String, dynamic> _qrRead(SharedPreferences p, String key) {
+    try {
+      return Map<String, dynamic>.from(jsonDecode(p.getString(key) ?? '{}') as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// 客人那一張由這個分頁接。開著好幾個示範分頁時只有一個接得到：原本每個分頁都接、各給各的號碼，
+  /// 客人那一頁的取餐號、付款狀態一直跳來跳去（全店實測 2026-12-30 C02）。接走的那個分頁關掉一分鐘後，別的才接
+  final _qrTaking = <String>{};
+  Future<bool> _qrClaim(SharedPreferences p, String v) async {
+    bool free() {
+      final x = _qrRead(p, 'zg_demo_qr_state')[v];
+      return x is! Map || x['by'] == null || x['by'] == _session || DateTime.now().millisecondsSinceEpoch - ((x['at'] as num?) ?? 0) > 60000;
+    }
+    if (!free()) return false;
+    await _qrShare('zg_demo_qr_state', {v: {'by': _session, 'at': DateTime.now().millisecondsSinceEpoch}});
+    // 兩個分頁剛好同一刻寫：後寫的算數，等一下再看一次是不是自己
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    await p.reload();
+    return free();
   }
 
   /// 示範版：客人點餐頁（…/order/，同一個瀏覽器）送出的單，接進這家店的點單（老闆 2026-12-22：預覽要看得到「客人掃碼點單 → 平板出現」）。
@@ -13774,6 +13851,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         if ('${x['k'] ?? ''}'.startsWith('demodrink') != _posMenuOf(storeId).settings.publicKey.startsWith('demodrink')) continue;
         final created = DateTime.tryParse('${x['created_at']}')?.toLocal() ?? now;
         if (now.difference(created) > const Duration(minutes: 30)) continue;
+        if (!_qrTaking.add(v)) continue; // 這個分頁自己同時讀兩次：只建一張
+        if (!await _qrClaim(p, v)) {
+          _qrTaking.remove(v);
+          continue;
+        }
         final m = _posMenuOf(storeId);
         final lines = [
           for (final i in (x['items'] as List? ?? const []).whereType<Map>())
@@ -13841,11 +13923,47 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (!ready) _posReadyAt.remove(now.id);
     _posPublishCall(store);
     // 同資料庫觸發器（ops 0278）：收款、退款一變，那天的每日營收自動跟著改
-    if (now.payStatus != old.payStatus || now.payMethod != old.payMethod || !identical(now.pays, old.pays) || now.refunded != old.refunded) {
-      for (final d in {now.paidBizDate ?? now.bizDate, if (now.refunded != old.refunded) now.refundBizDate ?? bizToday()}) {
+    if (now.payStatus != old.payStatus || now.payMethod != old.payMethod || !identical(now.pays, old.pays) || now.refunded != old.refunded ||
+        !identical(now.takes, old.takes)) {
+      // 分開付收一份、退一份（ops 0387）：照收的那天
+      final days = {
+        for (final d in [
+          now.paidBizDate ?? now.bizDate,
+          if (now.refunded != old.refunded) now.refundBizDate ?? bizToday(),
+          for (final t in [...old.takes, ...now.takes]) _posTakenOn(t),
+        ]) DateTime(d.year, d.month, d.day)
+      };
+      for (final d in days) {
         _posSyncRevenue(store, d);
       }
     }
+  }
+
+  /// 那天抽屜的現金（同資料庫 app.pos_drawer_cash，ops 0387）：[open]＝分開付先收、還沒算進那天營收的（今天收滿、錢是前一天先收的是負的）；
+  /// [since]＝某個時間之後點單又收進來、退出去的
+  /// 這一份是哪個營業日收的
+  DateTime _posTakenOn(PosTake t) => t.at == null ? bizToday() : bizToday(toTaipei(t.at!));
+
+  ({double open, double since}) _posDrawerCash(String storeId, DateTime day, DateTime? since) {
+    final d = _day(day);
+    var open = 0, moved = 0;
+    bool late(DateTime? t) => since != null && t != null && t.isAfter(since);
+    for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) {
+      if (o.status == 'cancelled' && o.isUnpaid) continue;
+      final paidOn = o.payStatus == 'unpaid' ? null : _day(o.paidBizDate ?? o.bizDate);
+      for (final t in o.takes) {
+        if (t.method != 'cash') continue;
+        final here = _day(_posTakenOn(t)) == d;
+        if (here && paidOn != d) open += t.amount;
+        if (!here && paidOn == d) open -= t.amount;
+        if (here && late(t.at)) moved += t.amount;
+      }
+      if (o.takes.isEmpty && paidOn == d && late(o.paidAt)) moved += posCashDue(o.payMethod ?? 'other', o.total, o.pays);
+    }
+    for (final r in _posRefunds) {
+      if (r.store == storeId && _day(r.day) == d && late(r.at)) moved -= posPartsSum(r.pays.where((p) => p.method == 'cash').toList());
+    }
+    return (open: open.toDouble(), since: moved.toDouble());
   }
 
   /// 示範版的「收款自動寫進每日營收」，跟 ops 0278 `app.pos_revenue_sync` 同一套：
@@ -13919,7 +14037,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         lines.remove(k);
       }
     }
-    if (had == null && lines.isEmpty && back == 0) return;
+    final cash = _posDrawerCash(storeId, day, had?.cashCounted == null ? null : had?.cashCountedAt); // ops 0387
+    if (had == null && lines.isEmpty && back == 0 && cash.open == 0) return;
     final id = had?.id ?? 'rev${++_seq}';
     list.removeWhere((e) => e.id == had?.id);
     // 實點現金、差額原因、來客數、備註照舊（GPT 第四輪 P0：原本實點現金會被清掉）
@@ -13927,7 +14046,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         id: id, bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note,
         cashCounted: had?.cashCounted, gapReason: had?.gapReason, gapPending: had?.gapPending ?? false,
         // 退款／折讓（ops 0288）照舊，不然點單一收款手記的退款就被清成 0（Codex P2）
-        refund: had?.refund ?? 0, posRefund: back, posRefundCash: backCash, refundCash: had?.refundCash ?? 0));
+        refund: had?.refund ?? 0, posRefund: back, posRefundCash: backCash, refundCash: had?.refundCash ?? 0,
+        posOpenCash: cash.open, cashSince: cash.since, cashCountedAt: had?.cashCountedAt));
     _posRevLines[id] = pos;
   }
 
@@ -14560,7 +14680,8 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     final day = bizToday(), before = await posCashCounts(storeId, day);
     final fl = (_posMenuOf(storeId).settings.cashFloat ?? 0).toDouble();
     final rev = _revList(storeId).where((e) => _sameDay(e.bizDate, day)).firstOrNull;
-    final expected = (rev?.cashExpected ?? 0) - (_drawerOn(storeId, day)?.amount ?? 0);
+    // 打烊點過的那天，cashExpected 是點的那時候的，要把之後進出的加回來（ops 0387）
+    final expected = (rev?.cashExpected ?? 0) + (rev?.cashSince ?? 0) - (_drawerOn(storeId, day)?.amount ?? 0);
     final diff = counted - fl - expected + posTakenSum(before), taken = take ? math.max(counted - fl, 0.0) : 0.0;
     final c = PosCashCount(
         id: 'pc-${++_posSeq}', at: DateTime.now(), who: booksMe(storeId), counted: counted, cashFloat: fl, taken: taken, expected: expected,
@@ -14774,8 +14895,18 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       byMethod: byMethod,
       refunded: legacy.fold<int>(0, (s, o) => s + o.total) + backs.fold<int>(0, (s, r) => s + r.amount),
       refundCount: legacy.length + backs.length,
-      unpaid: unpaid.fold(0, (s, o) => s + o.total),
+      unpaid: unpaid.fold(0, (s, o) => s + o.due), // 分開付先收過的扣掉（同資料庫 0375；實測 2026-12-30：示範版算整張）
       unpaidCount: unpaid.length,
+      partPaid: () {
+        final m = <String, int>{};
+        for (final o in orders) {
+          if (!o.isUnpaid) continue;
+          for (final t in o.takes) {
+            if (_day(_posTakenOn(t)) == _day(date)) m[t.method] = (m[t.method] ?? 0) + t.amount;
+          }
+        }
+        return m;
+      }(),
       discount: received.fold(0, (s, o) => s + o.discount),
       discountCount: received.where((o) => o.discount > 0).length,
       cashReceived: cash.fold(0, (s, c) => s + c.got),

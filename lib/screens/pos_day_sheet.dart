@@ -9,6 +9,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
+import '../data/revenue_stats.dart' show cashSinceText;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/pos_format.dart';
@@ -117,11 +118,22 @@ class _PosDaySheetState extends State<_PosDaySheet> {
       : () => Navigator.of(context)
           .push(MaterialPageRoute<void>(builder: (_) => PosDayEventsScreen(membership: widget.membership, day: _day)));
 
-  /// 「打烊點現金」那一顆：點過了寫對不對得上
+  /// 「打烊點現金」那一顆：點過了寫對不對得上；點完之後又收錢、退款的，請他再點一次（ops 0387）
   String get _countText {
-    final d = _rev?.cashDiff;
-    if (d == null) return '打烊點現金';
-    return '點過現金了・${d.abs() < 1 ? '對得上' : d > 0 ? '多 ${ntd(d)}' : '少 ${ntd(-d)}'}';
+    final rev = _rev, d = rev?.cashDiff;
+    if (rev == null || d == null) return '打烊點現金';
+    if (cashSinceText(rev) != null) return '再點一次現金';
+    return '點過現金了・${_diffText(d)}';
+  }
+
+  static String _diffText(double d) => d.abs() < 1 ? '對得上' : d > 0 ? '多 ${ntd(d)}' : '少 ${ntd(-d)}';
+
+  /// 「22:10 點過，對得上。點完之後又退了 $45 現金，要準的話再點一次。」
+  String? get _sinceNote {
+    final rev = _rev, d = rev?.cashDiff;
+    if (rev == null || d == null) return null;
+    final t = cashSinceText(rev);
+    return t == null ? null : '${rev.cashCountedAt == null ? '' : '${timeText(rev.cashCountedAt!)} '}點過，${_diffText(d)}。$t';
   }
 
   void _shift(int d) {
@@ -217,6 +229,11 @@ class _PosDaySheetState extends State<_PosDaySheet> {
               if (s.unpaidCount > 0)
                 _row('還沒收 ${s.unpaidCount} 張', ntd(s.unpaid),
                     color: AppColors.warn),
+              // 分開付收到一半：錢已經在抽屜裡，單收滿了才算進「淨收」（ops 0387，實測 2026-12-30 B01）
+              for (final m in posPayMethods)
+                if ((s.partPaid[m] ?? 0) != 0)
+                  _row(m == 'cash' ? '分開付先收的現金（已在抽屜，收滿才算進淨收）' : '分開付先收的${posPayText(m)}（收滿才算進淨收）', ntd(s.partPaid[m]!),
+                      key: Key('pos-day-part-$m')),
               // 沒收錢就取消的，照取消那天算（GPT CR-POS-23）
               if (posDayCancelled(s) > 0)
                 _row('取消 ${posDayCancelled(s)} 張（沒收錢）', '', muted: true, key: const Key('pos-day-cancelled'), onTap: _events),
@@ -230,7 +247,12 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                 PosCashCountList(counts: _counts, onVoid: _voidCount),
               ],
               const SizedBox(height: 8),
-              if (s.paidCount > 0 && _canCount(_day)) ...[
+              if ((s.paidCount > 0 || (s.partPaid['cash'] ?? 0) > 0) && _canCount(_day)) ...[
+                if (_sinceNote case final t?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(t, key: const Key('pos-day-since'), style: TextStyle(color: AppColors.warn, height: 1.45)),
+                  ),
                 FilledButton.icon(
                   key: const Key('pos-day-count'),
                   onPressed: _count,

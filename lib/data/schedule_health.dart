@@ -363,7 +363,8 @@ Map<String, int> scheduleMarkNeed(StaffingNeed? s, List<String> codes) {
 }
 
 /// 當日人數夠也要看各班與最低正職數。跨夜時段用排班引擎的班別配對。
-({int need, List<String> notes}) scheduleDayCoverage(
+/// gaps：人數夠、但有一段時間少人（只有照班別設人數的店算得出來，[partialShiftGaps]）
+({int need, List<String> notes, List<String> gaps}) scheduleDayCoverage(
     ShiftMonth data, int day, ShiftPlanSetup setup, {required bool byCode}) {
   final spec = setup.staffing[DateTime(data.month.year, data.month.month, day).weekday];
   final codes = byCode ? data.options?.codes ?? const <ShiftMarkOption>[] : const <ShiftMarkOption>[];
@@ -374,8 +375,10 @@ Map<String, int> scheduleMarkNeed(StaffingNeed? s, List<String> codes) {
   final full = people.where((p) => p.isFull && !(setup.rules[p.id]?.planAsPart ?? false)).length;
   final minFull = (spec?.minFull ?? 0).clamp(0, need);
   final notes = <String>[];
+  var gaps = const <String>[];
   if (byMark.isNotEmpty) {
     final times = {for (final c in data.options!.allCodes) c.mark: c.span};
+    gaps = partialShiftGaps(byMark, [for (final p in people) data.mark(p.id, day)!], times);
     final count = <String, int>{};
     for (final p in people) {
       final slot = markSlotOf(data.mark(p.id, day)!, times);
@@ -389,5 +392,5 @@ Map<String, int> scheduleMarkNeed(StaffingNeed? s, List<String> codes) {
     notes.add('少 ${need - people.length} 人');
   }
   if (full < minFull) notes.add('缺正職 ${minFull - full} 人');
-  return (need: need, notes: notes);
+  return (need: need, notes: notes, gaps: gaps);
 }

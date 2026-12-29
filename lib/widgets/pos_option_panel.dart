@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../data/pos.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'slide_hint.dart';
 
 class PosOptionPanel extends StatelessWidget {
   const PosOptionPanel({
@@ -84,7 +85,7 @@ class PosOptionPanel extends StatelessWidget {
         key: Key('pos-same-$index'),
         onPressed: onSame,
         icon: const Icon(Icons.replay, size: 18),
-        label: Text('跟上一杯一樣：$same', maxLines: 1, overflow: TextOverflow.ellipsis),
+        label: Text('套用上一杯：$same', maxLines: 1, overflow: TextOverflow.ellipsis),
       );
 
   Widget _wide(Set<String> missing) {
@@ -123,12 +124,14 @@ class PosOptionPanel extends StatelessWidget {
   Widget _slide(List<Widget> children, {Key? key}) => SizedBox(
         key: key,
         height: 48,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-          children: [
-            for (final w in children) Padding(padding: const EdgeInsets.only(right: 6), child: w),
-          ],
+        child: SlideHint(
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+            children: [
+              for (final w in children) Padding(padding: const EdgeInsets.only(right: 6), child: w),
+            ],
+          ),
         ),
       );
 

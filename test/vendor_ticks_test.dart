@@ -166,8 +166,8 @@ void main() {
     expect(salaryConfirmTitle(12), '把 12 月實發薪資列入待匯款');
     expect(salaryListingHint(false), contains('不會自動匯款'));
     final start = DateTime(2026, 12, 15);
-    expect(rateMonthHint(start, []), contains('整月用這筆'));
+    expect(rateMonthHint(start, []), contains('整個月都用這個薪水算'));
     expect(rateMonthHint(start, [DateTime(2027, 3)]), contains('至 2027 年 2 月'));
-    expect(rateMonthHint(start, [DateTime(2026, 12, 26)]), contains('較晚生效'));
+    expect(rateMonthHint(start, [DateTime(2026, 12, 26)]), contains('比較晚生效'));
   });
 }

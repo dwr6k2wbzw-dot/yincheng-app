@@ -1518,6 +1518,18 @@ abstract class Repository {
   Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active});
 }
 
+extension RevenueDays on Repository {
+  /// 那幾天的營收（含頭尾，新到舊），帶上每天從收銀機拿走的現金（付貨款、還代墊、放零用金）：短收溢收要跟修改畫面、總覽的合計同一個數字，
+  /// 就要用這個（第三份報告 2026-12-30：同一天清單寫短收 78、修改畫面溢收 3,439）
+  Future<List<RevenueEntry>> revenueDays(String storeId, DateTime from, DateTime to) async {
+    final (rows, out) = await (revenueEntriesBetween(storeId, from, to), drawerCashDays(storeId, from, to)).wait;
+    return [
+      for (final e in rows)
+        if (out[DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day)] case final o?) e.withDrawer(o) else e
+    ];
+  }
+}
+
 /// 登入系統查到這組密碼在別的網站外洩過（公版打開「外洩過的密碼不能用」之後；資安檢查 2026-12-22）
 bool isLeakedPassword(String error) => error.contains('known to be weak') || error.contains('pwned');
 const leakedPasswordText = '這組密碼在別的網站外洩過，別人猜得到，請換一組。';

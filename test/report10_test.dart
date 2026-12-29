@@ -18,7 +18,7 @@ void main() {
   tearDown(() => DemoRepository.debugReadOnly = null);
 
   Future<DemoRepository> signIn(String email) async {
-    final repo = DemoRepository();
+    final repo = DemoRepository(paidMonth: true); // 跟打開示範版一樣
     await repo.signIn(email, 'x');
     return repo;
   }

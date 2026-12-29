@@ -237,7 +237,7 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
         if (at != null)
           Text(DateFormat('HH:mm').format(toTaipei(at)),
               style: TextStyle(fontSize: 72 * z, fontWeight: AppFont.hero, fontFeatures: tabular)),
-        Text('伺服器時間', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        Text('台北時間', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         if (r.pending) ...[
           SizedBox(height: 12 * z),
           Text(r.message.isNotEmpty ? r.message : '已記下，待店長確認：${r.flags.map(punchFlagLabel).join('、')}',

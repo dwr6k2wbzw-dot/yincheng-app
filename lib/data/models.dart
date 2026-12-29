@@ -750,7 +750,8 @@ class RevenueEntry {
   final double? cashCounted;
   /// 點現金時扣掉的找零金（ops 0368，只有點單的店存檔時送；[cashCounted] 已經扣過）
   final double? cashFloat;
-  /// 應有現金（「現金」那一個收款方式的金額，資料庫算；只讀）、這天外送平台的抽成（資料庫照當時的抽成 % 算；只讀）
+  /// 應有現金（「現金」那一個收款方式的金額，資料庫算；只讀）、這天外送平台的抽成（資料庫照當時的抽成 % 算；只讀）。
+  /// 點過現金的那天＝點的那時候應該有多少（ops 0387）：之後再收、再退不會讓差額跟著變
   final double? cashExpected;
   final double? deliveryFee;
   /// 有填自己手續費率的刷卡、行動支付（ops 0370，只讀）：這天收了多少、手續費多少，照存的時候的 % 算
@@ -766,6 +767,14 @@ class RevenueEntry {
   final double drawerOut;
   final int drawerCount;
   final List<DrawerPart> drawerParts;
+  /// 分開付先收的現金，單還沒收滿、不在營收裡（ops 0387，只讀）：錢已經在抽屜裡。負的＝今天收滿、錢是前一天先收的
+  final double posOpenCash;
+  /// 點完現金之後，點單又收進來（正）、退出去（負）的現金（ops 0387，只讀）
+  final double cashSince;
+  /// 什麼時候點的（ops 0387；以前點的沒有）
+  final DateTime? cashCountedAt;
+  /// 這次存檔是重新點過：打烊點現金，或改了點到的金額（ops 0387，只送不讀）
+  final bool recount;
   /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
   /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
   final String? updatedAt;
@@ -802,6 +811,10 @@ class RevenueEntry {
     this.drawerOut = 0,
     this.drawerCount = 0,
     this.drawerParts = const [],
+    this.posOpenCash = 0,
+    this.cashSince = 0,
+    this.cashCountedAt,
+    this.recount = false,
     this.updatedAt,
   });
 
@@ -832,6 +845,10 @@ class RevenueEntry {
     double posRefund = 0,
     double posRefundCash = 0,
     double refundCash = 0,
+    double posOpenCash = 0,
+    double cashSince = 0,
+    DateTime? cashCountedAt,
+    bool recount = false,
     DrawerOut? drawer,
     String? updatedAt,
   }) {
@@ -853,8 +870,9 @@ class RevenueEntry {
       gapPending: gapPending,
       cashCounted: cashCounted,
       cashFloat: cashFloat,
-      // 應有現金跟資料庫一樣扣掉從收銀機退的現金：點單跨日退（ops 0288）＋手記退（ops 0295）
-      cashExpected: set.cashExpected(lines) - posRefundCash - refundCash,
+      // 應有現金跟資料庫一樣扣掉從收銀機退的現金：點單跨日退（ops 0288）＋手記退（ops 0295）；
+      // 分開付先收的加進來，點完之後才進出的不算（ops 0387）
+      cashExpected: set.cashExpected(lines) - posRefundCash - refundCash + posOpenCash - cashSince,
       deliveryFee: set.deliveryFee(lines),
       cardOwn: own.amount,
       cardFee: own.fee,
@@ -865,6 +883,10 @@ class RevenueEntry {
       drawerOut: drawer?.amount ?? 0,
       drawerCount: drawer?.count ?? 0,
       drawerParts: drawer?.parts ?? const [],
+      posOpenCash: posOpenCash,
+      cashSince: cashSince,
+      cashCountedAt: cashCountedAt,
+      recount: recount,
       updatedAt: updatedAt,
     );
   }
@@ -909,6 +931,10 @@ class RevenueEntry {
         drawerOut: drawer.amount,
         drawerCount: drawer.count,
         drawerParts: drawer.parts,
+        posOpenCash: posOpenCash,
+        cashSince: cashSince,
+        cashCountedAt: cashCountedAt,
+        recount: recount,
         updatedAt: updatedAt,
       );
 
@@ -960,6 +986,9 @@ class RevenueEntry {
         posRefund: _d(r['pos_refund']),
         posRefundCash: _d(r['pos_refund_cash']),
         refundCash: _d(r['refund_cash']),
+        posOpenCash: _d(r['pos_open_cash']),
+        cashSince: _d(r['cash_since']),
+        cashCountedAt: DateTime.tryParse('${r['cash_counted_at']}')?.toLocal(),
         updatedAt: r['updated_at'] as String?,
       );
 

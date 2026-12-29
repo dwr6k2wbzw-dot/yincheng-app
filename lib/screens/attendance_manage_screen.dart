@@ -1474,7 +1474,7 @@ Future<bool> editStaffPayRate(
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               final a = double.tryParse(amount.text.trim());
               final insText = insured.text.trim();
               final penText = pension.text.trim();
@@ -1485,6 +1485,23 @@ Future<bool> editStaffPayRate(
                 pensionErr = pr == null || pr < 0 || pr > 6 ? '要在 0 到 6 之間' : null;
               });
               if (amountErr != null || insuredErr != null || pensionErr != null) return;
+              // 低於最低工資：欄位下面有寫，存之前再問一次（第三份報告 2026-12-30：填 150 直接存進去，回名單才看到）
+              final low = AppConfig.selfSignup ? belowMinWage(type, a!, from, fullTime: entry.kind == 'full') : null;
+              if (low != null) {
+                final go = await showDialog<bool>(
+                  context: d,
+                  builder: (c) => AlertDialog(
+                    key: const Key('wage-low'),
+                    title: const Text('薪資是不是打錯了？'),
+                    content: Text('${payTypeLabel(type)} ${num0(a!)} 元，$low。'),
+                    actions: [
+                      TextButton(key: const Key('wage-low-go'), onPressed: () => Navigator.pop(c, true), child: const Text('還是要存')),
+                      FilledButton(key: const Key('wage-low-back'), onPressed: () => Navigator.pop(c, false), child: const Text('回去改')),
+                    ],
+                  ),
+                );
+                if (go != true || !d.mounted) return;
+              }
               Navigator.pop(
                 d,
                 PayRate(

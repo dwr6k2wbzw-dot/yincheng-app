@@ -245,7 +245,7 @@ void main() {
     final state = jsonDecode(p!.getString('zg_demo_qr_state')!) as Map;
     expect((state['guest-key-1'] as Map)['number'], 4);
     expect((state['guest-key-1'] as Map)['status'], 'open');
-    expect((jsonDecode(p.getString('zg_demo_qr_next')!) as Map)['n'], 5, reason: '客人那一頁下一張會是 5 號');
+    expect(((jsonDecode(p.getString('zg_demo_qr_next')!) as Map)['meal'] as Map)['n'], 5, reason: '客人那一頁下一張會是 5 號');
   });
 
   testWidgets('這台記著全螢幕、上次點到一半：重開自己回全螢幕，點到一半的單還在（不會被空的蓋掉；Codex P1）', (tester) async {
@@ -318,6 +318,94 @@ void main() {
     member.value = null;
     await _settle(tester);
     expect(find.byKey(const Key('pos-full-bar')), findsNothing, reason: '點單頁不見了，全螢幕跟著關');
+  });
+
+  testWidgets('一般畫面的看單，三欄也好、手機也好：按鈕都在卡片裡面，「⋯」點得到（全店實測 2026-12-30 C04）', (tester) async {
+    final sent = jsonEncode([
+      {
+        'v': 'guest-key-1',
+        'dine': 'out',
+        'table': null,
+        'items': [{'name': '紅茶', 'qty': 60, 'unit': 20, 'total': 1200, 'note': null, 'options': <Object>[]}],
+        'note': null,
+        'guest': {'name': '陳小姐', 'tail': '5678'},
+        'pickup_at': null,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      }
+    ]);
+    for (final size in const [Size(1060, 820), Size(390, 844), Size(320, 700)]) {
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, full: false, size: size, prefs: {'zg_demo_qr': sent});
+      await tester.tap(find.descendant(of: find.byKey(const Key('pos-view')), matching: find.textContaining('看單')));
+      await _settle(tester);
+      expect(tester.takeException(), isNull, reason: '$size 沒有擠爆');
+      for (final n in [2, 3, 4]) {
+        final card = find.byKey(Key('pos-order-$n'));
+        final box = tester.getRect(card);
+        final keys = [for (final k in ['more', 'reject', 'accept', 'done', 'cash']) find.descendant(of: card, matching: find.byKey(Key('pos-$k-$n')))];
+        expect(keys.first, findsOneWidget);
+        for (final f in keys) {
+          if (f.evaluate().isEmpty) continue;
+          final r = tester.getRect(f);
+          expect(box.contains(r.topLeft) && box.contains(r.bottomRight - const Offset(1, 1)), isTrue, reason: '$size 第 $n 號 $f $r 在 $box 裡面');
+        }
+      }
+      await tester.ensureVisible(find.byKey(const Key('pos-more-4')));
+      await tester.tap(find.byKey(const Key('pos-more-4')));
+      await _settle(tester);
+      expect(find.byType(PopupMenuItem<String>), findsWidgets);
+      await tester.tapAt(const Offset(4, 4));
+      await _settle(tester);
+    }
+  });
+
+  testWidgets('示範版開了兩個分頁：客人那一張只有一個分頁接，號碼、付款不會兩邊互相蓋來蓋去（全店實測 2026-12-30 C02）', (tester) async {
+    final sent = jsonEncode([
+      {
+        'v': 'guest-key-9',
+        'dine': 'out',
+        'table': null,
+        'items': [{'name': '紅茶', 'qty': 1, 'unit': 20, 'total': 20, 'note': null, 'options': <Object>[]}],
+        'note': null,
+        'guest': null,
+        'pickup_at': null,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      }
+    ]);
+    SharedPreferences.setMockInitialValues({'zg_demo_qr': sent});
+    await tester.runAsync(() async {
+      final a = DemoRepository(), b = DemoRepository();
+      for (final r in [a, b]) {
+        await r.signIn('owner@demo', 'demo');
+      }
+      final day = await a.businessDate(_store);
+      Future<List<PosOrder>> qr(DemoRepository r) async => [for (final o in await r.posOrders(_store, day)) if (o.source == 'qr') o];
+      // 兩個分頁同一刻都去讀
+      await Future.wait([qr(a), qr(b)]);
+      final got = [await qr(a), await qr(b)];
+      expect(got[0].length + got[1].length, 1, reason: '只有一邊接');
+      final mine = got[0].isNotEmpty ? a : b, other = got[0].isNotEmpty ? b : a;
+      final o = (await qr(mine)).single;
+      Future<Map> state() async {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        final p = await SharedPreferences.getInstance();
+        await p.reload();
+        return (jsonDecode(p.getString('zg_demo_qr_state')!) as Map)['guest-key-9'] as Map;
+      }
+      await mine.posAcceptOrder(o.id);
+      await mine.posPayOrder(o.id, 'cash');
+      expect(((await state())['number'], (await state())['pay_status']), (o.number, 'paid'));
+      // 另一個分頁也有自己的單、一直在更新：客人那一張不會變回別的號碼、還沒付款
+      for (var i = 0; i < 3; i++) {
+        await qr(other);
+      }
+      expect(((await state())['number'], (await state())['pay_status']), (o.number, 'paid'));
+      // 點餐頁讀得到這家店叫什麼（原本寫「示範早餐店」，跟店裡的名字不一樣；第三份報告 三-7）
+      final p = await SharedPreferences.getInstance();
+      await p.reload();
+      final next = jsonDecode(p.getString('zg_demo_qr_next')!) as Map;
+      expect((next['meal'] as Map)['store'], isNotEmpty);
+    });
   });
 
   testWidgets('一般畫面：按「全螢幕」蓋上來、這台記著；按離開回來、記號清掉', (tester) async {

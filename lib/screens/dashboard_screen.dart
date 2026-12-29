@@ -115,19 +115,29 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   @override
   void initState() {
     super.initState();
+    // 帳務分頁裡的支出明細也要聽：改了刷卡，手續費那一行跟著換（實測 2026-12-30 B05：總覽 8,135、帳務停在 8,108）
+    overviewDataChanged.addListener(_onDataChanged);
     if (_expensesOnly) {
-      // 帳務分頁裡的支出明細：不聽總覽的「資料改了」（自己改了會發出去，聽了會一直重讀）
       _month = DateTime(widget.expensesMonth!.year, widget.expensesMonth!.month);
+      ledgerExpensesRequest.addListener(_showHere);
       return;
     }
-    overviewDataChanged.addListener(_onDataChanged);
     overviewScrollTop.addListener(_scrollToTop);
   }
+
+  /// 從總覽點「其他支出明細」過來：這一段讀好、帳務在畫面上了，捲到這裡（不然停在最上面的薪資，要自己找）
+  void _showHere() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final want = ledgerExpensesRequest.value;
+        if (!mounted || want == null || _last == null || !_visible || !isMonthOf(_month, want)) return;
+        ledgerExpensesRequest.value = null;
+        Scrollable.ensureVisible(context, duration: AppMotion.fast, curve: AppMotion.curve);
+      });
 
   @override
   void dispose() {
     overviewDataChanged.removeListener(_onDataChanged);
     overviewScrollTop.removeListener(_scrollToTop);
+    ledgerExpensesRequest.removeListener(_showHere);
     _scroll.dispose();
     super.dispose();
   }
@@ -151,9 +161,9 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   // 營收、進貨存好之後（lib/data/data_changes.dart）：總覽在畫面上就馬上重讀，不在就等切回來
   // （原本只有第一次打開、下拉、改月份才讀；試用報告 2026-12-02「自己登記的沒進總覽」）
   void _onDataChanged() {
-    if (!mounted || !_started) return;
+    if (!mounted || !_started || _telling) return;
     if (_visible) {
-      _reload(keep: true);
+      _reload(keep: true, tell: false);
     } else {
       _changed = true;
     }
@@ -186,10 +196,11 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
     if (_started && visible && !_visible && _changed) {
       _changed = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _reload(keep: true);
+        if (mounted) _reload(keep: true, tell: false);
       });
     }
     _visible = visible;
+    if (_expensesOnly && visible) _showHere();
     if (_started) return;
     _started = true;
     _initial = _peek();
@@ -451,15 +462,20 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
 
   int _gen = 0; // 每次重新整理加 1，讓訂位卡片跟著重讀
   /// [keep]：先照舊顯示畫面上的資料，讀好再換（切回總覽時用）
-  void _reload({bool keep = false}) {
+  /// [tell]＝帳務分頁裡改了支出明細：總覽的損益也要跟著重讀。是別人改了、自己只是跟著重讀的不用再發（會一直互相叫）
+  void _reload({bool keep = false, bool tell = true}) {
     setState(() {
       _gen++;
       _initial = (keep ? _last : null) ?? _peek();
       _future = _load();
     });
-    // 帳務分頁裡改了支出明細：總覽的損益也要跟著重讀
-    if (_expensesOnly) markOverviewDataChanged();
+    if (!_expensesOnly || !tell) return;
+    _telling = true;
+    markOverviewDataChanged();
+    _telling = false;
   }
+
+  bool _telling = false; // 這一次「資料改了」是自己發的
 
   /// 存完租金重讀：畫面先照舊、停在原本的位置（第四份報告 Q21：存了捲回最上面，看不到剛改的損益）
   void _reloadInPlace() {
@@ -1823,7 +1839,11 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
         Divider(height: 1, color: AppColors.line),
         InkWell(
           key: const Key('pl-to-ledger'),
-          onTap: () => AppScope.of(context).tabRequest.value = '帳務',
+          // 停在同一個月、直接到那一段（原本切到上個月的最上面，實測 2026-12-30）
+          onTap: () {
+            ledgerExpensesRequest.value = _month;
+            AppScope.of(context).tabRequest.value = 'push:ledger:${DateFormat('yyyy-MM-dd').format(_month)}';
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Row(children: [
@@ -1854,6 +1874,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
             return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
           }
           _last = d;
+          _showHere();
           return _expenseItemsSection(d, d.summary!);
         },
       );
@@ -1958,6 +1979,9 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Text('其他支出明細', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(width: 8),
+        // 從總覽過來直接停在這一段，最上面的月份看不到
+        Text('${d.month.month} 月', key: const Key('expenses-month'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const Spacer(),
         ReadOnlyGate(
             label: '新增其他支出',
@@ -2009,9 +2033,10 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
   }
 
   /// 「有進項發票」要不要放（ops 0366，第 6 批 C-23）：公版、課稅方式是一般營業人；人事、營業稅本身沒有發票可以扣
-  bool _invoiceShown(_DashboardData d, String category, String name, String? kind) =>
+  /// [ready]＝資料庫有這一欄（打開表單前先問好：存好切到別的月份時，表單還在收起來，不能再用這一頁的 context）
+  bool _invoiceShown(_DashboardData d, String category, String name, String? kind, {required bool ready}) =>
       AppConfig.selfSignup &&
-      AppScope.of(context).repo.expenseInvoiceReady &&
+      ready &&
       d.taxMode == SalesTaxMode.general &&
       category != 'payroll' &&
       !isSalesTaxExpense(name, kind);
@@ -2140,7 +2165,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
     final m = d.month;
     final f = AppScope.of(context)
         .repo
-        .revenueEntriesBetween(widget.membership.storeId, DateTime(m.year, m.month), DateTime(m.year, m.month + 1, 0));
+        .revenueDays(widget.membership.storeId, DateTime(m.year, m.month), DateTime(m.year, m.month + 1, 0));
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -2171,6 +2196,18 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
                             fontWeight: FontWeight.w600, fontFeatures: tabular, color: e.cashDiff! < 0 ? AppColors.bad : null)),
                   ]),
                 ),
+              // 加起來就是總覽那一行，看得出來是同一個數字
+              if (days.length > 1) ...[
+                Divider(height: 16, color: AppColors.line),
+                () {
+                  final sum = days.fold<double>(0, (t, e) => t + e.cashDiff!);
+                  return Row(children: [
+                    const Expanded(child: Text('合計', style: TextStyle(fontWeight: FontWeight.w600))),
+                    Text(sum.abs() < 1 ? '剛好對上' : '${sum < 0 ? '短收' : '溢收'} ${ntd(sum.abs())}',
+                        key: const Key('cash-day-sum'), style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular)),
+                  ]);
+                }(),
+              ],
             ]);
           },
         ),
@@ -2291,8 +2328,16 @@ String _ratePct(double rate) {
         _ => '$label（每個月固定要付的）',
       };
 
+  /// 新增支出可以記到哪幾個月：正在看的那個月，和這個月、上個月（舊到新）
+  static List<DateTime> _expenseMonths(DateTime viewing) {
+    final now = bizMonth();
+    return {DateTime(viewing.year, viewing.month), DateTime(now.year, now.month - 1), now}.toList()..sort();
+  }
+
   Future<void> _editItem(_DashboardData d, ExpenseItem? item) async {
     if (await _locked(d.month) || !mounted) return;
+    // 新增的先照正在看的月份，可以換：帳務一打開是上個月，想記這個月的水電會記到上個月（第三份報告 2026-12-30）
+    var month = DateTime(d.month.year, d.month.month);
     // 匯款日（ops 0263）：先確認要不要放、待匯款設定幾號
     final (dayShown, paySt) = await _payableDaySetup(AppScope.of(context).repo);
     if (!mounted) return;
@@ -2320,17 +2365,32 @@ String _ratePct(double rate) {
     final canThisMonth = AppScope.of(context).repo.payableMonthReady;
     // 新增營業稅：先選好單數月 15 號（自己選過就不動）
     bool taxDefault() => item == null && !dayTouched && !recurring && kindNow() == 'sales_tax';
-    int? dayNow() => payableNow() == null ? null : taxDefault() ? salesTaxDue(d.month).day : pickedDay;
+    int? dayNow() => payableNow() == null ? null : taxDefault() ? salesTaxDue(month).day : pickedDay;
     bool thisNow() => canThisMonth && payableNow() != null && !(recurring && item == null) &&
-        (taxDefault() ? salesTaxDue(d.month).thisMonth : pickedThis);
+        (taxDefault() ? salesTaxDue(month).thisMonth : pickedThis);
     // 有進項發票（ops 0366，第 6 批 C-23）
     var invoice = item?.inputInvoice ?? false;
-    bool invoiceShown() => _invoiceShown(d, category, name.text, kindNow());
+    final invoiceReady = AppScope.of(context).repo.expenseInvoiceReady;
+    bool invoiceShown() => _invoiceShown(d, category, name.text, kindNow(), ready: invoiceReady);
     // 沒填好按儲存：寫在欄位下面（三份報告 2026-12-04：金額 0、沒填名稱按了沒反應）
     String? nameErr, amountErr;
     String snap() =>
         '${name.text}|${amount.text}|$category|$recurring|$accountId|${note.text}|$pickedKind|${payableNow()}|${dayNow()}|${thisNow()}|$invoice';
     final init = snap();
+    final moreShown = d.accounts.isNotEmpty || kindShown || payableShown;
+    // 掌燈：記一筆水電只要項目、金額；科目、打平、待匯款收在「更多設定」，已經設過的寫在那一列上（第三份報告 操作 5）
+    var more = !AppConfig.selfSignup;
+    String moreText() {
+      final kind = kindNow();
+      final set = [
+        if (d.accountOf(accountId) case final a?) a.name,
+        if (payableNow() case final p?) '待匯款${ExpenseItem.payableKindLabels[p]}',
+        if (kindShown && !recurring && kind != 'normal') ExpenseItem.breakevenKindLabels[kind]!,
+        if (note.text.trim().isNotEmpty) '有備註',
+      ];
+      return set.isNotEmpty ? set.join('・') : ['會計科目', if (payableShown) '待匯款', if (kindShown) '打平怎麼算'].join('、');
+    }
+
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -2344,6 +2404,20 @@ String _ratePct(double rate) {
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(item == null ? '新增支出' : '修改支出', style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w700)),
+            if (item == null) ...[
+              const SizedBox(height: 8),
+              Text('記在哪個月的帳？', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final m in _expenseMonths(d.month))
+                  SelectChip(
+                    key: Key('expense-month-${m.year}-${m.month}'),
+                    label: Text('${m.year == bizMonth().year ? '' : '${m.year} 年 '}${m.month} 月'),
+                    selected: m == month,
+                    onSelected: (_) => setSheet(() => month = m),
+                  ),
+              ]),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: name,
@@ -2374,7 +2448,7 @@ String _ratePct(double rate) {
               onChanged: (_) => amountErr == null ? null : setSheet(() => amountErr = null),
               decoration: InputDecoration(prefixText: '\$ ', labelText: '金額', errorText: amountErr),
             ),
-            ..._accountFields(d, accountId, note, (a) => setSheet(() {
+            if (!AppConfig.selfSignup) ..._accountFields(d, accountId, note, (a) => setSheet(() {
                   accountId = a?.id;
                   if (a != null) category = a.category; // 選了科目就照科目的大項
                 })),
@@ -2398,9 +2472,22 @@ String _ratePct(double rate) {
                 value: recurring,
                 onChanged: (v) => setSheet(() => recurring = v),
               ),
-            if (invoiceShown()) _invoiceTile(invoice, recurring && item == null ? d.month : null, (v) => setSheet(() => invoice = v)),
+            if (invoiceShown()) _invoiceTile(invoice, recurring && item == null ? month : null, (v) => setSheet(() => invoice = v)),
+            if (AppConfig.selfSignup && moreShown)
+              ListTile(
+                key: const Key('expense-more'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('更多設定', style: TextStyle(fontSize: AppType.body)),
+                subtitle: more ? null : Text(moreText(), style: const TextStyle(fontSize: AppType.small)),
+                trailing: Icon(more ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+                onTap: () => setSheet(() => more = !more),
+              ),
+            if (AppConfig.selfSignup && more) ..._accountFields(d, accountId, note, (a) => setSheet(() {
+                  accountId = a?.id;
+                  if (a != null) category = a.category;
+                })),
             // 每月固定的都算固定成本，不用選
-            if (!recurring && kindShown) ...[
+            if (more && !recurring && kindShown) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: ValueKey('breakeven-kind-${kindNow()}'),
@@ -2415,9 +2502,9 @@ String _ratePct(double rate) {
                 onChanged: (v) => setSheet(() => pickedKind = v),
               ),
             ],
-            if (payableShown) ...[
+            if (more && payableShown) ...[
               const SizedBox(height: 12),
-              _payableField(d.month, payableNow(),
+              _payableField(month, payableNow(),
                   recurring: recurring && item == null,
                   payThisMonth: thisNow(),
                   onChanged: (v) => setSheet(() {
@@ -2427,10 +2514,10 @@ String _ratePct(double rate) {
               if (dayShown && payableNow() != null) ...[
                 const SizedBox(height: 12),
                 if (recurring && item == null)
-                  _payableDayField(d.month, payableNow()!, dayNow(), paySt,
+                  _payableDayField(month, payableNow()!, dayNow(), paySt,
                       recurring: true, onChanged: (v) => setSheet(() => pickedDay = v))
                 else
-                  _payableDateField(d.month, payableNow()!,
+                  _payableDateField(month, payableNow()!,
                       day: dayNow(),
                       thisMonth: thisNow(),
                       tax: taxDefault(),
@@ -2452,7 +2539,7 @@ String _ratePct(double rate) {
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: () {
-                  final n = name.text.trim().isEmpty ? '請填項目，或點上面的常用項目' : null;
+                  final n = name.text.trim().isEmpty ? '請填項目，或點下面的常用項目' : null;
                   final a = (double.tryParse(amount.text) ?? 0) <= 0 ? '請填大於 0 的金額' : null;
                   if (n != null || a != null) return setSheet(() => (nameErr, amountErr) = (n, a));
                   Navigator.pop(c, 'save');
@@ -2467,6 +2554,7 @@ String _ratePct(double rate) {
       ),
     );
     if (result == null || !mounted) return;
+    if (month != DateTime(d.month.year, d.month.month) && (await _locked(month) || !mounted)) return;
     final repo = AppScope.of(context).repo;
     // 刪除前先確認（BIZ-1218 #11：一按就不見，損益跟著變）
     if (result == 'delete' && item != null &&
@@ -2486,13 +2574,13 @@ String _ratePct(double rate) {
                 id: '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
                 accountId: accountId, note: note.text.trim(), payableKind: payableShown ? payableNow() : null,
                 payableDay: dayShown ? dayNow() : null,
-                invoiceMonths: invoiceShown() && invoice ? PayableMonths.none.addFrom(DateTime(d.month.year, d.month.month)) : null),
+                invoiceMonths: invoiceShown() && invoice ? PayableMonths.none.addFrom(month) : null),
             isNew: true,
-            fromMonth: d.month, // 從正在看的這個月起算，之前的月份不變（第四份報告 #13）
+            fromMonth: month, // 從選的那個月起算，之前的月份不變（第四份報告 #13）
           );
         } else {
           await repo.saveExpenseItem(
-            widget.membership.storeId, d.month,
+            widget.membership.storeId, month,
             ExpenseItem(
                 id: item?.id ?? '', name: name.text.trim(), category: category, amount: amountOf(amount.text, item?.amount),
                 accountId: accountId, note: note.text.trim(), breakevenKind: kindNow(), payableKind: payableNow(),
@@ -2510,7 +2598,7 @@ String _ratePct(double rate) {
       }
       if (mounted) {
         // 存好寫清楚記在哪（BIZ-1218 #15：存完回到清單，看不出有沒有記到）
-        final what = '${d.month.month} 月・${const {'rent': '租金', 'payroll': '人事', 'misc': '雜項'}[category] ?? category}・'
+        final what = '${month.month} 月・${const {'rent': '租金', 'payroll': '人事', 'misc': '雜項'}[category] ?? category}・'
             '${name.text.trim()} ${ntd(double.tryParse(amount.text) ?? 0)}';
         final fee = const {'外送抽成', '外送平台抽成'}.contains(name.text.trim()) ? '；這個月的外送抽成改用這筆，不再自動算' : '';
         showMessage(
@@ -2519,6 +2607,11 @@ String _ratePct(double rate) {
                 ? '已刪除「${item?.name ?? ''}」'
                 : '已存好：$what${recurring && item == null ? '（每個月）' : ''}$fee',
             top: true);
+        // 記到別的月份：帳務跟著切過去，看得到剛記的那一筆
+        if (result == 'save' && _expensesOnly && month != DateTime(d.month.year, d.month.month)) {
+          ledgerExpensesRequest.value = month;
+          ledgerMonthRequest.value = month;
+        }
         _reload();
       }
     } on StaleWrite catch (st) {
@@ -2551,7 +2644,8 @@ String _ratePct(double rate) {
     // 有進項發票（ops 0366）：從這個月起有沒有
     final invoiceWas = item.invoiceIn(d.month);
     var invoice = invoiceWas;
-    bool invoiceShown() => _invoiceShown(d, category, name.text, null);
+    final invoiceReady = AppScope.of(context).repo.expenseInvoiceReady;
+    bool invoiceShown() => _invoiceShown(d, category, name.text, null, ready: invoiceReady);
     String? nameErr, amountErr;
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -2710,7 +2804,7 @@ String _ratePct(double rate) {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
               AppConfig.selfSignup
-                  ? '收款手續費＝當月「信用卡」那一類收款（行動支付這類設在同一類的也算）× 此比率，自動算進雜項。哪幾個算在這一類，在「營收 → 收款方式」看。'
+                  ? '收款手續費＝當月「信用卡」那一類收款（行動支付這類設在同一類的也算）× 此比率，每個月自動從本月損益扣掉，寫在「收款手續費」那一行。哪幾個算在這一類，在「營收 → 收款方式」看。'
                   : '刷卡手續費＝當月刷卡金額 × 此比率，自動算進雜項。',
               style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
           const SizedBox(height: 12),

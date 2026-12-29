@@ -12,6 +12,7 @@ import '../data/models.dart';
 import '../data/pos_money.dart' show PosDrawerSetup, posDrawerOf, posNetCounted;
 import '../data/repository.dart';
 import '../data/revenue_stats.dart';
+import '../data/store_hours.dart' show StoreHours;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/follow_biz_day.dart';
@@ -20,6 +21,7 @@ import '../widgets/item_sections.dart';
 import '../widgets/month_switcher.dart';
 import '../widgets/revenue_mix.dart';
 import '../widgets/number_field.dart';
+import '../widgets/pos_format.dart' show timeText;
 import '../widgets/scroll_hides_fab.dart';
 import '../services/pl_export.dart' as pl;
 import '../services/reservation_xlsx.dart' show reservationXlsxMime;
@@ -226,6 +228,52 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
         ]),
       );
 
+  /// 補登前幾天：先列出還沒記的日子，點了直接打開那一天（第三份報告 2026-12-30：原本打開昨天，昨天記過了變成修改營收）
+  Future<void> _openPast() async {
+    final t = bizToday(), yesterday = DateTime(t.year, t.month, t.day - 1);
+    final app = AppScope.of(context), id = widget.membership.storeId;
+    // 只看得到昨天和今天的正職：能補的就是昨天
+    if (!app.canSeeMoney(widget.membership, area: 'revenue')) return _open(startDate: yesterday);
+    final (data, hours) = await (
+      _future.then<_RevenueData?>((v) => v, onError: (_) => null),
+      app.repo.storeHours(id).then<StoreHours?>((v) => v, onError: (_) => null),
+    ).wait;
+    if (!mounted) return;
+    if (data == null) return _open(startDate: yesterday);
+    final days = revenueMissingDays([for (final e in [...data.week, ...data.entries]) e.bizDate], t, first: data.first, closed: hours?.closed ?? const []);
+    final other = DateTime(1);
+    var d = await showModalBottomSheet<DateTime>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('補登哪一天？', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+            const SizedBox(height: 4),
+            Text(days.isEmpty ? '最近一個月都記好了。' : '最近一個月還有 ${days.length} 天沒記：', key: const Key('rev-past-note'), style: TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final x in days)
+                OutlinedButton(
+                  key: Key('rev-miss-${x.month}-${x.day}'),
+                  onPressed: () => Navigator.pop(c, x),
+                  child: Text(DateFormat('M/d（E）', 'zh_TW').format(x)),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            TextButton(key: const Key('rev-past-other'), onPressed: () => Navigator.pop(c, other), child: const Text('選別的日子')),
+          ]),
+        ),
+      ),
+    );
+    if (d == other && mounted) {
+      d = await showDatePicker(context: context, initialDate: yesterday, firstDate: DateTime(2025), lastDate: t, currentDate: t);
+    }
+    if (d != null && mounted) await _open(startDate: d);
+  }
+
   /// 公版：上面的工具收成一排（圖示＋小字，跟訂位頁同一種）。原本是一顆按鈕加兩列長說明，
   /// 再加星期平均，要往下滑一整頁才看得到最近一天的營收（操作驗收 2026-12-22）。
   /// 還沒有任何營收的店照舊用 [_importEntry]（有說明，第一次才知道可以搬資料進來）
@@ -239,10 +287,7 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
               icon: const Icon(Icons.history),
               label: '補登前幾天',
               color: AppColors.primary,
-              onPressed: () {
-                final t = bizToday();
-                _open(startDate: DateTime(t.year, t.month, t.day - 1));
-              },
+              onPressed: _openPast,
             ),
           ),
         if (_canEditLines)
@@ -274,8 +319,11 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
   /// 已扣退款／折讓、含另計的活動收入 [events]（null＝讀不到，不寫合計），跟總覽同一個數字；
   /// 整天沒做生意（全是 0）的日子不算進平均
   Widget _monthTotal(DateTime month, List<RevenueEntry> list, DateTime today, double? events) {
-    final days = list.where((e) => !e.bizDate.isAfter(today) && (e.received != 0 || e.guests > 0)).length;
+    final open = [for (final e in list) if (!e.bizDate.isAfter(today) && (e.received != 0 || e.guests > 0)) e];
+    final days = open.length;
     final sum = list.fold<double>(0, (a, e) => a + e.netReceived);
+    // 平均只算到今天：先記到以後的（以前記的、匯入的）不能只加錢、不加天數
+    final soFar = open.fold<double>(0, (a, e) => a + e.netReceived);
     final now = bizMonth();
     final title = month.year == now.year && month.month == now.month ? '本月營收' : '${month.month} 月營收';
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5, fontFeatures: tabular);
@@ -301,7 +349,7 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
         if (days > 0)
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text('登記 $days 天', style: muted),
-            Text('平均每天 ${ntd((sum / days).round())}', style: muted),
+            Text('平均每天 ${ntd((soFar / days).round())}', style: muted),
           ]),
       ]),
     );
@@ -325,6 +373,7 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
     super.initState();
     settingsChanged.addListener(_onSettingsChanged);
     posRevenueChanged.addListener(_onPosRevenue);
+    overviewDataChanged.addListener(_onDataChanged);
     shownTab.addListener(_onShownTab);
   }
 
@@ -333,6 +382,7 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
     _app?.actionRequest.removeListener(_onAction);
     settingsChanged.removeListener(_onSettingsChanged);
     posRevenueChanged.removeListener(_onPosRevenue);
+    overviewDataChanged.removeListener(_onDataChanged);
     shownTab.removeListener(_onShownTab);
     super.dispose();
   }
@@ -346,6 +396,11 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
     } else {
       _posStale = true;
     }
+  }
+
+  /// 掌燈：在別頁用收銀機的錢付貨款、還代墊、放零用金，那天的應有現金會變：切回來再重讀（在這一頁改的，存好自己就會重讀）
+  void _onDataChanged() {
+    if (AppConfig.selfSignup && mounted && _started && shownTab.value != null && shownTab.value != '營收') _posStale = true;
   }
 
   void _onShownTab() {
@@ -383,7 +438,7 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
     // 星期平均（本月／近 4 週／近 12 週）以今天為準，不跟著切換的月份
     final weekFrom = today.subtract(const Duration(days: 84));
     final (list, week, last, ichef, first, lines, all) = await (
-      repo.revenueEntriesBetween(id, month, monthEnd),
+      repo.revenueDays(id, month, monthEnd),
       repo.revenueEntriesBetween(id, weekFrom, DateTime(today.year, today.month + 1, 0)),
       _excelSynced ? repo.lastExcelSync(id) : Future<DateTime?>.value(),
       // iCHEF 沒資料或讀不到（舊資料庫）不影響營收列表
@@ -487,11 +542,20 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
             if (e.cashCounted != null) ...[
               const SizedBox(height: 8),
               row('實點現金', ntd(e.cashCounted!), bold: true, key: const Key('day-counted')),
-              if (e.cashDue != null) row('　應有現金', ntd(e.cashDue!)),
+              if (e.cashDue != null) row('　應有現金', ntd(e.cashDue!), key: const Key('day-cash-due')),
+              // 怎麼算的：拿收銀機的錢付過貨款、還過代墊的日子，跟上面的現金收入不會一樣
+              if (cashDueText(e) case final t?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 14, bottom: 4),
+                  child: Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+                ),
               if (e.cashDiff case final x?)
                 x.abs() < 1
                     ? row('　對得上', '')
                     : row('　${x < 0 ? '短收' : '溢收'}', ntd(x.abs()), color: x < 0 ? AppColors.bad : null, key: const Key('day-cash-diff')),
+              // 點完之後又收、又退（ops 0387）：上面的應有是點的那時候的
+              if (cashSinceText(e) case final t?)
+                Text(t, key: const Key('day-cash-since'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
             ],
             const SizedBox(height: 8),
             row('分類合計', d.noLines ? '未填分類' : ntd(d.base), bold: true, key: const Key('day-base')),
@@ -1379,6 +1443,12 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
 
   double get _refundAmount => double.tryParse(_refund.text.replaceAll(',', '')) ?? 0;
 
+  /// 重新點過：打烊點現金，或改了點到的金額。照現在抽屜應該有的比；沒有重新點的照點的那時候比（ops 0387）
+  bool get _recount {
+    final now = _counted, was = _existing?.cashCounted;
+    return now != null && (_closingOnly || was == null || (now - was).abs() >= 0.005);
+  }
+
   RevenueEntry get _draft => _useLines
       ? RevenueEntry.withLines(
           id: _existing?.id,
@@ -1396,6 +1466,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           // 收銀機那格（現金）才有應有現金；沒有現金收款方式的店不會打勾
           refundCash: _refundCash && _lineSet.drawerLine != null ? _refundAmount : 0,
           drawer: _drawerOut,
+          posOpenCash: _existing?.posOpenCash ?? 0,
+          cashSince: _counted == null || _recount ? 0 : _existing?.cashSince ?? 0,
+          cashCountedAt: _existing?.cashCountedAt,
+          recount: _recount,
           updatedAt: _existing?.updatedAt,
         )
       : RevenueEntry(
@@ -1484,8 +1558,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     }
     final d = _draft;
     // 只有退款、沒有收款的那天也可以存（ops 0288：以前收的錢今天退）
-    // 點單跨日退款的日子（沒收款、只有點單退款）也能改備註、實點現金（Codex P2）
-    if (d.received <= 0 && !(_useLines && d.refundTotal > 0)) {
+    // 點單跨日退款的日子（沒收款、只有點單退款）也能改備註、實點現金（Codex P2）；只有分開付先收了一部分的也是（ops 0387）
+    if (d.received <= 0 && !(_useLines && (d.refundTotal > 0 || d.posOpenCash != 0))) {
       if (AppConfig.selfSignup) {
         // 公版：寫在收款那一欄下面、捲過去（試用報告 2026-12-02：底部提示條看不到是哪一欄）
         setState(() => _payErr = '至少填一種收款金額');
@@ -1499,8 +1573,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     final detail = _detailOf(d);
     final diff = d.received - detail;
     // 比平常多 10 倍以上：多問一句，可能多打了一個 0（掌櫃功能測試 #19，兩家店也是）
-    final huge = await _hugeNote(d.received);
+    final recent = await _recentDays();
     if (!mounted || _stale(gen)) return;
+    final huge = _hugeNote(d.received, recent);
     // 公版：有差額時寫了原因或標了待核對＝已經知道了，存檔前不再問差額（列表照樣標出來）
     final hasGap = diff.abs() >= 1 && detail > 0;
     final explained = hasGap && (_gapReason.text.trim().isNotEmpty || _gapPending);
@@ -1508,7 +1583,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       // 公版：要確認的事一次列出來，不要一個對話框接一個（試用報告 2026-12-02）
       final warns = [
         if (huge != null) huge,
-        if (d.guests <= 0 && !_noGuests) '來客數是 0，客單價會無法計算（不算客單價的話，可以在「營收分類」設定不記來客數）。',
+        // 平常沒在記來客數的店不問：上面寫了「下面都是選填」（第三份報告 2026-12-30）
+        if (d.guests <= 0 && !_noGuests && usuallyCountsGuests([for (final r in recent.reversed) (revenue: r.revenue, guests: r.guests)]))
+          '來客數沒填，這天的客單價會算不出來。${widget.membership.role == Role.owner ? '以後都不記的話，在「營收 → 收款方式」最下面可以關掉。' : ''}',
         // 退款比當天收的還多：多問一句（可能填錯格）
         if (d.refund > 0 && d.refund > d.received)
           '退款 ${ntd(d.refund)} 比這天收的 ${ntd(d.received)} 還多；以前收的錢今天退沒關係，確定金額對嗎？',
@@ -1605,21 +1682,26 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   }
 
   /// 這天收款是最近 60 天平常一天的 10 倍以上：回提醒的話；讀不到、沒有可比的日子回 null
-  Future<String?> _hugeNote(double received) async {
+  /// 前 60 天每天的營收（舊到新）；讀不到回空的，不擋存檔
+  Future<List<DailyRevenue>> _recentDays() async {
+    final day = _date;
+    if (day == null) return const [];
     try {
-      final day = _date;
-      if (day == null) return null;
       final rows = await AppScope.of(context)
           .repo
           .dailyRevenueBetween(widget.membership.storeId, day.subtract(const Duration(days: 60)), day.subtract(const Duration(days: 1)));
-      final vals = [for (final r in rows) if (r.revenue > 0) r.revenue];
-      if (vals.length < 5) return null;
-      final avg = vals.reduce((a, b) => a + b) / vals.length;
-      if (avg <= 0 || received < avg * 10) return null;
-      return '這天收款 ${ntd(received)}，是最近平常一天（約 ${ntd(avg)}）的 ${(received / avg).floor()} 倍，確定沒有多打一個 0 嗎？';
+      return [...rows]..sort((a, b) => a.date.compareTo(b.date));
     } catch (_) {
-      return null;
+      return const [];
     }
+  }
+
+  String? _hugeNote(double received, List<DailyRevenue> rows) {
+    final vals = [for (final r in rows) if (r.revenue > 0) r.revenue];
+    if (vals.length < 5) return null;
+    final avg = vals.reduce((a, b) => a + b) / vals.length;
+    if (avg <= 0 || received < avg * 10) return null;
+    return '這天收款 ${ntd(received)}，是最近平常一天（約 ${ntd(avg)}）的 ${(received / avg).floor()} 倍，確定沒有多打一個 0 嗎？';
   }
 
   /// 讀回存檔結果；現金或刷卡跟畫面不同（例如存檔前 iCHEF 剛更新）就留在這頁顯示實際數字，回傳 true
@@ -1819,6 +1901,14 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45);
     return [
       if (drawer != null) ...[
+        // 上次點完之後又收錢、退款：這次照現在的算（ops 0387）
+        if (_closingOnly && _existing != null)
+          if (cashSinceText(_existing!) case final _?) ...[
+            Text('${_existing!.cashCountedAt == null ? '上次' : timeText(_existing!.cashCountedAt!)}點完之後，'
+                '${_existing!.cashSince > 0 ? '又收了' : '又退了'} ${ntd(_existing!.cashSince.abs())} 現金。這次照現在抽屜裡的錢重新點。',
+                key: const Key('cash-recount'), style: muted.copyWith(color: AppColors.warn)),
+            const SizedBox(height: 8),
+          ],
         const SizedBox(height: 4),
         _pair(
           NumberField.money(
@@ -1994,10 +2084,12 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
                 final today = bizToday();
                 final p = await showDatePicker(
                   context: context,
-                  initialDate: _date!,
+                  initialDate: _date!.isAfter(today) ? today : _date!,
                   firstDate: limited ? DateTime(today.year, today.month, today.day - 1) : DateTime(2025),
-                  // 正職最晚登記到今天（資料庫 ops 0336 也擋；GPT CR-AC-26：原本能選明天，送出才失敗）
-                  lastDate: widget.membership.isManager ? DateTime.now().add(const Duration(days: 1)) : today,
+                  // 最晚登記到今天的營業日，圈起來的「今天」也是它：半夜打烊時，日曆上的今天是還沒開始的下一天
+                  // （第三份報告 2026-12-30：12/29 打烊記到 12/31，平均、比較都跟著錯。正職的資料庫也擋，ops 0336）
+                  lastDate: today,
+                  currentDate: today,
                 );
                 if (p != null) {
                   setState(() => _loading = true);

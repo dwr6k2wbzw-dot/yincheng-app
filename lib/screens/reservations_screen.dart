@@ -11,6 +11,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_hours.dart';
+import '../data/subscription.dart' show readOnlyNotice;
 import '../later.dart' as later;
 import '../services/clock.dart';
 import '../services/open_external.dart';
@@ -1220,6 +1221,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   }
 
   Future<void> _actions(Reservation r) async {
+    // 只能看的店（試用到期）：打得開、看得到內容，會改到資料的那幾列變灰，上面寫原因
+    // （原本改到按儲存才說不能存；全店實測 2026-12-30 C07）
+    final readOnly = storeReadOnly(context);
+    Widget edits(String label, Widget tile) => ReadOnlyGate(label: label, child: tile);
     // 選項多（排桌、打電話、入座、未到、取消、修改、熟客）會超過半個螢幕：可以捲動、最高到 9 成（老闆 2026-11-01：最下面被切掉）
     final v = await showModalBottomSheet<String>(
       context: context,
@@ -1249,58 +1254,63 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 ),
             ]),
           ),
-          if (r.partyPending) ...[
+          if (readOnly)
             ListTile(
+                key: const Key('res-read-only'),
+                leading: Icon(Icons.lock_outline, color: AppColors.warn),
+                title: Text(readOnlyNotice(AppScope.of(context).sub), style: TextStyle(color: AppColors.warn, fontSize: AppType.body))),
+          if (r.partyPending) ...[
+            edits('同意改人數', ListTile(
                 leading: Icon(Icons.check, color: AppColors.good),
                 title: Text('同意改為 ${r.requestedParty} 位'),
                 subtitle: const Text('會寄信通知客人'),
-                onTap: () => Navigator.pop(c, 'party_yes')),
-            ListTile(
+                onTap: () => Navigator.pop(c, 'party_yes'))),
+            edits('不同意改人數', ListTile(
                 leading: Icon(Icons.close, color: AppColors.bad),
                 title: Text('不同意（維持 ${r.party} 位）'),
                 subtitle: const Text('會寄信通知客人'),
-                onTap: () => Navigator.pop(c, 'party_no')),
+                onTap: () => Navigator.pop(c, 'party_no'))),
             const Divider(height: 1),
           ],
           if (r.active)
-            ListTile(
+            edits('排桌', ListTile(
                 leading: const Icon(Icons.table_restaurant_outlined),
                 title: Text(r.tableIds.isEmpty ? '排桌' : '換桌（目前 ${_tableNames(r)}）'),
-                onTap: () => Navigator.pop(c, 'tables')),
+                onTap: () => Navigator.pop(c, 'tables'))),
           if (r.status == 'arrived' && r.clearedAt == null)
-            ListTile(
+            edits('清桌', ListTile(
                 leading: Icon(Icons.cleaning_services_outlined, color: AppColors.good),
                 title: const Text('清桌（客人離開了）'),
-                onTap: () => Navigator.pop(c, 'clear')),
+                onTap: () => Navigator.pop(c, 'clear'))),
           if (r.status == 'arrived' && r.clearedAt != null)
-            ListTile(leading: const Icon(Icons.undo), title: const Text('取消清桌（客人還在）'), onTap: () => Navigator.pop(c, 'unclear')),
+            edits('取消清桌', ListTile(leading: const Icon(Icons.undo), title: const Text('取消清桌（客人還在）'), onTap: () => Navigator.pop(c, 'unclear'))),
           if (r.phone.isNotEmpty && !_hidePhone(r))
             ListTile(leading: const Icon(Icons.call), title: Text('打電話 ${_phoneText(r.phone)}'), onTap: () => Navigator.pop(c, 'call')),
           if (r.status != 'arrived')
-            ListTile(leading: const Icon(Icons.check_circle_outline), title: const Text('入座（已到店）'), onTap: () => Navigator.pop(c, 'arrived')),
+            edits('入座', ListTile(leading: const Icon(Icons.check_circle_outline), title: const Text('入座（已到店）'), onTap: () => Navigator.pop(c, 'arrived'))),
           // 已經入座（含清桌）、現場客不會是未到（實測 1210 #13）；入座按錯的先「改回已確認」
           if (r.status != 'no_show' && r.status != 'arrived' && r.seatedAt == null && !r.walkIn && !(r.source == 'app' && r.name == _walkInName))
-            ListTile(leading: const Icon(Icons.person_off_outlined), title: const Text('未到（no-show）'), onTap: () => Navigator.pop(c, 'no_show')),
+            edits('未到', ListTile(leading: const Icon(Icons.person_off_outlined), title: const Text('未到（no-show）'), onTap: () => Navigator.pop(c, 'no_show'))),
           if (r.status != 'confirmed' && !r.walkIn)
-            ListTile(leading: const Icon(Icons.undo), title: const Text('改回已確認'), onTap: () => Navigator.pop(c, 'confirmed')),
+            edits('改回已確認', ListTile(leading: const Icon(Icons.undo), title: const Text('改回已確認'), onTap: () => Navigator.pop(c, 'confirmed'))),
           if (r.status != 'cancelled')
-            ListTile(
+            edits('取消訂位', ListTile(
                 leading: Icon(Icons.cancel_outlined, color: AppColors.bad),
                 title: Text('取消訂位', style: TextStyle(color: AppColors.bad)),
-                onTap: () => Navigator.pop(c, 'cancelled')),
+                onTap: () => Navigator.pop(c, 'cancelled'))),
           // 公版兼職看已取消的訂位電話遮住：修改表單、熟客資料會帶出完整電話，也不給開（GPT63D-16，Codex P2）
           if (!_hidePhone(r))
-          ListTile(
+          edits('修改訂位內容', ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: const Text('修改訂位內容'),
               subtitle: const Text('日期、時間、人數、姓名、電話、Email、備註'),
-              onTap: () => Navigator.pop(c, 'edit')),
+              onTap: () => Navigator.pop(c, 'edit'))),
           if (!_hidePhone(r))
-          ListTile(
+          edits('熟客資料', ListTile(
               leading: const Icon(Icons.loyalty_outlined),
               title: const Text('熟客資料'),
               subtitle: const Text('標籤、備註、解除未到紀錄'),
-              onTap: () => Navigator.pop(c, 'guest')),
+              onTap: () => Navigator.pop(c, 'guest'))),
           ]),
         ),
       ),
@@ -1528,8 +1538,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         context: context,
         builder: (c) => AlertDialog(
           key: const Key('restore-call'),
-          title: const Text('記得打電話給客人'),
-          content: Text('${r.name} 已經收到取消的信，會以為沒有位子了。請打電話說訂位恢復了。'),
+          title: const Text('記得告訴客人'),
+          content: Text('${r.name} 已經收到取消的信，會以為沒有位子了。'
+              '${r.phone.trim().isEmpty ? '他沒留電話，請用原本聯絡的方式說訂位恢復了。' : '請打電話說訂位恢復了。'}'),
           actions: [
             if (r.phone.trim().isNotEmpty && !_hidePhone(r))
               TextButton(onPressed: () => openExternal(phoneTelUrl(r.phone)), child: const Text('打電話')),
@@ -1562,7 +1573,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       switch (row?.result) {
         case 'cancelled':
           row!.mail == 'failed'
-              ? showMessage(context, '訂位取消了，但通知信沒寄出去，請打電話告訴客人', error: true)
+              ? showMessage(context, '訂位取消了，但通知信沒寄出去，${tellGuestText(r.phone)}', error: true)
               : showMessage(context, row.mail == 'queued' ? '訂位取消了，通知信寄出中' : '已改成「${reservationStatusLabel['cancelled']}」');
         case 'changed':
           showMessage(context, '你打開之後，這筆訂位被別人改過了，已換成最新的，請再確認一次', error: true);
@@ -2260,8 +2271,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
                     ? '已新增訂位'
                     : switch (told) {
                         'queued' => '已儲存修改，通知信寄出中',
-                        'no_email' => '已儲存修改。這位客人沒有 Email，記得打電話告訴他',
-                        'failed' => '已儲存修改，但通知信沒寄出去，請打電話告訴客人',
+                        'no_email' => phone.isEmpty ? '已儲存修改。這位客人沒留電話和 Email，請用原本聯絡的方式告訴他' : '已儲存修改。這位客人沒有 Email，記得打電話告訴他',
+                        'failed' => '已儲存修改，但通知信沒寄出去，${tellGuestText(phone)}',
                         _ => '已儲存修改',
                       },
             error: told == 'failed',
@@ -2473,12 +2484,17 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           TextField(controller: _note, maxLength: 200, maxLines: 2, decoration: const InputDecoration(labelText: '備註（選填）')),
           // 改了日期、時間、人數才問：客人手上的確認信還是舊的（B-22）
           if (_slotChanged && widget.existing!.status == 'confirmed' && !widget.existing!.walkIn)
-            ValueListenableBuilder(
-              valueListenable: _email,
-              builder: (context, v, _) => Padding(
+            ListenableBuilder(
+              listenable: Listenable.merge([_email, _phone]),
+              builder: (context, _) => Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: v.text.trim().isEmpty
-                    ? Text('這位客人沒有 Email，存好後記得打電話告訴他。', key: const Key('edit-no-mail'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
+                child: _email.text.trim().isEmpty
+                    // 有信箱的寄信、只有電話的打電話、都沒有的當場說（全店實測 2026-12-30 C10）
+                    ? Text(
+                        _phone.text.trim().isEmpty
+                            ? '這位客人沒留電話和 Email，不會收到通知。請當場、或用原本聯絡的方式告訴他。'
+                            : '這位客人沒有 Email，存好後記得打電話告訴他。',
+                        key: const Key('edit-no-mail'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
                     : CheckboxListTile(
                         key: const Key('edit-notify'),
                         contentPadding: EdgeInsets.zero,
@@ -3315,14 +3331,16 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
           // 換讀新的一天時，讀到之前照樣顯示上一次的日期和組數（同一組）；還沒讀到或讀取失敗就只顯示今天日期
           final title = _title(snap.data?.day ?? _today());
           final list = (snap.data?.list ?? const <Reservation>[]).where((r) => r.active).toList();
-          final guests = list.fold<int>(0, (t, r) => t + r.party);
+          // 訂位和現場客分開寫，跟訂位頁同一個算法（原本把現場客也算進「今日訂位」，兩頁的數字對不起來；第二份報告 2026-12-30）
+          final booked = list.where((r) => !r.walkIn).toList(), walk = list.length - booked.length;
+          final guests = booked.fold<int>(0, (t, r) => t + r.party);
           final sub = snap.hasError
               ? '讀取失敗，點進去重新整理'
               : !snap.hasData
                   ? '讀取中…'
                   : list.isEmpty
                       ? '今天還沒有訂位'
-                      : '今天 ${list.length} 組・$guests 位';
+                      : '今天 ${booked.length} 組・$guests 位';
           // 下一組：還沒到店、時間還沒到的最早時段（過了時間還沒來的不算，掌櫃功能測試 #3）
           final waiting = [for (final r in upcomingReservations(list, taipeiNow())) slotTimeText(r.date, r.time)];
           // 卡片固定打開今天；點下面的新動態那一列才跳到那筆的日期、算看過（第三輪實測 #6）
@@ -3361,8 +3379,8 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text.rich(TextSpan(children: [
-                          TextSpan(text: '${list.length}', style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w600, fontFeatures: tabular)),
-                          TextSpan(text: ' 組 · $guests 位', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                          TextSpan(text: '${booked.length}', style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w600, fontFeatures: tabular)),
+                          TextSpan(text: ' 組 · $guests 位${walk > 0 ? ' · 現場 $walk 組' : ''}', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                         ])),
                       )
                     else
@@ -3400,7 +3418,14 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                       Text(title,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                       const SizedBox(height: 2),
-                      Text(ready && list.isNotEmpty ? '${list.length} 組 · $guests 位' : sub,
+                      Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: ready && list.isNotEmpty ? '${booked.length} 組 · $guests 位' : sub),
+                            if (walk > 0)
+                              TextSpan(
+                                  text: '　現場 $walk 組',
+                                  style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w400, color: AppColors.muted)),
+                          ]),
                           style: TextStyle(
                               fontSize: flat ? AppType.heading : AppType.title,
                               fontWeight: flat ? AppFont.heading : FontWeight.w500,

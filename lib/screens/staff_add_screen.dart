@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/attendance_models.dart' show StaffEntry;
+import '../data/data_changes.dart' show markOverviewDataChanged;
 import 'attendance_manage_screen.dart' show canEditStaffRate, editStaffPayRate;
 import 'members_screen.dart' show invitableRolesIn;
 import '../config.dart';
@@ -84,6 +85,30 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+  /// 哪一天開始上班（可以不填）：先加人、下個月才上班的，填了就不會算進這個月的薪資（第三份報告 2026-12-30）
+  DateTime? _hire;
+  Future<void> _setHire(String personId) async {
+    final today = bizToday();
+    final d = await showDatePicker(
+        context: context,
+        initialDate: _hire ?? today,
+        currentDate: today,
+        firstDate: DateTime(today.year - 20),
+        lastDate: DateTime(today.year + 1, 12, 31),
+        helpText: '哪一天開始上班');
+    if (d == null || !mounted || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await AppScope.of(context).repo.saveHireDate(widget.current.storeId, personId, d);
+      markOverviewDataChanged();
+      if (mounted) setState(() => _hire = d);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   // 自訂身分：人和打卡密碼建好了，邀請碼沒產生（回名單點他再邀一次）
   String? _inviteErr;
 
@@ -337,6 +362,18 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       CopyButton(
           key: const Key('staff-add-copy'), text: _message(r), label: '複製給他的訊息', copied: '已複製，貼到 LINE', filled: true),
       const SizedBox(height: 8),
+      if (r.people[widget.current.storeId] case final String id)
+        ListTile(
+          key: const Key('staff-add-hire'),
+          contentPadding: EdgeInsets.zero,
+          enabled: !_busy,
+          leading: const Icon(Icons.event_available_outlined),
+          title: Text(_hire == null ? '哪一天開始上班？' : '${_hire!.year} 年 ${_hire!.month} 月 ${_hire!.day} 日開始上班'),
+          subtitle: Text(_hire == null ? '還沒填，可以之後再填。填了，那天以前不排班、也不算薪水' : '那天以前不排班、也不算薪水。點一下可以改',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _setHire(id),
+        ),
       if (_rateSaved)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),

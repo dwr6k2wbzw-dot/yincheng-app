@@ -583,12 +583,12 @@ String rateMonthHint(DateTime from, Iterable<DateTime> otherDates) {
   final later = otherDates.where((x) => x.isAfter(from)).toList()..sort();
   final start = '${from.year} 年 ${from.month} 月';
   if (later.isNotEmpty && later.first.year == from.year && later.first.month == from.month) {
-    return '$start 另有較晚生效的薪率。全月以月底前最後一筆計算，不分段。';
+    return '$start 還有一筆比較晚生效的。整個月都用月底前最後那一筆算，不會分前後兩段。';
   }
   final end = later.isEmpty ? null : DateTime(later.first.year, later.first.month - 1);
   final range = end == null ? '從$start 起' :
       end.year == from.year && end.month == from.month ? start : '$start 至 ${end.year} 年 ${end.month} 月';
-  return '$range，建立或重新帶入時整月用這筆薪率，不分段。已發布薪資不變。';
+  return '$range，整個月都用這個薪水算（月中才生效也是）。已經發布的薪資不會變。';
 }
 
 class PayRate {

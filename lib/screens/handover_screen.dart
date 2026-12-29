@@ -154,6 +154,12 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
 
   @override
   void dispose() {
+    for (final p in [..._leaving.values]) {
+      if (p.timer.isActive) {
+        p.timer.cancel();
+        p.go().ignore();
+      }
+    }
     _tabs.dispose();
     super.dispose();
   }
@@ -396,19 +402,62 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
 
   Future<void> _showPhoto(String path) => showStoragePhoto(context, path);
 
+  /// 按了刪除、還可以復原的：清單先不顯示，5 秒後才真的刪；先離開這一頁就馬上刪
+  final _leaving = <String, ({Timer timer, Future<void> Function() go})>{};
+
   Future<void> _deleteHandover(HandoverNote n) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('刪除這則交接？'),
-        content: Text(n.body, maxLines: 4, overflow: TextOverflow.ellipsis),
+        // 誰寫的、寫什麼：條列的交接 body 是空的，原本這裡什麼都沒有（實測 2026-12-30 C09）
+        content: Text(
+            [
+              '${n.authorName.isEmpty ? '有人' : n.authorName}・${_when(n.createdAt)}',
+              for (final i in n.items) '・${i.body}',
+              if (n.body.trim().isNotEmpty) n.body.trim(),
+            ].join('\n'),
+            key: const Key('handover-delete-what'),
+            maxLines: 6,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(height: 1.5)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('刪除')),
         ],
       ),
     );
-    if (ok == true) await _run(() => _repo.deleteHandover(n.id), ok: '已刪除');
+    if (ok != true || !mounted) return;
+    final repo = _repo;
+    // 只能看的店：不要先假裝刪掉，照原本的馬上說不能刪
+    if (storeReadOnly(context)) return _run(() => repo.deleteHandover(n.id), ok: '已刪除');
+    Future<void> go() async {
+      try {
+        await repo.deleteHandover(n.id);
+      } catch (e) {
+        if (mounted) showMessage(context, friendlyError(e), error: true);
+      }
+      _leaving.remove(n.id);
+      if (mounted) _reload();
+    }
+
+    setState(() => _leaving[n.id] = (timer: Timer(const Duration(seconds: 5), go), go: go));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: const Text('已刪除這則交接'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(milliseconds: 4700),
+        persist: false,
+        action: SnackBarAction(
+          label: '復原',
+          onPressed: () {
+            final p = _leaving.remove(n.id);
+            p?.timer.cancel();
+            if (mounted) setState(() {});
+          },
+        ),
+      ));
   }
 
   /// 改寫前的內容（ops 0265，驗收報告 GPT63C 03）：新的在上面
@@ -657,8 +706,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   }
 
   Widget _handoverTab(HandoverBoard b) {
-    final open = b.notes.where((n) => !n.resolved).toList();
-    final done = b.notes.where((n) => n.resolved).toList();
+    final open = b.notes.where((n) => !n.resolved && !_leaving.containsKey(n.id)).toList();
+    final done = b.notes.where((n) => n.resolved && !_leaving.containsKey(n.id)).toList();
     // ops 0199：指定給我的放最上面（帳號要在班表人員對應好）
     final me = b.myPersonId(_me);
     final mine = [for (final n in open) if (me != null && n.target.personId == me) n];

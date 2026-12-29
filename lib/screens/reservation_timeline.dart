@@ -282,11 +282,13 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
       for (final bs in [...byTable.values, unassigned])
         for (final b in bs) b.start,
     ].fold<int?>(null, (a, v) => a == null || v < a ? v : a);
+    // 左邊對齊整點：原本停在半路，「23:00」被切成「:00」（第二份報告 2026-12-30）
+    double fromHour(int m) => (x(m) / _hourW).floorToDouble().clamp(0, double.infinity) * _hourW;
     _h ??= ScrollController(
         initialScrollOffset: widget.isToday
-            ? (x(_now) - 120).clamp(0, double.infinity).toDouble()
+            ? fromHour(_now - 60)
             : firstStart != null
-                ? (x(firstStart) - 40).clamp(0, double.infinity).toDouble()
+                ? fromHour(firstStart)
                 : 0);
 
     // 桌號欄：平板、電腦「A1　2 人」一行；可以併桌的用小圖示（原本「・可併」在手機折成兩行）。[stack]：說明一律另起一行
@@ -436,9 +438,11 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
             for (final r in rows) r.$1,
           ]),
           Expanded(
-            child: SingleChildScrollView(
+            child: LayoutBuilder(builder: (context, box) => SingleChildScrollView(
               controller: _h,
               scrollDirection: Axis.horizontal,
+              // 右邊補到剛好幾個整點：捲到最右邊時，左邊也停在整點
+              padding: EdgeInsets.only(right: width <= box.maxWidth ? 0 : (_hourW - (width - box.maxWidth) % _hourW) % _hourW),
               child: SizedBox(
                 width: width,
                 child: Stack(children: [
@@ -489,7 +493,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                     ),
                 ]),
               ),
-            ),
+            )),
           ),
         ]),
       ),

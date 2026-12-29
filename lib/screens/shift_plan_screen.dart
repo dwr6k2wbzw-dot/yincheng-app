@@ -508,7 +508,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
             ? [null, 'on', 'off', 'special']
             : [null, 'on', 'off'];
     // 老闆、店長替正職填（有特休）：點了跳出選單直接選（原本一直點換下一種，劃特休要點兩下、容易點過頭；老闆 2026-12-05）
-    final String? next;
+    String? next;
     if (order.contains('special')) {
       final picked = await _pickRequest(p, day, cur, order);
       if (picked == null || !mounted) return;
@@ -554,26 +554,30 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
           monthMax: monthMax);
       if (c.dayFull || c.overLimit) {
         if (!_manager) {
-          showMessage(context, offBlockedText(dayFull: c.dayFull, perDay: perDay, monthMax: monthMax), error: true);
-          return;
+          // 指休滿了還是可以說這天想上班（原本一直停在這一步，要先取消一天指休、標好想上班再補回去；全店實測 2026-12-30 A06）
+          final picked = await _pickRequest(p, day, cur, order,
+              offWhy: offBlockedText(dayFull: c.dayFull, perDay: perDay, monthMax: monthMax));
+          if (picked != 'on' || !mounted) return;
+          next = 'on';
+        } else {
+          final names = c.taken.map((id) => _sm?.people.where((x) => x.id == id).firstOrNull?.label ?? '').where((n) => n.isNotEmpty).join('、');
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text('還是要替${p.label}填 ${_month.month}/$day 指休？'),
+              content: Text([
+                if (c.dayFull) '這天${names.isEmpty ? '已經有正職' : names}指休了${perDay != null && perDay > 1 ? '（最多 $perDay 位）' : ''}。',
+                if (c.overLimit) '${p.label}這個月已經指休 $monthMax 天。',
+                '員工自己填會被擋下來，老闆、店長協調好可以超過。',
+              ].join('\n')),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('還是要填')),
+              ],
+            ),
+          );
+          if (ok != true || !mounted) return;
         }
-        final names = c.taken.map((id) => _sm?.people.where((x) => x.id == id).firstOrNull?.label ?? '').where((n) => n.isNotEmpty).join('、');
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text('還是要替${p.label}填 ${_month.month}/$day 指休？'),
-            content: Text([
-              if (c.dayFull) '這天${names.isEmpty ? '已經有正職' : names}指休了${perDay != null && perDay > 1 ? '（最多 $perDay 位）' : ''}。',
-              if (c.overLimit) '${p.label}這個月已經指休 $monthMax 天。',
-              '員工自己填會被擋下來，老闆、店長協調好可以超過。',
-            ].join('\n')),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('還是要填')),
-            ],
-          ),
-        );
-        if (ok != true || !mounted) return;
       }
     }
     // 問的時候切了月份：不寫（日期要用這份資料所屬的月份）
@@ -601,7 +605,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
 
   /// 老闆、店長替正職點日子：選指休、特休、想上班（照排班時當正職或兼職的說法），或取消。
   /// 回傳選的種類；選「取消，不填」回空字串；關掉選單回 null。
-  Future<String?> _pickRequest(ShiftPerson p, int day, String? cur, List<String?> order) {
+  /// [offWhy]：這天不能再填指休的原因（員工自己填、指休滿了）：那一項變灰、寫原因，其他照樣能選
+  Future<String?> _pickRequest(ShiftPerson p, int day, String? cur, List<String?> order, {String? offWhy}) {
     final full = _planFull(p, _setup);
     String label(String k) => switch (k) {
           'off' => full ? '指休' : '不能上',
@@ -649,8 +654,9 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
                   width: 18,
                   height: 18,
                   decoration: BoxDecoration(color: color(k), borderRadius: BorderRadius.circular(AppRadius.xs))),
+              enabled: k != 'off' || offWhy == null,
               title: Text(label(k)),
-              subtitle: Text(note(k), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              subtitle: Text(k == 'off' && offWhy != null ? offWhy : note(k), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               trailing: k == cur ? Icon(Icons.check, color: AppColors.primary, semanticLabel: '目前') : null,
               onTap: () => Navigator.pop(ctx, k),
             ),

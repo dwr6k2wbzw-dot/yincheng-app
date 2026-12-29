@@ -30,6 +30,14 @@ void main() {
     expect(lines.length, 3);
   });
 
+  test('少打一位、多打一個零才問；運費、稅、折讓這種差一點的不問（實測 2026-12-30 A04）', () {
+    final gin = [PurchaseItem(name: '海鹽琴酒', qty: 3, unitPrice: 419)];
+    bool off(String amount) => purchaseFarOff(purchaseDifference(gin, amount));
+    expect([for (final a in ['125', '12570', '1257', '1320', '1200', '1407']) off(a)], [true, true, false, false, false, false]);
+    expect(purchaseFarOff(purchaseDifference([PurchaseItem(name: '檸檬', qty: 1, unitPrice: 30)], '90')), isFalse, reason: '差 60 元不值得攔');
+    expect(purchaseFarOff(null), isFalse);
+  });
+
   test('先捨入單價再計算，使用者看到的差額與實際儲存相同', () {
     final lines = [PurchaseItem(name: '丁', qty: 4, unitPrice: 25.004)];
     final diff = purchaseDifference(lines, '105')!;
