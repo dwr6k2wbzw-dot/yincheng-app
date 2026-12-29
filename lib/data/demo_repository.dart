@@ -9333,11 +9333,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         planStart: c != null ? c.planStart : plan == null ? null : _at(day, hm(plan.start)),
         planEnd: c != null ? c.planEnd : plan == null ? null : _at(day, hm(plan.end)),
         pieces: [
-          // 小魚遲到那天：中午先上了早班（沒排在班表上），晚班分開算
-          if (person == 'p0' && left.any((i) => i.kind == 'late_in'))
-            (inAt: _at(day, '12:30'), outAt: _at(day, '15:00'), early: true),
+          // 小魚那天中午先上了早班，晚班晚 45 分才到；早班的設定關掉的話，兩段都算在排的那一班裡
+          if (person == 'p0' && c?.planStart != null)
+            (inAt: _at(day, '12:30'), outAt: _at(day, '15:00'), early: left.any((i) => i.kind == 'late_in')),
           if (c != null && (c.firstIn != null || c.lastOut != null))
-            (inAt: c.firstIn, outAt: c.lastOut, early: false)
+            (
+              inAt: person == 'p0' && c.planStart != null ? c.planStart!.add(const Duration(minutes: 45)) : c.firstIn,
+              outAt: c.lastOut,
+              early: false
+            )
           else
             for (final x in punched) (inAt: x.inAt, outAt: x.outAt, early: false),
         ],
@@ -9601,7 +9605,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
     // 有排班的那天：照班的時間算打卡（[inMin]、[outMin] 是比上班、下班早晚幾分鐘；null＝沒打卡）
     Future<ScheduleCheckRow?> worked(String id, String nick, int ago, List<String> issues,
-        {int? inMin, int? outMin, int? ei, int? li, int? eo, int? lo, bool search = true}) async {
+        {int? inMin, int? outMin, int? ei, int? li, int? eo, int? lo, bool search = true, String? came}) async {
       final a = search ? await dayFor(id, ago) : ago;
       if (a == null) return null;
       final mark = await markOn(id, a);
@@ -9613,6 +9617,11 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             : row(id, nick, a, mark, null, shift('18:00', inMin), shift('00:30', outMin ?? 0), ['no_schedule']);
       }
       final p = plan.split('-');
+      if (came != null) {
+        // 早很多就來了：照來的時間算早到
+        int m(String hm) => int.parse(hm.substring(0, 2)) * 60 + int.parse(hm.substring(3));
+        return row(id, nick, a, mark, plan, came, shift(p[1], outMin ?? 0), ['early_in'], ei: m(p[0]) - m(came));
+      }
       return row(id, nick, a, mark, plan, inMin == null ? null : shift(p[0], inMin), outMin == null ? null : shift(p[1], outMin),
           issues, ei: ei, li: li, eo: eo, lo: lo);
     }
@@ -9622,7 +9631,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       // 小安、阿明那兩天有加班申請（綁在那天），不往前後找
       await worked('f1', '小安', 1, ['late_out'], inMin: 2, outMin: 95, lo: 95, search: false),
       await worked('f0', '阿明', 3, ['late_out'], inMin: -5, outMin: 150, lo: 150, search: false),
-      await worked('p0', '小魚', 2, ['late_in'], inMin: 45, outMin: 0, li: 45),
+      // 小魚那天中午先來上早班（沒排在班表上）、晚班遲到；「早班不排在班表上」關掉的話，就只看得出他很早就來了
+      (await attendanceSettings(storeId)).earlyBefore != null
+          ? await worked('p0', '小魚', 2, ['late_in'], inMin: 45, outMin: 0, li: 45)
+          : await worked('p0', '小魚', 2, const [], outMin: 0, came: '12:30'),
       await worked('f2', '阿哲', 4, ['no_punch']),
       if (noSched != null) row('p1', '阿凱', noSched, await markOn('p1', noSched), null, '18:30', '23:40', ['no_schedule']),
       await worked('f1', '小安', 6, ['early_in', 'early_out'], inMin: -40, outMin: -35, ei: 40, eo: 35),

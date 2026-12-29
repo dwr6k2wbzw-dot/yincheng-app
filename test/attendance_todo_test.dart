@@ -127,6 +127,17 @@ void main() {
       expect((await repo.attendanceExport('yc', from, to)).where((r) => r.review == 'confirmed'), isNotEmpty);
     });
 
+    test('「早班不排在班表上」關掉：中午先來的那天變成早到；打開又分開算', () async {
+      Future<AttendanceTodo> day() async => (await repo.attendanceTodo('yc', from, to)).firstWhere((t) => t.personId == 'p0' && t.mark != null);
+      final on = await day();
+      expect(([for (final i in on.issues) i.kind], [for (final p in on.pieces) p.early]).toString(), '([late_in], [true, false])');
+      await repo.saveAttendanceSettings('yc', {'early_before': null});
+      final off = await day();
+      expect(([for (final i in off.issues) i.kind], [for (final p in off.pieces) p.early]).toString(), '([early_in], [false, false])');
+      await repo.saveAttendanceSettings('yc', {'early_before': '16:00'});
+      expect((await day()).issues.single.kind, 'late_in');
+    });
+
     test('店長不能確認自己的，別筆照過', () async {
       await repo.signIn('manager@x', 'x');
       final list = await repo.attendanceTodo('yc', from, to);
