@@ -296,6 +296,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     try {
       for (final e in _off.entries) {
         final old = _cur!.stats[e.key];
+        if (old?.shouldOff == e.value) continue; // 沒改的不存，免得蓋掉別台剛改的補休
         await _repo.saveShiftStats(
           _store,
           e.key,
@@ -322,7 +323,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     }
   }
 
-  /// 把所有正職的應休叫出來改（設定衝突時用）
+  /// 把所有正職的應休叫出來改（草稿上的「改應休天數」、設定衝突時用）
   void _editOff() {
     for (final p in _people) {
       if (_planFull(p, _setup))
@@ -332,6 +333,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     }
     setState(() => _offAsk = true);
   }
+
+  /// 已經有草稿、只是回頭改應休：不改就回草稿
+  bool get _offEditing => _offAsk && _entries != null;
+
+  void _cancelOff() => setState(() {
+        _off.clear();
+        _offAsk = false;
+      });
 
   /// 停用的班別：新的排班不能再用（Codex P2）
   Set<String> get _hidden => hiddenCodes(_cur?.options);
@@ -1300,9 +1309,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   Widget build(BuildContext context) {
     final ready = _cur != null && _setup != null;
     return PopScope(
-      canPop: !(_dirty && _entries != null),
+      canPop: !_offEditing && !(_dirty && _entries != null),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _leave();
+        if (didPop) return;
+        if (!_offEditing) {
+          _leave();
+        } else if (!_busy) {
+          _cancelOff();
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -1341,7 +1355,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
         Text(
-          '先確認 ${_m.month} 月正職休幾天',
+          _offEditing ? '改 ${_m.month} 月正職應休天數' : '先確認 ${_m.month} 月正職休幾天',
           style: const TextStyle(
             fontSize: AppType.title,
             fontWeight: FontWeight.w700,
@@ -1349,7 +1363,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          AppConfig.selfSignup ? '確認後存入應休天數，特休另計。' : '預設沿用上月天數，特休另計。確認後存入班表「應休」。',
+          _offEditing
+              ? '存好會照新的天數重排，鎖住的格子不動。特休另計。'
+              : AppConfig.selfSignup ? '確認後存入應休天數，特休另計。' : '預設沿用上月天數，特休另計。確認後存入班表「應休」。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),
         if (holidays.isNotEmpty) ...[
@@ -1409,15 +1425,22 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
         const SizedBox(height: 20),
         FilledButton(
-          onPressed: _busy ? null : _confirmOff,
+          key: const Key('plan-off-save'),
+          onPressed: _busy || (_offEditing && _off.entries.every((e) => _cur!.stats[e.key]?.shouldOff == e.value))
+              ? null
+              : _confirmOff,
           child: _busy
               ? const SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('確認，開始排班'),
+              : Text(_offEditing ? '存好並重排' : '確認，開始排班'),
         ),
+        if (_offEditing) ...[
+          const SizedBox(height: 8),
+          TextButton(onPressed: _busy ? null : _cancelOff, child: const Text('取消')),
+        ],
       ],
     );
   }
@@ -1812,7 +1835,18 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             key: const Key('plan-past-note'),
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
           ),
-        const SizedBox(height: 6),
+        if (fulls.any((p) => _planFull(p, _setup)))
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: const Key('plan-edit-off'),
+              onPressed: _busy ? null : _editOff,
+              icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+              label: const Text('改應休天數'),
+            ),
+          )
+        else
+          const SizedBox(height: 6),
         SectionCard(
           key: _gridKey,
           padding: const EdgeInsets.all(6),

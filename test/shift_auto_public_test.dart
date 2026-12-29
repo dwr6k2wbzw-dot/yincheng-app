@@ -19,12 +19,20 @@ class _PlanRepo extends DemoRepository {
   bool draft = true, bound = true, limit = false, missingTimes = false;
   int sends = 0;
   int bindingReads = 0;
+  final Map<String, ShiftStats> stats = {};
+  int statSaves = 0;
 
   @override
   Future<ShiftMonth> shiftMonth(String storeId, DateTime month) async => ShiftMonth(month, [
     ShiftPerson(id: 'a', name: '小安'),
     ShiftPerson(id: 'b', name: '小晴', kind: 'part'),
-  ], {}, {}, {}, []);
+  ], {}, {}, {...stats}, []);
+
+  @override
+  Future<void> saveShiftStats(String storeId, String personId, DateTime month, ShiftStats s) async {
+    statSaves++;
+    stats[personId] = s;
+  }
 
   @override
   Future<ShiftPlanDraft?> shiftPlanDraft(String storeId, DateTime month) async => !draft ? null : const ShiftPlanDraft({
@@ -70,12 +78,13 @@ void main() {
   final now = DateTime.now();
   final next = DateTime(now.year, now.month + 1);
   Future<_PlanRepo> pump(WidgetTester t, DateTime month,
-      {double width = 390, bool draft = true, bool missingTimes = false, Role role = Role.owner}) async {
+      {double width = 390, bool draft = true, bool missingTimes = false, Role role = Role.owner, ShiftStats? stats}) async {
     SharedPreferences.setMockInitialValues({});
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(width, 844);
     addTearDown(t.view.reset);
     final repo = _PlanRepo()..draft = draft..missingTimes = missingTimes;
+    if (stats != null) repo.stats['a'] = stats;
     final m = Membership(storeId: 'plan-demo', storeName: '雨天咖啡', role: role, displayName: '範例');
     await t.pumpWidget(AppScope(
       state: AppState(repo)..current = m,
@@ -119,6 +128,48 @@ void main() {
     expect(find.textContaining('金框'), findsOneWidget);
     await tap(t, '收合圖例');
     expect(find.textContaining('金框'), findsNothing);
+  });
+
+  testWidgets('草稿上可以改應休：取消、返回都回草稿不存，存好才重排，補休照舊', (t) async {
+    final repo = await pump(t, next, width: 320, stats: const ShiftStats(shouldOff: 9, compUnused: 2));
+    final edit = find.byKey(const Key('plan-edit-off'));
+    final save = find.byKey(const Key('plan-off-save'));
+    Future<void> open() async {
+      await t.ensureVisible(edit);
+      await t.pumpAndSettle();
+      await t.tap(edit);
+      await t.pumpAndSettle();
+      expect(find.text('存好並重排'), findsOneWidget);
+    }
+
+    await open();
+    await tap(t, '取消');
+    expect(edit, findsOneWidget);
+    await open();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(edit, findsOneWidget);
+    expect(repo.statSaves, 0);
+
+    await open();
+    await t.tap(find.byIcon(Icons.add_circle_outline).first);
+    await t.pumpAndSettle();
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(repo.statSaves, 1);
+    expect(find.textContaining('重排會改'), findsOneWidget);
+    await tap(t, '更新草稿');
+    expect(edit, findsOneWidget);
+    expect(repo.stats['a']!.shouldOff, 10);
+    expect(repo.stats['a']!.compUnused, 2);
+    // 數字沒變：不能按存
+    await open();
+    expect(t.widget<FilledButton>(save).onPressed, isNull);
+    await t.tap(find.byIcon(Icons.remove_circle_outline).first);
+    await t.pumpAndSettle();
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(repo.stats['a']!.shouldOff, 9);
   });
 
   group('公版草稿', () {
