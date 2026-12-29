@@ -129,6 +129,28 @@ void main() {
     expect(slips.first.gross, row.gross);
   });
 
+  test('示範版：先建上個月、或直接建這個月，這個月的薪資都一樣（原本差兩筆全勤獎金 2,000；GPT 驗收 ZD30-01）', () async {
+    final now = DateTime(bizToday().year, bizToday().month);
+    Future<List<(String, double?)>> pay({required bool lastFirst}) async {
+      final repo = DemoRepository(paidMonth: true);
+      await repo.signIn('owner@demo.tw', 'demo');
+      if (lastFirst) await repo.preparePayroll('yc', DateTime(now.year, now.month - 1));
+      await repo.preparePayroll('yc', now);
+      return [for (final r in await repo.payrollMonth('yc', now)) (r.name, r.gross)];
+    }
+
+    expect(await pay(lastFirst: false), await pay(lastFirst: true));
+    // 建之前的預估、建好的應發也是同一筆（月薪的人；時薪、日薪另外看班表）
+    final repo = DemoRepository(paidMonth: true);
+    await repo.signIn('owner@demo.tw', 'demo');
+    Future<Map<String, double?>> est() async =>
+        {for (final r in (await repo.payrollEstimate('yc', now)).rows) if (r.payType == 'monthly') r.name: r.estimate};
+    final before = await est();
+    expect(before, isNotEmpty);
+    await repo.preparePayroll('yc', now);
+    expect(await est(), before);
+  });
+
   test('示範版的兼職帳號：這個月、下個月、再下個月的班表都連得到自己（第三份報告 三-7）', () async {
     final repo = DemoRepository();
     await repo.signIn('part@demo.tw', 'demo');

@@ -11161,7 +11161,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             ? const PayExtras()
             : type == 'monthly'
             ? PayExtras(
-                attendanceBonus: 1000,
+                // 全勤只放在已經發布的那一份（看得到薪資單長什麼樣子）：自己建的月份不放，
+                // 不然先建哪個月，金額會差兩筆全勤，也跟預估對不起來（GPT 驗收 ZD30-01）
+                attendanceBonus: paidMonth && storeId == 'yc' && month == _paidMonth ? 1000 : 0,
                 laborIns: 916,
                 healthIns: 568,
                 dependentsIns: i == 1 ? 568 : 0,
@@ -11387,7 +11389,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             final hours = type == 'hourly' ? (src.hours * 2).round() / 2 + src.ot + leaveHours : src.hours;
             final row = _payRows[k]?[p.id];
             final extra = type == 'monthly'
-                ? (row?.bonus ?? 0) + (row?.extras.attendanceBonus ?? 1000)
+                ? (row?.bonus ?? 0) + (row?.extras.attendanceBonus ?? 0)
                 : 0.0;
             final sl = _estLsa(month, p.id, type, src.days);
             final emp = type == 'daily' ? null : row?.empDaysOverride ?? src.emp.days;
