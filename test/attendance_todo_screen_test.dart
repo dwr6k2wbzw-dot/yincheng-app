@@ -187,6 +187,22 @@ void main() {
     expect(find.text('補下班時間'), findsOneWidget);
   });
 
+  testWidgets('同一筆打卡又是待確認、又漏打下班：「不算」只放一顆', (tester) async {
+    final d = _day(1);
+    final repo = _Repo()
+      ..list = [
+        _t('f1', '小安', 1, [
+          _i('pending', punch: 'u1', type: 'in', at: _tp(d, 19, 2), detail: 'QR 碼過期'),
+          _i('missing_out', punch: 'u1', type: 'in', at: _tp(d, 19, 2)),
+        ], mark: null, pieces: [(inAt: _tp(d, 19, 2), outAt: null, early: false)]),
+      ];
+    await _open(tester, repo);
+    expect(find.text('不採用'), findsOneWidget);
+    expect(find.text('多按的，不算'), findsNothing);
+    expect(find.text('補下班時間'), findsOneWidget);
+    expect(find.text('其實是下班'), findsOneWidget);
+  });
+
   testWidgets('勾兩筆、按一次「確認正常」：不用再問，兩筆都收起來；最下面看得到、可以改回', (tester) async {
     final repo = _Repo()
       ..list = [_t('f1', '小安', 2, [_i('late_in', m: 45)]), _t('f2', '阿哲', 2, [_i('early_in', m: 60)]), _t('p1', '阿凱', 3, [_i('late_out', m: 35)])];

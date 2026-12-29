@@ -56,7 +56,7 @@ void main() {
     final id = await repo.requestAmendment(sid, 'f0', 'out', out, '忘了打卡');
     await repo.decideAmendment(id, true);
     final after = await repo.attendanceAnomalies(sid, from, to);
-    expect(after.any((a) => a.kind == 'missing_out'), isFalse);
+    expect(after.any((a) => a.kind == 'missing_out' && a.personId == 'f0'), isFalse);
     final rows = await repo.attendanceExport(sid, from, to);
     expect(missingOutPunchIds(rows, DateTime.now()), isNot(contains('demo0')));
     final s = (await repo.attendanceSessions(sid, from, to))

@@ -51,15 +51,16 @@ void main() {
 
   testWidgets('漏打下班：一鍵「其實是下班」→ 變成漏打上班、接著補上班時間；原始紀錄照更正的顯示', (tester) async {
     final (repo, _) = await open(tester);
-    expect(find.byKey(const Key('anomaly-flip-demo0')), findsOneWidget);
-    expect(find.text('其實是下班'), findsOneWidget);
-    expect(find.text('多按的，不算'), findsOneWidget);
-    expect(find.text('補下班時間'), findsOneWidget);
+    // 小魚昨天那筆也漏打下班，所以看阿明這一筆的按鈕
+    Finder ming(String key, String text) => find.descendant(of: find.byKey(Key('anomaly-$key')), matching: find.text(text));
+    expect(ming('flip-demo0', '其實是下班'), findsOneWidget);
+    expect(ming('drop-demo0', '多按的，不算'), findsOneWidget);
+    expect(ming('amend-f0', '補下班時間'), findsOneWidget);
     await tester.tap(find.byKey(const Key('anomaly-flip-demo0')));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing, reason: '一鍵，不用寫原因');
     expect(find.text('漏打上班'), findsOneWidget);
-    expect(find.text('補上班時間'), findsOneWidget);
+    expect(ming('amend-f0', '補上班時間'), findsOneWidget);
     final row = (await tester.runAsync(
             () => repo.attendanceExport('yc', DateTime(2000), DateTime(2100))))!
         .firstWhere((r) => r.punchId == 'demo0');
@@ -69,8 +70,8 @@ void main() {
     // 按錯了：再按「其實是上班」＝改回原本的
     await tester.tap(find.byKey(const Key('anomaly-flip-demo0')));
     await tester.pumpAndSettle();
-    expect(find.text('漏打下班'), findsOneWidget);
-    expect(find.text('補下班時間'), findsOneWidget);
+    expect(find.text('漏打上班'), findsNothing);
+    expect(ming('amend-f0', '補下班時間'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

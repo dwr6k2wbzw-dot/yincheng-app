@@ -518,7 +518,9 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
                   () => _amend(t, [i.kind == 'missing_in' ? 'in' : 'out'])),
             if (punch != null) ...[
               b('anomaly-flip-$punch', i.kind == 'missing_out' ? '其實是下班' : '其實是上班', () => _flip(i)),
-              b('anomaly-drop-$punch', '多按的，不算', () => _run(i.key, () => _repo.reviewPunch(punch, false, '多按的$_by'), '已標多按的，不算')),
+              // 同一筆還在待確認、重複的：上面已經有「不採用」「刪除重複」
+              if (!t.issues.any((x) => x.punchId == punch && const {'pending', 'duplicate'}.contains(x.kind)))
+                b('anomaly-drop-$punch', '多按的，不算', () => _run(i.key, () => _repo.reviewPunch(punch, false, '多按的$_by'), '已標多按的，不算')),
             ],
           ]
         ),

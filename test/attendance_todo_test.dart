@@ -138,6 +138,39 @@ void main() {
       expect((await day()).issues.single.kind, 'late_in');
     });
 
+    test('昨天那筆同時待確認、漏打下班：合成一張；算數之後漏打還在', () async {
+      Future<AttendanceTodo?> day() async =>
+          (await repo.attendanceTodo('yc', from, to)).where((t) => t.issues.any((i) => i.punchId == 'demo2')).firstOrNull;
+      expect([for (final i in (await day())!.issues) i.kind].take(2), ['pending', 'missing_out']);
+      await repo.reviewPunch('demo2', true, '算數');
+      expect((await day())!.issues.first.kind, 'missing_out');
+      await repo.reviewPunch('demo2', false, '多按的');
+      expect(await day(), isNull);
+    });
+
+    test('送補登的是誰就寫誰；半夜的算前一個營業日', () async {
+      final d = from.add(const Duration(days: 20));
+      await repo.requestAmendment('yc', 'f2', 'out', taipeiInstant(d, 0, 30), '忘了');
+      final t = (await repo.attendanceTodo('yc', from, to)).firstWhere((t) => t.has('amendment'));
+      expect((t.personId, t.businessDate), ('f2', d));
+    });
+
+    test('整天沒打卡的補了上班：變成漏打下班；上下班都補好就不再列；補的時間差太多照樣列', () async {
+      Future<AttendanceTodo?> day() async =>
+          (await repo.attendanceTodo('yc', from, to)).where((t) => t.personId == 'f2').firstOrNull;
+      final t = (await day())!;
+      expect(t.issues.single.kind, 'no_punch');
+      Future<void> fill(String type, DateTime at) async =>
+          repo.decideAmendment(
+              await repo.requestAmendment('yc', 'f2', type, taipeiInstant(t.businessDate, at.hour, at.minute), '忘了'), true);
+      await fill('in', t.planStart!);
+      expect([for (final i in (await day())!.issues) i.kind], ['missing_out']);
+      await fill('out', t.planEnd!.subtract(const Duration(minutes: 50)));
+      expect([for (final i in (await day())!.issues) i.key], ['early_out:50']);
+      await fill('out', t.planEnd!);
+      expect(await day(), isNull);
+    });
+
     test('店長不能確認自己的，別筆照過', () async {
       await repo.signIn('manager@x', 'x');
       final list = await repo.attendanceTodo('yc', from, to);

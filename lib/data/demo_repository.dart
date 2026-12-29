@@ -9089,6 +9089,14 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
   /// 補登是誰的、上班還是下班：核准了，那個人漏打的那一張就不再列（跟正式版一樣；實測 12/9）
   /// 核准的補登也照正式版算進原始紀錄、出勤（重測 12/10：替阿明補登下班後，原始紀錄還寫漏打下班、出勤 0 小時）
   final _amendWho = <String, (String, String, DateTime)>{};
+  String _nameOf(String id) =>
+      _dn(id, switch (id) { 'f1' => '小安', 'f2' => '阿哲', 'p0' => '小魚', 'p1' => '阿凱', 'p2' => '芳芳', _ => '阿明' });
+  /// 牆上時間算哪個營業日
+  static DateTime _bizOf(DateTime wall) {
+    final t = wall.subtract(Duration(minutes: bizCutoffMinutes));
+    return DateTime(t.year, t.month, t.day);
+  }
+
   final _amendFixed = <String, DateTime>{}; // '人|in/out' → 補登的時間
 
   void _setAmendment(String id, String status) {
@@ -9265,6 +9273,27 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         punchType: 'in',
         detail: 'QR 碼過期',
       ),
+      // 同一筆也還沒有下班：漏打下班一起列（跟正式版一樣）；改成下班的話是漏打上班
+      if (!_fresh && !_amendFixed.containsKey(_lastReview('demo2') == 'as_out' ? 'p0|in' : 'p0|out') && _lastReview('demo2') != 'rejected')
+        AttendanceAnomaly(
+          kind: _lastReview('demo2') == 'as_out' ? 'missing_in' : 'missing_out',
+          businessDate: _daysAgo(1),
+          personId: 'p0',
+          personName: _nameOf('p0'),
+          punchId: 'demo2',
+          at: _at(_daysAgo(1), '19:02'),
+          punchType: _lastReview('demo2') == 'as_out' ? 'out' : 'in',
+        ),
+      // 整天沒打卡的，替他只補了一邊：變成漏打另一邊
+      if (!_fresh && _amendFixed.containsKey('f2|in') != _amendFixed.containsKey('f2|out'))
+        AttendanceAnomaly(
+          kind: _amendFixed.containsKey('f2|in') ? 'missing_out' : 'missing_in',
+          businessDate: _bizOf(_amendFixed['f2|in'] ?? _amendFixed['f2|out']!),
+          personId: 'f2',
+          personName: _nameOf('f2'),
+          at: _amendFixed['f2|in'] ?? _amendFixed['f2|out'],
+          punchType: _amendFixed.containsKey('f2|in') ? 'in' : 'out',
+        ),
     // 密碼打卡 10 分鐘內重複按的（GPT63-02）：審過就不列
     for (final r in _pinPunches)
       if (r.flags == 'duplicate' && _lastReview(r.punchId) == null)
@@ -9284,10 +9313,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     ))
       AttendanceAnomaly(
         kind: 'amendment',
-        businessDate:
-            a.businessDate ?? DateTime(a.at.year, a.at.month, a.at.day),
-        personId: 'f0',
-        personName: _dn('f0', '阿明'),
+        businessDate: a.businessDate ?? _bizOf(toTaipei(a.at)),
+        personId: _amendWho[a.id]?.$1 ?? 'f0',
+        personName: _nameOf(_amendWho[a.id]?.$1 ?? 'f0'),
         amendmentId: a.id,
         at: a.at,
         punchType: a.punchType,
@@ -9427,7 +9455,6 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (_fresh) return const [];
     final d = _daysAgo(1), md = _mingMissDay;
     DateTime at(int h, int m) => DateTime(d.year, d.month, d.day, h, m);
-    final demo2 = _lastReview('demo2') == 'confirmed';
     // 跟原始紀錄、匯出的 CSV 同一份：兩個人都只打了上班卡、漏打下班 → 沒有下班時間、不算工時
     // （第四份報告 Q18：原本這裡自己補了 23:30、23:00 下班，算了 9 小時 28 分，原始紀錄卻寫不計入）
     return [
@@ -9444,13 +9471,23 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
               ? (_amendFixed['f0|in'] == null ? null : DateTime(md.year, md.month, md.day, 18).difference(_amendFixed['f0|in']!).inMinutes)
               : _amendFixed['f0|out']?.difference(DateTime(md.year, md.month, md.day, 18)).inMinutes,
         ),
-      if (_inDays(d, from, to))
+      if (_inDays(d, from, to) && _lastReview('demo2') != 'rejected')
         AttendanceSession(
           personId: 'p0',
           personName: _dn('p0', '小魚'),
           businessDate: d,
-          inAt: at(19, 2),
-          pending: !demo2,
+          inAt: _lastReview('demo2') == 'as_out' ? _amendFixed['p0|in'] : at(19, 2),
+          outAt: _lastReview('demo2') == 'as_out' ? at(19, 2) : _amendFixed['p0|out'],
+          pending: _lastReview('demo2') == null,
+        ),
+      if ((_amendFixed['f2|in'] ?? _amendFixed['f2|out']) case final t? when _inDays(_bizOf(t), from, to))
+        AttendanceSession(
+          personId: 'f2',
+          personName: _nameOf('f2'),
+          businessDate: _bizOf(t),
+          inAt: _amendFixed['f2|in'],
+          outAt: _amendFixed['f2|out'],
+          minutes: _amendFixed.containsKey('f2|in') ? _amendFixed['f2|out']?.difference(_amendFixed['f2|in']!).inMinutes : null,
         ),
     ];
   }
@@ -9626,6 +9663,25 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
           issues, ei: ei, li: li, eo: eo, lo: lo);
     }
 
+    // 整天沒打卡的，補了之後照補的時間比（只補一邊的列在漏打那邊）
+    ScheduleCheckRow? filled(ScheduleCheckRow? r) {
+      DateTime? on(String type) => switch (_amendFixed['f2|$type']) { final t? when r != null && _bizOf(t) == r.businessDate => t, _ => null };
+      final a = on('in'), b = on('out');
+      if (r == null || (a == null && b == null)) return r;
+      int? over(DateTime? t, DateTime? plan, int sign) {
+        final m = t == null || plan == null ? 0 : t.difference(plan).inMinutes * sign;
+        return m > 30 ? m : null;
+      }
+
+      final ei = over(a, r.planStart, -1), li = over(a, r.planStart, 1), eo = over(b, r.planEnd, -1), lo = over(b, r.planEnd, 1);
+      final issues = [if (ei != null) 'early_in', if (li != null) 'late_in', if (eo != null) 'early_out', if (lo != null) 'late_out'];
+      return issues.isEmpty
+          ? null
+          : ScheduleCheckRow(
+              businessDate: r.businessDate, personId: r.personId, personName: r.personName, mark: r.mark, planStart: r.planStart, planEnd: r.planEnd,
+              firstIn: a, lastOut: b, issues: issues, earlyInMin: ei, lateInMin: li, earlyOutMin: eo, lateOutMin: lo);
+    }
+
     final noSched = await dayFor('p1', 5, work: false);
     final rows = [
       // 小安、阿明那兩天有加班申請（綁在那天），不往前後找
@@ -9635,7 +9691,10 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       (await attendanceSettings(storeId)).earlyBefore != null
           ? await worked('p0', '小魚', 2, ['late_in'], inMin: 45, outMin: 0, li: 45)
           : await worked('p0', '小魚', 2, const [], outMin: 0, came: '12:30'),
-      await worked('f2', '阿哲', 4, ['no_punch']),
+      filled(await worked('f2', '阿哲', 4, ['no_punch'])),
+      // 小魚昨天 19:02 那筆：那天沒排班的話
+      if (_lastReview('demo2') != 'rejected' && planOf(await markOn('p0', 1), 1) == null)
+        row('p0', '小魚', 1, await markOn('p0', 1), null, '19:02', null, ['no_schedule']),
       if (noSched != null) row('p1', '阿凱', noSched, await markOn('p1', noSched), null, '18:30', '23:40', ['no_schedule']),
       await worked('f1', '小安', 6, ['early_in', 'early_out'], inMin: -40, outMin: -35, ei: 40, eo: 35),
     ].whereType<ScheduleCheckRow>().toList();
