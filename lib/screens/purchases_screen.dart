@@ -2636,7 +2636,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           future: _future,
           builder: (context, snap) {
             if (snap.hasError)
-              return ErrorView(message: friendlyError(snap.error!));
+              return ErrorView(
+                  message: friendlyError(snap.error!),
+                  onRetry: () => setState(() {
+                        _future = _load();
+                      }));
             if (!snap.hasData)
               return const Center(child: CircularProgressIndicator());
             final (cats, sups) = snap.data!;

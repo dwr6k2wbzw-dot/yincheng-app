@@ -27,6 +27,7 @@ import '../widgets/stale_dialog.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
 import '../widgets/pos_month_stats.dart';
+import '../widgets/retry_online.dart';
 import '../widgets/breakeven_chart.dart';
 import '../widgets/dot_leader.dart';
 import '../widgets/from_month.dart';
@@ -775,7 +776,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
           final d = offline ? _initial! : snap.data!;
           _last = d;
           final updating = !offline && snap.connectionState != ConnectionState.done;
-          return RefreshIndicator(
+          return RetryOnline.on(offline ? friendlyError(snap.error!) : null, retry: _reloadInPlace, child: RefreshIndicator(
             onRefresh: () async {
               // 下拉重新整理也重新確認身分（被降成員工就不再顯示打平、目標；複審 2026-12-06 P2）
               unawaited(AppScope.of(context).refreshRoles());
@@ -818,7 +819,7 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
               else
                 ..._staffView(d),
             ]),
-          );
+          ));
         },
       );
 
@@ -1845,7 +1846,9 @@ class _DashboardScreenState extends State<DashboardScreen> with FollowBizDay {
         builder: (context, snap) {
           final d = snap.data;
           if (snap.hasError && d == null) {
-            return Text(friendlyError(snap.error!), style: TextStyle(color: AppColors.bad, fontSize: AppType.small));
+            final error = friendlyError(snap.error!);
+            return RetryOnline.on(error,
+                retry: _reload, child: Text(error, style: TextStyle(color: AppColors.bad, fontSize: AppType.small)));
           }
           if (d == null || d.summary == null) {
             return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));

@@ -8,6 +8,7 @@ import '../data/repository.dart';
 import '../data/subscription.dart' show isReadOnlyMessage;
 
 import '../theme.dart';
+import 'retry_online.dart';
 
 export 'format.dart';
 
@@ -323,18 +324,22 @@ class ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
   @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.error_outline, color: AppColors.bad, size: 40),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center),
-            if (onRetry != null) ...[
+  Widget build(BuildContext context) => RetryOnline.on(
+        message, // 連不上的：網路回來自己重讀
+        retry: onRetry,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.error_outline, color: AppColors.bad, size: 40),
               const SizedBox(height: 12),
-              FilledButton(onPressed: onRetry, child: const Text('重試')),
-            ],
-          ]),
+              Text(message, textAlign: TextAlign.center),
+              if (onRetry != null) ...[
+                const SizedBox(height: 12),
+                FilledButton(onPressed: onRetry, child: const Text('重試')),
+              ],
+            ]),
+          ),
         ),
       );
 }

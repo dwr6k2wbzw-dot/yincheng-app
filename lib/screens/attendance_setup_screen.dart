@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../data/attendance_settings.dart';
 import '../widgets/copy_button.dart';
+import '../widgets/retry_online.dart';
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'staff_screen.dart';
 import 'kiosk_setup_sheet.dart';
@@ -217,7 +218,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
           ? (_loadError != null
               ? ErrorView(message: _loadError!, onRetry: _load)
               : const Center(child: CircularProgressIndicator()))
-          : RefreshIndicator(
+          : RetryOnline.on(_loadError, retry: _load, child: RefreshIndicator(
               onRefresh: _load,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -270,7 +271,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                   ),
                 ],
               ),
-            );
+            ));
 
   Widget _progress(AttendanceSetupStatus s) {
     final n = s.requiredDone, total = AttendanceSetupStatus.required.length;

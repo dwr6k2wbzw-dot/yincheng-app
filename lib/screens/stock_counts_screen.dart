@@ -1349,7 +1349,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
           body: FutureBuilder<List<Product>>(
             future: _future,
             builder: (context, snap) {
-              if (snap.hasError) return ErrorView(message: friendlyError(snap.error!));
+              if (snap.hasError) {
+                return ErrorView(
+                    message: friendlyError(snap.error!),
+                    onRetry: () => setState(() {
+                          _future = _load();
+                        }));
+              }
               if (!snap.hasData) return const Center(child: CircularProgressIndicator());
               final list = snap.data!;
               // 依類別分組（老闆 2026-10-16）：酒水、餐食、雜項一定出現，加上店裡已有的其他類別（例如副材料、水果）
@@ -1651,9 +1657,12 @@ class _StockHistoryScreenState extends State<StockHistoryScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _future ??= AppScope.of(context).repo.stockCounts(widget.membership.storeId).then(
-        (l) => l.where((c) => c.status == CountStatus.submitted || c.status == CountStatus.approved).toList());
+    _future ??= _load();
   }
+
+  Future<List<StockCount>> _load() async => (await AppScope.of(context).repo.stockCounts(widget.membership.storeId))
+      .where((c) => c.status == CountStatus.submitted || c.status == CountStatus.approved)
+      .toList();
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -1661,7 +1670,13 @@ class _StockHistoryScreenState extends State<StockHistoryScreen> {
         body: FutureBuilder<List<StockCount>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.hasError) return ErrorView(message: friendlyError(snap.error!));
+            if (snap.hasError) {
+              return ErrorView(
+                  message: friendlyError(snap.error!),
+                  onRetry: () => setState(() {
+                        _future = _load();
+                      }));
+            }
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final list = snap.data!;
             if (list.isEmpty) return Center(child: Text('還沒有盤點紀錄', style: TextStyle(color: AppColors.muted)));
@@ -1701,8 +1716,10 @@ class _CountDetailState extends State<_CountDetail> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _future ??= AppScope.of(context).repo.countLines(widget.count.id);
+    _future ??= _load();
   }
+
+  Future<List<CountLine>> _load() => AppScope.of(context).repo.countLines(widget.count.id);
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -1710,7 +1727,13 @@ class _CountDetailState extends State<_CountDetail> {
         body: FutureBuilder<List<CountLine>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.hasError) return ErrorView(message: friendlyError(snap.error!));
+            if (snap.hasError) {
+              return ErrorView(
+                  message: friendlyError(snap.error!),
+                  onRetry: () => setState(() {
+                        _future = _load();
+                      }));
+            }
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             return ListView(padding: const EdgeInsets.all(16), children: [
               for (final l in snap.data!)

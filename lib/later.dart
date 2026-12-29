@@ -26,6 +26,7 @@ import 'services/app_update.dart';
 import 'services/pl_export.dart' show ProfitStatement;
 import 'theme.dart';
 import 'widgets/common.dart' show showMessage;
+import 'widgets/retry_online.dart';
 
 /// 一塊晚一點才載入的程式
 class LaterPart {
@@ -100,7 +101,12 @@ class _LaterPageState extends State<LaterPage> {
   @override
   Widget build(BuildContext context) {
     if (widget.part.ready) return widget.page();
-    final body = Center(
+    void again() {
+      setState(() => _failed = false);
+      _load();
+    }
+
+    Widget body = Center(
       child: !_failed
           ? const CircularProgressIndicator()
           : Padding(
@@ -110,16 +116,13 @@ class _LaterPageState extends State<LaterPage> {
                     textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.body)),
                 const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: () {
-                    if (_newVersion) return reloadApp();
-                    setState(() => _failed = false);
-                    _load();
-                  },
+                  onPressed: _newVersion ? reloadApp : again,
                   child: Text(_newVersion ? '換成新版' : '再試一次'),
                 ),
               ]),
             ),
     );
+    if (_failed && !_newVersion) body = RetryOnline(onRetry: again, child: body);
     return widget.inside ? body : Scaffold(appBar: AppBar(), body: body);
   }
 }
