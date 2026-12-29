@@ -776,13 +776,20 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                             fit: BoxFit.scaleDown,
                             child: Text(total,
                                 style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700, fontFeatures: tabular))),
-                        if (booking != null && narrow)
-                          FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(booking, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontFeatures: tabular)))
-                        else if (quota != null)
-                          Text(quota, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontFeatures: tabular)),
+                        // 現場幾組放不下就不寫（上面的合計已經算進去了），訂位幾組幾位不能切在中間
+                        if (booking != null && quota != null)
+                          LayoutBuilder(builder: (context, room) {
+                            final style = DefaultTextStyle.of(context)
+                                .style
+                                .merge(TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontFeatures: tabular));
+                            final all = TextPainter(
+                                text: TextSpan(text: quota, style: style),
+                                textDirection: Directionality.of(context),
+                                textScaler: MediaQuery.textScalerOf(context))
+                              ..layout();
+                            return FittedBox(
+                                fit: BoxFit.scaleDown, child: Text(all.width <= room.maxWidth ? quota : booking, style: style));
+                          }),
                       ]),
                     ),
                     Icon(_sumOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 20, color: AppColors.muted),

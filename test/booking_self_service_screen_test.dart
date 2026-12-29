@@ -310,25 +310,29 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('iPad mini 直放：最上面「幾組・幾位」整串看得到，不會變成「15 組・…」（GPT 驗收 SP29）', (tester) async {
-    final repo = _Repo(), d = _day(20);
-    await tester.runAsync(() async {
-      for (var i = 0; i < 15; i++) {
-        await repo.addReservation('yc', date: d, time: i.isEven ? '19:00' : '20:00', party: 8, name: '客人$i', phone: '09112233${10 + i}');
-      }
-    });
+  testWidgets('平板：最上面「幾組・幾位」整串看得到，不會變成「16 組・…」；現場幾組放不下就不寫（GPT 驗收 SP29）', (tester) async {
+    final d = _day(20);
+    final repo = _Race([
+      for (var i = 0; i < 16; i++)
+        Reservation(
+            id: '$i', date: d, time: i.isEven ? '19:00' : '20:00', party: 8, name: '客人$i', phone: '', status: 'confirmed',
+            source: i == 0 ? 'app' : 'web', walkIn: i == 0, createdAt: d),
+    ]);
     await _pump(tester, repo, ReservationsScreen(membership: _m(Role.owner), initialDay: d, embedded: true, labeled: true));
-    for (final w in [744.0, 768.0, 800.0]) {
+    final head = find.byKey(const Key('res-wide-head')), seen = <String>{};
+    for (final w in [744.0, 768.0, 800.0, 820.0, 1024.0, 1400.0]) {
       tester.view.physicalSize = Size(w, 1133);
       await _settle(tester);
-      for (final t in ['15 組・120 位', if (w < 800) '訂位 15 組／120 位']) {
-        final text = find.descendant(of: find.byKey(const Key('res-wide-head')), matching: find.text(t));
+      final small = find.descendant(of: head, matching: find.textContaining('訂位 15 組／120 位'));
+      seen.add(tester.widget<Text>(small).data!);
+      for (final text in [find.descendant(of: head, matching: find.text('16 組・128 位')), small]) {
         expect(tester.renderObject<RenderParagraph>(find.descendant(of: text, matching: find.byType(RichText))).didExceedMaxLines, isFalse,
-            reason: '$w $t');
+            reason: '$w');
         final arrow = find.descendant(of: find.byKey(const Key('res-summary')), matching: find.byIcon(Icons.keyboard_arrow_down));
-        expect(tester.getRect(text).right, lessThanOrEqualTo(tester.getRect(arrow).left + 0.5), reason: '$w $t');
+        expect(tester.getRect(text).right, lessThanOrEqualTo(tester.getRect(arrow).left + 0.5), reason: '$w');
       }
     }
+    expect(seen, {'訂位 15 組／120 位', '訂位 15 組／120 位・現場 1 組'}, reason: '窄的不寫現場，寬的照舊寫');
     await tester.pumpWidget(const SizedBox());
   });
 }
