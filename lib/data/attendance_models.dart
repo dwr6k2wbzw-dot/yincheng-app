@@ -959,6 +959,7 @@ class AttendanceTodo {
   final String personId;
   final String personName;
   final String? mark; // 班表那格；沒排班是 null
+  final bool planKnown; // false＝資料庫還沒有 0386，這一筆不知道班表（只有打卡本身的問題）
   final DateTime? planStart, planEnd;
   final List<TodoPiece> pieces;
   final List<TodoIssue> issues;
@@ -970,6 +971,7 @@ class AttendanceTodo {
     required this.personId,
     required this.personName,
     this.mark,
+    this.planKnown = true,
     this.planStart,
     this.planEnd,
     this.pieces = const [],

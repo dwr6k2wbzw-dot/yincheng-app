@@ -1,5 +1,7 @@
 // 出勤管理「待處理」（ops 0386，老闆 2026-12-29）：資料怎麼讀、寫什麼字、確認前要先說什麼、示範版照正式版的規則
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:yincheng_ops/data/attendance_todo.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
@@ -129,6 +131,53 @@ void main() {
       final bad = await repo.confirmTodos('yc', list);
       expect([for (final b in bad) b.personId].toSet(), {mine.first.personId});
       expect(bad.first.reason, contains('自己的'));
+    });
+  });
+
+  group('資料庫還沒有 0386（App 先換好了，或資料庫退回）：舊的兩份清單合起來看', () {
+    const missing = PostgrestException(message: 'Could not find the function public.attendance_todo', code: 'PGRST202');
+    Map<String, dynamic> check(String day, List<String> issues, {bool ot = false}) => {
+          'business_date': day, 'person_id': 'p1', 'person_name': '小安', 'mark': 'NB',
+          'plan_start': '2026-12-05T09:00:00Z', 'plan_end': '2026-12-05T16:30:00Z', 'first_in': '2026-12-05T08:10:00Z', 'last_out': '2026-12-05T17:15:00Z',
+          'issues': issues, 'early_in_min': 50, 'late_in_min': null, 'early_out_min': null, 'late_out_min': 45, 'ot_pending': ot,
+        };
+    Map<String, dynamic> odd(String kind, String day, {String? punch, String? amend}) => {
+          'kind': kind, 'business_date': day, 'person_id': 'p1', 'person_name': '小安', 'punch_id': punch, 'amendment_id': amend,
+          'at': '2026-12-05T09:02:00Z', 'punch_type': 'in', 'detail': '忘了',
+        };
+
+    test('同一個人同一天合成一筆；補登照樣看得到、核准得了', () async {
+      final asked = <String>[];
+      final list = await loadAttendanceTodo((fn) async {
+        asked.add(fn);
+        return switch (fn) {
+          'attendance_todo' => throw missing,
+          'attendance_anomalies' => [odd('missing_out', '2026-12-05', punch: 'u1'), odd('amendment', '2026-12-05', amend: 'a1')],
+          _ => [check('2026-12-05', ['early_in', 'late_out'])],
+        };
+      });
+      expect(asked, ['attendance_todo', 'attendance_anomalies', 'attendance_schedule_check']);
+      final t = list.single;
+      expect([for (final i in t.issues) i.text], ['待審補登', '漏打下班', '早到 50 分', '晚走 45 分']);
+      expect(t.issues.first.amendmentId, 'a1');
+      expect((t.planKnown, t.mark, t.pieces.length), (true, 'NB', 1));
+    });
+
+    test('申請過加班的不列早到、晚走；只有打卡問題的那天不知道班表，不亂寫「沒排班」', () async {
+      final list = await loadAttendanceTodo((fn) async => switch (fn) {
+            'attendance_todo' => throw missing,
+            'attendance_anomalies' => [odd('duplicate', '2026-12-06', punch: 'u2')],
+            _ => [check('2026-12-05', ['early_in', 'late_out'], ot: true)],
+          });
+      final t = list.single;
+      expect(t.businessDate, DateTime(2026, 12, 6));
+      expect(t.planKnown, isFalse);
+    });
+
+    test('別的錯（沒有權限、斷線）照樣報出來，不會假裝沒事', () async {
+      for (final e in [const PostgrestException(message: '只有老闆或店長能看待處理', code: '42501'), Exception('斷線')]) {
+        await expectLater(loadAttendanceTodo((fn) async => throw e), throwsA(e));
+      }
     });
   });
 }

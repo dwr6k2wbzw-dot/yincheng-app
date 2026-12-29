@@ -412,6 +412,21 @@ void main() {
     expect(find.textContaining('已申請加班'), findsOneWidget);
   });
 
+  testWidgets('資料庫還沒更新、不知道班表的那一筆：不寫「沒排班」「沒有打卡」，寫清楚是哪一筆打卡', (tester) async {
+    final d = _day(1);
+    final repo = _Repo()
+      ..list = [
+        AttendanceTodo(
+            businessDate: d, personId: 'f1', personName: '小安', planKnown: false,
+            issues: [_i('missing_out', punch: 'u1', type: 'in', at: _tp(d, 18, 0))]),
+      ];
+    await _open(tester, repo);
+    expect(find.textContaining('沒排班', findRichText: true), findsNothing);
+    expect(find.textContaining('沒有打卡', findRichText: true), findsNothing);
+    expect(find.text('18:00 上班之後沒有打下班'), findsOneWidget);
+    expect(find.text('補下班時間'), findsOneWidget);
+  });
+
   testWidgets('匯出：打卡紀錄、跟班表比對都在「出勤」的匯出裡', (tester) async {
     await _open(tester, _Repo());
     await tester.tap(find.widgetWithText(Tab, '出勤'));

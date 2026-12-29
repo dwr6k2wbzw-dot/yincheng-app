@@ -441,6 +441,7 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
 
   /// 班表一行、打卡一行：差太多的那個時間標紅；沒排在班表上的早班另外寫
   Widget _times(AttendanceTodo t) {
+    if (!t.planKnown) return const SizedBox.shrink();
     final m = t.mark;
     final span = '${_hm(t.planStart)}–${_hm(t.planEnd)}';
     final plan = m == null
@@ -504,7 +505,7 @@ class _AttendanceTodoTabState extends State<AttendanceTodoTab> with AutomaticKee
       'missing_in' || 'missing_out' => (
           [
             // 那天只有這一段打卡的，上面那行已經看得出來
-            if (t.pieces.length > 1) '${_hm(i.at)} ${i.kind == 'missing_out' ? '上班之後沒有打下班' : '下班之前沒有打上班'}',
+            if (t.pieces.length != 1) '${_hm(i.at)} ${i.kind == 'missing_out' ? '上班之後沒有打下班' : '下班之前沒有打上班'}',
             if (!canAmend) '不在本店在職名單，無法代補；跨店支援請本人申請補登',
           ].join('。'),
           [

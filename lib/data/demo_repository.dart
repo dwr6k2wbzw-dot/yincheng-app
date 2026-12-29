@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import 'attendance_setup.dart';
+import 'attendance_todo.dart' show mergeTodos;
 import 'billing_day.dart' show billingPayDay;
 import 'booking_import.dart';
 import 'booking_profile.dart';
@@ -9298,10 +9299,6 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   /// 按過「確認正常」的：店 → 「人|日子」 → 哪幾項
   final _todoDone = <String, Map<String, AttendanceConfirmed>>{};
-  static const _todoOrder = [
-    'amendment', 'pending', 'duplicate', 'missing_in', 'missing_out', 'no_punch', 'no_schedule', //
-    'late_in', 'early_in', 'early_out', 'late_out', 'short_shift', 'long_shift',
-  ];
 
   /// 待處理（ops 0386）：上面那些和跟班表比的合成一個人一天一筆；申請過加班的、確認過的不列
   @override
@@ -9309,35 +9306,16 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     _deny('attendance', storeId);
     final anomalies = await attendanceAnomalies(storeId, from, to), checks = await scheduleCheck(storeId, from, to);
     final sessions = await attendanceSessions(storeId, from, to);
-    final names = <(String, DateTime), String>{}, found = <(String, DateTime), List<TodoIssue>>{};
-    void add(String person, String name, DateTime d, TodoIssue i) {
-      final day = DateTime(d.year, d.month, d.day);
-      names[(person, day)] = name;
-      (found[(person, day)] ??= []).add(i);
-    }
-
-    for (final a in anomalies) {
-      if (a.personId == null || a.businessDate == null) continue;
-      add(a.personId!, a.personName, a.businessDate!, TodoIssue(
-          key: '${a.kind}:${a.punchId ?? a.amendmentId}', kind: a.kind, punchId: a.punchId, amendmentId: a.amendmentId,
-          at: a.at, punchType: a.punchType, detail: a.detail));
-    }
-    for (final r in checks) {
-      for (final k in r.issues) {
-        final m = r.minutesOf(k);
-        add(r.personId, r.personName, r.businessDate,
-            TodoIssue(key: m != null ? '$k:$m' : k == 'no_schedule' ? '$k:${r.personId}' : k, kind: k, minutes: m));
-      }
-    }
     final months = <int, ShiftMonth>{};
     final out = <AttendanceTodo>[];
-    for (final MapEntry(key: (person, day), value: list) in found.entries) {
+    for (final t in mergeTodos(anomalies, checks)) {
+      final person = t.personId, day = t.businessDate;
       final ot = _ot.where((o) => o.personId == person && o.businessDate == day && (o.pending || o.status == 'approved'));
-      final done = _todoDone[storeId]?['$person|${day.year}-${day.month}-${day.day}']?.keys ?? const <String>[];
+      final done = _todoDone[storeId]?[t.id]?.keys ?? const <String>[];
       final left = [
-        for (final i in list)
+        for (final i in t.issues)
           if (!(ot.isNotEmpty && const {'early_in', 'late_out', 'no_schedule', 'long_shift'}.contains(i.kind)) && !done.contains(i.key)) i,
-      ]..sort((a, b) => _todoOrder.indexOf(a.kind).compareTo(_todoOrder.indexOf(b.kind)));
+      ];
       if (left.isEmpty) continue;
       final c = checks.where((r) => r.personId == person && r.businessDate == day).firstOrNull;
       final month = months[day.year * 12 + day.month] ??= await shiftMonth(storeId, DateTime(day.year, day.month));
@@ -9350,7 +9328,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       out.add(AttendanceTodo(
         businessDate: day,
         personId: person,
-        personName: names[(person, day)]!,
+        personName: t.personName,
         mark: mark,
         planStart: c != null ? c.planStart : plan == null ? null : _at(day, hm(plan.start)),
         planEnd: c != null ? c.planEnd : plan == null ? null : _at(day, hm(plan.end)),
@@ -9369,7 +9347,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
         mine: _mineToSkip(person),
       ));
     }
-    return out..sort((a, b) => b.businessDate.compareTo(a.businessDate));
+    return out;
   }
 
   /// 不是老闆的人不能確認自己的

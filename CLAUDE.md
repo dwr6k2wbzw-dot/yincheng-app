@@ -272,6 +272,7 @@
   - 一筆裡有好幾個問題（`TodoIssue`，代號 `key` 由資料庫給：打卡、班表改了代號就變）：勾的是「當時看到的內容」（`AttendanceTodo.content`），重讀後內容不一樣就不算勾過，送出去的也是看到的那幾個代號，資料庫才不會把沒看過的一起確認。
   - 確認正常通常只是收起來；會動到別的東西的（補登＝核准、待確認＝算數、重複＝不算，和沒打卡、漏打要先知道的事）寫在 `todoConfirmNotes`，按下去先說。**之後多一種問題，要想一下確認是什麼意思、要不要先說。**
   - 晚回來的讀取不能蓋掉新的（`_reads`）；單獨處理的按鈕走 `_run(哪一件, …)`，同一件連按兩下只送一次。
+  - 讀的時候走 `loadAttendanceTodo`（`lib/data/attendance_todo.dart`）：資料庫還沒有 0386 就把舊的兩份清單合起來（`mergeTodos`，示範版也用它），不知道班表的那一筆 `planKnown` 是 false。
   - 早班不排在班表上：打卡設定 → 規則（`AttendanceSettings.earlyBefore`，空白＝關），資料庫只替小城外打開。「跟班表比對」的匯出（出勤 → 匯出）、小燈的出勤也照同一套算。
   - 測試 `test/attendance_todo_test.dart`、`test/attendance_todo_screen_test.dart`（瀏覽器，兩種建置都跑）。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
