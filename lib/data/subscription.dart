@@ -324,11 +324,14 @@ List<PlanChoice> planChoices(SubscriptionStatus s) {
   ];
 }
 
-/// 「聯絡開通」那封信先寫好的內容：三種付法、這個帳號要付多少，留下要的那一種就好
+/// 「聯絡開通」那封信先寫好的內容：三種付法、這個帳號要付多少，留下要的那一種就好。
+/// 最後一句是付款前講清楚「提前不用不退」（條款第 6 條，老闆 2026-12-29），店家寄出來就是他看過了
 String planMailBody(SubscriptionStatus s) => [
       '我要付（留下要的那一種，其他刪掉）：',
       for (final c in planChoices(s)) '${c.label} \$${_thousands(c.total)}',
       if (s.storeCount > 1) '（${s.storeCount} 家店一起）',
+      '',
+      '我看過 $legalVersion 版的服務條款：自己提前不用，已付的費用不退（例外寫在第 6 條）；三個月、一年是預付的優惠價。',
     ].join('\r\n');
 
 String _thousands(int v) => v.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
@@ -352,6 +355,42 @@ class TermsDoc {
 
   /// 「terms@2026-12-10」：註冊時記在帳號上，第一次登入照這個記同意
   String get tag => '$doc@$version';
+}
+
+/// App 旁邊 legal/ 那三份（服務條款、隱私權政策、資料處理約定）是哪一版。改條款要換版本：tool/legal 三份、
+/// 這裡、下面的 [legalNews] 一起改，舊的全文留成 *_<日期>.html，上線後跑 saas-admin.yml 的 legal（test/legal_docs_test.dart 會對）
+const legalVersion = '2026-12-30';
+
+/// 這一版改了什麼：條款改版那一頁列給已經在用的人看。員工只要看隱私權政策
+const legalNews = (
+  owner: [
+    '退費寫清楚：三個月、一年是預付的優惠價，自己提前不用不退；可以暫停一次，店頂讓時剩下的天數跟著店走。我們停止服務，剩下的會退。',
+    '資料寫清楚：店裡的數字不會給別家店看，我們自己開的店也不會拿去用；客人和員工的個人資料，不會拿去做別的用途。',
+    '責任寫清楚：我們要賠償時有金額上限；沒有授權就看別家店的資料、轉賣掌燈，要付違約金。',
+    '以後有重要的修改，都會請你重新同意。不同意，可以照原本的用到付到的那一天。',
+    '補上點單、中途加開分店怎麼算，和內建 AI 每月 600 次。',
+  ],
+  staff: ['你的資料存在哪些地方、保存多久。', '你要查、要改、要刪自己的資料，多久內會回覆你。'],
+);
+
+/// 這幾份要列哪些改了什麼；不是這一版的（App 還沒更新、資料庫已經換了）不列，免得講錯
+List<String> legalNewsFor(List<TermsDoc> docs) => docs.any((d) => d.version != legalVersion)
+    ? const []
+    : docs.any((d) => d.doc == 'terms')
+        ? legalNews.owner
+        : legalNews.staff;
+
+/// 條款改版可不可以「先照原本的用」（條款第 14 條）：從來沒同意過的那一份不行
+bool termsCanWait(List<TermsDoc> docs) => docs.isNotEmpty && !docs.any((d) => d.first);
+
+/// 「先照原本的用」記在這台裝置：哪幾份、哪一版、什麼時候按的。同一版 7 天內不再問，換了版本、過了 7 天再問一次
+String termsWaitNote(List<TermsDoc> docs, DateTime now) => '${docs.map((d) => d.tag).join(',')}|${now.millisecondsSinceEpoch}';
+bool termsWaiting(String? note, List<TermsDoc> docs, DateTime now) {
+  final i = note?.lastIndexOf('|') ?? -1;
+  final ms = i < 0 ? null : int.tryParse(note!.substring(i + 1));
+  if (ms == null || !termsCanWait(docs) || note!.substring(0, i) != docs.map((d) => d.tag).join(',')) return false;
+  final passed = now.difference(DateTime.fromMillisecondsSinceEpoch(ms));
+  return !passed.isNegative && passed < const Duration(days: 7);
 }
 
 /// 公版條款頁（App 旁邊的 legal/，跟資料庫裡的網址同一份；資料庫還沒設定版本時用）

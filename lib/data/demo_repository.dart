@@ -7094,7 +7094,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
 
   List<TermsDoc> _demoTermsFor({required bool ownerSide}) => [
         for (final (i, (title, url)) in termsLinks.indexed)
-          if (ownerSide || i == 1) TermsDoc(doc: const ['terms', 'privacy', 'dpa'][i], version: 'demo', title: title, url: url),
+          if (ownerSide || i == 1) TermsDoc(doc: const ['terms', 'privacy', 'dpa'][i], version: legalVersion, title: title, url: url),
       ];
 
   @override

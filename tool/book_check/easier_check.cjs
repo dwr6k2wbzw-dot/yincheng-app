@@ -10,10 +10,11 @@ const check = (name, got, want) => { const y = JSON.stringify(got) === JSON.stri
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const [D1, D2] = base.days.map((d) => d.date); // 2026-11-18（三）、11-19（四）
 
-async function open(avail, { lang = 'zh', sister = null, now = '2026-11-18T14:00:00+08:00' } = {}) {
+async function open(avail, { lang = 'zh', sister = null, now = '2026-11-18T14:00:00+08:00', init = null } = {}) {
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, locale: lang === 'zh' ? 'zh-TW' : 'en-US', timezoneId: 'Asia/Taipei' });
   await p.clock.setFixedTime(new Date(now));
+  if (init) await p.addInitScript(init);
   await p.route('**/rest/v1/rpc/reservation_availability', (r) => {
     const slug = JSON.parse(r.request().postData()).p_slug;
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slug === 'shop' ? avail : sister) });
@@ -29,6 +30,31 @@ const on = (p) => p.$$eval('#cal button.on', (e) => e.map((x) => x.dataset.d));
 const cell = (p, d) => p.$eval('#cal button[data-d="' + d + '"]', (e) => [e.textContent.replace(/^\d+/, ''), e.disabled]);
 
 (async () => {
+  // 個資說明（個資法第 8 條要告知的事，2026-12-30）：平常收著，點開逐項列；店名、電話照這家店，店家打的字不會變成程式
+  {
+    const a = Object.assign(clone(base), { display_name: '<b>測試店</b>' });
+    const rows = (p) => p.$$eval('#pdpa dt', (e) => e.map((x) => x.textContent));
+    const of = (p, n) => p.$$eval('#pdpa dd', (e, i) => e[i].textContent, n);
+    let count = null;
+    for (const lang of ['zh', 'en', 'ja']) {
+      const { b, p } = await open(a, { lang, init: () => { window.YC_SAAS = 1; } });
+      check(`個資說明 ${lang}：收著、點得開`, await p.$eval('#pdpa', (e) => [e.hidden, e.open, e.querySelector('summary').textContent.length > 0]), [false, false, true]);
+      await p.click('#pdpa summary');
+      check(`個資說明 ${lang}：看得到內容，沒有超出畫面`, await p.evaluate(() => [document.querySelector('#pdpa dl').getClientRects().length > 0, document.documentElement.scrollWidth <= 390]), [true, true]);
+      const n = (await rows(p)).length;
+      count ??= n;
+      check(`個資說明 ${lang}：每種語言一樣多項`, [n, n >= 9], [count, true]);
+      check(`個資說明 ${lang}：店名照原字顯示、有電話、連到資料處理約定`,
+        [await of(p, 0), (await p.$eval('#pdpa dl', (e) => e.textContent)).includes(a.phone), await p.$eval('#pdpa a', (e) => e.getAttribute('href'))],
+        ['<b>測試店</b>', true, '../legal/dpa.html']);
+      await b.close();
+    }
+    const { b, p } = await open(a, { init: () => { window.gtag = () => {}; } });
+    const text = await p.$eval('#pdpa dl', (e) => e.textContent);
+    check('個資說明 兩家店：資料庫在韓國、有 GA 那一項、不提掌燈', [text.includes('韓國'), text.includes('Google Analytics'), text.includes('掌燈'), (await rows(p)).length], [true, true, false, count + 1]);
+    check('不再寫「不會用於其他用途」', (await p.$eval('#form', (e) => e.textContent)).includes('不會用於其他用途'), false);
+    await b.close();
+  }
   {
     const a = clone(base);
     a.days[0].slots = [{ left: 9, time: '00:30' }, { left: 9, time: '19:00' }, { left: 9, time: '20:00' }];

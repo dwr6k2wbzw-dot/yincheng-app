@@ -424,6 +424,46 @@ void main() {
       await _end(tester);
     });
 
+    testWidgets('條款改版：不同意也能先照原本的用，續付之前再看新版；第一次用的不能略過（老闆 2026-12-29）', (tester) async {
+      List<TermsDoc> docs({bool first = false}) => [
+            for (final (i, (title, url)) in termsLinks.indexed)
+              TermsDoc(doc: const ['terms', 'privacy', 'dpa'][i], version: legalVersion, title: title, url: url, first: first),
+          ];
+      final repo = _Repo()..terms = docs();
+      final state = await _pump(tester, repo, (m) => const HomeShell(), size: _phone);
+      await _settle(tester, 4);
+      expect(find.byType(TermsGateView), findsOneWidget);
+      expect(find.text('這次改了什麼'), findsOneWidget);
+      await _key(tester, 'terms-later', 5);
+      expect(find.byType(TermsGateView), findsNothing, reason: '不同意也不能鎖在外面');
+      await tester.runAsync(state.loadTerms);
+      await _settle(tester);
+      expect((state.termsPending.length, state.termsGate), (3, false), reason: '記著：重新打開 7 天內不再擋');
+
+      // 方案頁看得到還沒同意；要續付先看新版，同意之後才寫信
+      final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+      nav.push(MaterialPageRoute<void>(builder: (_) => PlanScreen(membership: state.current!)));
+      await _settle(tester, 4);
+      expect(find.byKey(const Key('plan-terms')), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const Key('plan-contact')), 300, scrollable: find.byType(Scrollable).last);
+      await _key(tester, 'plan-contact');
+      expect(find.text('先看一下新版的條款'), findsOneWidget);
+      await _key(tester, 'terms-first-go', 5);
+      expect(find.byType(PlanScreen), findsNothing);
+      expect(find.byType(TermsGateView), findsOneWidget);
+      await _tap(tester, find.byType(CheckboxListTile));
+      await _tap(tester, find.text('同意並繼續'), 5);
+      expect(find.byType(TermsGateView), findsNothing);
+      expect(state.termsPending, isEmpty);
+
+      repo.terms = docs(first: true);
+      await tester.runAsync(state.loadTerms);
+      await _settle(tester, 4);
+      expect(find.byType(TermsGateView), findsOneWidget);
+      expect(find.byKey(const Key('terms-later')), findsNothing, reason: '從來沒同意過的一定要同意');
+      await _end(tester);
+    });
+
     testWidgets('按了「晚點再說」：鈴鐺裡點那一則再問一次；已經取消的說清楚，不會打開老闆才能看的頁（Codex P2）', (tester) async {
       final repo = _Repo()
         ..role = Role.manager

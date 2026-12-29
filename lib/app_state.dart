@@ -390,6 +390,13 @@ class AppState extends ChangeNotifier {
 
   /// 公版：我還沒同意的條款（ops 0188）。有的話主畫面先請他看過、同意（條款改版）
   List<TermsDoc> termsPending = const [];
+
+  /// 條款改版，他選了「先照原本的用」（老闆 2026-12-29：不同意也不能鎖在外面）：主畫面不擋，7 天後再問一次
+  bool termsLater = false;
+
+  /// 主畫面要不要先停在條款那一頁
+  bool get termsGate => termsPending.isNotEmpty && !termsLater;
+
   /// 條款問過一次了（連不上也算）：先看完條款，才跳別的要他決定的事（老闆移交的邀請）
   bool termsAsked = false;
   int _termsSeq = 0;
@@ -416,15 +423,38 @@ class AppState extends ChangeNotifier {
         v = await repo.termsAccept(agreed);
       } catch (_) {}
     }
+    var later = false;
+    try {
+      if (termsCanWait(v)) later = termsWaiting((await SharedPreferences.getInstance()).getString('terms_later_$uid'), v, DateTime.now());
+    } catch (_) {}
     if (seq != _termsSeq || uid == null || repo.currentUserId != uid) return;
     termsPending = v;
+    termsLater = later;
     termsAsked = true;
+    notifyListeners();
+  }
+
+  /// 「先照原本的用」：先放行，記在這台裝置（存不下就是下次打開再問）
+  Future<void> waitTerms() async {
+    if (!termsCanWait(termsPending)) return;
+    final uid = repo.currentUserId, note = termsWaitNote(termsPending, DateTime.now());
+    termsLater = true;
+    notifyListeners();
+    try {
+      await (await SharedPreferences.getInstance()).setString('terms_later_$uid', note);
+    } catch (_) {}
+  }
+
+  /// 「方案與付款」裡要看新版：回到條款那一頁
+  void reviewTerms() {
+    termsLater = false;
     notifyListeners();
   }
 
   /// 同意之後重讀（成功才把畫面放行）
   Future<void> acceptTerms(List<TermsDoc> docs) async {
     termsPending = await repo.termsAccept(docs);
+    termsLater = false;
     _termsSeq++;
     notifyListeners();
   }
@@ -672,6 +702,7 @@ class AppState extends ChangeNotifier {
     _apiSeq++;
     _apiViewer = null;
     termsPending = const [];
+    termsLater = false;
     termsAsked = false;
     _termsSeq++;
     ownerInvites = const [];

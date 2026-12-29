@@ -9,5 +9,5 @@ new Function('window', 'location', 'document', fs.readFileSync(path.join(__dirna
 const t = (k, ...a) => g.YCI.t(k, ...a);
 const out = { minAmount: t('minAmount', '{n}') };
 for (const k of ['htmlLang', 'booking', 'loading', 'date', 'time', 'party', 'contact', 'less', 'more', 'name', 'namePh', 'titles', 'mr', 'ms',
-  'phone', 'email', 'note', 'submit', 'privacy', 'address', 'tel', 'minSpend']) out[k] = t(k);
+  'phone', 'email', 'note', 'submit', 'privacy', 'privacyMore', 'address', 'tel', 'minSpend']) out[k] = t(k);
 process.stdout.write(JSON.stringify(out));

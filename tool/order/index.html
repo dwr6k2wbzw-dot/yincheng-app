@@ -597,6 +597,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       }
       h += '<label class="f" for="gname">稱呼（選填，取餐會叫號碼）</label><input type="text" id="gname" maxlength="20" placeholder="例如：王先生">';
       h += '<label class="f" for="gtail">電話末四碼（選填）</label><input type="tel" id="gtail" inputmode="numeric" maxlength="4" placeholder="1234">';
+      h += '<p class="muted" style="font-size:13px;margin:8px 0 0">稱呼和末四碼只給店家叫號、核對取餐用。</p>';
       h += '<label class="f" for="onote">備註（選填）</label><input type="text" id="onote" maxlength="100">';
       var can = menu.accepting || pre;
       h += '<p class="muted" style="font-size:14px;margin:14px 0 0">' + (pre || (pickMin === -1 && pickSel > Date.now() + 2 * 3600e3) ? '這是先訂，來拿的時候再付款；店家確認後會照你選的時間做。' : '送出後請到櫃檯付款；店家確認後開始做。') + '</p>';

@@ -1,4 +1,4 @@
-/* 掌櫃 條款頁（服務條款、隱私權政策、資料處理約定）：米色紙面＋墨黑字＋一點朱紅，好讀優先 */
+/* 掌燈 條款頁（服務條款、隱私權政策、資料處理約定、商圈規範，和以前的版本）：米色紙面＋墨黑字＋一點朱紅，好讀優先 */
 :root { --ink: #141210; --paper: #EFE7D8; --sheet: #F7F2E8; --red: #B32A1E; --muted: #6B6458; --line: #D9CFBD; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -22,6 +22,14 @@ th, td { text-align: left; vertical-align: top; padding: .55rem .5rem; border-bo
 th { font-weight: 700; white-space: nowrap; }
 a { color: var(--red); text-underline-offset: .2em; }
 .tbd { background: #F3DCD6; padding: 0 .25rem; border-radius: 3px; }
+/* 「先看這幾點」「這一版多了什麼」 */
+.key { margin: 1.2em 0; padding: .9rem 1.1rem; border: 1px solid var(--line); border-radius: 10px; }
+.key p { margin: 0 0 .4em; font-weight: 600; }
+.key ul { margin: 0; }
+.key .fine { margin: .6em 0 0; font-weight: 400; color: var(--muted); font-size: .9rem; }
+li ul { margin: .3rem 0; padding-left: 1.2rem; }
+/* 以前的版本：最上面一行 */
+.old { margin: 1.2rem 0 0; padding: .7rem 1rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; font-size: .95rem; }
 footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
 @media (max-width: 480px) { body { font-size: 15.5px; } h1 { font-size: 1.5rem; } th { white-space: normal; } }
 @media print { body { background: #fff; } .draft { border-color: #000; } nav.docs { display: none; } }
