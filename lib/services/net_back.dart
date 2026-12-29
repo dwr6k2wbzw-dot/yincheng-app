@@ -68,7 +68,8 @@ class NetBack with WidgetsBindingObserver {
   /// 不通：3、6、9…最久 15 秒問一次。通了卻又失敗：越隔越久，最久一分鐘重讀一次
   void _plan() {
     if (_waiting.isEmpty || _timer != null) return;
-    _timer = Timer(Duration(seconds: _reread > 0 ? min(60, 5 << _reread) : min(15, 3 + 3 * _asked)), _ask);
+    // 先擋住次數再算：瀏覽器的位移超過 31 位會變成 0，壞久了反而一直重讀
+    _timer = Timer(Duration(seconds: _reread > 0 ? min(60, 5 << min(_reread, 4)) : min(15, 3 + 3 * _asked)), _ask);
   }
 
   Future<void> _ask() async {

@@ -1,4 +1,6 @@
 // 停在「連不上」的畫面，網路回來自己重讀，不用按重試（斷網超過半分鐘，網路回來營收、班表還停著；GPT 驗收 SP29，2026-12-29）
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/repository.dart';
@@ -53,6 +55,17 @@ void main() {
     expect(reads, 2, reason: '剛醒來那種一下子的，馬上就好');
     await sec(t, 300);
     expect(reads, inInclusiveRange(5, 9));
+  });
+
+  testWidgets('資料庫壞了三個小時：一直都是一分鐘一次，不會越問越快', (t) async {
+    // 瀏覽器的位移超過 31 位會變成 0（一般的測試是超過 62 位變負的）：不擋的話，等越久反而一直重讀
+    NetBack.reset(probe: () => ++asked > 400 ? Completer<bool>().future : Future.value(true));
+    await t.pumpWidget(app(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      throw failed;
+    }));
+    await sec(t, 3 * 3600);
+    expect(asked, inInclusiveRange(150, 190));
   });
 
   testWidgets('切回 App、瀏覽器說網路回來了：馬上問，不用等', (t) async {
