@@ -13,6 +13,11 @@ const _allowed = {
   'tool/legal/privacy.html',
   'tool/legal/dpa.html',
   'tool/legal/community.html',
+  // 以前的版本：全文留著，不能改字
+  'tool/legal/terms_2026-12-10.html',
+  'tool/legal/privacy_2026-12-10.html',
+  'tool/legal/dpa_2026-12-10.html',
+  'tool/legal/community_2026-12-23.html',
 };
 
 Iterable<File> _files(String dir, List<String> ext) => Directory(dir)
