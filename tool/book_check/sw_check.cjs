@@ -407,6 +407,28 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
     n.down = true;
     assert.strictEqual(vOf(await start(c, n).open()), 'aaaaaaaa');
   }
+  for (const [how, stop] of [['網站回 404', (x) => { x.gone = true; }], ['剛好斷線', (x) => { x.fail = (f) => f === 'assets/z.png'; }]]) {
+    // 只放得下一版，新版排在後面的一個檔案拿不到（前面幾個先遇到空間不夠，還沒輪到它）：舊的不能先清掉，不然一版都不剩
+    const many = (v, t, n) => release(v, t, { 'main.dart.js': 'main-' + n, ...Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'z'].map((x) => [`assets/${x}.png`, x + n])) });
+    const old = many('aaaaaaaa', 100, 1), neu = many('bbbbbbbb', 200, 2);
+    const c = makeCaches(), n = { site: old };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    c.limit = c.app().length;
+    n.site = { ...neu };
+    stop(n);
+    if (n.gone) delete n.site['assets/z.png'];
+    same(await start(c, n).ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: false }]);
+    n.down = true;
+    let s = start(c, n);
+    assert.strictEqual(vOf(await s.open()), 'aaaaaaaa', how + '：斷網照樣打得開原本那一版');
+    for (const f of Object.keys(old).filter((x) => !['index.html', 'version.txt'].includes(x))) assert.strictEqual(await s.get(f + '?v=aaaaaaaa'), old[f], how + ' ' + f);
+    n.down = false; n.fail = null; n.site = neu; // 網站好了：下次打開在背景存好就換過去
+    await start(c, n).open();
+    n.down = true;
+    s = start(c, n);
+    assert.strictEqual(vOf(await s.open()), 'bbbbbbbb', how);
+    assert.strictEqual(await s.get('assets/z.png?v=bbbbbbbb'), 'z2', how);
+  }
   { // 舊分頁來要它自己那一版：空間不夠就算了，不能為了舊的把新的清掉
     const c = makeCaches(), n = { site: R2 };
     await start(c, n).ask('bbbbbbbb', 'bbbbbbbb');

@@ -243,6 +243,13 @@ async function saveRelease(v, keeps) {
   const got = new Map(); // 下載好、還沒存進去的：再試的時候不用重新下載
   for (const tries of [1, 2, 3]) {
     try {
+      if (tries === 3) {
+        // 要清掉正在用的那一版了：先把還缺的整份下載好、核對過（放在記憶體），清完才發現網站拿不到，手機裡就一版都不剩
+        for (const p of await wantedOf(c, v, list.files, !!bootRes)) {
+          const res = got.get(p) || await getFile(c, p, v, list.files[p]);
+          got.set(p, new Response(await res.arrayBuffer(), { headers: res.headers }));
+        }
+      }
       if (tries > 1 && !await inTurn(() => makeRoom(c, v, list.t, tries === 2 ? keeps : null))) return false;
       const added = await saveFiles(c, v, list.files, !!bootRes, got);
       if (bootRes) await put(c, bootUrl, bootRes.clone()); // 最後才存啟動檔：有它＝整套都有
@@ -263,12 +270,18 @@ async function missingOf(c, v, files) {
   return Object.keys(files).filter((p) => !have.has(fileUrl(p, v)));
 }
 
-// 把還缺的檔案存好，回有沒有動到。check＝清單是這次才拿到的：之前存到一半的，內容也要對得上清單
-async function saveFiles(c, v, files, check, got) {
+// 還要存哪些。check＝清單是這次才拿到的：之前存到一半的，內容也要對得上清單
+async function wantedOf(c, v, files, check) {
   const missing = await missingOf(c, v, files);
   for (const p of check ? Object.keys(files) : []) {
     if (!missing.includes(p) && !await sameContent(await c.match(fileUrl(p, v)), files[p])) missing.push(p);
   }
+  return missing;
+}
+
+// 把還缺的檔案存好，回有沒有動到
+async function saveFiles(c, v, files, check, got) {
+  const missing = await wantedOf(c, v, files, check);
   if (!missing.length) return false;
   const runs = await Promise.allSettled([1, 2, 3, 4, 5, 6].map(async () => {
     try {
