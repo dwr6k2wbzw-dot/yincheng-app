@@ -39,7 +39,8 @@ async function page(b, url, routes) {
   console.log('示範版：跟示範 App 對得上（店名、取餐號；全店實測 2026-12-30 C02、第三份報告 三-2、三-7）');
   {
     const p = await b.newPage({ viewport: { width: 390, height: 844 } });
-    const wrap = (x) => JSON.stringify(JSON.stringify(x)), at = Date.now();
+    // 店家在 App 的別頁待了 10 分鐘（沒有再寫）：照最後寫的那一份（GPT 驗收 ZD30：客人先看到 5 號，店家回到看單變成 10 號）
+    const wrap = (x) => JSON.stringify(JSON.stringify(x)), at = Date.now() - 10 * 60e3;
     await p.addInitScript(([next]) => { if (!localStorage.getItem('flutter.zg_demo_qr_next')) localStorage.setItem('flutter.zg_demo_qr_next', next); },
       [wrap({ drink: { n: 21, at, store: '街角飲料' }, meal: { n: 8, at, store: '巷口早餐' } })]);
     await p.goto(`http://localhost:${port}/demo/?k=demo`);
@@ -62,6 +63,41 @@ async function page(b, url, routes) {
     await p.goto(`http://localhost:${port}/demo/?k=demodrink1`);
     await p.waitForSelector('[data-item]');
     ok(await p.locator('h1').first().textContent() === '街角飲料', '飲料店的點餐頁：照飲料店那一份');
+    await p.close();
+  }
+  console.log('示範版：店家設了營業時間、開著「休息時間不收單」就照它擋（GPT 驗收 ZD30）');
+  {
+    const wrap = (x) => JSON.stringify(JSON.stringify(x)), h = new Date(Date.now() + 8 * 3600e3).getUTCHours();
+    const hh = (n) => String((n + 48) % 24).padStart(2, '0') + ':00', week = (a, b) => Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [d, [[a, b]]]));
+    const open = async (hours, pre) => {
+      const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+      await p.addInitScript(([x]) => { localStorage.setItem('flutter.zg_demo_qr_next', x); localStorage.removeItem('zg_demo_orders'); },
+        [wrap({ meal: { n: 8, at: Date.now(), store: '巷口早餐', hours, pre } })]);
+      await p.goto(`http://localhost:${port}/demo/?k=demo`);
+      await p.waitForSelector('[data-item]');
+      return p;
+    };
+    let p = await open(week(hh(h + 2), hh(h + 3)));
+    ok((await p.innerText('body')).includes('現在是休息時間') && (await p.innerText('body')).includes(hh(h + 2) + ' 開始營業'), '休息時間：寫幾點開始營業');
+    ok(!(await p.innerText('body')).includes('幾點都能點'), '照店家的營業時間時，不再寫幾點都能點');
+    await p.locator('[data-item="i7"]').click();
+    await p.locator('#barGo').click();
+    ok(await p.locator('#send').count() === 0 || await p.locator('#send').isDisabled(), '休息時間送不出去');
+    await p.close();
+    // 剛才還開著，送出那一刻已經打烊：一樣擋下來
+    p = await open(week(hh(h - 1), hh(h + 1)));
+    ok(!(await p.innerText('body')).includes('休息時間'), '營業中：照常可以點');
+    await p.locator('[data-item="i7"]').click();
+    await p.locator('#barGo').click();
+    await p.fill('#gname', '王先生');
+    await p.fill('#gtail', '1234');
+    await p.evaluate(([x]) => localStorage.setItem('flutter.zg_demo_qr_next', x), [wrap({ meal: { n: 8, at: Date.now(), store: '巷口早餐', hours: week(hh(h + 2), hh(h + 3)) } })]);
+    await p.locator('#send').click();
+    await p.waitForTimeout(700);
+    ok(await p.locator('.num').count() === 0 && (await p.innerText('body')).includes('休息時間'), '送出的時候剛好打烊：說休息時間，沒有送出');
+    await p.close();
+    p = await open(Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [d, []])));
+    ok((await p.innerText('body')).includes('現在是休息時間'), '那天公休：一樣不收');
     await p.close();
   }
   console.log('示範版：點一份紅茶送出');
