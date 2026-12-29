@@ -35763,6 +35763,7 @@ aTN:function aTN(){},
 b9g(a){return new A.dX(a)},
 a7(a){var s,r,q,p,o="\u5230\u300c\u65b9\u6848\u8207\u4ed8\u6b3e\u300d\u4ed8\u6b3e\u5f8c\u99ac\u4e0a\u6062\u5fa9",n=J.eD(a)
 if(A.dEe(a)||B.c.aB(n,"DeferredLoadException"))return"\u9023\u4e0d\u4e0a\uff0c\u8acb\u6aa2\u67e5\u7db2\u8def"
+if(B.c.j(n.toLowerCase(),"jwt expired"))return"\u767b\u5165\u6642\u9593\u904e\u4e86\uff0c\u8acb\u91cd\u65b0\u6253\u958b App"
 s=A.V("message: ([^,]+)",!0,!1).c9(n)
 r=s==null?null:s.b[1]
 if(r==null)r=n
