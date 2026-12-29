@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-daEdpEyAJIa8b2VkCqSKcw8PaExcB6Qro80XNes/sHA=&#x27; &#x27;sha256-XHy2duB5W7ui3AGQov54w1FNz2uldDZg6qoOwfwbwUc=&#x27; &#x27;sha256-cC8/0rNUjgGfYG6d40OMSLGVDGBuJU6ZxFeomfsmdvc=&#x27; &#x27;sha256-pzqzSFXxyAOYBMqTwrDgy7nKKjG5Cx5+UZ+R8L5hYEs=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-daEdpEyAJIa8b2VkCqSKcw8PaExcB6Qro80XNes/sHA=&#x27; &#x27;sha256-XHy2duB5W7ui3AGQov54w1FNz2uldDZg6qoOwfwbwUc=&#x27; &#x27;sha256-cC8/0rNUjgGfYG6d40OMSLGVDGBuJU6ZxFeomfsmdvc=&#x27; &#x27;sha256-pah/siXFHZ8bbeK/wigGMNUN0vAXqvQFoDiOnAxwXCc=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>我的訂位</title>
@@ -14,7 +14,7 @@
 <meta name="robots" content="noindex"><script>window.YC_SAAS=1;</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7b88bf8c">
+<link rel="stylesheet" href="style.css?v=e5985db3">
 </head>
 <body>
 <main>
@@ -26,9 +26,9 @@
   <p class="powered" id="powered" hidden></p>
   <script>if (window.YC_SAAS) { var pw = document.getElementById('powered'); pw.setAttribute('data-i18n', 'powered'); pw.hidden = false; }</script>
 </main>
-<script src="common.js?v=7b88bf8c"></script>
-<script src="i18n.js?v=7b88bf8c"></script>
-<script src="demo.js?v=7b88bf8c"></script>
+<script src="common.js?v=e5985db3"></script>
+<script src="i18n.js?v=e5985db3"></script>
+<script src="demo.js?v=e5985db3"></script>
 <script>
 (async function () {
   const t = new URLSearchParams(location.search).get('t') || '';
@@ -38,6 +38,8 @@
   YCI.apply(); YCI.mountSwitcher(); document.title = T('myBooking');
   let want = null;
   let maxP = 30, maxAsked = false;
+  let cur = null, base = null, work = 0;
+  const rpc = (fn, args, ...more) => { work++; return YC.rpc(fn, args, ...more).finally(() => { work--; }); };
   function show(r, msg) {
     const lg = document.getElementById('logo');
     const lf = r.profile ? r.profile.logo_url : ((window.YC_PRE || {})[r.slug] || {}).logo_url;
@@ -55,7 +57,9 @@
       }).catch(() => {});
     }
     const pending = r.party_request_status === 'pending' && r.status === 'confirmed';
-    if (want == null) want = r.requested_party && pending ? r.requested_party : r.party;
+    cur = r;
+    base = r.requested_party && pending ? r.requested_party : r.party;
+    if (want == null) want = base;
     const pf = r.profile || {}, pk = (m) => (m && m[YCI.lang]) || '', pt = (m) => (m && (m[YCI.lang] ?? m.zh)) || '';
     let h = '<p class="big">' + YC.esc(pt(pf.title) || r.display_name) + '</p><p>' + YC.dateLabel(YC.arrival(r.date, r.time, r.day_cutoff)) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' +
       YC.esc(YCI.name(r.name)) + '<br>' + T('statusLabel') + (status[r.status] || r.status) + '</p>' + (msg ? '<p class="ok">' + msg + '</p>' : '');
@@ -114,7 +118,7 @@
         if (pback) pback.disabled = true;
         pm.disabled = pp.disabled = pgo.disabled = true; pgo.textContent = T('sending');
         try {
-          const r2 = await YC.rpc('request_party_change', {
+          const r2 = await rpc('request_party_change', {
             p_token: t, p_party: wanted,
             ...(withdraw ? {p_withdraw_request: r.party_request_count} : {}),
           });
@@ -150,7 +154,7 @@
     if (cyes) cyes.onclick = async () => {
       cyes.disabled = true; cno.disabled = true; cyes.textContent = T('cancelling');
       try {
-        const r2 = await YC.rpc('cancel_reservation', { p_token: t, p_expect: { date: r.date, time: r.time, party: String(r.party) } });
+        const r2 = await rpc('cancel_reservation', { p_token: t, p_expect: { date: r.date, time: r.time, party: String(r.party) } });
         show(r2, T('cancelled'));
         YC.mail(t, 'cancel');
       } catch (ex) {
@@ -228,7 +232,7 @@
       for (const id of ['mcal', 'mslots']) document.getElementById(id).inert = true;
       yes.textContent = T('sending');
       try {
-        const now = await YC.rpc('reservation_move', { p_token: t, p_date: to[0], p_time: to[1], p_expect: { date: r.date, time: r.time, party: String(r.party) } },
+        const now = await rpc('reservation_move', { p_token: t, p_date: to[0], p_time: to[1], p_expect: { date: r.date, time: r.time, party: String(r.party) } },
           YC.arrival(to[0], to[1], cut));
         want = null;
         show(now, T('moved') + '<br><span class="note">' + T('moveWas', YC.dateLabel(YC.arrival(r.date, r.time, r.day_cutoff)) + ' ' + r.time) + '</span>');
@@ -246,11 +250,28 @@
     }
     draw();
   }
+  const sig = (r) => JSON.stringify([r.status, r.date, r.time, r.party, r.requested_party, r.party_request_status, r.can_cancel, r.can_change, r.can_move, r.passed]);
+  const editing = () => {
+    const cfm = document.getElementById('cfm');
+    return work > 0 || want !== base || (cfm && !cfm.hidden) || (document.getElementById('mv') && !document.getElementById('mgo'));
+  };
+  async function watch() {
+    if (document.hidden || !cur || cur.status === 'cancelled' || editing()) return;
+    const was = cur;
+    try {
+      const r = await YC.rpc('reservation_by_token', { p_token: t });
+      if (r && cur === was && !editing() && sig(r) !== sig(was)) { want = null; show(r); }
+    } catch (_) {}
+  }
   try {
     if (!/^[0-9a-f-]{36}$/i.test(t)) throw new Error(T('badLink'));
     const r = await YC.rpc('reservation_by_token', { p_token: t });
     if (!r) throw new Error(T('notFound'));
     show(r);
+    document.addEventListener('visibilitychange', watch);
+    window.YC_WATCH = 20000;
+    const timer = setInterval(watch, window.YC_WATCH);
+    setTimeout(() => clearInterval(timer), 2 * 3600e3);
   } catch (ex) { box.innerHTML = '<p class="err">' + YC.esc(YCI.err(ex.message)) + '</p>'; }
 })();
 </script>
