@@ -61,7 +61,15 @@ class ReservationsScreen extends StatefulWidget {
 }
 
 class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBindingObserver, AutoRefresh, FollowBizDay {
-  late DateTime _day = widget.initialDay ?? _today();
+  // 換到別天也算有人在用（_backIfIdle）：讀螢幕軟體、鍵盤按的沒有手指或滑鼠的事件，只看有沒有碰到的話，
+  // 放著超過 10 分鐘再按「下一天」會馬上被帶回今天（GPT 複驗 SP30，2026-12-30）
+  late DateTime _dayShown = widget.initialDay ?? _today();
+  DateTime get _day => _dayShown;
+  set _day(DateTime d) {
+    _dayShown = d;
+    _touch();
+  }
+
   bool _calOpen = false;
   static _ResView _view = _ResView.timeline; // 0061：列表／時間軸／座位圖（記住上次選的；座位圖 2026-11-01）
   List<ReservationTable> _tables = const [];

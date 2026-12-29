@@ -135,8 +135,9 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
               .repo
               .bookingProfile(widget.membership.storeId) ??
           const BookingProfile();
-      if (!mounted) return;
+      if (!mounted || !_loading) return; // 連按兩下重試：帶入過就不再帶一次
       setState(() {
+        _loadError = null;
         _orig = p;
         _langs
           ..clear()
@@ -330,8 +331,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
     if (_loadError != null) {
       return Scaffold(
         appBar: AppBar(title: settingsTitle('訂位頁的樣子')),
-        body: Center(
-            child: Text(_loadError!, style: TextStyle(color: AppColors.bad))),
+        body: ErrorView(message: _loadError!, onRetry: _load),
       );
     }
     if (_loading) {

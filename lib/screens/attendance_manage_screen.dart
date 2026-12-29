@@ -17,6 +17,7 @@ import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/retry_online.dart';
 import '../widgets/special_leave_sheet.dart';
 import '../widgets/unsaved_guard.dart';
 import '../widgets/read_only.dart';
@@ -613,7 +614,14 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
         FutureBuilder<List<PunchHistoryEntry>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.hasError) return Text(friendlyError(snap.error!), style: TextStyle(color: AppColors.bad));
+            if (snap.hasError) {
+              final why = friendlyError(snap.error!);
+              return RetryOnline.on(why,
+                  retry: () => setState(() {
+                        _future = _load();
+                      }),
+                  child: Text(why, style: TextStyle(color: AppColors.bad)));
+            }
             if (!snap.hasData) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
             return Column(children: [
               for (final h in snap.data!)

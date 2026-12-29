@@ -173,8 +173,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     return b;
   }
 
-  void _reload() => setState(() => _future = _load());
-
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   /// 重讀中（剛新增、修改完）：提醒分頁先寫「正在更新」，不寫「今天沒有提醒」
   bool _refreshing = false;

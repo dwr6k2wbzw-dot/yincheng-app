@@ -9,8 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/screens/handover_screen.dart';
+import 'package:yincheng_ops/services/net_back.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/lazy_indexed_stack.dart';
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
@@ -219,4 +222,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('冰箱溫度偏高，明天叫人來修'), findsOneWidget);
   });
+
+  testWidgets('斷網時打開交接、切到班表：網路回來不會把沒看到的交接標成已讀，切回交接才算（GPT 複驗 SP30）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = _Offline();
+    final m = (await tester.runAsync(() async {
+      await repo.signIn('owner@demo', 'x');
+      return repo.myMemberships();
+    }))!
+        .firstWhere((m) => m.role == Role.owner);
+    NetBack.reset(probe: () async => !repo.offline);
+    addTearDown(NetBack.reset);
+    final state = AppState(repo);
+    // 公版兼職的下方分頁：交接、班表
+    Future<void> tab(int i) async {
+      await tester.pumpWidget(AppScope(
+          state: state,
+          child: MaterialApp(
+              theme: buildTheme(StorePalette.gold),
+              home: Scaffold(
+                  body: LazyIndexedStack(
+                      index: i,
+                      ids: const ['交接', '班表'],
+                      scope: m.storeId,
+                      children: [HandoverScreen(membership: m, embedded: true), const Text('班表頁')])))));
+      await tester.pumpAndSettle();
+    }
+
+    await tab(0);
+    expect(find.text(noNetworkText), findsOneWidget);
+    await tab(1);
+    repo.offline = false;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(repo.marked, 0, reason: '人在看班表，沒看到新的交接');
+    await tab(0);
+    expect(find.text(noNetworkText), findsNothing, reason: '切回來馬上重讀');
+    expect(repo.marked, 1);
+  });
+}
+
+class _Offline extends DemoRepository {
+  bool offline = true;
+  int marked = 0;
+
+  @override
+  Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false}) async =>
+      offline ? throw Exception('ClientException: Load failed, uri=https://x') : super.handoverBoard(storeId, withSchedule: withSchedule);
+
+  @override
+  Future<void> markHandoverRead(String storeId, List<String> noteIds) {
+    marked++;
+    return super.markHandoverRead(storeId, noteIds);
+  }
 }

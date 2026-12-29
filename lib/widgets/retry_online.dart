@@ -5,6 +5,8 @@ import '../services/net_back.dart';
 
 /// 停在「連不上」的地方包一層：網路回來自己重讀，不用再按重試
 /// （斷網超過半分鐘，網路回來營收、班表還停在「連不上」；GPT 驗收 SP29，2026-12-29）。
+/// 只重讀看得到的那一頁；別的分頁、被別頁蓋住的，切回來那一下馬上讀。有的頁一讀就算看過（交接），
+/// 在看不到的地方先讀，新的交接沒有人看到就變成已讀了（GPT 複驗 SP30）。
 /// 共用的錯誤畫面 ErrorView 已經包好；自己寫錯誤字的地方用 [RetryOnline.on]。
 /// 包在整頁外面，不要包長清單裡的一行：捲走會被收掉，就不會重讀了。
 class RetryOnline extends StatefulWidget {
@@ -23,8 +25,16 @@ class RetryOnline extends StatefulWidget {
 }
 
 class _RetryOnlineState extends State<RetryOnline> {
-  bool _on = false;
-  void _retry() => widget.onRetry?.call();
+  bool _on = false, _shown = true, _reading = false;
+
+  /// 上一次重讀還沒回來就先等它（最久一分鐘）：兩次一起跑，先送的晚回來會蓋掉後來讀到的（GPT 複驗 SP30）
+  void _retry() {
+    if (_reading) return;
+    final now = (widget.onRetry as Object? Function()?)?.call();
+    if (now is! Future) return;
+    _reading = true;
+    now.timeout(const Duration(minutes: 1)).then((_) {}, onError: (_) {}).whenComplete(() => _reading = false);
+  }
 
   void _watch(bool on) {
     if (on == _on) return;
@@ -33,15 +43,18 @@ class _RetryOnlineState extends State<RetryOnline> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    _watch(widget.onRetry != null);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final back = !_shown;
+    _shown = TickerMode.valuesOf(context).enabled;
+    _watch(_shown && widget.onRetry != null);
+    if (back && _on) NetBack.one.now();
   }
 
   @override
   void didUpdateWidget(RetryOnline old) {
     super.didUpdateWidget(old);
-    _watch(widget.onRetry != null);
+    _watch(_shown && widget.onRetry != null);
   }
 
   @override

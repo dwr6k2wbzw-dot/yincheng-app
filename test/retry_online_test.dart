@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/services/net_back.dart';
+import 'package:yincheng_ops/widgets/lazy_indexed_stack.dart';
 import 'package:yincheng_ops/widgets/retry_online.dart';
 
 void main() {
@@ -129,6 +130,62 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await sec(t, 30);
     expect(asked, 0);
+  });
+
+  testWidgets('在別的分頁、被別頁蓋住的不重讀；切回來那一下馬上讀（GPT 複驗 SP30）', (t) async {
+    final reads = [0, 0];
+    Future<String> read(int i) async {
+      reads[i]++;
+      return online ? '第 $i 頁好了' : throw failed;
+    }
+
+    final nav = GlobalKey<NavigatorState>();
+    final pages = [for (var i = 0; i < 2; i++) _Page(() => read(i))];
+    Future<void> tab(int i) => t.pumpWidget(MaterialApp(
+        navigatorKey: nav,
+        home: Material(child: LazyIndexedStack(index: i, ids: const ['交接', '班表'], scope: '店', children: pages))));
+    await tab(0);
+    await t.pump();
+    await tab(1);
+    await t.pump();
+    expect(reads, [1, 1]);
+    online = true;
+    await sec(t, 30);
+    expect(reads, [1, 2], reason: '只重讀正在看的那一頁：交接一讀就算看過，沒看到的不能變成已讀');
+
+    online = false;
+    unawaited(nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('別頁')))));
+    await sec(t, 2);
+    await tab(0); // 被蓋住的時候換分頁，也還是看不到
+    online = true;
+    await sec(t, 30);
+    expect(reads, [1, 2]);
+    nav.currentState!.pop();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump();
+    expect(reads, [2, 2], reason: '回來看到了，不用再等');
+    expect(find.text('第 0 頁好了'), findsOneWidget);
+  });
+
+  testWidgets('上一次重讀還沒回來，不再送第二次；真的回不來，一分鐘後再試（GPT 複驗 SP30）', (t) async {
+    online = true;
+    final sent = <Completer<void>>[];
+    Future<void> load() {
+      sent.add(Completer());
+      return sent.last.future;
+    }
+
+    await t.pumpWidget(MaterialApp(home: RetryOnline(onRetry: load, child: const SizedBox())));
+    await sec(t, 45);
+    expect(sent, hasLength(1), reason: '兩次一起跑，先送的晚回來會蓋掉後來讀到的');
+    await sec(t, 60);
+    expect(sent, hasLength(2));
+    sent.last.completeError(failed);
+    await sec(t, 60);
+    expect(sent, hasLength(3), reason: '回來了（又失敗）就照平常的間隔再試');
+    await t.pumpWidget(const SizedBox());
+    await sec(t, 60);
   });
 
   testWidgets('一次好幾頁都停著：一起重讀，只問一次', (t) async {

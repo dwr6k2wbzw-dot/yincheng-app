@@ -573,7 +573,8 @@ window.ycIsSpeaking = function () { try { return !!window.speechSynthesis.speaki
   };
   document.addEventListener('visibilitychange', ask);
 })();
-// App 新版本檢查（小鈴鐺）：deploy.yml 會寫入 window.ycBuild 與 version.txt，兩者不同就代表有新版
+// App 新版本檢查（小鈴鐺）：發佈時會寫入 window.ycBuild 與 version.txt（tool/release.py），跟正在跑的不同就代表有新版。
+// 看正在跑的主程式，不看網頁：網頁是新版、程式剛好拿不到而先用上一版打開的（tool/sw.js 的 boot），也要知道還沒換到（GPT 複驗 SP30）
 window.ycCheckUpdate = async function () {
   try {
     if (!window.ycBuild) return false;
@@ -582,7 +583,7 @@ window.ycCheckUpdate = async function () {
     var v = (await r.text()).trim();
     if (!/^[0-9a-f]{6,40}$/.test(v)) return false;
     window.ycLatest = v;
-    return v !== window.ycBuild;
+    return v !== (window.ycRunning() || window.ycBuild);
   } catch (e) { return false; }
 };
 // 網址帶著要換成哪一版：手機已經整套存好那一版，就直接打開、不等網路（tool/sw.js 的 page）

@@ -16,14 +16,18 @@ external JSPromise<JSBoolean> _ycPrepareUpdate();
 external void _ycReload();
 @JS('ycBuild')
 external String? get _ycBuild;
+@JS('ycRunning')
+external String _ycRunning();
 
-/// 現在開著、正在跑的這一版（deploy.yml 寫進網頁的 window.ycBuild）。
+/// 現在開著、正在跑的這一版（主程式的網址帶著的；沒有才看發佈時寫進網頁的 window.ycBuild）。
 /// version.txt 只代表伺服器上最新的一版，手機先用暫存的上一版打開時兩個會不一樣（驗收報告 GPT63C 04）。
 /// 'stale'＝先用上一版打開、新版已經在背景存好；本機開發、測試沒有＝null
 String? runningBuild() {
   try {
-    final v = _ycBuild;
-    return v == null || v.isEmpty ? null : v;
+    final build = _ycBuild;
+    if (build == null || build.isEmpty) return null;
+    final running = build == 'stale' ? '' : _ycRunning();
+    return running.isEmpty ? build : running;
   } catch (_) {
     return null;
   }

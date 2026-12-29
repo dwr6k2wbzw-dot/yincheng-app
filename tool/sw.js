@@ -2,7 +2,7 @@
 // - 一版 App＝網頁、啟動檔、主程式、其他畫面的程式、字型、圖。整套都存好、內容都對，才換過去；
 //   之後打開、換新版都直接從手機裡讀，不用等網路，也不會新程式配到舊字型。
 //   一版有哪些檔案，寫在啟動檔（flutter_bootstrap.js）最後一行：檔名＋內容的指紋（發佈時 tool/release.py 寫的）。
-// - 內容沒變的檔案（字型、圖）接著用，不重新下載。最多留兩版：新的、現在正在跑的。
+// - 內容沒變的檔案（字型、圖）接著用，不重新下載。只留新的、剛換下來的、還有分頁正在跑的。
 // - 手機空間不夠：先清掉舊的再存；還是存不下就每次上網拿最新的，不會停在舊的那一版（GPT 驗收 SP29，2026-12-29）。
 // - Google 的畫圖引擎、備用字型：存一次，之後一直用。
 // - 其他小檔案（條款頁…）：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的。
@@ -27,7 +27,15 @@ function answer(event, run) {
 }
 // 上網拿不到、存不進手機，記在錯誤上：兩種要分開處理
 const online = (req, how) => fetch(req, how).catch((e) => { e.offline = true; throw e; });
-const put = (c, key, res) => c.put(key, res).catch((e) => { e.full = true; throw e; });
+// Safari 空間不夠時，有的會說存好了、其實沒有（2026-12-29 實測）：每存一個就讀回來看真的在不在。
+// text：啟動檔、打開用的網頁，原本可能就有一份舊的，內容也要是剛存的這一份（GPT 複驗 SP30）
+async function put(c, key, res, text) {
+  try {
+    await c.put(key, res);
+    const saved = await c.match(key);
+    if (!saved || (text && await saved.text() !== text)) throw new Error('yc-room');
+  } catch (e) { e.full = true; throw e; }
+}
 const at = (path) => new URL(path, PAGE).href;
 const fileUrl = (path, v) => at(path + '?v=' + v);
 const okV = (v) => /^[0-9a-f]{6,40}$/.test(v || '');
@@ -83,7 +91,7 @@ self.addEventListener('fetch', (event) => {
 // 那一版已經整套存好就直接用，沒存好才先上網拿
 async function page(event, url) {
   const c = await app();
-  const saved = await c.match(PAGE);
+  const saved = await savedPage(c);
   if (!saved) {
     const res = await online(event.request);
     event.waitUntil(lookForNew(pageVersion(await res.clone().text())));
@@ -98,6 +106,15 @@ async function page(event, url) {
     const res = await Promise.race([fetch(event.request), wait(4000)]);
     return res && res.ok ? res : saved; // 網站剛好出錯（404）：先用手機裡的
   } catch (e) { return saved; }
+}
+
+// 打開用的網頁。空間只放得下一版的手機，換到一半被中斷，它可能剛好不見了：手機裡還有一版整套的
+// （啟動檔最後才存、最先刪，有它＝整套都有），就用那一版的（GPT 複驗 SP30）
+async function savedPage(c) {
+  const res = await c.match(PAGE);
+  if (res) return res;
+  const whole = await otherVersion(c);
+  return whole ? c.match(fileUrl('index.html', whole.v)) : undefined;
 }
 
 const pageVersion = (html) => (html.match(/flutter_bootstrap\.js\?v=([0-9a-f]+)/) || [])[1] || null;
@@ -134,8 +151,11 @@ async function boot(event, v) {
     return old.res;
   }
   const res = await online(event.request).catch((e) => { if (!old) throw e; });
-  return !old || (res && res.ok) ? res : old.res; // 換到一半網站出錯、斷線：先用原本那一版打開
+  // 換到一半網站出錯、斷線，或只少了主程式：先用原本那一版打開
+  return !old || (res && res.ok && await onSite('main.dart.js', v)) ? res : old.res;
 }
+
+const onSite = (path, v) => fetch(fileUrl(path, v), { method: 'HEAD' }).then((res) => res.ok, () => false);
 
 async function reloading(clientId) {
   const client = clientId && await self.clients.get(clientId);
@@ -220,7 +240,7 @@ async function savedRelease(c, v) {
 }
 
 const shownVersion = async (c) => {
-  const res = await c.match(PAGE);
+  const res = await savedPage(c);
   return res ? pageVersion(await res.text()) : null;
 };
 
@@ -252,7 +272,7 @@ async function saveRelease(v, keeps) {
       }
       if (tries > 1 && !await inTurn(() => makeRoom(c, v, list.t, tries === 2 ? keeps : null))) return false;
       const added = await saveFiles(c, v, list.files, !!bootRes, got);
-      if (bootRes) await put(c, bootUrl, bootRes.clone()); // 最後才存啟動檔：有它＝整套都有
+      if (bootRes) await put(c, bootUrl, bootRes.clone(), await bootRes.clone().text()); // 最後才存啟動檔：有它＝整套都有
       await inTurn(() => switchTo(c, v, list.t, added || !!bootRes, keeps));
       return true;
     } catch (e) {
@@ -298,8 +318,6 @@ async function saveFiles(c, v, files, check, got) {
   }));
   const bad = runs.map((r) => r.reason).filter(Boolean);
   if (bad.length) throw bad.find((e) => !e.full) || bad[0]; // 連線也斷了就不清，等下次
-  // Safari 空間不夠時，有的會說存好了、其實沒有（2026-12-29 實測）：再看一次是不是真的都在
-  if ((await missingOf(c, v, files)).length) throw Object.assign(new Error('yc-room'), { full: true });
   return true;
 }
 
@@ -312,7 +330,7 @@ const inTurn = (job) => (turn = turn.catch(() => {}).then(job));
 // 不能一直停在手機裡那一版：它要是剛好打不開，就再也換不過去了
 async function makeRoom(c, v, t, keeps) {
   const shown = await shownVersion(c);
-  if (keeps) { await tidy(c, [v, shown, ...keeps]); return true; }
+  if (keeps) { await tidy(c, [v, shown], keeps); return true; }
   const cur = shown && shown !== v ? await savedRelease(c, shown) : null;
   if (cur && cur.t > t) return false; // 舊分頁來要它自己那一版：不能為了它清掉新的
   await c.delete(PAGE);
@@ -320,26 +338,28 @@ async function makeRoom(c, v, t, keeps) {
   return true;
 }
 
-// 只留這幾版，和另一個還在存的；同一個網域的另一份 App（公版、示範版）不動。
+// 只留這幾版、分頁正在跑的（keeps：清到一半才來說的也算，所以每刪一個都重新看），和另一個還在存的；
+// 同一個網域的另一份 App（公版、示範版）不動。
 // 從最後存的開始刪，啟動檔最先不見：清到一半被中斷，剩下的也不會被當成一整套
-async function tidy(c, versions) {
+async function tidy(c, versions, keeps) {
   for (const req of (await c.keys()).reverse()) {
     const u = new URL(req.url), rv = u.searchParams.get('v') || u.searchParams.get('yc_av');
-    if (rv && !versions.includes(rv) && !storing.has(rv) && ownPath(u) !== null) await c.delete(req);
+    if (!rv || versions.includes(rv) || (keeps && keeps.has(rv)) || storing.has(rv) || ownPath(u) === null) continue;
+    await c.delete(req);
   }
 }
 
+// 打開 App 就打開這一版（正在跑舊版的另一個分頁來問的時候，不會把新版換回舊版）
 async function switchTo(c, v, t, changed, keeps) {
-  // 打開 App 就打開這一版（正在跑舊版的另一個分頁來問的時候，不會把新版換回舊版）
-  let shown = await shownVersion(c);
-  if (shown !== v) {
-    const cur = shown ? await savedRelease(c, shown) : null;
-    if (!cur || cur.t <= t) {
-      await put(c, PAGE, await c.match(fileUrl('index.html', v)));
-      shown = v;
-    }
+  const was = await shownVersion(c);
+  const cur = was && was !== v ? await savedRelease(c, was) : null;
+  const shown = cur && cur.t > t ? was : v;
+  if (shown !== was || !await c.match(PAGE)) {
+    const res = await c.match(fileUrl('index.html', shown));
+    await put(c, PAGE, res.clone(), await res.text());
   }
-  if (changed) await tidy(c, [v, shown, ...keeps]);
+  // 剛換下來的那一版也留著：另一個分頁可能正在跑它，還沒來得及說（GPT 複驗 SP30）
+  if (changed) await tidy(c, [v, shown, was], keeps);
 }
 
 async function getFile(c, path, v, hash) {
