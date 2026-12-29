@@ -10,12 +10,12 @@ import 'package:yincheng_ops/data/repository.dart';
 
 String _b64(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
 
-/// 一張 [life] 之後過期的登入憑證；[name] 只是拿來分是哪一張
-Map<String, dynamic> _session(String name, Duration life) {
+/// 一張 [life] 之後過期的登入憑證；[name] 只是拿來分是哪一張，[who] 是誰的
+Map<String, dynamic> _session(String name, Duration life, {String who = 'u1'}) {
   final exp = DateTime.now().add(life).millisecondsSinceEpoch ~/ 1000;
-  final user = {'id': 'u1', 'aud': 'authenticated', 'role': 'authenticated', 'created_at': '2026-01-01T00:00:00Z', 'app_metadata': <String, dynamic>{}, 'user_metadata': <String, dynamic>{}};
+  final user = {'id': who, 'aud': 'authenticated', 'role': 'authenticated', 'created_at': '2026-01-01T00:00:00Z', 'app_metadata': <String, dynamic>{}, 'user_metadata': <String, dynamic>{}};
   return {
-    'access_token': '${_b64({'alg': 'HS256', 'typ': 'JWT'})}.${_b64({'sub': 'u1', 'exp': exp, 'n': name})}.x',
+    'access_token': '${_b64({'alg': 'HS256', 'typ': 'JWT'})}.${_b64({'sub': who, 'exp': exp, 'n': name})}.x',
     'token_type': 'bearer',
     'expires_in': life.inSeconds,
     'expires_at': exp,
@@ -32,13 +32,15 @@ class _Server {
   int refreshed = 0;
   bool refreshDown = false;
   String reason = 'JWT expired';
-  Duration slow = Duration.zero;
+  Duration slow = Duration.zero, slowRefresh = Duration.zero;
   Map<String, dynamic> next = _session('新的', const Duration(hours: 1));
 
   Future<http.Response> call(http.Request r) async {
     http.Response json(Object b, int code) => http.Response(jsonEncode(b), code, request: r, headers: {'content-type': 'application/json; charset=utf-8'});
+    if (r.url.path == '/auth/v1/logout') return http.Response('', 204, request: r);
     if (r.url.path == '/auth/v1/token') {
       refreshed++;
+      if (slowRefresh > Duration.zero) await Future<void>.delayed(slowRefresh);
       if (refreshDown) throw http.ClientException('Failed to fetch', r.url);
       return json(next, 200);
     }
@@ -128,6 +130,29 @@ void main() {
     final e = await db.from('payroll').select('id').then<Object?>((_) => null, onError: (Object e) => e);
     expect(e, isA<PostgrestException>().having((x) => (x.code, x.message), 'code, message', ('PGRST303', 'permission denied for table payroll')));
   });
+
+  // 舊帳號的操作不能用新帳號的身分再做一次（Codex 2026-12-29）
+  for (final (moment, slow, slowRefresh) in [
+    ('等資料庫回答的時候', const Duration(milliseconds: 300), Duration.zero),
+    ('換憑證的時候', Duration.zero, const Duration(milliseconds: 300)),
+  ]) {
+    for (final (what, act) in <(String, Future<void> Function(SupabaseClient))>[
+      ('換另一個人登入', (SupabaseClient db) => db.auth.recoverSession(jsonEncode(_session('別人的', const Duration(hours: 1), who: 'u2')))),
+      ('登出', (SupabaseClient db) => db.auth.signOut(scope: SignOutScope.local)),
+    ]) {
+      test('$moment$what：舊的操作不再送', () async {
+        final server = _Server({oldToken})
+          ..slow = slow
+          ..slowRefresh = slowRefresh;
+        final db = await _db(server, signedIn: old);
+        final done = db.rpc('push_pref_set', params: {'p_kind': 'swap', 'p_on': false}).then<Object?>((_) => null, onError: (Object e) => e);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await act(db);
+        expect(await done, isA<PostgrestException>());
+        expect(server.got.length, 1);
+      });
+    }
+  }
 
   test('只管資料庫的查詢；登入、檔案、雲端程式不經手', () async {
     var asked = 0;

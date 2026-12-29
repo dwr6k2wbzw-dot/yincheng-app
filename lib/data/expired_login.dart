@@ -13,7 +13,7 @@ class ExpiredLoginClient extends http.BaseClient {
 
   final http.Client _inner;
 
-  /// 換一張新的：給剛剛被說過期的那一張，沒有登入回 null，換不到丟出錯誤
+  /// 換一張新的：給剛剛被說過期的那一張。沒有登入、已經換人登入回 null，換不到丟出錯誤
   final Future<String?> Function(String used) _newToken;
 
   @override
@@ -43,11 +43,21 @@ class ExpiredLoginClient extends http.BaseClient {
   void close() => _inner.close();
 }
 
-/// 一次很多個請求都說過期也只換一次：別人換好了就用那一張，正在換就一起等（套件自己會併成一次）
+/// 一次很多個請求都說過期也只換一次：別人換好了就用那一張，正在換就一起等（套件自己會併成一次）。
+/// 等的時候登出、換人登入了就回 null：舊帳號的操作不能用新帳號的身分再做一次（Codex 2026-12-29）
 Future<String?> newLoginToken(GoTrueClient auth, String used) async {
-  var now = await auth.getSession();
-  if (now != null && now.accessToken == used) now = (await auth.refreshSession()).session;
-  return now?.accessToken;
+  if ((await auth.getSession())?.accessToken == used) await auth.refreshSession();
+  final now = auth.currentSession;
+  return now != null && now.user.id == _whose(used) ? now.accessToken : null;
+}
+
+/// 這張憑證是誰的（中間那一段是內容，sub＝使用者代號）；看不懂回 null
+String? _whose(String token) {
+  try {
+    return (jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(token.split('.')[1])))) as Map)['sub'] as String?;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// App 連資料庫用的（lib/main.dart）
