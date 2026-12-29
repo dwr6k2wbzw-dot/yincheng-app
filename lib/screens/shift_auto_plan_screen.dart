@@ -185,7 +185,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     super.dispose();
   }
 
+  int _loads = 0;
+
   Future<void> _load() async {
+    final load = ++_loads; // 讀了兩次、先送的晚回來：不算，不能蓋掉後來讀到、已經在改的草稿（GPT 複驗 SP30）
     try {
       // 版本一定要比班表「先」讀（Codex P2）：這樣如果有人剛好在中間改了班表，拿到的是舊版本，
       // 公布時會被擋下來請你重新載入；反過來（班表舊、版本新）就會把沒看到的修改蓋掉。
@@ -202,7 +205,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         if (AppConfig.selfSignup && !StoreFeatures.ofStore(_store).shiftCodes)
           _repo.shiftMarkTimes(_store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]),
       ]);
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       _cur = r[0] as ShiftMonth;
       _prev = r[1] as ShiftMonth;
       _next = r[2] as ShiftMonth;
@@ -239,7 +242,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       _check = null;
       _begin();
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && load == _loads) setState(() => _error = e);
     }
   }
 

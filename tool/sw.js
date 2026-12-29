@@ -2,7 +2,8 @@
 // - 一版 App＝網頁、啟動檔、主程式、其他畫面的程式、字型、圖。整套都存好、內容都對，才換過去；
 //   之後打開、換新版都直接從手機裡讀，不用等網路，也不會新程式配到舊字型。
 //   一版有哪些檔案，寫在啟動檔（flutter_bootstrap.js）最後一行：檔名＋內容的指紋（發佈時 tool/release.py 寫的）。
-// - 內容沒變的檔案（字型、圖）接著用，不重新下載。最多留兩版：新的、現在正在跑的。
+// - 內容沒變的檔案（字型、圖）接著用，不重新下載。只留新的、剛換下來的、還有分頁正在跑的。
+// - 手機空間不夠：先清掉舊的再存；還是存不下就每次上網拿最新的，不會停在舊的那一版（GPT 驗收 SP29，2026-12-29）。
 // - Google 的畫圖引擎、備用字型：存一次，之後一直用。
 // - 其他小檔案（條款頁…）：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的。
 // - 資料庫（Supabase）、客人訂位頁、版本檢查：完全不經過這裡。
@@ -17,9 +18,25 @@ const LOW = { priority: 'low' }; // 背景下載讓 App 自己的查詢先走
 let opened = null;
 const app = () => opened || (opened = caches.open(APP)); // 打開 App 時一次問十幾個檔案，暫存區開一次就好
 // 手機的暫存區偶爾會出錯（Safari 的「Internal error」：拿在手上的那一份失效了）：重開一份再試，還是不行就直接上網拿，
-// 不能因為這樣整個 App 打不開（2026-12-29）
+// 不能因為這樣整個 App 打不開（2026-12-29）。連不上網路的不用再試，同一個檔案連試三次只會等更久
 function answer(event, run) {
-  event.respondWith(run().catch(() => { opened = null; return run(); }).catch(() => fetch(event.request)));
+  const retry = (again) => (e) => { if (e && e.offline) throw e; return again(); };
+  event.respondWith(run()
+    .catch(retry(() => { opened = null; return run(); }))
+    .catch(retry(() => online(event.request))));
+}
+// 上網拿不到、存不進手機，記在錯誤上：兩種要分開處理
+const online = (req, how) => fetch(req, how).catch((e) => { e.offline = true; throw e; });
+// 整份收完才算：訊號很差的時候，標頭到了、內容可能停在一半（Codex P2，2026-12-30）
+const fully = (req) => online(req).then(async (res) => { await res.clone().arrayBuffer(); return res; });
+// Safari 空間不夠時，有的會說存好了、其實沒有（2026-12-29 實測）：每存一個就讀回來看真的在不在。
+// text：啟動檔、打開用的網頁，原本可能就有一份舊的，內容也要是剛存的這一份（GPT 複驗 SP30）
+async function put(c, key, res, text) {
+  try {
+    await c.put(key, res);
+    const saved = await c.match(key);
+    if (!saved || (text && await saved.text() !== text)) throw new Error('yc-room');
+  } catch (e) { e.full = true; throw e; }
 }
 const at = (path) => new URL(path, PAGE).href;
 const fileUrl = (path, v) => at(path + '?v=' + v);
@@ -76,9 +93,9 @@ self.addEventListener('fetch', (event) => {
 // 那一版已經整套存好就直接用，沒存好才先上網拿
 async function page(event, url) {
   const c = await app();
-  const saved = await c.match(PAGE);
+  const saved = await savedPage(c);
   if (!saved) {
-    const res = await fetch(event.request);
+    const res = await online(event.request);
     event.waitUntil(lookForNew(pageVersion(await res.clone().text())));
     return res;
   }
@@ -88,8 +105,18 @@ async function page(event, url) {
     return saved;
   }
   try {
-    return (await Promise.race([fetch(event.request), wait(4000)])) || saved;
+    const res = await Promise.race([fully(event.request), wait(4000)]);
+    return res && res.ok ? res : saved; // 網站剛好出錯（404）：先用手機裡的
   } catch (e) { return saved; }
+}
+
+// 打開用的網頁。空間只放得下一版的手機，換到一半被中斷，它可能剛好不見了：手機裡還有一版整套的
+// （啟動檔最後才存、最先刪，有它＝整套都有），就用那一版的（GPT 複驗 SP30）
+async function savedPage(c) {
+  const res = await c.match(PAGE);
+  if (res) return res;
+  const whole = await otherVersion(c);
+  return whole ? c.match(fileUrl('index.html', whole.v)) : undefined;
 }
 
 const pageVersion = (html) => (html.match(/flutter_bootstrap\.js\?v=([0-9a-f]+)/) || [])[1] || null;
@@ -125,7 +152,10 @@ async function boot(event, v) {
     }));
     return old.res;
   }
-  return fetch(event.request);
+  if (!old) return online(event.request);
+  // 換到一半網站出錯、斷線、只少了主程式，或 4 秒還沒回來（訊號很差）：先用原本那一版打開
+  const fresh = fully(event.request).then(async (res) => (res.ok && (await fetch(fileUrl('main.dart.js', v), { method: 'HEAD' })).ok ? res : null));
+  return await Promise.race([fresh.catch(() => null), wait(4000)]) || old.res;
 }
 
 async function reloading(clientId) {
@@ -147,13 +177,14 @@ async function otherVersion(c, v) {
 async function file(event, url, rest) {
   const c = await app();
   const v = url.searchParams.get('v');
+  // 照檔名和版本找，不照整個網址：程式沒下載成會自己再試一次，那次的網址多一個 dart2jsRetry=1。
   // yc_av=：2026-12-28 以前存的字型、圖（那時候網址不帶版本號）；換到新版之後就清掉了
-  const hit = v && (await c.match(url.href) || await c.match(at(rest + '?yc_av=' + v)));
+  const hit = v && (await c.match(fileUrl(rest, v)) || await c.match(at(rest + '?yc_av=' + v)));
   if (hit) return hit;
   // 載入畫面的 logo、圖示不帶版本號：手機裡有哪一版的都可以
   if (!v) { const any = await savedAsset(c, rest); if (any) return any; }
   try {
-    const res = await fetch(event.request);
+    const res = await online(event.request);
     if (res.ok) return res;
     return await savedAsset(c, rest) || res;
   } catch (e) {
@@ -187,12 +218,16 @@ self.addEventListener('message', (event) => {
   })());
 });
 
-const storing = new Map();
+const storing = new Map(); // 正在存的版本 → {keeps, done}
 function store(v, keep) {
-  if (!storing.has(v)) {
-    storing.set(v, saveRelease(v, keep).catch(() => { opened = null; return false; }).finally(() => storing.delete(v)));
+  let job = storing.get(v);
+  if (!job) {
+    job = { keeps: new Set() };
+    storing.set(v, job);
+    job.done = saveRelease(v, job.keeps).catch(() => { opened = null; return false; }).finally(() => storing.delete(v));
   }
-  return storing.get(v);
+  if (keep) job.keeps.add(keep); // 好幾個分頁一起來要同一版：每個分頁正在跑的那一版都要留著
+  return job.done;
 }
 
 // 啟動檔最後一行的清單：{v: 版本號, t: 部署時間, files: {檔名: 內容的指紋}}
@@ -205,54 +240,127 @@ async function savedRelease(c, v) {
   return res ? releaseOf(await res.text()) : null;
 }
 
-async function saveRelease(v, keep) {
-  const c = await app();
+const shownVersion = async (c) => {
+  const res = await savedPage(c);
+  return res ? pageVersion(await res.text()) : null;
+};
+
+async function saveRelease(v, keeps) {
+  let c = await app();
   const bootUrl = fileUrl('flutter_bootstrap.js', v);
   let bootRes = null;
   let list = await savedRelease(c, v);
-  if (!list) {
-    bootRes = await fetch(bootUrl, LOW);
-    list = bootRes.ok ? releaseOf(await bootRes.clone().text()) : null;
-    if (!list || list.v !== v) return false;
+  // 手機裡已經有這一版、打開的卻是別的：網站可能退回這一版（同一版重新發佈，時間比較新），看一下網站上那一份
+  if (!list || await shownVersion(c) !== v) {
+    const res = await fetch(bootUrl, { ...LOW, cache: list ? 'reload' : 'default' }).catch(() => null);
+    const site = res && res.ok ? releaseOf(await res.clone().text()) : null;
+    if (site && site.v === v && (!list || site.t > list.t)) {
+      if (list) await c.delete(bootUrl); // 要換成新的那一份：存完之前不算整套都有
+      bootRes = res;
+      list = site;
+    }
+    if (!list) return false;
   }
+  const got = new Map(); // 下載好、還沒存進去的：再試的時候不用重新下載
+  for (const tries of [1, 2, 3]) {
+    try {
+      if (tries === 3) {
+        // 要清掉正在用的那一版了：先把還缺的整份下載好、核對過（放在記憶體），清完才發現網站拿不到，手機裡就一版都不剩
+        for (const p of await wantedOf(c, v, list.files, !!bootRes)) {
+          const res = got.get(p) || await getFile(c, p, v, list.files[p]);
+          got.set(p, new Response(await res.arrayBuffer(), { headers: res.headers }));
+        }
+      }
+      if (tries > 1 && !await inTurn(() => makeRoom(c, v, list.t, tries === 2 ? keeps : null))) return false;
+      const added = await saveFiles(c, v, list.files, !!bootRes, got);
+      if (bootRes) await put(c, bootUrl, bootRes.clone(), await bootRes.clone().text()); // 最後才存啟動檔：有它＝整套都有
+      await inTurn(() => switchTo(c, v, list.t, added || !!bootRes, keeps));
+      return true;
+    } catch (e) {
+      if (!e.full) throw e;
+      opened = null; // 也可能只是拿在手上的那一份失效了：重開一份再試
+      c = await app();
+    }
+  }
+  return false;
+}
+
+// 這一版還缺哪些檔案
+async function missingOf(c, v, files) {
   const have = new Set((await c.keys()).map((r) => r.url));
-  const missing = Object.keys(list.files).filter((p) => !have.has(fileUrl(p, v)));
-  const changed = !!bootRes || missing.length > 0;
-  await Promise.all([1, 2, 3, 4, 5, 6].map(async () => {
+  return Object.keys(files).filter((p) => !have.has(fileUrl(p, v)));
+}
+
+// 還要存哪些。check＝清單是這次才拿到的：之前存到一半的，內容也要對得上清單
+async function wantedOf(c, v, files, check) {
+  const missing = await missingOf(c, v, files);
+  for (const p of check ? Object.keys(files) : []) {
+    if (!missing.includes(p) && !await sameContent(await c.match(fileUrl(p, v)), files[p])) missing.push(p);
+  }
+  return missing;
+}
+
+// 把還缺的檔案存好，回有沒有動到
+async function saveFiles(c, v, files, check, got) {
+  const missing = await wantedOf(c, v, files, check);
+  if (!missing.length) return false;
+  const runs = await Promise.allSettled([1, 2, 3, 4, 5, 6].map(async () => {
     try {
       while (missing.length) {
         const p = missing.shift();
-        await c.put(fileUrl(p, v), await getFile(c, p, v, list.files[p]));
+        if (!got.has(p)) got.set(p, await getFile(c, p, v, files[p]));
+        await put(c, fileUrl(p, v), got.get(p).clone());
+        got.delete(p);
       }
     } catch (e) {
-      missing.length = 0; // 有一個拿不到就先停；存好的留著，下次接著存
+      missing.length = 0; // 有一個沒成就先停；存好的留著，下次接著存
       throw e;
     }
   }));
-  if (bootRes) await c.put(bootUrl, bootRes); // 最後才存啟動檔：有它＝整套都有
-  // 換過去、清理一次只做一版：剛上新版的幾分鐘，兩版可能同時存完（Codex P2）
-  await (turn = turn.catch(() => {}).then(() => switchTo(c, v, list.t, changed, keep)));
+  const bad = runs.map((r) => r.reason).filter(Boolean);
+  if (bad.length) throw bad.find((e) => !e.full) || bad[0]; // 連線也斷了就不清，等下次
   return true;
 }
 
+// 換過去、清理一次只做一版：剛上新版的幾分鐘，兩版可能同時存完（Codex P2）
 let turn = Promise.resolve();
-async function switchTo(c, v, t, changed, keep) {
-  // 打開 App 就打開這一版（正在跑舊版的另一個分頁來問的時候，不會把新版換回舊版）
-  const now = await c.match(PAGE);
-  let shown = now ? pageVersion(await now.text()) : null;
-  if (shown !== v) {
-    const cur = shown ? await savedRelease(c, shown) : null;
-    if (!cur || cur.t <= t) {
-      await c.put(PAGE, await c.match(fileUrl('index.html', v)));
-      shown = v;
-    }
-  }
-  if (!changed) return;
-  // 只留這一版、正在跑的那一版、打開會用到的那一版，和另一個還在存的；同一個網域的另一份 App（公版、示範版）不動
-  for (const req of await c.keys()) {
+const inTurn = (job) => (turn = turn.catch(() => {}).then(job));
+
+// 存不進手機（多半是空間不夠）：先清掉沒有在用的（keeps＝正在跑的，留著）；再不行就只留新的這一版（keeps 是 null），
+// 打開用的網頁也拿掉：最後還是存不下的話，下次打開就上網拿最新的。
+// 不能一直停在手機裡那一版：它要是剛好打不開，就再也換不過去了
+async function makeRoom(c, v, t, keeps) {
+  const shown = await shownVersion(c);
+  if (keeps) { await tidy(c, [v, shown], keeps); return true; }
+  const cur = shown && shown !== v ? await savedRelease(c, shown) : null;
+  if (cur && cur.t > t) return false; // 舊分頁來要它自己那一版：不能為了它清掉新的
+  await c.delete(PAGE);
+  await tidy(c, [v]);
+  return true;
+}
+
+// 只留這幾版、分頁正在跑的（keeps：清到一半才來說的也算，所以每刪一個都重新看），和另一個還在存的；
+// 同一個網域的另一份 App（公版、示範版）不動。
+// 從最後存的開始刪，啟動檔最先不見：清到一半被中斷，剩下的也不會被當成一整套
+async function tidy(c, versions, keeps) {
+  for (const req of (await c.keys()).reverse()) {
     const u = new URL(req.url), rv = u.searchParams.get('v') || u.searchParams.get('yc_av');
-    if (rv && ![v, keep, shown].includes(rv) && !storing.has(rv) && ownPath(u) !== null) await c.delete(req);
+    if (!rv || versions.includes(rv) || (keeps && keeps.has(rv)) || storing.has(rv) || ownPath(u) === null) continue;
+    await c.delete(req);
   }
+}
+
+// 打開 App 就打開這一版（正在跑舊版的另一個分頁來問的時候，不會把新版換回舊版）
+async function switchTo(c, v, t, changed, keeps) {
+  const was = await shownVersion(c);
+  const cur = was && was !== v ? await savedRelease(c, was) : null;
+  const shown = cur && cur.t > t ? was : v;
+  if (shown !== was || !await c.match(PAGE)) {
+    const res = await c.match(fileUrl('index.html', shown));
+    await put(c, PAGE, res.clone(), await res.text());
+  }
+  // 剛換下來的那一版也留著：另一個分頁可能正在跑它，還沒來得及說（GPT 複驗 SP30）
+  if (changed) await tidy(c, [v, shown, was], keeps);
 }
 
 async function getFile(c, path, v, hash) {
@@ -277,18 +385,18 @@ async function cacheFirst(req) {
   const c = await caches.open(STATIC);
   const hit = await c.match(req);
   if (hit) return hit;
-  const res = await fetch(req);
+  const res = await online(req);
   if (res.ok || res.type === 'opaque') { try { await c.put(req, res.clone()); } catch (e) {} }
   return res;
 }
 
 async function networkFirst(req) {
   const c = await app();
-  const net = fetch(req).then(async (res) => {
+  const saved = await c.match(req);
+  const net = online(req).then(async (res) => {
     if (res.ok) { try { await c.put(req, res.clone()); } catch (e) {} }
     return res;
   });
-  const saved = await c.match(req);
   if (!saved) return net;
   // 有存過：網路 4 秒內回來就用新的，否則先用存的
   try {

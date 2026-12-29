@@ -86,5 +86,24 @@ const urls = (p) => p.asked.map((a) => a[0]);
     p.scripts[0].onload(); p.scripts[1].onerror();
     assert.deepStrictEqual(got, ['ok', 'Error: 下載失敗']);
   }
+  // 有沒有新版：看正在跑的主程式，不看網頁（網頁是新版、啟動檔剛好拿不到，先用上一版打開的那一次；GPT 複驗 SP30）
+  {
+    const src = page.match(/window\.ycCheckUpdate = (async function \(\) \{[\s\S]*?\n\});/)[1];
+    const check = (build, running, site) => {
+      const p = open({ v: 'bbbbbbbb' });
+      if (running) p.run(running);
+      p.window.ycBuild = build;
+      return vm.runInNewContext(`(${src})`, { window: p.window, Date, fetch: async () => ({ ok: true, text: async () => site + '\n' }) })();
+    };
+    assert.strictEqual(await check('bbbbbbbb', 'bbbbbbbb', 'bbbbbbbb'), false);
+    assert.strictEqual(await check('bbbbbbbb', 'aaaaaaaa', 'bbbbbbbb'), true, '網頁是新的，跑的是舊的');
+    assert.strictEqual(await check('stale', 'aaaaaaaa', 'bbbbbbbb'), true);
+    assert.strictEqual(await check('aaaaaaaa', 'aaaaaaaa', 'bbbbbbbb'), true);
+    assert.strictEqual(await check('bbbbbbbb', '', 'bbbbbbbb'), false, '主程式的網址不帶版本號（本機）');
+  }
   console.log('early_check OK');
+  finished = true;
 })().catch((e) => { console.error(e); process.exit(1); });
+// 等不到的東西會讓 node 安靜地結束、結束碼是 0：沒跑到最後一行就算沒過
+let finished = false;
+process.on('exit', () => { if (!finished && !process.exitCode) { console.error('early_check 沒有跑完'); process.exitCode = 1; } });

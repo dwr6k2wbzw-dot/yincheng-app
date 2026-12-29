@@ -1551,7 +1551,7 @@ String friendlyError(Object e) {
   // 雲端程式還寫「AI 設定」：那一頁 2026-12-11 合進「AI」頁（老闆）
   if (msg.contains('「AI 設定」')) return msg.replaceAll('「AI 設定」', '「${AppConfig.selfSignup ? 'AI 營運長' : 'AI'} → App 用我的金鑰」');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
-  if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
+  if (msg.contains('row-level security') || msg.startsWith('permission denied')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';
   if (msg.contains('daily_revenue_one_per_day')) return '這一天已經有營收紀錄了，請從列表點進去修改。';
   if (msg.contains('Invalid login credentials')) return '帳號或密碼錯誤。';

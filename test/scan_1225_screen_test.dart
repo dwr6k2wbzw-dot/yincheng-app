@@ -343,6 +343,22 @@ void main() {
       await _close(tester);
     });
 
+    testWidgets('鍵盤、讀螢幕軟體按的（沒有手指或滑鼠的事件）也算有人在用（GPT 複驗 SP30）', (tester) async {
+      await _open(tester, (m) => ReservationsScreen(membership: m));
+      await pass(tester, 11); // 停在今天，放著 11 分鐘
+      Focus.of(tester.element(find.descendant(of: find.byTooltip('前一天'), matching: find.byType(Icon)))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester, 2);
+      expect(_day(other(-1)), findsWidgets);
+      await pass(tester, 0);
+      await pass(tester, 9);
+      expect(_day(other(-1)), findsWidgets, reason: '9 分鐘前才按的，不能馬上帶回今天');
+      await pass(tester, 1);
+      expect(_day(other(0)), findsWidgets);
+      await _close(tester);
+    });
+
     testWidgets('上面開著對話框（正在填東西）不動，關掉重新算', (tester) async {
       await _open(tester, (m) => ReservationsScreen(membership: m));
       await _tap(tester, find.byTooltip('前一天'));

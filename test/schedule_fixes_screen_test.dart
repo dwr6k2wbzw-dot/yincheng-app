@@ -4,6 +4,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -11,10 +13,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/repository.dart';
+import 'package:yincheng_ops/data/shift_planner.dart';
 import 'package:yincheng_ops/screens/payroll_screen.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/screens/shift_history_screen.dart';
 import 'package:yincheng_ops/screens/shift_plan_screen.dart';
+import 'package:yincheng_ops/services/net_back.dart';
 import 'package:yincheng_ops/theme.dart';
 
 final _owner = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '示範');
@@ -22,12 +27,13 @@ final _owner = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
-  Future<DemoRepository> signIn(WidgetTester tester) async {
+  Future<T> signInAs<T extends DemoRepository>(WidgetTester tester, T repo) async {
     SharedPreferences.setMockInitialValues({});
-    final repo = DemoRepository();
     await tester.runAsync(() => repo.signIn('owner@x', 'x'));
     return repo;
   }
+
+  Future<DemoRepository> signIn(WidgetTester tester) => signInAs(tester, DemoRepository());
 
   Future<void> pump(WidgetTester tester, DemoRepository repo, Widget home, {Size size = const Size(1440, 4000)}) async {
     tester.view.devicePixelRatio = 1;
@@ -121,6 +127,66 @@ void main() {
     await tester.tap(find.byKey(const Key('staff-add-done')));
     await tester.pumpAndSettle();
     expect(find.text('測試新人'), findsWidgets);
+  });
+
+  testWidgets('排班條件：還沒存的人數，存了別的設定、斷網後自己重讀都留著（GPT 複驗 SP30）', (tester) async {
+    final repo = await signInAs(tester, _Flaky());
+    final month = bizMonth();
+    final data = (await tester.runAsync(() => repo.shiftMonth('yc', month)))!;
+    Future<List<int>> needs() async {
+      final s = (await tester.runAsync(() => repo.shiftPlanSetup('yc', month)))!.staffing;
+      return [for (var w = 1; w <= 7; w++) s[w]?.need ?? 3];
+    }
+
+    final before = await needs();
+    NetBack.reset(probe: () async => !repo.offline);
+    addTearDown(NetBack.reset);
+    await pump(tester, repo,
+        ShiftRulesScreen(membership: _owner, month: month, people: data.people, options: data.options));
+    await tester.tap(find.byTooltip('增加').first); // 第一個有營業的星期多一個人，先不存
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('confirm-shift-staffing'));
+    expect(save, findsOneWidget);
+    Future<void> saveDeadline() async {
+      await tester.tap(find.text('員工填寫截止日'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('儲存')));
+      await tester.pumpAndSettle();
+    }
+
+    await saveDeadline();
+    expect(save, findsOneWidget, reason: '存了別的設定');
+    repo.offline = true; // 存好了，讀回來的時候斷線
+    await saveDeadline();
+    expect(find.text(noNetworkText), findsOneWidget);
+    repo.offline = false;
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text(noNetworkText), findsNothing, reason: '網路回來自己重讀');
+    expect(await needs(), before, reason: '還沒按儲存');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect([for (final (i, n) in (await needs()).indexed) if (n != before[i]) n - before[i]], [1]);
+    expect(save, findsNothing, reason: '存好了');
+  });
+
+  testWidgets('自動排班：讀了兩次、先送的晚回來，不會蓋掉後來讀到的草稿（GPT 複驗 SP30）', (tester) async {
+    final repo = await signInAs(tester, _Flaky());
+    ShiftPlanDraft draft(String who) => ShiftPlanDraft(const {}, const {}, who, DateTime(2026, 12, 30));
+    final slow = Completer<ShiftPlanDraft>();
+    repo.drafts = [() => throw _Flaky.failed, () => slow.future, () async => draft('後來讀到的')];
+    await pump(tester, repo, ShiftAutoPlanScreen(membership: _owner, month: bizMonth(), markBg: (_) => null));
+    expect(find.text(noNetworkText), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('重試'));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    await tester.pumpAndSettle();
+    expect(find.textContaining('存起來的草稿（後來讀到的'), findsOneWidget);
+    slow.complete(draft('先送的'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('存起來的草稿（後來讀到的'), findsOneWidget);
+    expect(find.textContaining('先送的'), findsNothing);
   });
 
   testWidgets('排上班被指休擋下：視窗上可以直接去「填指休」，而且先選好那個人', (tester) async {
@@ -234,4 +300,19 @@ void main() {
       expect((await tester.runAsync(() => repo.payrollSettings('yc')))!.otRate, 220);
     });
   });
+}
+
+/// 讀排班條件會斷線、讀草稿的快慢可以指定
+class _Flaky extends DemoRepository {
+  static final failed = Exception('ClientException: Load failed, uri=https://x');
+  bool offline = false;
+  List<Future<ShiftPlanDraft?> Function()> drafts = [];
+
+  @override
+  Future<ShiftPlanSetup> shiftPlanSetup(String storeId, DateTime month) async =>
+      offline ? throw failed : super.shiftPlanSetup(storeId, month);
+
+  @override
+  Future<ShiftPlanDraft?> shiftPlanDraft(String storeId, DateTime month) async =>
+      drafts.isEmpty ? super.shiftPlanDraft(storeId, month) : drafts.removeAt(0)();
 }

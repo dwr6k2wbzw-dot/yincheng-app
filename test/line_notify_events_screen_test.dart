@@ -4,6 +4,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,13 +14,22 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/line_notify_events_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/common.dart';
 
 class _Repo extends DemoRepository {
   Set<String> stored = {'handover_important'};
   bool fail = false;
   int saves = 0;
+  List<Completer<bool>>? asked; // 有給就先扣著：true＝讀到、false＝沒讀到
   @override
-  Future<Set<String>> lineNotifyEvents(String storeId) async => {...stored};
+  Future<Set<String>> lineNotifyEvents(String storeId) async {
+    if (asked case final list?) {
+      list.add(Completer<bool>());
+      if (!await list.last.future) throw Exception('ClientException: Load failed, uri=https://x');
+    }
+    return {...stored};
+  }
+
   @override
   Future<void> saveLineNotifyEvents(String storeId, Set<String> events) async {
     saves++;
@@ -28,12 +39,14 @@ class _Repo extends DemoRepository {
 }
 
 Future<_Repo> _open(WidgetTester tester,
-    {bool fail = false, Set<String>? stored}) async {
+    {bool fail = false, Set<String>? stored, List<Completer<bool>>? asked}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390 * 3, 1600 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  final repo = _Repo()..fail = fail;
+  final repo = _Repo()
+    ..fail = fail
+    ..asked = asked;
   if (stored != null) repo.stored = stored;
   final m = Membership(
       storeId: 's1', storeName: '示範小館', role: Role.owner, displayName: '示範');
@@ -42,7 +55,7 @@ Future<_Repo> _open(WidgetTester tester,
       child: MaterialApp(
           theme: buildTheme(StorePalette.gold),
           home: LineNotifyEventsScreen(membership: m))));
-  await tester.pumpAndSettle();
+  asked == null ? await tester.pumpAndSettle() : await tester.pump();
   return repo;
 }
 
@@ -55,6 +68,27 @@ bool _checked(WidgetTester tester, String key) =>
     false;
 
 void main() {
+  // 設定頁都照這個寫法：打卡設定、損益設定、點單設定、AI 設定
+  testWidgets('同時讀了兩次、先送的晚回來：不蓋掉已經在改的（GPT 複查 SP30）', (tester) async {
+    final asked = <Completer<bool>>[];
+    await _open(tester, asked: asked);
+    asked[0].complete(false);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      tester.widget<ErrorView>(find.byType(ErrorView)).onRetry!();
+    }
+    await tester.pump();
+    expect(asked, hasLength(3));
+    asked[2].complete(true);
+    await tester.pumpAndSettle();
+    expect(_checked(tester, 'handover_important'), isTrue);
+    await tester.tap(find.byKey(const ValueKey('line-event-handover_important')));
+    await tester.pumpAndSettle();
+    asked[1].complete(true);
+    await tester.pumpAndSettle();
+    expect(_checked(tester, 'handover_important'), isFalse, reason: '剛拿掉的勾不能又回來');
+  });
+
   testWidgets('一開始只勾重要交接，沒改不能存', (tester) async {
     await _open(tester);
     expect(_checked(tester, 'handover_important'), isTrue);

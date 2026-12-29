@@ -117,7 +117,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   late final TabController _tabs = TabController(length: 2, vsync: this, initialIndex: widget.initialTab);
   late Future<HandoverBoard> _future;
   HandoverBoard? _board;
-  bool _started = false;
+  bool _started = false, _shown = true;
+  bool _late = false; // 上一次的資料，是人已經切到別的分頁才回來的
   final _seen = <String>{};
   static String _seenKey(HandoverNote n) => '${n.id}#${n.revisions.length}';
   // ops 0192：這家店的重要交接真的會發到 LINE 群組嗎（三份報告 #69：沒接 LINE 也說會發）；null＝不知道
@@ -142,8 +143,11 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
+    _shown = TickerMode.valuesOf(context).enabled;
+    // 資料回來時人已經切走的，切回來重讀一次：沒看到的不算讀過，看到的也才是最新的（GPT 複查 SP30-13）
+    if (!_started || (_late && _shown)) {
       _started = true;
+      _late = false;
       _future = _load();
     }
   }
@@ -163,7 +167,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   Future<HandoverBoard> _load() async {
     _refreshHandoverLine();
     final b = await _repo.handoverBoard(_store, withSchedule: _hasSchedule);
-    if (mounted) setState(() => _board = b); // 標題的未讀／待辦數字一起更新
+    if (!mounted) return b;
+    setState(() => _board = b); // 標題的未讀／待辦數字一起更新
+    _late = !_shown;
+    if (_late) return b;
     // 打開就算讀過（只標一次；失敗不影響畫面）。老闆 2026-12-11 中午：改回「點進來就算已讀」
     // 被改寫過要再算一次讀過（Codex P2）：記的是「哪一筆的第幾版」，不是只記哪一筆
     final fresh = b.notes.where((n) => n.unreadFor(_me) && !_seen.contains(_seenKey(n))).toList();
@@ -173,8 +180,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     return b;
   }
 
-  void _reload() => setState(() => _future = _load());
-
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   /// 重讀中（剛新增、修改完）：提醒分頁先寫「正在更新」，不寫「今天沒有提醒」
   bool _refreshing = false;
@@ -331,7 +339,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                           final p = await pickSlipImage();
                           if (p != null) set(() => photo = p);
                         } catch (e) {
-                          if (c.mounted) showMessage(c, '照片讀取失敗：$e', error: true);
+                          if (c.mounted) showMessage(c, friendlyError(e), error: true);
                         }
                       },
                       icon: const Icon(Icons.photo_camera_outlined),

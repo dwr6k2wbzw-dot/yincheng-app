@@ -971,8 +971,8 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     if (_setup == null && _error == null) _load();
   }
 
-  /// keepEdits：保留這幾天還沒存的人力修改，其他天換成剛讀到的（從 AI 助理回來時用，Codex P2）
-  Future<void> _load({bool keepEdits = false}) async {
+  /// 還沒存的人力修改留著，其他天換成剛讀到的（從 AI 助理回來，Codex P2；存了別的設定、斷網後自己重讀也一樣，GPT 複驗 SP30）
+  Future<void> _load() async {
     try {
       final s = await _repo.shiftPlanSetup(_store, widget.month);
       StoreHours? h;
@@ -983,7 +983,6 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       setState(() {
         _setup = s;
         _hours = h;
-        if (!keepEdits) _staffEdited.clear();
         _staff = mergeStaffing(s.staffing, _staff, _staffEdited);
         _error = null;
       });
@@ -1029,6 +1028,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       if (mounted) {
         showMessage(context, '已套用「${shiftTemplates.firstWhere((t) => t.kind == kind).label}」範本，班別與上班時間也一起帶入了');
       }
+      _staffEdited.clear(); // 人數換成範本的
       _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -1069,6 +1069,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       await markStaffingConfirmed(_store);
       markOverviewDataChanged(); // 總覽的新手待辦「設好排班人力」跟著打勾（Codex P2）
       if (mounted) showMessage(context, '已儲存每天需要的人數');
+      _staffEdited.clear(); // 存好了
       _load();
       return true;
     } catch (e) {
@@ -1407,7 +1408,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     if (ok != true) return;
     try {
       await _repo.saveShiftPartWeekdayMarks(_store, marks);
-      _load(keepEdits: true); // 還沒存的人力修改留著（程式審查 P3）
+      _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }

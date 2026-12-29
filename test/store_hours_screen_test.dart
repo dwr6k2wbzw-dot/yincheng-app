@@ -4,6 +4,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -11,10 +13,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/data/reservation_models.dart';
 import 'package:yincheng_ops/data/store_hours.dart';
 import 'package:yincheng_ops/screens/store_hours_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/retry_online.dart';
 
 import 'manager_booking_browser.dart';
 
@@ -23,6 +27,14 @@ class _Repo extends DemoRepository {
   List<Reservation> booked = const [];
   @override
   Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async => booked;
+  List<Completer<List<ReservationSpecialDay>>>? asked; // 有給就先扣著，公休什麼時候讀回來由測試決定
+  @override
+  Future<List<ReservationSpecialDay>> specialDays(String storeId, DateTime from, DateTime to) {
+    if (asked == null) return super.specialDays(storeId, from, to);
+    asked!.add(Completer());
+    return asked!.last.future;
+  }
+
   final saved = <(List<int>, String?, String?)>[];
   Map<int, List<HoursPart>>? days;
   @override
@@ -54,12 +66,32 @@ Future<void> _pump(
       child: MaterialApp(
           theme: buildTheme(StorePalette.gold),
           home: StoreHoursScreen(membership: _m(role), hours: h))));
-  await tester.pumpAndSettle();
+  repo.asked == null ? await tester.pumpAndSettle() : await tester.pump();
 }
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
   registerManagerBookingTests();
+
+  testWidgets('某幾天公休：先送的晚回來，剛存好的公休不會從畫面上不見（GPT 複查 SP30-17）', (tester) async {
+    final repo = _Repo()..asked = [];
+    await _pump(tester, repo, Role.owner, const StoreHours(closed: [1], open: '18:00', close: '01:00', saas: true));
+    repo.asked![0].completeError(Exception('ClientException: Load failed, uri=https://x'));
+    await tester.pumpAndSettle();
+    expect(find.text(noNetworkText), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      tester.widget<RetryOnline>(find.byType(RetryOnline)).onRetry!();
+    }
+    expect(repo.asked, hasLength(3));
+    final day = bizToday().add(const Duration(days: 3));
+    repo.asked![2].complete([ReservationSpecialDay(day: day, closed: true, note: '公休・員工旅遊')]);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('員工旅遊'), findsOneWidget);
+    repo.asked![1].complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('員工旅遊'), findsOneWidget, reason: '較早送出的查詢晚回來，不算');
+    expect(find.text(noNetworkText), findsNothing);
+  });
 
   testWidgets('老闆：選公休、清掉營業時間、存檔', (tester) async {
     final repo = _Repo();

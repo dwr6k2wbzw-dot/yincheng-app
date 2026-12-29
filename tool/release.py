@@ -6,10 +6,12 @@ assemble_site.sh（正式版、公版）和 build_demo.sh（示範版、預覽�
 內容跟清單對不上，手機就存不了新版（重跑一次會核對，不對就停）。
 
 做的事：
-1. index.html：寫進版本號、一打開就一起下載的檔案（yc-early，tool/patch_index.py 留的兩個記號）
-2. flutter_bootstrap.js 最後一行：這一版的檔案清單 //yc-release {"v": 版本號, "t": 時間, "files": {檔名: 內容的指紋}}，
+1. 版本號（提交代號）後面加 4 碼內容的指紋：手機照版本號存，同一個版本號只能有一種內容。同一個提交重新發佈、內容卻不一樣
+   （換了設定、套件），也要算新的一版，不然開著的舊分頁會拿到兩批混在一起的程式（GPT 複驗 SP30，2026-12-30）
+2. index.html：寫進版本號、一打開就一起下載的檔案（yc-early，tool/patch_index.py 留的兩個記號）
+3. flutter_bootstrap.js 最後一行：這一版的檔案清單 //yc-release {"v": 版本號, "t": 時間, "files": {檔名: 內容的指紋}}，
    sw.js 照它把一版整套存進手機，內容沒變的檔案不重新下載
-3. sw.js：放不帶版本號的那一份。內容沒變，手機就不用每次上版都重裝一次
+4. sw.js：放不帶版本號的那一份。內容沒變，手機就不用每次上版都重裝一次
 """
 import glob
 import hashlib
@@ -78,9 +80,15 @@ def release(out):
     v = re.search(r'src="flutter_bootstrap\.js\?v=([0-9a-f]{6,40})"', index)
     if not v or f'"mainJsPath":"main.dart.js?v={v[1]}"' not in boot:
         sys.exit(f'::error::{out} 還沒加版本號（tool/release.py）')
-    v = v[1]
-    index = index.replace('/*yc-early*/{}', json.dumps(early(out, boot), separators=(',', ':'))).replace("/*yc-build*/''", f"'{v}'")
+    commit = v[1]
+    index = index.replace('/*yc-early*/{}', json.dumps(early(out, boot), separators=(',', ':'))).replace("/*yc-build*/''", f"'{commit}'")
+    parts = [(f, digest(f'{out}/{f}')) for f in app_files(out, index) if f != 'index.html']
+    v = commit + hashlib.sha256(json.dumps([index, parts]).encode()).hexdigest()[:4]
+    index = index.replace(f'flutter_bootstrap.js?v={commit}"', f'flutter_bootstrap.js?v={v}"')
+    index = re.sub(rf"(window\.ycBuild ?= ?)'{commit}'", rf"\g<1>'{v}'", index)
+    boot = boot.replace(f'"main.dart.js?v={commit}"', f'"main.dart.js?v={v}"')
     write(f'{out}/index.html', index)
+    write(f'{out}/version.txt', f'{v}\n')
     files = {f: digest(f'{out}/{f}') for f in app_files(out, index)}
     info = json.dumps({'v': v, 't': int(time.time()), 'files': files}, separators=(',', ':'))
     write(f'{out}/flutter_bootstrap.js', f'{boot.rstrip()}\n//yc-release {info}\n')

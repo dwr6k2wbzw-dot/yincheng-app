@@ -56,11 +56,14 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     super.dispose();
   }
 
+  int _loads = 0;
+
   Future<void> _load() async {
+    final load = ++_loads; // 只認最後一次讀的：先送的晚回來，不能蓋掉已經在改的（GPT 複查 SP30）
     setState(() => _loadError = null);
     try {
       final s = await _repo.attendanceSettings(_store);
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() {
         _saved = s;
         _draft = s;
@@ -70,7 +73,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
         _formError = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _loadError = friendlyError(e));
+      if (mounted && load == _loads) setState(() => _loadError = friendlyError(e));
     }
   }
 

@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../data/staff_order.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/retry_online.dart';
 import '../widgets/shift_time_fields.dart';
 
 /// 加班申請（ops 0127，老闆 2026-11-17 六點需求的第 6 點）：加班要先申請、核准；沒有事先申請的，事後在 App 申請並寫原因。
@@ -570,9 +571,15 @@ class _MyOvertimeSectionState extends State<MyOvertimeSection> {
           ),
           const SizedBox(height: 8),
           if (snap.hasError)
-            Text(
+            RetryOnline.on(
               friendlyError(snap.error!),
-              style: TextStyle(color: AppColors.bad, fontSize: AppType.small),
+              retry: () => setState(() {
+                _future = _load();
+              }),
+              child: Text(
+                friendlyError(snap.error!),
+                style: TextStyle(color: AppColors.bad, fontSize: AppType.small),
+              ),
             ),
           for (final o in mine)
             Padding(

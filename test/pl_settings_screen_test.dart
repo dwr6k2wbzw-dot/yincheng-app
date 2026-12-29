@@ -40,8 +40,18 @@ class _SlowRepo extends DemoRepository {
   }
 }
 
+/// 每次讀房租都先扣著，什麼時候回來、回多少由測試決定
+class _RentRepo extends DemoRepository {
+  final asked = <Completer<FixedCosts>>[];
+  @override
+  Future<FixedCosts> fixedCosts(String storeId, DateTime month) {
+    asked.add(Completer());
+    return asked.last.future;
+  }
+}
+
 Future<DemoRepository> _open(WidgetTester tester, String storeId,
-    [DemoRepository? given]) async {
+    [DemoRepository? given, bool fixedCosts = false]) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
   tester.view.devicePixelRatio = 3;
@@ -60,8 +70,8 @@ Future<DemoRepository> _open(WidgetTester tester, String storeId,
       state: AppState(repo),
       child: MaterialApp(
           theme: buildTheme(StorePalette.gold),
-          home: PlSettingsScreen(membership: m))));
-  await tester.pumpAndSettle();
+          home: PlSettingsScreen(membership: m, fixedCosts: fixedCosts))));
+  given is _RentRepo ? await tester.pump(const Duration(seconds: 1)) : await tester.pumpAndSettle();
   return repo;
 }
 
@@ -115,6 +125,27 @@ void main() {
     await tester.tap(find.byKey(const Key('from-this-month')));
     await tester.pumpAndSettle();
     expect(await repo.cardFeeRate('yc'), closeTo(0.0191, 1e-9));
+  });
+
+  testWidgets('每月固定支出：改了房租，較早送出的查詢晚回來，不會變回舊金額（GPT 複查 SP30）', (tester) async {
+    final repo = _RentRepo();
+    await _open(tester, 'yc', repo, true);
+    repo.asked[0].complete(const FixedCosts(rent: 40000));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$40,000'), findsOneWidget);
+    final reload = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh;
+    reload().ignore();
+    reload().ignore();
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.asked, hasLength(3));
+    repo.asked[2].complete(const FixedCosts(rent: 50000));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$50,000'), findsOneWidget);
+    repo.asked[1].complete(const FixedCosts(rent: 40000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('fixed-rent')));
+    await tester.pumpAndSettle();
+    expect(find.text('50000'), findsOneWidget, reason: '編輯框帶的是最新的金額');
   });
 
   testWidgets('新增每月固定支出：送出中連按不會重複新增', (tester) async {

@@ -129,14 +129,17 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
     super.dispose();
   }
 
+  /// 自己重讀的同時又按了重試：先讀到的就用，晚回來的（成功或失敗）都不算——
+  /// 不然會帶入兩次，或明明讀到了又蓋回錯誤頁、怎麼重試都出不來（GPT 複查 SP30-15）
   Future<void> _load() async {
     try {
       final p = await AppScope.of(context)
               .repo
               .bookingProfile(widget.membership.storeId) ??
           const BookingProfile();
-      if (!mounted) return;
+      if (!mounted || !_loading) return;
       setState(() {
+        _loadError = null;
         _orig = p;
         _langs
           ..clear()
@@ -172,7 +175,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         _start = _snap();
       });
     } catch (e) {
-      if (mounted) setState(() => _loadError = friendlyError(e));
+      if (mounted && _loading) setState(() => _loadError = friendlyError(e));
     }
   }
 
@@ -330,8 +333,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
     if (_loadError != null) {
       return Scaffold(
         appBar: AppBar(title: settingsTitle('訂位頁的樣子')),
-        body: Center(
-            child: Text(_loadError!, style: TextStyle(color: AppColors.bad))),
+        body: ErrorView(message: _loadError!, onRetry: _load),
       );
     }
     if (_loading) {

@@ -90,7 +90,10 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
     super.dispose();
   }
 
+  int _loads = 0;
+
   Future<void> _load() async {
+    final load = ++_loads; // 只認最後一次讀的：先送的晚回來，不能蓋掉已經在改的（GPT 複查 SP30）
     try {
       final r = await Future.wait<Object?>([
         _repo.plAccounts(_store),
@@ -99,7 +102,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         _repo.recurringExpenseItems(_store),
       ]);
       final tax = await _repo.salesTaxMode(_store);
-      if (widget.fixedCosts) await _loadFixed(r[3] as List<RecurringExpenseItem>);
+      if (widget.fixedCosts) await _loadFixed(r[3] as List<RecurringExpenseItem>, load);
       final accounts = (r[0] as List<PlAccount>).toList()
         ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       var templates = _templates;
@@ -111,7 +114,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           tErr = friendlyError(e);
         }
       }
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() {
         _accounts = accounts;
         _rate = r[1] as double;
@@ -126,13 +129,13 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         _loadError = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() => _loadError = friendlyError(e));
     }
   }
 
   /// 每月固定支出頁另外要讀的：這個月房租、勞健保公司負擔、其他支出裡自己記的勞健保（讀不到就不顯示那一塊，不擋整頁）
-  Future<void> _loadFixed(List<RecurringExpenseItem> recurring) async {
+  Future<void> _loadFixed(List<RecurringExpenseItem> recurring, int load) async {
     final m = _month;
     final r = await Future.wait<Object?>([
       _repo.fixedCosts(_store, m).then<FixedCosts?>((v) => v, onError: (_) => null),
@@ -142,6 +145,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           : Future<EmployerInsMonth?>.value(null),
       _repo.expenseItems(_store, m).then<List<ExpenseItem>>((v) => v, onError: (_) => const <ExpenseItem>[]),
     ]);
+    if (load != _loads) return;
     final fc = r[0] as FixedCosts?;
     final latest = r[1] as (double, DateTime)?;
     _rent = fc?.rent ?? latest?.$1;

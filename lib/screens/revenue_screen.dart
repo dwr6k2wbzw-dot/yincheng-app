@@ -1953,7 +1953,15 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
-                ? ErrorView(message: _error!)
+                ? ErrorView(
+                    message: _error!,
+                    onRetry: () {
+                      setState(() {
+                        _error = null;
+                        _loading = true;
+                      });
+                      _init();
+                    })
                 : _form(editing),
       ),
     );

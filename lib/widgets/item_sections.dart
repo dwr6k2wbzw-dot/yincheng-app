@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/repository.dart' show friendlyError;
 import '../theme.dart';
 import 'format.dart';
+import 'retry_online.dart';
 import 'revenue_colors.dart';
 
 /// 審查 P2：鎖帳月份的品項沒有含服務費金額（ops 0101 不回填）。只要有一項沒有，整份都改用原價、
@@ -283,15 +284,18 @@ class _MonthItemsSectionState extends State<MonthItemsSection> {
       builder: (context, snap) {
         final wrap = widget.wrap ?? (w) => w;
         if (snap.hasError) {
-          return wrap(Row(children: [
-            Icon(Icons.error_outline, color: AppColors.bad, size: 18),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text('${_month.month} 月銷售品項累計載入失敗：${friendlyError(snap.error!)}',
-                  style: const TextStyle(fontSize: AppType.small)),
-            ),
-            TextButton(onPressed: () => setState(() => _ensure(force: true)), child: const Text('重試')),
-          ]));
+          final error = friendlyError(snap.error!);
+          void retry() => setState(() => _ensure(force: true));
+          return wrap(RetryOnline.on(error,
+              retry: retry,
+              child: Row(children: [
+                Icon(Icons.error_outline, color: AppColors.bad, size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('${_month.month} 月銷售品項累計載入失敗：$error', style: const TextStyle(fontSize: AppType.small)),
+                ),
+                TextButton(onPressed: retry, child: const Text('重試')),
+              ])));
         }
         // 換店家或月份後、新的還沒回來：先空著（同店同月重新整理才沿用舊結果）
         final data = snap.data;

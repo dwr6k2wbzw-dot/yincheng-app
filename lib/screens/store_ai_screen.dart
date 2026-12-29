@@ -61,10 +61,13 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
     super.dispose();
   }
 
+  int _loads = 0;
+
   Future<void> _load() async {
+    final load = ++_loads; // 只認最後一次讀的：先送的晚回來，不能蓋掉已經在改的（GPT 複查 SP30）
     try {
       final s = await _repo.storeAiSetting(_store);
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() {
         _current = s;
         _loaded = true;
@@ -75,7 +78,7 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
         }
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() => _loadError = friendlyError(e));
     }
   }

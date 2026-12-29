@@ -12,6 +12,7 @@ import '../data/store_hours.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/day_range_picker.dart';
+import '../widgets/retry_online.dart';
 import '../widgets/settings_path.dart';
 import '../widgets/time_picker24.dart';
 import '../widgets/unsaved_guard.dart';
@@ -81,19 +82,22 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadDays());
   }
 
+  int _loads = 0;
+
   Future<void> _loadDays() async {
+    final load = ++_loads; // 只認最後一次讀的：先送的晚回來，剛存好的公休會從畫面上不見（GPT 複查 SP30-17）
     final today = bizToday();
     try {
       final all = await AppScope.of(context)
           .repo
           .specialDays(widget.membership.storeId, today, today.add(const Duration(days: 366)));
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() {
         _days = [for (final d in all) if (isClosedDay(d)) d]..sort((a, b) => a.day.compareTo(b.day));
         _daysError = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _daysError = friendlyError(e));
+      if (mounted && load == _loads) setState(() => _daysError = friendlyError(e));
     }
   }
 
@@ -256,7 +260,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
 
   Widget _daysCard() {
     final days = _days;
-    return SectionCard(
+    return RetryOnline.on(_daysError, retry: _loadDays, child: SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('某幾天公休', style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
@@ -296,7 +300,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ],
       ]),
-    );
+    ));
   }
 
   Future<void> _setHours() async {

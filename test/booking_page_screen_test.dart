@@ -4,6 +4,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,10 +14,12 @@ import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/onboarding.dart';
+import 'package:yincheng_ops/data/repository.dart' show noNetworkText;
 import 'package:yincheng_ops/data/reservation_models.dart';
 import 'package:yincheng_ops/screens/booking_page_screen.dart';
 import 'package:yincheng_ops/screens/onboarding_screen.dart';
 import 'package:yincheng_ops/screens/reservations_screen.dart';
+import 'package:yincheng_ops/services/net_back.dart';
 import 'package:yincheng_ops/theme.dart';
 
 class _NewStore extends DemoRepository {
@@ -25,6 +29,17 @@ class _NewStore extends DemoRepository {
 
 class _Repo extends DemoRepository {
   BookingProfile? saved;
+  bool offline = false;
+  List<Completer<void>>? asked; // 有給就先扣著，每一次什麼時候回來由測試決定
+  @override
+  Future<BookingProfile?> bookingProfile(String storeId) async {
+    if (asked case final list?) {
+      list.add(Completer<void>());
+      await list.last.future;
+    }
+    return offline ? throw Exception('ClientException: Load failed, uri=https://x') : super.bookingProfile(storeId);
+  }
+
   @override
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
     saved = p;
@@ -32,12 +47,12 @@ class _Repo extends DemoRepository {
   }
 }
 
-Future<_Repo> _open(WidgetTester tester, {List<Membership> sisters = const []}) async {
+Future<_Repo> _open(WidgetTester tester, {List<Membership> sisters = const [], bool offline = false}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390 * 3, 844 * 3); // 手機尺寸，版面溢出會讓測試失敗
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  final repo = _Repo();
+  final repo = _Repo()..offline = offline;
   final settings = (await tester.runAsync(() => repo.reservationSettings('yc')))!;
   final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '示範');
   await tester.pumpWidget(AppScope(
@@ -66,6 +81,45 @@ Future<void> _save(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('斷網時打開：寫連不上、有重試；網路回來自己帶入，同時按了重試也只帶一次（GPT 複驗 SP30）', (tester) async {
+    addTearDown(NetBack.reset);
+    NetBack.reset(probe: () async => true);
+    final repo = await _open(tester, offline: true);
+    expect(find.text(noNetworkText), findsOneWidget);
+    repo.offline = false;
+    final rows = (await tester.runAsync(() => repo.bookingProfile('yc')))!.infoRows.length;
+    expect(rows, greaterThan(0));
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('重試'), warnIfMissed: false);
+    }
+    await tester.pump(const Duration(seconds: 4)); // 這時候自動重讀也來了
+    await tester.pumpAndSettle();
+    expect(find.text(noNetworkText), findsNothing);
+    await _save(tester);
+    expect(repo.saved!.infoRows, hasLength(rows), reason: '資訊卡的列不能多一份');
+  });
+
+  testWidgets('同時讀了兩次：後送的先讀到，先送的晚回來卻失敗，留在表單、不會卡回連不上（GPT 複查 SP30-15）', (tester) async {
+    addTearDown(NetBack.reset);
+    NetBack.reset(probe: () async => false); // 自動重讀先不管，只看這兩次
+    final repo = await _open(tester, offline: true);
+    final asked = repo.asked = [];
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('重試'));
+      await tester.pump();
+    }
+    expect(asked, hasLength(2));
+    repo.offline = false;
+    asked[1].complete();
+    await tester.pumpAndSettle();
+    expect(find.text(noNetworkText), findsNothing);
+    asked[0].completeError(Exception('ClientException: Load failed, uri=https://x'));
+    await tester.pumpAndSettle();
+    expect(find.text(noNetworkText), findsNothing, reason: '已經讀到了，晚回來的失敗不算');
+    await _save(tester);
+    expect(repo.saved, isNotNull, reason: '表單照樣能存');
+  });
+
   testWidgets('開店設定略過訂位網址，即使已有圖片也只提示先設定，能直接回上一步', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final owner = Membership(storeId: 'new', storeName: '測試店', role: Role.owner, displayName: '老闆');

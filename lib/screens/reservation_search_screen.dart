@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/retry_online.dart';
 
 /// 搜尋客人的訂位（第 5 批 B-23，老闆 2026-12-24）：客人來電說「我姓陳，忘了訂哪天」，打姓名或電話的幾個字就找得到。
 /// 點一筆＝回訂位頁那一天、打開那一組（由呼叫的畫面做）
@@ -86,7 +87,7 @@ class _ReservationSearchScreenState extends State<ReservationSearchScreen> {
     final past = [for (final r in found) if (r.date.isBefore(t)) r]..sort((a, b) => _at(b).compareTo(_at(a)));
     return Scaffold(
       appBar: AppBar(title: const Text('搜尋客人')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+      body: RetryOnline.on(_error, retry: _go, child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         TextField(
           key: const Key('res-search-input'),
           controller: _q,
@@ -125,7 +126,7 @@ class _ReservationSearchScreenState extends State<ReservationSearchScreen> {
             padding: const EdgeInsets.only(top: 12),
             child: Text('只列最近的 $reservationSearchMax 筆，多打幾個字會更準', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
-      ]),
+      ])),
     );
   }
 

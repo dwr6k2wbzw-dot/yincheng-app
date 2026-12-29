@@ -1913,7 +1913,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       photo = await (widget.selectPhoto?.call(fromLibrary) ??
           pickSlipImage(fromLibrary: fromLibrary));
     } catch (e) {
-      if (mounted) showMessage(context, '照片讀取失敗：$e', error: true);
+      if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
     }
     if (photo == null || !mounted || _saving || _saved || !_sameSession) return;
@@ -2636,7 +2636,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           future: _future,
           builder: (context, snap) {
             if (snap.hasError)
-              return ErrorView(message: friendlyError(snap.error!));
+              return ErrorView(
+                  message: friendlyError(snap.error!),
+                  onRetry: () => setState(() {
+                        _future = _load();
+                      }));
             if (!snap.hasData)
               return const Center(child: CircularProgressIndicator());
             final (cats, sups) = snap.data!;
