@@ -1,4 +1,6 @@
 // 連按兩下「儲存」：第二下不能落到後面那一頁（實測 2026-12-30 C05、第三份報告 操作 4）
+import 'dart:ui' show SemanticsAction, SemanticsActionEvent;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/widgets/after_close_guard.dart';
@@ -46,5 +48,40 @@ void main() {
       await tester.pump();
       expect(tab, was + 1, reason: '過一下就照常');
     }
+  });
+  testWidgets('無障礙模式（讀螢幕軟體、自動化工具）按的不經過手指：同一顆連按兩下也只算一下，不會多退一頁（GPT 驗收 ZD30-06）', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final seen = AfterCloseObserver();
+    var tab = 0;
+    await tester.pumpWidget(MaterialApp(
+      navigatorObservers: [seen],
+      builder: (c, child) => AfterCloseGuard(observer: seen, child: child!),
+      home: Builder(
+        builder: (c) => Scaffold(
+          body: Column(children: [
+            ElevatedButton(
+                onPressed: () => Navigator.push(
+                    c, MaterialPageRoute<void>(builder: (p) => Scaffold(body: ElevatedButton(onPressed: () => Navigator.pop(p), child: const Text('送出'))))),
+                child: const Text('開一頁')),
+            ElevatedButton(onPressed: () => tab++, child: const Text('分頁')),
+          ]),
+        ),
+      ),
+    ));
+    void press(int node) => tester.binding.platformDispatcher
+        .onSemanticsActionEvent!(SemanticsActionEvent(type: SemanticsAction.tap, viewId: tester.view.viewId, nodeId: node));
+    int node(String text) => tester.getSemantics(find.text(text)).id;
+    await tester.tap(find.text('開一頁'));
+    await tester.pumpAndSettle();
+    final send = node('送出');
+    press(send);
+    press(send);
+    await tester.pumpAndSettle();
+    expect(find.text('分頁'), findsOneWidget, reason: '只關剛剛那一頁，原本的頁面還在');
+    // 別顆照常，平常連按同一顆也照常
+    press(node('分頁'));
+    press(node('分頁'));
+    expect(tab, 2);
+    semantics.dispose();
   });
 }

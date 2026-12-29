@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction, SemanticsActionEvent, SemanticsActionEventCallback;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -14,6 +15,7 @@ class AfterCloseObserver extends NavigatorObserver {
 /// 連按兩下「儲存」：第一下把那一頁關掉，第二下落在後面那一頁的同一個地方——跳到別的分頁、又開一張空白的
 /// （實測 2026-12-30：新增訂位跳到營收、寫交接又開空表、新增支出跳到班表）。
 /// 關頁後 0.4 秒內，又按在同一個地方的那一下不收；按別的地方照常，點單手快的人不會被擋到。
+/// 讀螢幕軟體、自動化工具按的不經過手指，認不出按在哪裡：看是不是同一顆按鈕（GPT 驗收 ZD30-06）。
 class AfterCloseGuard extends StatefulWidget {
   const AfterCloseGuard({super.key, required this.observer, required this.child});
   final AfterCloseObserver observer;
@@ -25,10 +27,23 @@ class AfterCloseGuard extends StatefulWidget {
 class _AfterCloseGuardState extends State<AfterCloseGuard> {
   Offset? _last; // 最後一次按在哪裡
   Timer? _resting;
+  int? _lastNode; // 最後一次按的是哪一顆（無障礙模式）
+  SemanticsActionEventCallback? _was, _mine;
+
+  void _onSemantics(SemanticsActionEvent e) {
+    if (e.type == SemanticsAction.tap) {
+      if (_resting != null && e.nodeId == _lastNode) return;
+      _lastNode = e.nodeId;
+    }
+    _was?.call(e);
+  }
 
   @override
   void initState() {
     super.initState();
+    final d = WidgetsBinding.instance.platformDispatcher;
+    _was = d.onSemanticsActionEvent;
+    d.onSemanticsActionEvent = _mine = _onSemantics;
     widget.observer._closed = () {
       _resting?.cancel();
       _resting = Timer(const Duration(milliseconds: 400), () => _resting = null);
@@ -38,6 +53,8 @@ class _AfterCloseGuardState extends State<AfterCloseGuard> {
   @override
   void dispose() {
     _resting?.cancel();
+    final d = WidgetsBinding.instance.platformDispatcher;
+    if (d.onSemanticsActionEvent == _mine) d.onSemanticsActionEvent = _was;
     widget.observer._closed = null;
     super.dispose();
   }
