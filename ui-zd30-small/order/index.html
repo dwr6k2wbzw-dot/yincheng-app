@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-7CVMTFtHKJTWjQVc4oR4iMpesCEZjpMBejbne3mYpMk=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; font-src &#x27;self&#x27; data:; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-b7HjozzUelTNZRdpX7VTaAlXWLuUU6CRK2SOiZD+m8s=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; font-src &#x27;self&#x27; data:; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0A0A09">
@@ -214,15 +214,33 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       ]
     };
   }
-  // 示範版的營業時間：今天到晚上 9 點（過了就當半夜 12 點），明天早上 6 點到下午 2 點可以先訂；&closed=1＝現在休息
+  // 示範版的營業時間：今天到晚上 9 點（過了就當半夜 12 點），明天早上 6 點到下午 2 點可以先訂；&closed=1＝現在休息。
+  // 店家在示範版 App 設了營業時間、開著「休息時間不收單」，就照他設的擋（demoShut；GPT 驗收 ZD30）
   function demoHours(m) {
     var day = Math.floor((Date.now() + 8 * 3600e3) / 86400e3) * 86400e3 - 8 * 3600e3;
     function at(d, h) { return new Date(day + d * 86400e3 + h * 3600e3).toISOString(); }
-    var shut = qs.get('closed') === '1', end = Date.now() > day + 20 * 3600e3 ? 24 : 21;
-    m.pickup = { today: shut ? [] : [[new Date().toISOString(), at(0, end)]], later: [[at(1, 6), at(1, 14)]] };
-    m.later_only = shut;
-    if (shut) { m.accepting = false; m.reason = 'hours'; m.next_open = at(1, 6); m.waiting = 0; }
+    var rest = demoShut(), shut = qs.get('closed') === '1' || !!rest, end = Date.now() > day + 20 * 3600e3 ? 24 : 21;
+    m.pickup = { today: shut ? [] : [[new Date().toISOString(), at(0, end)]], later: rest ? (rest.next ? [rest.next] : []) : [[at(1, 6), at(1, 14)]] };
+    m.later_only = rest ? !!demoShared().pre : shut;
+    if (shut) { m.accepting = false; m.reason = 'hours'; m.next_open = rest ? (rest.next ? rest.next[0] : null) : at(1, 6); m.waiting = 0; }
     return m;
+  }
+  // 現在是不是休息時間：回下一段營業時間（都公休的回 {next: null}）；營業中、店家沒設營業時間回 null
+  function demoShut() {
+    var x = demoShared(), week = x && x.hours, now = Date.now(), next = null;
+    if (!week || now - x.at > 12 * 3600e3) return null;
+    var day = Math.floor((now + 8 * 3600e3) / 86400e3) * 86400e3 - 8 * 3600e3; // 台北今天 0 點
+    function at(d, t) { var p = t.split(':'); return day + d * 86400e3 + (p[0] * 60 + +p[1]) * 60e3; }
+    for (var d = -1; d <= 7; d++) {
+      var parts = week[new Date(day + d * 86400e3 + 8 * 3600e3).getUTCDay() || 7] || [];
+      for (var i = 0; i < parts.length; i++) {
+        var a = at(d, parts[i][0]), b = at(d, parts[i][1]);
+        if (b <= a) b += 86400e3; // 過半夜
+        if (now >= a && now < b) return null;
+        if (a > now && !next) next = [new Date(a).toISOString(), new Date(b).toISOString()];
+      }
+    }
+    return { next: next };
   }
   function demoRpc(fn, a) {
     return new Promise(function (ok, bad) {
@@ -231,6 +249,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
           if (fn === 'pos_menu_public') { var m = demoHours(JSON.parse(JSON.stringify(DEMO_MENU))); m.store = demoStore(); if (a.p_table_key) m.table = { name: 'A1' }; return ok(m); }
           var all = JSON.parse(localStorage.getItem('zg_demo_orders') || '{}');
           if (fn === 'pos_order_place') {
+            if (!a.p_pickup_at && demoShut()) throw new Error('POS_CLOSED：現在是休息時間，這次沒有送出');
             var total = 0, lines = [];
             a.p_items.forEach(function (x) {
               var it = DEMO_MENU.items.filter(function (i) { return i.id === x.item; })[0];
@@ -239,7 +258,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
               var unit = it.price + opts.reduce(function (s, o) { return s + o.price; }, 0);
               total += unit * x.qty; lines.push({ name: it.name, qty: x.qty, unit: unit, options: opts, note: x.note || null, total: unit * x.qty });
             });
-            // 取餐號：示範版 App 開著就照它的下一號；沒開就接在範例單（到 3 號）後面。App 接到這張單會照它自己的號碼蓋過來（demoState）
+            // 取餐號：照示範版 App 最後寫的下一號；沒開過 App 就接在範例單（到 3 號）後面。App 接到這張單會照它自己的號碼蓋過來（demoState）
             var n = demoNext(all), vk = uuid().replace(/-/g, '');
             all[vk] = { store: demoStore(), number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null, pre: !!a.p_pickup_at && dayText(new Date(a.p_pickup_at)) !== '今天', k: K };
             localStorage.setItem('zg_demo_orders', JSON.stringify(all));
@@ -283,11 +302,12 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     var x = demoShared();
     return x && x.store && Date.now() - x.at < 12 * 3600e3 ? String(x.store) : DEMO_MENU.store;
   }
-  // 示範版 App 開著（一分鐘內寫過下一號）：照它的號碼，再加上還沒被它接走的單
+  // 照示範版 App 最後寫的下一號，再加上還沒被它接走的單。店家停在設定頁的時候 App 不會再寫：
+  // 原本超過一分鐘就不照它的，客人先看到 5 號，店家回到看單又變成 10 號（GPT 驗收 ZD30）
   function demoNext(all) {
     try {
       var x = demoShared();
-      if (x && x.n > 0 && Date.now() - x.at < 60e3) {
+      if (x && x.n > 0 && Date.now() - x.at < 12 * 3600e3) {
         var st = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_state') || '"{}"'));
         return x.n + demoRecent(all).filter(function (k) { return !(st[k] && st[k].number); }).length;
       }
@@ -417,7 +437,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
 
   function render() {
     var h = '<header><h1>' + esc(menu.store) + '</h1><div class="where">' + (menu.table ? esc(menu.table.name) + ' 桌・內用點餐' : '線上點餐・到店取餐') + (menu.accepting && menu.waiting > 0 ? '　前面有 ' + menu.waiting + ' 張單' : '') + '</div></header>';
-    if (DEMO) h += '<p class="muted" style="margin:0 0 12px">示範版幾點都能點；正式版在店家休息時間不收單</p>';
+    if (DEMO && !(demoShared() || {}).hours) h += '<p class="muted" style="margin:0 0 12px">示範版幾點都能點；正式版在店家休息時間不收單</p>';
     var mine = myOrders();
     if (mine.length) {
       var due = mine[0].p > Date.now() + 3600e3 ? new Date(mine[0].p) : null; // 先訂的寫哪天幾點，不寫「剛剛」
