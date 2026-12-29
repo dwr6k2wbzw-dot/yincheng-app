@@ -27,6 +27,8 @@ function answer(event, run) {
 }
 // 上網拿不到、存不進手機，記在錯誤上：兩種要分開處理
 const online = (req, how) => fetch(req, how).catch((e) => { e.offline = true; throw e; });
+// 整份收完才算：訊號很差的時候，標頭到了、內容可能停在一半（Codex P2，2026-12-30）
+const fully = (req) => online(req).then(async (res) => { await res.clone().arrayBuffer(); return res; });
 // Safari 空間不夠時，有的會說存好了、其實沒有（2026-12-29 實測）：每存一個就讀回來看真的在不在。
 // text：啟動檔、打開用的網頁，原本可能就有一份舊的，內容也要是剛存的這一份（GPT 複驗 SP30）
 async function put(c, key, res, text) {
@@ -103,7 +105,7 @@ async function page(event, url) {
     return saved;
   }
   try {
-    const res = await Promise.race([fetch(event.request), wait(4000)]);
+    const res = await Promise.race([fully(event.request), wait(4000)]);
     return res && res.ok ? res : saved; // 網站剛好出錯（404）：先用手機裡的
   } catch (e) { return saved; }
 }
@@ -152,7 +154,7 @@ async function boot(event, v) {
   }
   if (!old) return online(event.request);
   // 換到一半網站出錯、斷線、只少了主程式，或 4 秒還沒回來（訊號很差）：先用原本那一版打開
-  const fresh = online(event.request).then(async (res) => (res.ok && (await fetch(fileUrl('main.dart.js', v), { method: 'HEAD' })).ok ? res : null));
+  const fresh = fully(event.request).then(async (res) => (res.ok && (await fetch(fileUrl('main.dart.js', v), { method: 'HEAD' })).ok ? res : null));
   return await Promise.race([fresh.catch(() => null), wait(4000)]) || old.res;
 }
 
