@@ -9,7 +9,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
-import '../data/revenue_stats.dart' show cashSinceText;
+import '../data/revenue_stats.dart' show cashDiffText, cashSinceText;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/pos_format.dart';
@@ -123,17 +123,15 @@ class _PosDaySheetState extends State<_PosDaySheet> {
     final rev = _rev, d = rev?.cashDiff;
     if (rev == null || d == null) return '打烊點現金';
     if (cashSinceText(rev) != null) return '再點一次現金';
-    return '點過現金了・${_diffText(d)}';
+    return '點過現金了・${cashDiffText(d)}';
   }
-
-  static String _diffText(double d) => d.abs() < 1 ? '對得上' : d > 0 ? '多 ${ntd(d)}' : '少 ${ntd(-d)}';
 
   /// 「22:10 點過，對得上。點完之後又退了 $45 現金，要準的話再點一次。」
   String? get _sinceNote {
     final rev = _rev, d = rev?.cashDiff;
     if (rev == null || d == null) return null;
     final t = cashSinceText(rev);
-    return t == null ? null : '${rev.cashCountedAt == null ? '' : '${timeText(rev.cashCountedAt!)} '}點過，${_diffText(d)}。$t';
+    return t == null ? null : '${rev.cashCountedAt == null ? '' : '${timeText(rev.cashCountedAt!)} '}點過，${cashDiffText(d)}。$t';
   }
 
   void _shift(int d) {

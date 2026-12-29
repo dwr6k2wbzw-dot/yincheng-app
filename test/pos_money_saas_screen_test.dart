@@ -323,6 +323,37 @@ void main() {
     await _end(tester);
   });
 
+  testWidgets('點完現金之後又收錢，再打開：格子空著等重新點，不會一進來就寫短收；寫出上次點多少（GPT 驗收 ZD30）', (tester) async {
+    final app = await _pump(tester, before: (repo, menu) async {
+      await repo.setPosCounter(_store, {'cash_float': 3000});
+      await repo.posCheckout(_store, clientKey: 'k', dine: 'out', pay: 'cash', lines: [_cup(menu, '珍珠奶茶')]);
+    });
+    String counted() => tester.widget<TextField>(find.descendant(of: find.byKey(const Key('cash-counted')), matching: find.byType(TextField))).controller!.text;
+    await _key(tester, 'pos-day', 4);
+    await _key(tester, 'pos-day-count', 5);
+    await tester.enterText(find.byKey(const Key('cash-counted')), '3050');
+    await _tap(tester, find.text('存好'), 6);
+    await tester.runAsync(() async {
+      final menu = await app.repo.posMenu(_store);
+      await app.repo.posCheckout(_store, clientKey: 'k2', dine: 'out', pay: 'cash', lines: [_cup(menu, '珍珠奶茶')]);
+    });
+    if (find.byKey(const Key('pos-day-count')).evaluate().isEmpty) await _key(tester, 'pos-day', 4);
+    await _key(tester, 'pos-day-count', 5);
+    expect(counted(), isEmpty, reason: '上次的數字不帶進來，不然先看到短收 50');
+    expect(find.textContaining('短收 \$'), findsNothing);
+    expect(find.text('應該要有'), findsOneWidget);
+    expect(find.text(r'$3,100'), findsOneWidget);
+    final note = tester.widget<Text>(find.byKey(const Key('cash-recount'))).data!;
+    expect(note, allOf(contains(r'點過 $3,050，對得上'), contains(r'又收了 $50 現金'), contains('重新點一次')));
+    // 改成補別的收入：上次點的留著，存了不會不見
+    await _key(tester, 'rev-closing-more', 2);
+    expect(counted().replaceAll(',', ''), '3050');
+    await tester.pageBack();
+    await _settle(tester, 3);
+    expect(find.byKey(const Key('unsaved-leave')), findsNothing, reason: '什麼都沒改');
+    await _end(tester);
+  });
+
   testWidgets('兼職也能交班點錢，不會看到差多少', (tester) async {
     await _pump(tester, role: Role.parttime, before: (repo, menu) async {
       await repo.setPosCounter(_store, {'cash_float': 3000});

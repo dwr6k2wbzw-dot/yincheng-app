@@ -1398,6 +1398,13 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     return true;
   }
 
+  /// 上次點到多少（點單的店是抽屜裡全部的錢）
+  String _countedText(RevenueEntry e) =>
+      e.cashCounted == null ? '' : NumberFormat('0.##').format(_setup == null ? e.cashCounted : posDrawerOf(e.cashCounted!, _setup!));
+
+  /// 打烊點現金：點完之後又收了、退了，上次點的跟現在抽屜裡的不能比
+  bool get _staleCount => _closingOnly && cashSinceText(_existing!) != null;
+
   void _fill(RevenueEntry e) {
     String t(num v) => v == 0 ? '' : NumberFormat('0.##').format(v);
     _existing = e;
@@ -1418,7 +1425,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _note.text = e.note ?? '';
     _gapReason.text = e.gapReason ?? '';
     _gapPending = e.gapPending;
-    _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(_setup == null ? e.cashCounted : posDrawerOf(e.cashCounted!, _setup!));
+    // 點完之後又收錢、退款：上次的數字不帶進來（會先看到短收），等他重新點（GPT 驗收 ZD30）
+    _cashCount.text = _staleCount ? '' : _countedText(e);
     _refund.text = e.refund == 0 ? '' : NumberFormat('0.##').format(e.refund);
     _refundCash = e.refundCash > 0;
   }
@@ -1902,13 +1910,15 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     return [
       if (drawer != null) ...[
         // 上次點完之後又收錢、退款：這次照現在的算（ops 0387）
-        if (_closingOnly && _existing != null)
-          if (cashSinceText(_existing!) case final _?) ...[
-            Text('${_existing!.cashCountedAt == null ? '上次' : timeText(_existing!.cashCountedAt!)}點完之後，'
-                '${_existing!.cashSince > 0 ? '又收了' : '又退了'} ${ntd(_existing!.cashSince.abs())} 現金。這次照現在抽屜裡的錢重新點。',
-                key: const Key('cash-recount'), style: muted.copyWith(color: AppColors.warn)),
-            const SizedBox(height: 8),
-          ],
+        if (_staleCount) ...[
+          Text(
+              '${_existing!.cashCountedAt == null ? '上次' : timeText(_existing!.cashCountedAt!)}點過 \$${NumberFormat('#,##0.##').format(double.parse(_countedText(_existing!)))}，'
+              '${cashDiffText(_existing!.cashDiff!)}。之後${_existing!.cashSince > 0 ? '又收了' : '又退了'} ${ntd(_existing!.cashSince.abs())} 現金，'
+              '照現在抽屜裡的錢重新點一次。',
+              key: const Key('cash-recount'),
+              style: muted.copyWith(color: AppColors.warn)),
+          const SizedBox(height: 8),
+        ],
         const SizedBox(height: 4),
         _pair(
           NumberField.money(
@@ -2239,7 +2249,15 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         // 外面收的、忘了打進點單的：打開照原本的表單補
         TextButton(
           key: const Key('rev-closing-more'),
-          onPressed: _saving ? null : () => setState(() => _more = true),
+          onPressed: _saving
+              ? null
+              : () => setState(() {
+                    // 沒有要重新點：上次點到的照舊留著，不能因為格子空著就存成沒點過
+                    final stale = _staleCount && _cashCount.text.trim().isEmpty, clean = _snap() == _start;
+                    _more = true;
+                    if (stale) _cashCount.text = _countedText(_existing!);
+                    if (clean) _start = _snap();
+                  }),
           child: const Text('有沒打進點單的收入要補'),
         ),
       ],
