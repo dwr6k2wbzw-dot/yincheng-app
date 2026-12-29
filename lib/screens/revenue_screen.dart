@@ -1092,10 +1092,10 @@ class _SyncBanner extends StatelessWidget {
   final bool canWrite;
   @override
   Widget build(BuildContext context) => InfoLine(
-        text: '每小時從日報表同步・最後 ${last == null ? '尚無紀錄' : DateFormat('M/d HH:mm').format(last!)}',
+        text: '每 2 小時從日報表同步・${last == null ? '尚無紀錄' : '最後更新 ${DateFormat('M/d HH:mm').format(last!)}'}',
         detail: canWrite
             ? '營收以 Dropbox 日報表為準。還沒進日報表的日子可以先手動登記（暫記）；之後日報表匯入同一天時，會自動以日報表為準覆蓋暫記。'
-            : '營收以 Dropbox 日報表為準，每小時檢查一次，有變動就更新。',
+            : '營收以 Dropbox 日報表為準，早上 7 點到晚上 11 點每 2 小時檢查一次，有變動就更新。',
       );
 }
 

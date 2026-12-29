@@ -119,6 +119,7 @@ void main() {
     expect(find.text('${_init.month} 月銷售品項累計'), findsOneWidget);
     expect(_init, DateTime(_today.year, _today.month), reason: '1 號也是本月（老闆 2026-11-25）');
     expect(_arrow(tester, Icons.chevron_right).onPressed, isNull);
+    expect(find.textContaining('每 2 小時從日報表同步'), findsOneWidget, reason: '0178 起不是每小時');
   });
 
   testWidgets('每日列表主金額、月合計與客單都用淨收，保留原收及退款', (tester) async {

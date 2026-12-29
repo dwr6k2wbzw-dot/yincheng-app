@@ -280,11 +280,11 @@
   - 示範版：只打一邊的那兩筆和補登，實際幾點上下班只看 `DemoRepository._actual`，出勤、漏打、跟班表比都從它來（GPT 驗收 2026-12-29 找到四個地方各寫各的、對不起來）；要加示範的打卡從那裡加。範例落在哪一天跟著班表找，改了用 `tool/date_check` 的做法多撥幾天看。
   - 測試 `test/attendance_todo_test.dart`、`test/attendance_todo_screen_test.dart`（瀏覽器，兩種建置都跑）。
 - 掌燈三份實測報告（老闆 2026-12-30 傳來；ops 0387，兩家店和掌燈，全部在 ops `docs/handover/功能紀錄.md`「掌燈三份實測報告」），之後會踩到的：
-  - 連按兩下：`AfterCloseGuard`（`lib/widgets/after_close_guard.dart`，包在 `main.dart` 最外面）讓關掉一頁、對話框、面板之後 0.4 秒內，又按在同一個地方（40px 內）的那一下不收。測試自己建 `MaterialApp` 的沒有包到，要測連按就把它和 `AfterCloseObserver` 一起包。
-  - 一天的短收、溢收一律用 `revenueDays`（`Repository` 的 extension，帶著那天從收銀機拿走的現金）讀，再看 `RevenueEntry.cashDue`／`cashDiff`；用 `revenueEntriesBetween` 自己算會少扣現金進貨，三個地方三個數字。怎麼算的寫在 `cashDueText`，點完之後又收、又退的寫在 `cashSinceText`；重新點過要帶 `recount: true`。
+  - 連按兩下：`AfterCloseGuard`（`lib/widgets/after_close_guard.dart`，包在 `main.dart` 最外面）讓關掉一頁、對話框、面板之後 0.4 秒內，又按在同一個地方（40px 內）的那一下不收。讀螢幕軟體、自動化工具按的不經過手指（`onSemanticsActionEvent`），看是不是同一顆。測試自己建 `MaterialApp` 的沒有包到，要測連按就把它和 `AfterCloseObserver` 一起包。
+  - 一天的短收、溢收一律用 `revenueDays`（`Repository` 的 extension，帶著那天從收銀機拿走的現金）讀，再看 `RevenueEntry.cashDue`／`cashDiff`；用 `revenueEntriesBetween` 自己算會少扣現金進貨，三個地方三個數字。怎麼算的寫在 `cashDueText`，點完之後又收、又退的寫在 `cashSinceText`；重新點過要帶 `recount: true`。點完之後又收又退的，再打開「打烊點現金」不帶上次的數字（`_staleCount`，不然先看到短收），改去補別的收入再放回來。
   - `NumberField` 點進去先全選（數量先放了 1，打 12 不會變 112）；金額欄 `NumberField.money` 照舊接著改。
   - 去帳務的某個月用 `push:ledger:YYYY-MM-DD`；要直接到「其他支出明細」那一段，再設 `ledgerExpensesRequest`。帳務裡的支出明細也聽 `overviewDataChanged`，自己發出去的那一次用 `_telling` 擋掉，不然會一直互相叫。
-  - 班表、自動排班的「人數夠，但有一段時間少人」是 `partialShiftGaps`（`lib/data/shift_planner.dart`），只有照班別設人數的店算得出來。
+  - 班表、自動排班的「人數夠，但有一段時間少人」是 `partialShiftGaps`（`lib/data/shift_planner.dart`），只有照班別設人數的店算得出來；營業時間裡整段沒人的是 `nobodyTimes`（`lib/data/schedule_health.dart`），班表頁和自動排班的草稿同一套（`validateSchedule(nobody:)`），設了營業時間的店都算得出來。
   - 沒留電話的客人，提示走 `tellGuestText(phone)`，不要直接寫「請打電話」。
   - 示範版：打開來看的那一份是 `DemoRepository(paidMonth: true)`（前兩個月有一份發布過的薪資，員工和店裡看到同一份）；測試自己建的不帶，每個月都還沒建立。日期的資料用完整的日期當鍵，不要只記幾號（二月填的指休會跑到一月）。客人點餐頁那三格（`zg_demo_qr*`）同一個瀏覽器可能開著兩家示範店，要認店的代號，別家的不要動。
   - 測試 `report_1230_test`、`report_1230_screen_test`、`report_1230b_screen_test`（共用 `report_1230_open.dart`）、`drawer_count_saas_test`、`after_close_guard_test`。

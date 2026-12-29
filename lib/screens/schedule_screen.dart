@@ -1412,7 +1412,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with FollowBizDay {
                     Icons.hourglass_top_outlined,
                     AppColors.muted,
                     '照片辨識中…',
-                    dr.message ?? '每小時處理一次，通常 1 小時內好，好了小鈴鐺會通知'
+                    dr.message ?? '早上 7 點到晚上 11 點每 2 小時處理一次，好了小鈴鐺會通知'
                   );
     final canRead = _photoApi && dr.isPending && !_reading;
     return Padding(
