@@ -126,7 +126,9 @@ void main() {
     await tester.tap(find.text('連續週'));
     await settle(tester, 3);
     final pick = find.byKey(const Key('week-month'));
-    for (var i = 0; i < 6 && pick.evaluate().isEmpty; i++) {
+    // 走到月底跨到下個月的那一週（1 號不是週日的月份，一打開就停在跨到上個月的那一週；日期預演 2027/1）
+    final after = find.descendant(of: pick, matching: find.text('${next.month} 月'));
+    for (var i = 0; i < 6 && after.evaluate().isEmpty; i++) {
       await tester.ensureVisible(find.byKey(const Key('week-next')));
       await tester.tap(find.byKey(const Key('week-next')));
       await settle(tester, 2);
@@ -135,7 +137,7 @@ void main() {
     expect(_all(tester, pick), allOf(contains('${m.month} 月'), contains('${next.month} 月')));
     expect(_all(tester), contains('${m.month} 月薪資'));
     await tester.ensureVisible(pick);
-    await tester.tap(find.descendant(of: pick, matching: find.text('${next.month} 月')));
+    await tester.tap(after);
     await settle(tester, 3);
     expect(tester.widget<Text>(find.byKey(const Key('week-range'))).data, range, reason: '還是同一週');
     expect(_all(tester), contains('${next.month} 月薪資'));
@@ -321,8 +323,13 @@ void main() {
     await openApp(tester, home: (m) => PurchasesScreen(membership: m));
     tester.view.physicalSize = const Size(390 * 3, 4000 * 3);
     await settle(tester, 2);
+    expect(_all(tester), contains('本月進貨合計'));
+    // 示範的那一筆是前幾天的：每個月頭幾天要看上個月（日期預演 2027/1/1）
+    if (AppConfig.selfSignup && !_all(tester).contains('筆沒算進來')) {
+      await tester.tap(find.byTooltip('上個月').first);
+      await settle(tester, 2);
+    }
     final all = _all(tester);
-    expect(all, contains('本月進貨合計'));
     expect(all, isNot(contains('已從報表帶入')));
     if (AppConfig.selfSignup) expect(all, contains('筆沒算進來：報表裡已經有同一筆，才不會算兩次'));
   });

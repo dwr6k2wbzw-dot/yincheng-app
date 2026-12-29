@@ -51,7 +51,8 @@ void main() {
       final at = Scrollable.of(tester.element(inLedger)).position;
       expect(tester.getRect(inLedger).top, inInclusiveRange(list.top - 1, at.pixels >= at.maxScrollExtent - 1 ? list.bottom - 200 : list.top + 120),
           reason: '其他支出明細捲到最上面（下面不夠長的就捲到底）');
-      expect(at.pixels, greaterThan(100));
+      // 1 號那天整頁就那麼長：捲到底就對（日期預演 2027/1/1）
+      expect(at.pixels, at.maxScrollExtent <= 100 ? at.maxScrollExtent : greaterThan(100));
     }
   });
 
