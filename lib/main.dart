@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app_state.dart';
 import 'config.dart';
 import 'data/demo_repository.dart';
+import 'data/expired_login.dart' show databaseClient;
 import 'data/home_icon_settings.dart' show initialMembership;
 import 'data/member_perms.dart';
 import 'data/models.dart' show Membership;
@@ -64,7 +65,7 @@ Future<void> _start() async {
     } else {
       // 忘記密碼信裡的連結（網址帶 reset=1）：Supabase 初始化會把網址上的登入資料用掉，先記下來
       SupabaseRepository.recoveryLink = Uri.base.queryParameters['reset'] == '1';
-      await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseKey)
+      await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseKey, httpClient: databaseClient())
           .timeout(const Duration(seconds: 20));
       repo = SupabaseRepository();
     }
