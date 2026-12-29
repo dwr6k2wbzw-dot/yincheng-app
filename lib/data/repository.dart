@@ -1530,9 +1530,13 @@ typedef StartTodoRemote = ({Map<String, dynamic> state, int revenueDays});
 /// 不寫「再試一次」：有的提示是「進貨存好了，但發票沒存到：…」，照做會重複新增
 const noNetworkText = '連不上，請檢查網路';
 
+/// 登入憑證過期、又換不到新的（平常 lib/data/expired_login.dart 會自己換好再讀一次）
+const expiredLoginText = '登入時間過了，請重新打開 App';
+
 String friendlyError(Object e) {
   final s = e.toString();
   if (posNoNetwork(e) || s.startsWith('DeferredLoadException')) return noNetworkText; // 後面那個：晚一點才載入的畫面沒下載到（lib/later.dart）
+  if (s.toLowerCase().contains('jwt expired')) return expiredLoginText;
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
   final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|GUEST_MAIL_[A-Z]+|STAFF_CANCEL|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|DRAWER_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|OWNER_[A-Z]+|STORE_KIND(?:_[A-Z]+)?|RESERVATION_RETIRED|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF|MONTH_LOCK|CASH_SOURCE|ADVANCE_REPAID|ADVANCE|PETTY|INPUT_INVOICE)：'), '');
