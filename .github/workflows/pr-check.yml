@@ -21,13 +21,13 @@ jobs:
           cache: true
       - name: 產生網頁平台設定與前置處理（與 deploy.yml 一致，才能在 PR 就抓到 patch_index／資產錯誤）
         run: |
-          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . ; fi
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng .; git checkout -- pubspec.lock; fi
           rm -f test/widget_test.dart
           python3 tool/patch_index.py
           mkdir -p web/icons && cp tool/icons/Icon-*.png tool/icons/apple-touch-icon.png web/icons/ && cp tool/icons/favicon.png web/favicon.png
           cp tool/icons/apple-touch-icon.png web/icons/xcw-touch-180-v2.png && cp tool/icons/favicon.png web/icons/xcw-favicon-v2.png
           sed -i 's/"name": ".*"/"name": "小城外"/; s/"short_name": ".*"/"short_name": "小城外"/; s/"background_color": ".*"/"background_color": "#0F1115"/; s/"theme_color": ".*"/"theme_color": "#0F1115"/' web/manifest.json
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - name: 自動排班演算法檢查
         run: |
           set +e
@@ -102,10 +102,10 @@ jobs:
           cache: true
       - name: 前置處理（同上）
         run: |
-          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . ; fi
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng .; git checkout -- pubspec.lock; fi
           rm -f test/widget_test.dart
           python3 tool/patch_index.py
-          flutter pub get
+          flutter pub get --enforce-lockfile
       - name: 其他畫面
         shell: bash # 接 tee 之後，測試沒過還是要算沒過
         run: flutter test --file-reporter json:t7.json --platform chrome test/later_screen_test.dart test/attendance_card_refresh_test.dart test/attendance_kiosk_test.dart test/attendance_setup_screen_test.dart test/batch1_fixes_test.dart test/booking_page_screen_test.dart test/booking_self_service_screen_test.dart test/gpt63_demo_test.dart test/handover_for_test.dart test/insurance_calc_screen_test.dart test/line_notify_events_screen_test.dart test/payable_merge_screen_test.dart test/pin_punch_test.dart test/pl_settings_screen_test.dart test/platform_wishes_screen_test.dart test/product_import_screen_test.dart test/punch_choose_type_test.dart test/quote_ask_screen_test.dart test/r27_screen_test.dart test/r27b_screen_test.dart test/reservation_card_date_test.dart test/revenue_cash_auto_test.dart test/revenue_import_screen_test.dart test/role_perms_screen_test.dart test/saas_ready_test.dart test/schedule_fixes_screen_test.dart test/schedule_open_both_test.dart test/settings_batch1_test.dart test/settings_batch3_test.dart test/settings_batch4_test.dart test/shift_auto_public_test.dart test/special_leave_month_screen_test.dart test/staff_hire_date_test.dart test/stock_count_refresh_test.dart test/stock_receive_prefill_test.dart test/stock_receive_screen_test.dart test/stock_skip_receive_test.dart test/store_ai_screen_test.dart test/store_ledger_negative_test.dart test/store_line_screen_test.dart test/store_rename_test.dart test/timeline_clash_test.dart test/top_toast_test.dart test/vendor_merge_test.dart test/zg_report_screen_test.dart | tee t7.log

@@ -33,10 +33,10 @@ jobs:
           sed -i "s/  bool _signedIn = false;/  bool _signedIn = Uri.base.queryParameters.containsKey('auto');/" old/lib/data/demo_repository.dart
           for d in new old; do
             (cd $d
-             if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . ; fi
+             if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng .; git checkout -- pubspec.lock; fi
              rm -f test/widget_test.dart
              python3 tool/patch_index.py
-             flutter pub get
+             flutter pub get --enforce-lockfile
              flutter build web --release --pwa-strategy=none --dart-define=DEMO=true --base-href "/$d/" > build.txt 2>&1 || { cat build.txt; grep -iE "error" build.txt | head -40 | sed 's/^/::error::/'; exit 1; })
             mkdir -p site/$d && cp -a $d/build/web/. site/$d/
           done

@@ -41,10 +41,10 @@ jobs:
         env:
           NAME: ${{ steps.name.outputs.name }}
         run: |
-          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . > /dev/null; fi
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . > /dev/null; git checkout -- pubspec.lock; fi
           rm -f test/widget_test.dart
           python3 tool/patch_index.py
-          flutter pub get > /dev/null
+          flutter pub get --enforce-lockfile > /dev/null
           v=$(git rev-parse --short=8 HEAD)
           bash tool/build_demo.sh "/${{ github.event.repository.name }}/preview/$NAME/" "$RUNNER_TEMP/pv-build" "$v"
           python3 tool/change_request/mark_preview.py "$RUNNER_TEMP/pv-build/index.html" --demo

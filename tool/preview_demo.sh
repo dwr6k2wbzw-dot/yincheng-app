@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 port="${1:-8766}"
 
-if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . >/dev/null; fi
+if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . >/dev/null; git checkout -- pubspec.lock; fi
 python3 tool/patch_index.py
 flutter build web --release --pwa-strategy=none --dart-define=DEMO=true
 
