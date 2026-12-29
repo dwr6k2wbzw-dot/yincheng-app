@@ -8,7 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 port="${1:-8766}"
 
-if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . >/dev/null; git checkout -- pubspec.lock; fi
+# 產生 web/ 時 Flutter 會自己寫一份新的 pubspec.lock 蓋掉：先留一份，做完放回去（還沒提交的修改也留得住）
+if [ ! -d web ]; then lock=$(mktemp); cp pubspec.lock "$lock"; flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . >/dev/null; cp "$lock" pubspec.lock; fi
+flutter pub get --enforce-lockfile >/dev/null
 python3 tool/patch_index.py
 flutter build web --release --pwa-strategy=none --dart-define=DEMO=true
 

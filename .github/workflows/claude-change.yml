@@ -244,17 +244,14 @@ jobs:
           cache: true
       - name: 建置預覽版
         run: |
-          set +e
+          # 前面每一步（還原鎖定檔、核對套件版本…）沒過就停，不會做出一份用別的版本的預覽；只有建置失敗要換成老闆看得懂的說明
           if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . > /dev/null; git checkout -- pubspec.lock; fi
           rm -f test/widget_test.dart
           python3 tool/patch_index.py
           mkdir -p web/icons && cp tool/icons/Icon-*.png tool/icons/apple-touch-icon.png web/icons/ && cp tool/icons/favicon.png web/favicon.png
           cp tool/icons/apple-touch-icon.png web/icons/xcw-touch-180-v2.png && cp tool/icons/favicon.png web/icons/xcw-favicon-v2.png
           flutter pub get --enforce-lockfile > /dev/null
-          flutter build web --release --pwa-strategy=none --base-href "/${{ github.event.repository.name }}/preview/$SHORT/" > build.txt 2>&1
-          rc=$?
-          set -e
-          if [ $rc -ne 0 ]; then
+          if ! flutter build web --release --pwa-strategy=none --base-href "/${{ github.event.repository.name }}/preview/$SHORT/" > build.txt 2>&1; then
             grep -iE "error" build.txt | head -20
             echo "預覽版建置失敗（程式有錯），請按「再改一次」讓後臺修正" > "$RUNNER_TEMP/out/error.txt"
             exit 1
