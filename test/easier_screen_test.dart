@@ -258,6 +258,7 @@ void main() {
         personName: name,
         planStart: DateTime.utc(y.year, y.month, y.day, 11),
         planEnd: DateTime.utc(y.year, y.month, y.day, 18),
+        mark: 'V', // 跟資料庫一樣帶著：不帶的話示範版會去看自己的班表，那天剛好輪到他休就對不上（日期預演 2027/1/1）
         issues: const ['no_punch']);
     final repo = _Repo()..check = [none('f1', '小安'), none('f2', '阿哲')];
     await tester.runAsync(() async {

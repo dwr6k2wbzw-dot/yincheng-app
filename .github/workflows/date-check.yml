@@ -57,10 +57,10 @@ jobs:
           cache: true
       - name: 前置處理（同 pr-check.yml）
         run: |
-          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . ; fi
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng .; git checkout -- pubspec.lock; fi
           rm -f test/widget_test.dart
           python3 tool/patch_index.py
-          flutter pub get
+          flutter pub get --enforce-lockfile
       - name: 撥時鐘、跑測試
         env:
           WHEN: ${{ matrix.when }}

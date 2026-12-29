@@ -24,14 +24,15 @@ jobs:
           cache: true
       - name: 產生網頁平台設定（若尚未存在）
         run: |
-          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . ; fi
+          # 產生 web/ 的這一行會自己寫一份新的 pubspec.lock（拿當天最新的套件），一定要馬上還原（test/locked_packages_test.dart）
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng .; git checkout -- pubspec.lock; fi
           rm -f test/widget_test.dart
           python3 tool/patch_index.py
           # App 圖示（小城外 logo）
           mkdir -p web/icons && cp tool/icons/Icon-*.png tool/icons/apple-touch-icon.png web/icons/ && cp tool/icons/favicon.png web/favicon.png
           cp tool/icons/apple-touch-icon.png web/icons/xcw-touch-180-v2.png && cp tool/icons/favicon.png web/icons/xcw-favicon-v2.png
           sed -i 's/"name": ".*"/"name": "小城外"/; s/"short_name": ".*"/"short_name": "小城外"/; s/"background_color": ".*"/"background_color": "#0A0A09"/; s/"theme_color": ".*"/"theme_color": "#0A0A09"/' web/manifest.json
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - name: 靜態檢查（只擋錯誤，不擋建議）
         run: |
           set +e

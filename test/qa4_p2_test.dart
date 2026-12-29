@@ -126,8 +126,16 @@ void main() {
       expect(pendingInviteFor(list, 'p9', now: now), isNull);
     });
 
-    test('寫幾號到期', () {
-      expect(pendingInviteNote(inv('a', person: 'p1')), '已經發過邀請碼，3/24 到期');
+    test('寫幾號到期；過了寫過期了', () {
+      // 照現在的時間算：寫死日期的話，過了那天就會寫「過期了」（日期預演 2027/4/1 沒過，2026-12-29）
+      String note(int days) {
+        final now = DateTime.now(), at = now.add(Duration(days: days));
+        final i = MemberInvite(id: 'a', displayName: 'a', role: Role.parttime, createdAt: now, expiresAt: at);
+        return pendingInviteNote(i).replaceFirst('${at.month}/${at.day}', '那一天');
+      }
+
+      expect(note(3), '已經發過邀請碼，那一天 到期');
+      expect(note(-3), '已經發過邀請碼，那一天 過期了');
     });
   });
 

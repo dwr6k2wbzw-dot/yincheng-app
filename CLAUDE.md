@@ -188,7 +188,7 @@
   - **客人頁、同意頁、平台後台**（`tool/book`、`tool/order`、`tool/call`、`tool/connect`、`tool/seo/zg-admin.html`）跟 App 同一個網址：顯示任何店家、客人打的字一律先跳脫（`esc()`），網址只收 `https://`。發佈時最後一步 `tool/csp.py` 加上安全規則，瀏覽器只准執行頁面自己的程式：**不能寫 `onclick=` 這種標籤上的程式、不能從外面的網站載程式**（要用就放進 repo），`csp.py` 之後不能再改 HTML。兩家店的訂位頁沒有加（有 GA）。檢查 `node tool/book_check/xss_check.cjs`（PR 檢查的 `page-security`，每個欄位都會塞攻擊碼，新增欄位不用另外寫）。
   - App 裡打開網址走 `openExternal`／`goTo`（`lib/data/safe_link.dart` 只放行安全的網址）。
   - 這個 repo 公開：Actions 的附件、紀錄誰都看得到。工作之間傳店家的內容要先加密（`claude-change.yml` 的 `SEAL_KEY`），紀錄不印內容。
-  - 套件和 Flutter 固定版本：`pubspec.lock` 進 repo，6 個 workflow 寫 `flutter-version`（含 date-check.yml）；要升級時一起改、跑完檢查再上。外部動作（`subosito/flutter-action`）鎖定到 commit。
+  - 套件和 Flutter 固定版本：`pubspec.lock` 進 repo，6 個 workflow 寫 `flutter-version`（含 date-check.yml）；要升級時一起改、跑完檢查再上。外部動作（`subosito/flutter-action`）鎖定到 commit。產生 web/ 的 `flutter create` 會自己寫一份新的 `pubspec.lock` 蓋掉我們的（到 2026-12-29 為止，發佈、檢查、預覽其實都拿當天最新的套件），所以後面一定接 `git checkout -- pubspec.lock`，裝套件一律 `flutter pub get --enforce-lockfile`，漏了 `test/locked_packages_test.dart` 會擋。升級某個套件：`flutter pub upgrade <名字>`，只提交 `pubspec.lock`，看過它的 CHANGELOG。
   - LINE 群組問得到什麼（ops 0350）：公版 `lineGroupScopeText`（`lib/data/line_bind.dart`）要跟資料庫 `line_ai_query` 一致。
 - 薪資：在職天數、國定假日上班、時薪日薪的加班、勞退自提（老闆 2026-12-23，ops 0360，兩家店和公版）：算法在 `lib/data/payroll.dart`（`payrollTotal`、`classifyPayDays`、`payrollPensionDue`），跟資料庫 `tests/360_payroll_rules.sql` 同一組數字，改一邊要改另一邊；示範版照同一套（`demo_repository.dart` 的 `_payDraft`）。
   - 國定假日上班加倍還是不加發由店家選（薪資頁、設定 → 薪資設定 `askPayrollHoliday`，月薪和時薪日薪分開），修改頁每一天可以單獨選或調到別天。**老闆：畫面、薪資單不放國定假日的提醒或說明，給店家自行決定，之後也不要加。** 存的時候帶打開視窗時看到的設定（`setPayrollHoliday(seen:)`），別台先改過就不存、換成最新的。
