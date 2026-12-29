@@ -12,10 +12,11 @@ port="${1:-8766}"
 # 做到一半失敗、按 Ctrl+C 也放回去；做一半的 web/ 不留，下次才會重做（GPT 複驗 SP30，2026-12-29）
 if [ ! -d web ]; then
   lock=$(mktemp); cp pubspec.lock "$lock"
-  trap 'cp "$lock" pubspec.lock; rm -rf web' EXIT
+  trap 'cp "$lock" pubspec.lock && rm -f "$lock" || echo "鎖定檔放不回去，原本那份在 $lock" >&2; rm -rf web' EXIT
   flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . >/dev/null
   cp "$lock" pubspec.lock
   trap - EXIT
+  rm -f "$lock"
 fi
 flutter pub get --enforce-lockfile >/dev/null
 python3 tool/patch_index.py
