@@ -37,33 +37,9 @@ class _PlanScreenState extends State<PlanScreen> {
     });
   }
 
-  /// 回主畫面的條款那一頁（條款改版時選了「先照原本的用」的人）
-  void _openTerms(AppState state) {
-    Navigator.of(context).popUntil((r) => r.isFirst);
-    state.reviewTerms();
-  }
-
-  /// 續付之後照新版的條款：先請他看過，再回來寫信
-  Future<void> _termsFirst(AppState state) async {
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('先看一下新版的條款'),
-        content: const Text('續付之後照新版的條款。看過、按同意之後，再回來按「聯絡開通」。', style: TextStyle(height: 1.6)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
-          FilledButton(key: const Key('terms-first-go'), onPressed: () => Navigator.pop(c, true), child: const Text('看條款')),
-        ],
-      ),
-    );
-    if (go == true && mounted) _openTerms(state);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context), s = state.sub;
-    // 條款改版選了「先照原本的用」：續付之前要先看過新版（條款第 14 條）
-    final newTerms = state.termsPending.isNotEmpty;
+    final s = AppScope.of(context).sub;
     // 只能看的時候，付款方式（和怎麼找我們）放在最上面：從標題列「付款繼續使用」點進來不用捲到最下面（第五份報告 U22）
     // 扣款失敗也一樣（標題列那條寫「付款繼續使用」，點進來付款要在最上面；程式審查 2026-12-08）
     final locked = s.managed && !s.closing && (s.readOnly || s.access == 'suspended' || s.status == 'past_due');
@@ -86,7 +62,7 @@ class _PlanScreenState extends State<PlanScreen> {
             OutlinedButton.icon(
               key: const Key('plan-contact'),
               // 許願單拿掉了（老闆 2026-12-15）：打開寫信，主旨帶店名
-              onPressed: () => newTerms ? _termsFirst(state) : openExternal(supportMailto(widget.membership.storeName, body: planMailBody(s))),
+              onPressed: () => openExternal(supportMailto(widget.membership.storeName, body: planMailBody(s))),
               icon: const Icon(Icons.support_agent_outlined),
               label: const Text('聯絡開通'),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
@@ -108,21 +84,6 @@ class _PlanScreenState extends State<PlanScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         _StatusCard(s: s),
         const SizedBox(height: 16),
-        if (newTerms) ...[
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              key: const Key('plan-terms'),
-              leading: const Icon(Icons.description_outlined),
-              title: const Text('條款有新版，還沒同意'),
-              subtitle: Text('現在照原本的條款；要續付，先看過新版', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
-              trailing: const Icon(Icons.chevron_right),
-              minTileHeight: 60,
-              onTap: () => _openTerms(state),
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
         if (locked) ...[payment, const SizedBox(height: 16)],
         _PriceCard(s: s, membership: widget.membership),
         const SizedBox(height: 16),
@@ -369,7 +330,6 @@ class _ManageCard extends StatelessWidget {
             _KV('什麼時候付', payWhenText(s)),
             const _KV('怎麼付', '一次付一個月、三個月或一年，付款後開電子發票'),
             const _KV('不想用了', '不會自動扣款，不續付就停。已付的不退，可以用到付到的那天；資料照樣可以匯出'),
-            const _KV('停業、頂讓', '一次付三個月或一年的，可以寫信申請暫停一次，最長 90 天，付到的日期往後延；店頂讓時，剩下的天數跟著店走'),
           ],
           // 試用到期後照日子排一條（第五份報告 U23：原本「到期沒付款」「訂位頁暫停」寫在兩個地方、說法不一樣）
           if (trialTimeline(s, pos: modes.pos, booking: modes.booking) case final steps when steps.isNotEmpty) ...[
@@ -790,7 +750,6 @@ class _CloseDialogState extends State<_CloseDialog> {
   @override
   Widget build(BuildContext context) {
     final name = widget.membership.storeName;
-    final paid = (paidDaysLeft(AppScope.of(context).sub) ?? -1) >= 0; // 付到的那天還沒到（條款第 4、6 條）
     // 送出中不能按旁邊、返回關掉（關掉了就不知道刪成功沒有；Codex P2）
     return PopScope(
       canPop: !_busy,
@@ -804,14 +763,9 @@ class _CloseDialogState extends State<_CloseDialog> {
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 4),
           for (final t in widget.branch
-              ? [
-                  _stopText(context, branch: true),
-                  paid ? '之後付款不算這一家；已經付的不退，付到的那天以前重新打開，不用再付' : '之後付款不算這一家',
-                  '資料留著，之後可以在這裡重新打開',
-                ]
+              ? [_stopText(context, branch: true), '之後付款不算這一家', '資料留著，之後可以在這裡重新打開']
               : [
                   _stopText(context, branch: false),
-                  if (paid) '已付的費用不退',
                   '資料保留 90 天，可以匯出、也可以回來恢復',
                   '刪除前 14 天、3 天會寄信提醒；記得先下載出勤紀錄（依法要保存 5 年）',
                   '90 天後全部刪掉，救不回來',

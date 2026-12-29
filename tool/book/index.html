@@ -97,8 +97,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
       <div id="cf" hidden></div>
       <p class="err" id="err" hidden></p>
       <p style="margin-top:14px"><button class="primary" id="submit" type="submit" data-i18n="submit">確認訂位</button></p>
-      <p class="note" data-i18n="privacy">送出後，店家會用這些資料處理您的訂位。活動、優惠要寄給您，會另外問過您。</p>
-      <details class="pdpa" id="pdpa" hidden><summary data-i18n="privacyMore">個資說明</summary><dl></dl></details>
+      <p class="note" data-i18n="privacy">送出即表示同意店家使用您的姓名、電話與 Email 聯繫這次訂位，不會用於其他用途。</p>
     </form>
   </div>
   <div class="card" id="done" hidden></div>
@@ -199,7 +198,6 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     renderInfo();
     if (!info.enabled) { $('contact').textContent = (note ? note + '\n\n' : '') + T('paused'); renderPausedAlt(); return; }
     $('app').hidden = false;
-    renderPrivacy();
     setupCaptcha(info.captcha);
     party = Math.max(1, Math.min(party, info.max_party));
     $('partyNote').textContent = T('partyNote', info.max_party);
@@ -247,18 +245,6 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     }
     $('info').innerHTML = rows.join('');
     $('info').hidden = !rows.length;
-  }
-  // 個資說明（個人資料保護法第 8 條要告知的事，2026-12-30）：店名、電話照這家店；公版和兩家店的資料庫不在同一個國家，兩家店多一行 GA
-  function renderPrivacy() {
-    const dl = $('pdpa').querySelector('dl');
-    const rows = T('privacyRows', { name: pick(P.title) || info.display_name, tel: info.phone, saas: !!window.YC_SAAS, ga: !!window.gtag });
-    dl.replaceChildren(...rows.flatMap(([k, v]) => [['dt', k], ['dd', v]]).map(([tag, v]) => { const el = document.createElement(tag); el.textContent = v; return el; }));
-    if (window.YC_SAAS) {
-      const a = document.createElement('a');
-      a.href = '../legal/dpa.html'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = T('privacyHow');
-      const dd = document.createElement('dd'); dd.append(a); dl.append(dd);
-    }
-    $('pdpa').hidden = false;
   }
   // 今天不在可訂的日子裡時那一句：店家今天先不收（第 5 批 B-24，ops 0364），或過了當天截止時間（ops 0219）
   const telText = () => (info.phone || '').replace(/-/g, '-\u2060'); // 電話不要在 - 的地方斷成兩行

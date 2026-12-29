@@ -216,7 +216,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 加到手機桌面（老闆 2026-12-08）：每台裝置自動跳一次，之後在 ⋯／更多裡找得到。
     // 配對好的平板不跳：iPad 從主畫面打開的是另外一份登入，這時候才加會要重新配對（ops 0384）
     if (cur != null && !state.loading && !state.repo.isPairedKioskAccount) maybeShowInstallHint(context);
-    if (cur != null && !state.loading && state.ownerInvites.isNotEmpty && state.termsAsked && !state.termsGate && !_askingOwner) {
+    if (cur != null && !state.loading && state.ownerInvites.isNotEmpty && state.termsAsked && state.termsPending.isEmpty && !_askingOwner) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _askOwnerInvite(state);
       });
@@ -329,8 +329,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (AppConfig.selfSignup && state.kioskPaired && !state.repo.isSharedTablet && pairedKiosk != null && pairedKiosk.storeId == m.storeId) {
       return later.pairedKioskView(key: ValueKey('paired-${m.storeId}'), kiosk: pairedKiosk);
     }
-    // 公版：條款改版，先停在這裡看過（ops 0188）；不同意也可以「先照原本的用」。店裡的打卡平板（公用帳號）不擋
-    if (AppConfig.selfSignup && state.termsGate && state.kiosk == null) {
+    // 公版：條款改版，先看過、同意才進主畫面（ops 0188）。店裡的打卡平板（公用帳號）不擋
+    if (AppConfig.selfSignup && state.termsPending.isNotEmpty && state.kiosk == null) {
       return col(Scaffold(body: TermsGateView(docs: state.termsPending)));
     }
     // 以店家 id 當 key：切換店家時各分頁重新載入
