@@ -1,5 +1,5 @@
 // 第 5 批「更好懂」的畫面（測試報告 2026-12-23，ops 0364）：
-// 電話訂位少按幾下、搜尋客人（B-06、B-23、F-15）；今天先不收網路訂位（B-24）；你的下一班（D-14）；異常頁有沒打卡的（D-09）。
+// 電話訂位少按幾下、搜尋客人（B-06、B-23、F-15）；今天先不收網路訂位（B-24）；你的下一班（D-14）；出勤的待處理有沒打卡的（D-09）。
 // 人名、電話都是示範資料（虛構）。畫面會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/easier_screen_test.dart
 @TestOn('browser')
@@ -250,7 +250,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('異常頁：整天沒打卡的也列在這裡，怎麼處理只寫一次，按「補打卡」直接補（D-09）', (tester) async {
+  testWidgets('待處理：整天沒打卡的也列在這裡，怎麼處理只寫一次，按「補打卡」直接補（D-09）', (tester) async {
     final t = bizToday(), y = DateTime(t.year, t.month, t.day - 1);
     ScheduleCheckRow none(String id, String name) => ScheduleCheckRow(
         businessDate: y,
@@ -272,8 +272,8 @@ void main() {
         AttendanceManageScreen(
             membership: _m(Role.owner), data: sm, codeTimes: const {}),
         size: const Size(800, 1600));
-    expect(find.text('有排班沒打卡・2'), findsOneWidget);
-    expect(find.text('班表 19:00–02:00'), findsNWidgets(2), reason: '台北時間');
+    expect(find.text('有排班沒打卡'), findsNWidgets(2));
+    expect(find.textContaining('班表 19:00–02:00', findRichText: true), findsNWidgets(2), reason: '台北時間');
     expect(find.textContaining('有來上班就補打卡'), findsOneWidget);
     await tester.tap(find.byKey(Key('anomaly-amend-day-f2-${y.day}')));
     await _settle(tester);

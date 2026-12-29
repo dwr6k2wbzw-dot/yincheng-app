@@ -1036,7 +1036,14 @@ abstract class Repository {
   Future<List<PunchHistoryEntry>> punchHistory(String punchId);
   /// 補登可以選的人（老闆、店長）：這家店的人＋期間前後 31 天內來支援過的別家店員工
   Future<List<AttendancePerson>> attendancePeople(String storeId, DateTime from, DateTime to);
-  Future<List<AttendanceAnomaly>> attendanceAnomalies(String storeId, DateTime from, DateTime to);
+  /// 待處理（ops 0386；老闆、店長）：漏打、重複、待確認、待審補登、跟班表不一樣，一個人一天一筆；確認過的、申請過加班的不列
+  Future<List<AttendanceTodo>> attendanceTodo(String storeId, DateTime from, DateTime to);
+  /// 一次確認正常。照畫面上看到的那幾項送；回做不了的那幾筆和原因（其他的都好了）
+  Future<List<TodoFailure>> confirmTodos(String storeId, List<AttendanceTodo> items);
+  /// 按過確認正常的（可以改回）
+  Future<List<AttendanceConfirmed>> attendanceConfirmed(String storeId, DateTime from, DateTime to);
+  /// 改回。[seen]＝畫面上看到的那一次確認：後來有人重新確認過就丟 [StaleWrite]，不把新的撤掉
+  Future<void> unconfirmTodo(String storeId, AttendanceConfirmed seen);
   Future<List<AttendanceSession>> attendanceSessions(String storeId, DateTime from, DateTime to);
   Future<List<AttendanceExportRow>> attendanceExport(String storeId, DateTime from, DateTime to);
   /// 打卡跟班表比對（ops 0127；老闆、店長）：早到、遲到、早退、晚走超過 30 分鐘、沒排班有打卡、有排班沒打卡
@@ -1115,7 +1122,7 @@ abstract class Repository {
   Future<void> pinClear(String personId);
   /// 員工資料一覽：老闆全部；店長身分證、帳號遮罩，看得到別人的薪率（ops 0110）、看不到可改自己的；其他人只有自己
   Future<List<StaffEntry>> staffDirectory(String storeId);
-  /// 不用打卡的人（ops 0134；老闆、店長讀得到）：異常清單、打卡比對不列，薪資仍照班表帶入
+  /// 不用打卡的人（ops 0134；老闆、店長讀得到）：待處理、打卡比對不列，薪資仍照班表帶入
   Future<Set<String>> punchExemptIds(String storeId);
   /// 設定／取消不用打卡（只有老闆）
   Future<void> setPunchExempt(String storeId, String personId, bool exempt);

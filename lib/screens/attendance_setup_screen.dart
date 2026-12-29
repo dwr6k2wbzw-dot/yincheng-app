@@ -316,7 +316,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
           const SizedBox(height: 8),
           Text(
             s.ready
-                ? '員工可以在店裡的平板輸入密碼打卡了。遲到、早退、漏打會列在出勤管理的「異常」。'
+                ? '員工可以在店裡的平板輸入密碼打卡了。遲到、早退、漏打會列在出勤管理的「待處理」。'
                 : '照順序做完 5 項就能打卡。',
             style: TextStyle(
               color: AppColors.muted,

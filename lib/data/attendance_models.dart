@@ -899,6 +899,167 @@ class ScheduleCheckRow {
   }
 }
 
+// ---------------- 待處理（ops 0386，老闆 2026-12-29：異常和比對班表合成一份） ----------------
+
+/// 待處理的一個問題。[key] 是資料庫給的代號，裡面寫著差幾分鐘、哪一筆打卡：
+/// 確認的時候照樣送回去，之後打卡或班表變了代號就不一樣，會重新列出來。
+class TodoIssue {
+  final String key;
+  final String kind;
+  final int? minutes;
+  final String? punchId, amendmentId, punchType, detail;
+  final DateTime? at;
+  const TodoIssue({required this.key, required this.kind, this.minutes, this.punchId, this.amendmentId, this.punchType, this.detail, this.at});
+  factory TodoIssue.fromJson(Map<String, dynamic> j) => TodoIssue(
+        key: j['key'] as String,
+        kind: j['kind'] as String,
+        minutes: (j['min'] as num?)?.toInt(),
+        punchId: j['punch_id'] as String?,
+        amendmentId: j['amendment_id'] as String?,
+        punchType: j['punch_type'] as String?,
+        detail: j['detail'] as String?,
+        at: _tsOrNull(j['at']),
+      );
+
+  /// 「遲到 45 分」「漏打下班」
+  String get text => todoIssueText(kind, minutes);
+}
+
+String todoIssueText(String kind, [int? minutes]) => switch (kind) {
+      'early_in' || 'late_in' || 'early_out' || 'late_out' when minutes != null => '${scheduleIssueLabel(kind)} ${durationLabel(minutes)}',
+      'early_in' || 'late_in' || 'early_out' || 'late_out' || 'no_schedule' || 'no_punch' => scheduleIssueLabel(kind),
+      _ => anomalyKindLabel(kind),
+    };
+
+/// 已確認的那一項寫什麼：'late_in:45' → 「遲到 45 分」、'missing_out:<打卡>' → 「漏打下班」
+String todoKeyText(String key) {
+  final p = key.split(':');
+  return todoIssueText(p.first, p.length == 2 ? int.tryParse(p[1]) : null);
+}
+
+/// 篩選用的分類（照這個順序放）
+const todoGroups = <(String, String, Set<String>)>[
+  ('review', '待審', {'amendment', 'pending', 'duplicate'}),
+  ('missing', '漏打', {'missing_in', 'missing_out'}),
+  ('no_punch', '沒打卡', {'no_punch'}),
+  ('no_schedule', '沒排班', {'no_schedule'}),
+  ('late_in', '遲到', {'late_in'}),
+  ('early_out', '早退', {'early_out'}),
+  ('early_in', '早到', {'early_in'}),
+  ('late_out', '晚走', {'late_out'}),
+  ('length', '工時', {'long_shift', 'short_shift'}),
+];
+
+/// 一段打卡；[early]＝沒排在班表上的早班，不拿來跟後面的班比
+typedef TodoPiece = ({DateTime? inAt, DateTime? outAt, bool early});
+
+/// 待處理的一筆：一個人一天，那天所有的問題都在裡面
+class AttendanceTodo {
+  final DateTime businessDate;
+  final String personId;
+  final String personName;
+  final String? mark; // 班表那格；沒排班是 null
+  final bool planKnown; // false＝資料庫還沒有 0386，這一筆不知道班表（只有打卡本身的問題）
+  final DateTime? planStart, planEnd;
+  final List<TodoPiece> pieces;
+  final List<TodoIssue> issues;
+  final double? otApproved; // 那天核准的加班時數
+  final bool otPending; // 那天有待審的加班申請
+  final bool mine; // 店長自己的：要老闆或另一位店長確認
+  const AttendanceTodo({
+    required this.businessDate,
+    required this.personId,
+    required this.personName,
+    this.mark,
+    this.planKnown = true,
+    this.planStart,
+    this.planEnd,
+    this.pieces = const [],
+    this.issues = const [],
+    this.otApproved,
+    this.otPending = false,
+    this.mine = false,
+  });
+  factory AttendanceTodo.fromRow(Map<String, dynamic> r) => AttendanceTodo(
+        businessDate: _date(r['business_date']),
+        personId: r['person_id'] as String,
+        personName: labelOfPerson(r['person_id'], r['person_name'] as String? ?? ''),
+        mark: r['mark'] as String?,
+        planStart: _tsOrNull(r['plan_start']),
+        planEnd: _tsOrNull(r['plan_end']),
+        pieces: [
+          for (final p in (r['pieces'] as List? ?? const []).cast<Map<String, dynamic>>())
+            (inAt: _tsOrNull(p['in']), outAt: _tsOrNull(p['out']), early: p['early'] == true),
+        ],
+        issues: [for (final i in (r['issues'] as List? ?? const []).cast<Map<String, dynamic>>()) TodoIssue.fromJson(i)],
+        otApproved: _numOrNull(r['ot_approved']),
+        otPending: r['ot_pending'] as bool? ?? false,
+        mine: r['mine'] as bool? ?? false,
+      );
+
+  /// 這一筆的代號（一個人一天只有一筆）
+  String get id => '$personId|${businessDate.year}-${businessDate.month}-${businessDate.day}';
+
+  /// 內容有沒有變：勾了之後重讀，內容不一樣就不算勾過
+  String get content => issues.map((i) => i.key).join(',');
+
+  bool has(String kind) => issues.any((i) => i.kind == kind);
+
+  /// 確認之後列在「已確認」、可以改回。補登、待確認、重複的是當場處理掉，不會在那裡
+  bool get undoable => issues.any((i) => !const {'amendment', 'pending', 'duplicate'}.contains(i.kind));
+  bool inGroup(String group) => todoGroups.where((g) => g.$1 == group).any((g) => issues.any((i) => g.$3.contains(i.kind)));
+
+  /// 班表那一班的時段（例 17:00-00:30）；沒有時間是 null
+  String? get planRange {
+    if (planStart == null || planEnd == null) return null;
+    String hm(DateTime t) {
+      final x = toTaipei(t);
+      return '${x.hour.toString().padLeft(2, '0')}:${x.minute.toString().padLeft(2, '0')}';
+    }
+
+    return '${hm(planStart!)}-${hm(planEnd!)}';
+  }
+}
+
+/// 按「確認正常」之前要先說一聲的：不只是收起來，會動到別的東西，或收起來之後有事要知道。
+/// 只有早到、遲到這類差異的回空的，不用問
+List<String> todoConfirmNotes(List<AttendanceTodo> list) {
+  int n(Set<String> kinds) => list.fold(0, (a, t) => a + t.issues.where((i) => kinds.contains(i.kind)).length);
+  final amend = n({'amendment'}), dup = n({'duplicate'}), pend = n({'pending'}), miss = n({'missing_in', 'missing_out'}), none = n({'no_punch'});
+  return [
+    if (amend > 0) '補登 $amend 筆會核准，馬上算數',
+    if (pend > 0) '待確認的打卡 $pend 筆會算數',
+    if (dup > 0) '重複按的 $dup 筆不算',
+    if (none > 0) '沒打卡的 $none 天當成有來上班，薪水照班表算。沒來的，先到班表把那天改成休、病假或事假',
+    if (miss > 0) '漏打的 $miss 筆只是收起來，那一段還是沒有工時。要補時間，先在那一筆按補上班或補下班',
+  ];
+}
+
+/// 一次確認裡沒有過的那一筆，和原因
+typedef TodoFailure = ({String personId, DateTime businessDate, String reason});
+
+/// 按過「確認正常」的一筆（可以改回）
+class AttendanceConfirmed {
+  final DateTime businessDate;
+  final String personId;
+  final String personName;
+  final List<String> keys;
+  final String? confirmedBy;
+  final DateTime confirmedAt;
+  final String version; // 確認時間的原字串：改回的時候帶回去，後來有人重新確認過就擋
+  const AttendanceConfirmed(
+      {required this.businessDate, required this.personId, required this.personName, required this.keys, this.confirmedBy, required this.confirmedAt, this.version = ''});
+  factory AttendanceConfirmed.fromRow(Map<String, dynamic> r) => AttendanceConfirmed(
+        businessDate: _date(r['business_date']),
+        personId: r['person_id'] as String,
+        personName: labelOfPerson(r['person_id'], r['person_name'] as String? ?? ''),
+        keys: _strs(r['keys']),
+        confirmedBy: r['confirmed_name'] as String?,
+        confirmedAt: _ts(r['confirmed_at']),
+        version: r['confirmed_at'] as String,
+      );
+}
+
 /// 75 → 「1 小時 15 分」、40 → 「40 分」
 String durationLabel(int minutes) {
   final h = minutes ~/ 60, m = minutes % 60;
