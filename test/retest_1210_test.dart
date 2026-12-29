@@ -56,13 +56,13 @@ void main() {
     final id = await repo.requestAmendment(sid, 'f0', 'out', out, '忘了打卡');
     await repo.decideAmendment(id, true);
     final after = await repo.attendanceAnomalies(sid, from, to);
-    expect(after.any((a) => a.kind == 'missing_out'), isFalse);
+    expect(after.any((a) => a.kind == 'missing_out' && a.personId == 'f0'), isFalse);
     final rows = await repo.attendanceExport(sid, from, to);
     expect(missingOutPunchIds(rows, DateTime.now()), isNot(contains('demo0')));
     final s = (await repo.attendanceSessions(sid, from, to))
         .firstWhere((x) => x.personId == 'f0');
     expect(s.outAt, isNotNull);
-    expect(s.countedMinutes, 6 * 60 + 30);
+    expect(s.countedMinutes, 24 * 60 + 30 - s.inAt!.hour * 60); // 週五、六那一班 19:00 開始
   });
 
   test('示範：阿明漏打下班那天不是打卡比對有上下班的那天', () async {

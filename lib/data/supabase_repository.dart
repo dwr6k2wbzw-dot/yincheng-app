@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../config.dart';
 import '../services/url_clean.dart';
 import 'attendance_setup.dart';
+import 'attendance_todo.dart';
 import 'booking_import.dart';
 import 'booking_profile.dart';
 import 'home_icon_settings.dart';
@@ -5223,8 +5224,48 @@ class SupabaseRepository implements Repository {
       {'p_store': storeId, 'p_from': _day.format(from), 'p_to': _day.format(to)};
 
   @override
-  Future<List<AttendanceAnomaly>> attendanceAnomalies(String storeId, DateTime from, DateTime to) async =>
-      _rpcRows(await _db.rpc('attendance_anomalies', params: _range(storeId, from, to))).map(AttendanceAnomaly.fromRow).toList();
+  Future<List<AttendanceTodo>> attendanceTodo(String storeId, DateTime from, DateTime to) =>
+      loadAttendanceTodo((fn) => _db.rpc(fn, params: _range(storeId, from, to)));
+
+  @override
+  Future<List<TodoFailure>> confirmTodos(String storeId, List<AttendanceTodo> items) async {
+    const most = 200; // 資料庫一次最多 300 筆
+    final bad = <TodoFailure>[];
+    for (var i = 0; i < items.length; i += most) {
+      final part = items.sublist(i, i + most > items.length ? items.length : i + most);
+      final List<Map<String, dynamic>> rows;
+      try {
+        rows = _rpcRows(await _db.rpc('attendance_todo_confirm', params: {
+          'p_store': storeId,
+          'p_items': [
+            for (final t in part)
+              {'person': t.personId, 'date': _day.format(t.businessDate), 'keys': [for (final x in t.issues) x.key]},
+          ],
+        }));
+      } on PostgrestException catch (e) {
+        if (e.code == 'PGRST202' || e.code == '42883') throw Exception('message: 系統正在更新，請過幾分鐘再試一次,');
+        rethrow;
+      }
+      bad.addAll([
+        for (final r in rows)
+          if (r['ok'] != true)
+            (personId: r['person_id'] as String, businessDate: DateTime.parse(r['business_date'] as String), reason: r['reason'] as String? ?? ''),
+      ]);
+    }
+    return bad;
+  }
+
+  @override
+  Future<List<AttendanceConfirmed>> attendanceConfirmed(String storeId, DateTime from, DateTime to) async =>
+      _rpcRows(await _db.rpc('attendance_confirmed', params: _range(storeId, from, to))).map(AttendanceConfirmed.fromRow).toList();
+
+  @override
+  Future<void> unconfirmTodo(String storeId, AttendanceConfirmed seen) => _stale(() => _db.rpc('attendance_todo_unconfirm', params: {
+        'p_store': storeId,
+        'p_person': seen.personId,
+        'p_date': _day.format(seen.businessDate),
+        'p_seen': seen.version,
+      }));
 
   @override
   Future<List<AttendanceSession>> attendanceSessions(String storeId, DateTime from, DateTime to) async =>

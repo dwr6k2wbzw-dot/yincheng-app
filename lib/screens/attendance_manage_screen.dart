@@ -26,7 +26,7 @@ import '../data/shift_off_rules.dart' show dayText;
 import '../data/staff_leave_todo.dart' show nationalIdHint, staffPhoneHint;
 import '../widgets/hint_text_field.dart';
 import 'attendance_check_screen.dart';
-import 'attendance_screen.dart' show showAmendmentForm;
+import 'attendance_todo_tab.dart';
 import 'kiosk_screen.dart' show kioskIdPref;
 import 'kiosk_setup_sheet.dart';
 import 'store_tablets_screen.dart';
@@ -34,7 +34,7 @@ import 'pin_punch_screen.dart' show editPunchPin;
 import '../data/saas_words.dart';
 import '../data/biz_cutoff.dart';
 
-/// 出勤管理（老闆、店長）：每天看異常清單、確認待確認的打卡、審補登、看出勤、匯出 CSV、設打卡機；
+/// 出勤管理（老闆、店長）：待處理（漏打、待確認、待審補登、跟班表不一樣，一次確認正常）、審加班、看出勤、匯出 CSV、設打卡機；
 /// 員工資料：老闆全部可改（含薪率、身分證、帳號）；店長看得到遮罩的身分證、帳號，薪率看得到、可改別人的（ops 0110），自己的只能看。
 /// 還沒開放打卡的店（小城外）老闆照樣能在這裡確認帳號綁定，員工才能到隱城掃碼支援。
 class AttendanceManageScreen extends StatefulWidget {
@@ -44,7 +44,7 @@ class AttendanceManageScreen extends StatefulWidget {
   final ShiftMonth data;
   final Map<String, String> codeTimes;
 
-  /// 0 異常（補登在這裡核准）、2 加班
+  /// 0 待處理（補登在這裡核准）、1 加班
   final int initialTab;
 
   @override
@@ -52,9 +52,10 @@ class AttendanceManageScreen extends StatefulWidget {
 }
 
 class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
-  /// 審核、補登成功就加一；異常、出勤、原始紀錄分頁聽這個重新讀取，切回來不會看到舊的合計
+  /// 審核、補登成功就加一；待處理、出勤、原始紀錄分頁聽這個重新讀取，切回來不會看到舊的合計
   final _changed = ValueNotifier<int>(0);
-  AttendancePending? _pending; // 等我核准的，分頁上面放數字（ops 0367）
+  final _todo = ValueNotifier<int>(0); // 待處理還有幾筆
+  AttendancePending? _pending; // 等我核准的加班，分頁上面放數字（ops 0367）
 
   @override
   void initState() {
@@ -82,6 +83,7 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
   @override
   void dispose() {
     _changed.dispose();
+    _todo.dispose();
     super.dispose();
   }
 
@@ -90,22 +92,20 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
     final m = widget.membership;
     // 員工資料不放在出勤管理的分頁（老闆 2026-12-06）：在「員工」名單點人（修改清單 #30）
     return DefaultTabController(
-      length: 6,
+      length: 5,
       initialIndex: widget.initialTab,
       child: Scaffold(
         appBar: AppBar(
           title: Text(pageTitle('出勤管理', m.storeName)),
-          // 手機 390 寬六個分頁要排得下（重測 12/10：「打卡機」被切到右邊只剩一角）
           bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, labelPadding: const EdgeInsets.symmetric(horizontal: 10), tabs: [
-            _tab('異常', _pending?.amendments ?? 0), const Tab(text: '比對班表'), _tab('加班', _pending?.overtime ?? 0),
+            ValueListenableBuilder(valueListenable: _todo, builder: (_, n, __) => _tab('待處理', n)), _tab('加班', _pending?.overtime ?? 0),
             const Tab(text: '出勤'), const Tab(text: '原始紀錄'),
             // 公版這一頁是「店裡的平板」（共用的、只打卡的都在；ops 0384）
             const Tab(text: AppConfig.selfSignup ? '平板' : '打卡機')
           ]),
         ),
         body: TabBarView(children: [
-          _AnomalyTab(membership: m, data: widget.data, codeTimes: widget.codeTimes, changed: _changed),
-          ScheduleCheckTab(membership: m, data: widget.data, codeTimes: widget.codeTimes, changed: _changed),
+          AttendanceTodoTab(membership: m, data: widget.data, codeTimes: widget.codeTimes, changed: _changed, count: _todo),
           OvertimeTab(membership: m, data: widget.data, changed: _changed),
           _SessionTab(membership: m, data: widget.data, changed: _changed),
           _RawTab(membership: m, changed: _changed),
@@ -135,7 +135,7 @@ class _AttendanceInboxScreenState extends State<AttendanceInboxScreen> {
     final repo = AppScope.of(context).repo;
     final data = await repo.shiftMonth(_m.storeId, bizMonth());
     final p = widget.overtime == null ? await repo.attendancePending(_m.storeId).catchError((_) => null) : null;
-    return (data: data, tab: widget.overtime ?? (p != null && p.amendments == 0 && p.overtime > 0) ? 2 : 0);
+    return (data: data, tab: widget.overtime ?? (p != null && p.amendments == 0 && p.overtime > 0) ? 1 : 0);
   }
 
   @override
@@ -153,7 +153,7 @@ class _AttendanceInboxScreenState extends State<AttendanceInboxScreen> {
       );
 }
 
-/// 異常、出勤、原始紀錄分頁：切走也保留（選的期間不會跳回「今天」），
+/// 出勤、原始紀錄分頁：切走也保留（選的期間不會跳回「今天」），
 /// 所以靠 [changed] 在別的分頁審核、補登成功後重新讀取
 mixin _ReloadOnChange<T extends StatefulWidget> on AutomaticKeepAliveClientMixin<T> {
   ValueNotifier<int> get changed;
@@ -200,407 +200,6 @@ Widget _rangeChips(_Range value, ValueChanged<_Range> onChanged) => Wrap(spacing
         SelectChip(label: Text(label), selected: value == r, onSelected: (_) => onChanged(r)),
     ]);
 
-Future<String?> _askReason(BuildContext context, String title, {bool required = true}) async {
-  final c = TextEditingController();
-  final r = await showDialog<String>(
-    context: context,
-    builder: (d) => AlertDialog(
-      title: Text(title),
-      content: TextField(controller: c, autofocus: true, maxLength: 200, decoration: const InputDecoration(labelText: '原因')),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
-        FilledButton(
-            onPressed: () {
-              if (required && c.text.trim().isEmpty) return;
-              Navigator.pop(d, c.text.trim());
-            },
-            child: const Text('確定')),
-      ],
-    ),
-  );
-  // 不在這裡 dispose：對話框關閉動畫還在用這個 controller（關掉後馬上 dispose 會出錯）
-  return r;
-}
-
-// ---------------- 異常清單 ----------------
-
-class _AnomalyTab extends StatefulWidget {
-  const _AnomalyTab({required this.membership, required this.data, required this.codeTimes, required this.changed});
-  final Membership membership;
-  final ShiftMonth data;
-  final Map<String, String> codeTimes;
-  final ValueNotifier<int> changed;
-  @override
-  State<_AnomalyTab> createState() => _AnomalyTabState();
-}
-
-class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientMixin, _ReloadOnChange {
-  _Range _range = _Range.week;
-  late Future<_AnomalyData> _future = _load();
-
-  Repository get _repo => AppScope.of(context).repo;
-
-  /// 最近一次讀到的班別時間（V 這類照星期幾設時間的班別；替他補登時帶入班表時間用）
-  List<ShiftMarkTime> _times = const [];
-
-  /// 異常清單＋跟班表差超過 30 分鐘的（老闆 2026-11-18：列為異常並標紅）＋V／O 的時間（核准補登時對照班表用）
-  Future<_AnomalyData> _load() async {
-    final d = _rangeDates(_range), repo = _repo; // await 之後不再讀 context（離開頁面時元件已卸載）
-    final store = widget.membership.storeId;
-    final r = await Future.wait<Object>([
-      repo.attendanceAnomalies(store, d.from, d.to),
-      repo.scheduleCheck(store, d.from, d.to).catchError((_) => <ScheduleCheckRow>[]),
-      repo.shiftMarkTimes(store).catchError((_) => <ShiftMarkTime>[]),
-      attendanceSettingsOrFallback(repo, store), // 0163：寬限、補登上限每家店自己設
-    ]);
-    // 沒來打卡、沒排班卻有打卡也在這裡看完（第 5 批 D-09：原本要切到「比對班表」才看得到）
-    const issues = {'early_in', 'late_in', 'early_out', 'late_out', 'no_punch', 'no_schedule'};
-    final full = await fullTimeIdsAllStores(repo, store, widget.data); // 同一天裡正職在前（2026-11-28）
-    return (
-      anomalies: fullTimeFirst(r[0] as List<AttendanceAnomaly>, (x) => full.contains(x.personId), group: (x) => x.businessDate),
-      offSchedule: fullTimeFirst([for (final x in r[1] as List<ScheduleCheckRow>) if (x.issues.any(issues.contains)) x],
-          (x) => full.contains(x.personId), group: (x) => x.businessDate),
-      markTimes: r[2] as List<ShiftMarkTime>,
-      settings: r[3] as AttendanceSettings,
-    );
-  }
-
-  /// 班表上這個人那天的時段（例 18:00-00:30）；只看得到班表頁目前那個月，其他月份＝null
-  String? _planRange(String personId, DateTime day, List<ShiftMarkTime> times) {
-    final m = widget.data.month;
-    if (day.year != m.year || day.month != m.month) return null;
-    final mark = widget.data.mark(personId, day.day);
-    if (mark == null) return null;
-    if (mark.contains(':')) return mark;
-    return widget.codeTimes[mark] ?? markTimeOn(times, mark, day);
-  }
-
-  /// 核准補登時看的那一行：班表時間，跟補登時間差超過寬限（預設 30 分鐘，0163 每家店自己設）標紅
-  Widget _planLine(AttendanceAnomaly a, List<ShiftMarkTime> times, int grace) {
-    final day = a.businessDate;
-    if (day == null || a.personId == null || a.at == null || a.punchType == null) return const SizedBox.shrink();
-    final m = widget.data.month;
-    final inMonth = day.year == m.year && day.month == m.month;
-    final mark = inMonth ? widget.data.mark(a.personId!, day.day) : null;
-    final range = _planRange(a.personId!, day, times);
-    final diff = scheduleDiffMinutes(businessDate: day, range: range, punchType: a.punchType!, at: toTaipei(a.at!));
-    final off = diff != null && diff.abs() > grace;
-    final String text;
-    if (!inMonth) {
-      text = '班表：請到班表頁切到 ${day.month} 月對照';
-    } else if (mark == null || !ShiftMonth.isOn(mark)) {
-      text = '班表：這天${mark == null ? '沒排班' : '${ShiftMonth.isAbsence(mark) ? '請' : '排'}$mark'}';
-    } else if (range == null) {
-      text = '班表：$mark（沒設時間）';
-    } else {
-      final t = shiftSpanText(range);
-      text = diff == null
-          ? '班表 $t'
-          : '班表 $t・${diff == 0 ? '跟班表一樣' : '比班表${diff > 0 ? '晚' : '早'} ${durationLabel(diff.abs())}'}';
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 2),
-      child: Text(text,
-          style: TextStyle(
-              color: off || (inMonth && (mark == null || !ShiftMonth.isOn(mark))) ? AppColors.bad : AppColors.muted,
-              fontSize: AppType.small,
-              fontWeight: off ? AppFont.label : null,
-              fontFeatures: tabular)),
-    );
-  }
-
-  void _reload() => setState(() => _future = _load());
-  @override
-  ValueNotifier<int> get changed => widget.changed;
-  @override
-  void reloadData() => setState(() {
-        _future = _load();
-      });
-
-  Future<void> _run(Future<void> Function() f, String done) async {
-    try {
-      await f();
-      if (mounted) {
-        showMessage(context, done);
-        widget.changed.value++; // 這個分頁也會跟著重新讀取
-      }
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    }
-  }
-
-  Future<void> _decide(AttendanceAnomaly a, bool approve) async {
-    String? note;
-    if (!approve) {
-      note = await _askReason(context, '退回補登');
-      if (note == null) return;
-    }
-    await _run(() => _repo.decideAmendment(a.amendmentId!, approve, note: note), approve ? '已核准' : '已退回');
-  }
-
-  /// 漏打卡：店長在這裡替他送補登（資料庫本來就讓店長替店裡的人申請；核准照舊，店長不能審自己送的）。
-  /// 第四份報告 Q29：異常卡片點不進去補登，只能叫本人自己補
-  bool _missing(AttendanceAnomaly a) =>
-      (a.kind == 'missing_out' || a.kind == 'missing_in') && a.personId != null && a.businessDate != null;
-
-  bool _canAmend(AttendanceAnomaly a) => _missing(a) && widget.data.hasActivePerson(a.personId);
-
-  Future<void> _amend(AttendanceAnomaly a) async {
-    // 老闆、店長替別人補登：送出就直接核准（實測 12/9：自己補登還要自己再核准一次）。
-    // 店長替自己補登照舊要老闆核准（店長不能審自己的）
-    final role = widget.membership.role;
-    final me = AppScope.of(context).repo.currentUserId;
-    final self = me != null && widget.data.people.any((p) => p.id == a.personId && p.userId == me);
-    final approveNow = role == Role.owner || (role == Role.manager && !self);
-    // 班表那天的時間：班別代碼的時間只在 codeTimes，V 這類照星期幾設的在「班的時間」（重測 12/10：
-    // 替他補登下班一打開是下午 6:00，沒有帶班表的 00:30）
-    final day = a.businessDate!;
-    final m = widget.data.month;
-    final mark = day.year == m.year && day.month == m.month ? widget.data.mark(a.personId!, day.day) : null;
-    final range = _planRange(a.personId!, day, _times);
-    final ok = await showAmendmentForm(context,
-        storeId: widget.membership.storeId,
-        personId: a.personId!,
-        personName: a.personName,
-        data: widget.data,
-        codeTimes: {...widget.codeTimes, if (mark != null && range != null && !mark.contains(':')) mark: range},
-        date: a.businessDate,
-        punchType: a.kind == 'missing_in' ? 'in' : 'out',
-        approveNow: approveNow);
-    if (ok == null || !mounted) return;
-    showMessage(context, !ok ? '已送出補登，但這一筆要老闆核准才算（這個人這個月補登比較多次）' : approveNow ? '已補登，馬上算數' : '已送出補登，核准後才算');
-    widget.changed.value++;
-  }
-
-  /// 整天沒打卡：替他補上班、再補下班，時間先帶班表的（第 5 批 D-09）
-  Future<void> _amendDay(ScheduleCheckRow r) async {
-    final role = widget.membership.role;
-    final me = AppScope.of(context).repo.currentUserId;
-    final self = me != null && widget.data.people.any((p) => p.id == r.personId && p.userId == me);
-    final approveNow = role == Role.owner || (role == Role.manager && !self);
-    final range = _planRange(r.personId, r.businessDate, _times);
-    final mark = r.mark;
-    bool? last;
-    for (final type in const ['in', 'out']) {
-      final ok = await showAmendmentForm(context,
-          storeId: widget.membership.storeId,
-          personId: r.personId,
-          personName: r.personName,
-          data: widget.data,
-          codeTimes: {...widget.codeTimes, if (mark != null && range != null && !mark.contains(':')) mark: range},
-          date: r.businessDate,
-          punchType: type,
-          approveNow: approveNow);
-      if (!mounted) return;
-      if (ok == null) break; // 只補了上班也沒關係：會變成「漏打下班」，下面照樣可以補
-      last = ok;
-    }
-    if (last == null) return;
-    showMessage(context, !last ? '已送出補登，但這一筆要老闆核准才算（這個人這個月補登比較多次）' : approveNow ? '已補登，馬上算數' : '已送出補登，等老闆核准');
-    widget.changed.value++;
-  }
-
-  /// 一鍵處理（老闆 2026-12-12「每筆只選一個動作」，ops 0254）：原因自動寫好，原始打卡不動、記在異動紀錄
-  static const _byInbox = '（店長在異常清單處理）';
-
-  Future<void> _keep(AttendanceAnomaly a) => _run(() => _repo.reviewPunch(a.punchId!, true, '算數$_byInbox'), '已算數');
-
-  Future<void> _drop(AttendanceAnomaly a) =>
-      _run(() => _repo.reviewPunch(a.punchId!, false, '多按的$_byInbox'), a.kind == 'duplicate' ? '已刪除重複' : '已標多按的，不算');
-
-  /// 漏打下班的那筆上班卡其實是下班（忘了打上班，離開時打的卡被當成上班）；漏打上班反過來
-  Future<void> _flip(AttendanceAnomaly a) {
-    final to = a.kind == 'missing_out' ? 'out' : 'in';
-    return _run(() => _repo.correctPunchType(a.punchId!, to, '其實是${punchTypeLabel(to)}$_byInbox'),
-        '已改成${punchTypeLabel(to)}${to == 'out' ? '，接著補上班時間' : '，接著補下班時間'}');
-  }
-
-  List<Widget> _actions(AttendanceAnomaly a) => switch (a.kind) {
-        'pending' || 'duplicate' when a.punchId != null => [
-            TextButton(key: Key('anomaly-keep-${a.punchId}'), onPressed: () => _keep(a), child: const Text('算數')),
-            TextButton(
-                key: Key('anomaly-drop-${a.punchId}'),
-                onPressed: () => _drop(a),
-                child: Text(a.kind == 'duplicate' ? '刪除重複' : '不採用')),
-          ],
-        'amendment' when a.amendmentId != null => [
-            TextButton(onPressed: () => _decide(a, true), child: const Text('核准')),
-            TextButton(onPressed: () => _decide(a, false), child: const Text('退回')),
-          ],
-        _ when _missing(a) => [
-            if (a.punchId != null) ...[
-              TextButton(
-                  key: Key('anomaly-flip-${a.punchId}'),
-                  onPressed: () => _flip(a),
-                  child: Text(a.kind == 'missing_out' ? '其實是下班' : '其實是上班')),
-              TextButton(key: Key('anomaly-drop-${a.punchId}'), onPressed: () => _drop(a), child: const Text('多按的，不算')),
-            ],
-            if (_canAmend(a))
-              TextButton(
-                  key: Key('anomaly-amend-${a.personId}'),
-                  onPressed: () => _amend(a),
-                  child: Text(a.kind == 'missing_out' ? '補下班時間' : '補上班時間'))
-            else
-              const Text('不在本店在職名單，無法代補。跨店支援請由本人申請補登，再由主管核准。'),
-          ],
-        _ => const [],
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context); // 保留分頁
-    return RefreshIndicator(
-        onRefresh: () async => _reload(),
-        child: FutureBuilder<_AnomalyData>(
-          future: _future,
-          builder: (context, snap) {
-            final list = snap.data?.anomalies ?? const <AttendanceAnomaly>[];
-            final all = snap.data?.offSchedule ?? const <ScheduleCheckRow>[];
-            final noPunch = [for (final r in all) if (r.issues.contains('no_punch')) r];
-            final off = [for (final r in all) if (!r.issues.contains('no_punch')) r];
-            final times = snap.data?.markTimes ?? const <ShiftMarkTime>[];
-            _times = times;
-            final set = snap.data?.settings ?? AttendanceSettings.fallback;
-            final grace = set.graceMin;
-            return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-              _rangeChips(_range, (r) => setState(() {
-                    _range = r;
-                    _future = _load();
-                  })),
-              InfoLine(
-                  text: '漏打、沒打卡、待審，或跟班表差超過 $grace 分鐘',
-                  icon: Icons.info_outline,
-                  detail: '每一筆按一個就好：漏打下班的那筆如果其實是離開時打的，按「其實是下班」，再補上班時間；多按的按「多按的，不算」；'
-                      '真的忘了打就按「補下班時間」（老闆、店長替別人補，送出就算數）。10 分鐘內重複按的：「算數」或「刪除重複」。'
-                      '本人也可以在「我的出勤」申請補登；${set.amendRuleLabel}。核准時對照班表時間，差超過 $grace 分鐘標紅。'
-                      '按的都會記在異動紀錄；原始打卡不會被改掉。店長不能處理自己的打卡（老闆可以）。已經處理過的要改，到「原始紀錄」點那一筆重新審核。'),
-              if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: _reload),
-              if (!snap.hasData && !snap.hasError) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-              if (snap.hasData && list.isEmpty && all.isEmpty)
-                const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('沒有異常'))),
-              if (snap.hasData)
-                for (final a in list)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                      onTap: _canAmend(a) ? () => _amend(a) : null,
-                      child: SectionCard(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Text(anomalyKindLabel(a.kind),
-                              style: TextStyle(color: a.kind == 'amendment' ? AppColors.primary : AppColors.warn, fontWeight: AppFont.label)),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(a.personName, style: const TextStyle(fontWeight: AppFont.heading))),
-                          if (a.businessDate != null) Text(_md.format(a.businessDate!), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                        ]),
-                        const SizedBox(height: 2),
-                        Text(
-                            [
-                              if (a.punchType != null && a.at != null) '${punchTypeLabel(a.punchType!)} ${_mdHm(a.at!)}',
-                              if (a.detail != null && a.detail!.isNotEmpty) a.detail!,
-                            ].join('・'),
-                            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                        if (a.kind == 'amendment') _planLine(a, times, grace),
-                        Wrap(alignment: WrapAlignment.end, children: _actions(a)),
-                      ]),
-                    ),
-                    ),
-                  ),
-              if (noPunch.isNotEmpty) ...[
-                Padding(
-                  key: const Key('anomaly-no-punch'),
-                  padding: const EdgeInsets.fromLTRB(4, 12, 0, 6),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('有排班沒打卡・${noPunch.length}', style: TextStyle(color: AppColors.bad, fontWeight: AppFont.label)),
-                    const SizedBox(height: 2),
-                    // 怎麼處理寫一次就好，不要每一張卡片都寫一遍
-                    Text('有來上班就補打卡；沒來的話，到班表把這天改成休、病假或事假，薪水才不會照班表算',
-                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
-                  ]),
-                ),
-                for (final r in noPunch) _noPunchCard(r),
-              ],
-              if (off.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 12, 0, 6),
-                  child: Text('跟班表不一樣・${off.length}',
-                      style: TextStyle(color: AppColors.bad, fontWeight: AppFont.label)),
-                ),
-              for (final r in off) _offCard(r),
-            ]);
-          },
-        ),
-      );
-  }
-
-  /// 整天沒打卡：有來的補打卡；沒來的要去改班表（時薪、日薪照班表算，不改薪水照給）
-  Widget _noPunchCard(ScheduleCheckRow r) {
-    String hm(DateTime? t) => t == null ? '—' : DateFormat('HH:mm').format(toTaipei(t));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: SectionCard(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Text('沒打卡', style: TextStyle(color: AppColors.bad, fontWeight: AppFont.label)),
-            const SizedBox(width: 8),
-            Expanded(child: Text(r.personName, style: const TextStyle(fontWeight: AppFont.heading))),
-            Text(_md.format(r.businessDate), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          ]),
-          Row(children: [
-            Expanded(
-              child: Text('班表 ${r.planStart == null ? (r.mark ?? '有排班') : '${hm(r.planStart)}–${hm(r.planEnd)}'}',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45, fontFeatures: tabular)),
-            ),
-            if (widget.data.hasActivePerson(r.personId))
-              TextButton(
-                  key: Key('anomaly-amend-day-${r.personId}-${r.businessDate.day}'), onPressed: () => _amendDay(r), child: const Text('補打卡'))
-            else
-              const SizedBox(height: 28),
-          ]),
-        ]),
-      ),
-    );
-  }
-
-  /// 打卡跟班表差超過 30 分鐘、沒排班卻有打卡：標紅（老闆 2026-11-18）。詳細在「比對班表」分頁
-  Widget _offCard(ScheduleCheckRow r) {
-    const timeIssues = ['early_in', 'late_in', 'early_out', 'late_out', 'no_schedule'];
-    final inOff = r.issues.contains('early_in') || r.issues.contains('late_in');
-    final outOff = r.issues.contains('early_out') || r.issues.contains('late_out');
-    String hm(DateTime? t) => t == null ? '—' : DateFormat('HH:mm').format(toTaipei(t));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: SectionCard(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Text(timeIssues.where(r.issues.contains).map(r.issueText).join('、'),
-                style: TextStyle(color: AppColors.bad, fontWeight: AppFont.label)),
-            const SizedBox(width: 8),
-            Expanded(child: Text(r.personName, style: const TextStyle(fontWeight: AppFont.heading))),
-            Text(_md.format(r.businessDate), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          ]),
-          const SizedBox(height: 2),
-          Text.rich(
-            TextSpan(children: [
-              TextSpan(text: r.issues.contains('no_schedule') ? '班表 沒排班｜打卡 ' : '班表 ${hm(r.planStart)}–${hm(r.planEnd)}｜打卡 '),
-              TextSpan(text: hm(r.firstIn), style: inOff ? TextStyle(color: AppColors.bad, fontWeight: AppFont.label) : null),
-              const TextSpan(text: '–'),
-              TextSpan(text: hm(r.lastOut), style: outOff ? TextStyle(color: AppColors.bad, fontWeight: AppFont.label) : null),
-            ]),
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-typedef _AnomalyData = ({List<AttendanceAnomaly> anomalies, List<ScheduleCheckRow> offSchedule, List<ShiftMarkTime> markTimes, AttendanceSettings settings});
-
 // ---------------- 出勤與匯出 ----------------
 
 class _SessionTab extends StatefulWidget {
@@ -633,15 +232,24 @@ class _SessionTabState extends State<_SessionTab> with AutomaticKeepAliveClientM
         group: (x) => x.businessDate);
   }
 
-  Future<void> _export() async {
+  /// 匯出選的期間。[check]＝打卡跟班表比對的報表（老闆 2026-11-17），不然是每一筆打卡
+  Future<void> _export({required bool check}) async {
     setState(() => _exporting = true);
     try {
-      final d = _rangeDates(_range);
-      // 先用前後一天配對，輸出時只留所選營業日。以曆日加減避免手機所在地換季。
-      final rows = await _repo.attendanceExport(widget.membership.storeId,
-          DateTime(d.from.year, d.from.month, d.from.day - 1), DateTime(d.to.year, d.to.month, d.to.day + 1));
-      final name = attendanceCsvName(widget.membership.storeName, d.from, d.to);
-      final r = await pl.saveFile(attendanceCsvBytes(rows, from: d.from, to: d.to), name, csvMime);
+      final d = _rangeDates(_range), store = widget.membership;
+      final String name;
+      final Uint8List bytes;
+      if (check) {
+        name = scheduleCheckCsvName(store.storeName, d.from, d.to);
+        bytes = scheduleCheckCsvBytes(await _repo.scheduleCheck(store.storeId, d.from, d.to));
+      } else {
+        // 先用前後一天配對，輸出時只留所選營業日。以曆日加減避免手機所在地換季。
+        final rows = await _repo.attendanceExport(
+            store.storeId, DateTime(d.from.year, d.from.month, d.from.day - 1), DateTime(d.to.year, d.to.month, d.to.day + 1));
+        name = attendanceCsvName(store.storeName, d.from, d.to);
+        bytes = attendanceCsvBytes(rows, from: d.from, to: d.to);
+      }
+      final r = await pl.saveFile(bytes, name, csvMime);
       if (mounted && r == 'downloaded') showMessage(context, '已下載 $name');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -676,13 +284,25 @@ class _SessionTabState extends State<_SessionTab> with AutomaticKeepAliveClientM
                       _range = r;
                       _future = _load();
                     }))),
-            OutlinedButton.icon(
-                onPressed: _exporting ? null : _export, icon: const Icon(Icons.download, size: 18), label: const Text('匯出 CSV')),
+            PopupMenuButton<bool>(
+              key: const Key('attendance-export'),
+              tooltip: '匯出',
+              enabled: !_exporting,
+              onSelected: (check) => _export(check: check),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: false, child: Text('打卡紀錄')),
+                PopupMenuItem(value: true, child: Text('跟班表比對')),
+              ],
+              child: IgnorePointer(
+                child: OutlinedButton.icon(
+                    onPressed: _exporting ? null : () {}, icon: const Icon(Icons.download, size: 18), label: const Text('匯出')),
+              ),
+            ),
           ]),
           InfoLine(
               text: '待確認的打卡，確認前不計入工時',
               icon: Icons.info_outline,
-              detail: '上班配 14 小時內的下班，營業日${bizCutoffText()}換日。有一筆還在待確認的段會標「待確認・不計入」，工時合計不算它；到「異常」或「原始紀錄」確認後才算。不採用的打卡不算。匯出 CSV 會列出每一筆原始打卡，「算不算」一欄標「待確認（不計入工時）」。這階段不算薪資。'),
+              detail: '上班配 14 小時內的下班，營業日${bizCutoffText()}換日。有一筆還在待確認的段會標「待確認・不計入」，工時合計不算它；到「待處理」或「原始紀錄」確認後才算。不採用的打卡不算。匯出「打卡紀錄」是每一筆原始打卡，「跟班表比對」是早到、遲到、早退、晚走、沒打卡、沒排班的報表（確認過的也在裡面）。'),
           if (snap.hasData && snap.data!.isNotEmpty) _totals(snap.data!),
           if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load())),
           if (!snap.hasData && !snap.hasError) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
@@ -794,7 +414,7 @@ class _RawTabState extends State<_RawTab> with AutomaticKeepAliveClientMixin, _R
                   ].join('・'), style: miss ? TextStyle(color: AppColors.bad) : null),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
-                    // 審核成功就通知出勤、異常分頁一起更新（這個分頁也會重新讀取）
+                    // 審核成功就通知出勤、待處理分頁一起更新（這個分頁也會重新讀取）
                     await Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => PunchDetailScreen(
                             row: r,
@@ -845,7 +465,7 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
   Future<List<PunchHistoryEntry>> _load() => _repo.punchHistory(widget.row.punchId);
 
   Future<void> _review(bool confirm) async {
-    final reason = await _askReason(context, confirm ? '確認這筆打卡算數' : '這筆打卡不採用');
+    final reason = await askReason(context, confirm ? '確認這筆打卡算數' : '這筆打卡不採用');
     if (reason == null || !mounted) return;
     try {
       await _repo.reviewPunch(widget.row.punchId, confirm, reason);
@@ -870,7 +490,7 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
 
   /// 改成另一種（ops 0254）：更正過的再按＝改回原本的（確認）
   Future<void> _flip(String to, bool revert) async {
-    final reason = await _askReason(context, revert ? '改回${punchTypeLabel(to)}' : '這筆其實是${punchTypeLabel(to)}');
+    final reason = await askReason(context, revert ? '改回${punchTypeLabel(to)}' : '這筆其實是${punchTypeLabel(to)}');
     if (reason == null || !mounted) return;
     try {
       if (revert) {
@@ -1363,7 +983,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
               },
         title: const Text('不用打卡'),
         subtitle: Text(
-            _owner ? '沒打卡不會列異常，比對班表也不列他；薪資仍照班表帶入' : '只有老闆能改。開著＝沒打卡不會列異常、比對班表不列',
+            _owner ? '不會列在「待處理」；薪資仍照班表帶入' : '只有老闆能改。開著＝不會列在「待處理」',
             style: const TextStyle(fontSize: AppType.small)),
       );
 

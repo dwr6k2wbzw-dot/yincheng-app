@@ -7,21 +7,15 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/staff_order.dart';
-import '../data/store_features.dart';
-import '../services/attendance_csv.dart';
-import '../services/clock.dart';
-import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/shift_time_fields.dart';
 
-/// 打卡跟班表比對、加班申請（ops 0127，老闆 2026-11-17 六點需求的第 5、6 點）。
-/// ⑤ 比班表早到、晚走、遲到、早退超過 30 分鐘，沒排班有打卡、有排班沒打卡都列異常，可以匯出成報表
-/// ⑥ 加班要先申請、核准；沒有事先申請的，事後在 App 申請並寫原因。核准的時數自動帶進那個月的薪資（時薪、日薪也算，ops 0360）
+/// 加班申請（ops 0127，老闆 2026-11-17 六點需求的第 6 點）：加班要先申請、核准；沒有事先申請的，事後在 App 申請並寫原因。
+/// 核准的時數自動帶進那個月的薪資（時薪、日薪也算，ops 0360）。
+/// 第 5 點「打卡跟班表比對」併進「待處理」（attendance_todo_tab.dart），報表在「出勤」的匯出
 
 final _md = DateFormat('M/d（E）', 'zh_TW');
-final _hmFmt = DateFormat('HH:mm');
-String _hm(DateTime? t) => t == null ? '—' : _hmFmt.format(toTaipei(t));
 
 /// 期間：近 7 天／本月／上個月（營業日）
 enum _Span { week, month, lastMonth }
@@ -44,14 +38,8 @@ Widget _spanChips(_Span value, ValueChanged<_Span> onChanged) => Wrap(
   ],
 );
 
-/// 遲到、早退、沒打卡＝紅；早到、晚走、沒排班＝黃
-/// 跟班表差超過 30 分鐘（早到、遲到、早退、晚走）和整天沒打卡都標紅（老闆 2026-11-18）
-Color _issueColor(String k) => switch (k) {
-  'early_in' || 'late_in' || 'early_out' || 'late_out' || 'no_punch' => AppColors.bad,
-  _ => AppColors.warn,
-};
-
-Widget _pill(String text, Color color) => Container(
+/// 一小塊有底色的字（狀態、差在哪裡）；待處理、加班共用
+Widget attendancePill(String text, Color color) => Container(
   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
   decoration: BoxDecoration(
     color: color.withValues(alpha: 0.14),
@@ -84,275 +72,6 @@ mixin _Reload<T extends StatefulWidget> on State<T>, AutomaticKeepAliveClientMix
   void dispose() {
     changed.removeListener(_on);
     super.dispose();
-  }
-}
-
-// =====================================================================
-// 比對班表
-// =====================================================================
-
-class ScheduleCheckTab extends StatefulWidget {
-  const ScheduleCheckTab({super.key, required this.membership, required this.data, required this.codeTimes, required this.changed});
-  final Membership membership;
-  final ShiftMonth data;
-  final Map<String, String> codeTimes;
-  final ValueNotifier<int> changed;
-  @override
-  State<ScheduleCheckTab> createState() => _ScheduleCheckTabState();
-}
-
-class _ScheduleCheckTabState extends State<ScheduleCheckTab> with AutomaticKeepAliveClientMixin, _Reload {
-  _Span _span = _Span.week;
-  String? _filter; // 只看某一種異常
-  late Future<(List<ScheduleCheckRow>, List<ShiftMarkTime>)> _future = _load();
-  bool _exporting = false;
-  int _grace = 30; // 0163：每家店自己設的寬限（讀不到照以前 30 分鐘）
-
-  Repository get _repo => AppScope.of(context).repo;
-  @override
-  ValueNotifier<int> get changed => widget.changed;
-  @override
-  void reload() => setState(() => _future = _load());
-
-  Future<(List<ScheduleCheckRow>, List<ShiftMarkTime>)> _load() async {
-    final d = _spanDates(_span), repo = _repo; // await 之後不再讀 context（離開頁面時元件已卸載）
-    final store = widget.membership.storeId;
-    final r = await Future.wait<Object>([
-      repo.scheduleCheck(store, d.from, d.to),
-      repo.shiftMarkTimes(store),
-      attendanceSettingsOrFallback(repo, store),
-    ]);
-    final grace = (r[2] as AttendanceSettings).graceMin;
-    if (mounted && grace != _grace) setState(() => _grace = grace);
-    final full = await fullTimeIdsAllStores(repo, store, widget.data); // 同一天裡正職在前（2026-11-28）
-    return (
-      fullTimeFirst(r[0] as List<ScheduleCheckRow>, (x) => full.contains(x.personId), group: (x) => x.businessDate),
-      r[1] as List<ShiftMarkTime>
-    );
-  }
-
-  /// 班表用 V（沒開班別代碼）而且還沒設 V 的時間：早到、遲到、早退、晚走比不出來
-  bool _needsVTime(List<ShiftMarkTime> times) =>
-      !StoreFeatures.ofStore(widget.membership.storeId).shiftCodes && !times.any((t) => t.mark == 'V');
-
-  Future<void> _editTimes() async {
-    final changed = await editShiftMarkTimes(context, widget.membership.storeId);
-    if (changed && mounted) reload();
-  }
-
-  Future<void> _export(List<ScheduleCheckRow> rows) async {
-    setState(() => _exporting = true);
-    try {
-      final d = _spanDates(_span);
-      final name = scheduleCheckCsvName(widget.membership.storeName, d.from, d.to);
-      final r = await pl.saveFile(scheduleCheckCsvBytes(rows), name, csvMime);
-      if (mounted && r == 'downloaded') showMessage(context, '已下載 $name');
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
-
-  Widget _overtimeLine(ScheduleCheckRow r) {
-    if (!r.issues.contains('late_out')) return const SizedBox.shrink();
-    final (text, color) = (r.otApproved ?? 0) > 0
-        ? ('已核准加班 ${hoursLabel(r.otApproved!)} 小時', AppColors.good)
-        : r.otPending
-        ? ('加班申請待審', AppColors.warn)
-        : ('沒有申請加班', AppColors.muted);
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        children: [
-          Icon(Icons.more_time, size: 16, color: color),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: TextStyle(color: color, fontSize: AppType.small),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _rowCard(ScheduleCheckRow r) {
-    final times = '${_hm(r.planStart)}–${_hm(r.planEnd)}';
-    final plan = r.mark == null
-        ? '沒排班'
-        : ShiftMonth.isAway(r.mark)
-        ? (ShiftMonth.isAbsence(r.mark) ? '請${r.mark}' : '排${r.mark}')
-        : r.planStart == null
-        ? '班 ${r.mark}（沒設時間）'
-        : r.mark!.contains(':')
-        ? '班 $times'
-        : '班 ${r.mark} $times';
-    final noPunch = r.firstIn == null && r.lastOut == null;
-    // 差超過 30 分鐘的那個時間標紅
-    final inOff = r.issues.contains('early_in') || r.issues.contains('late_in');
-    final outOff = r.issues.contains('early_out') || r.issues.contains('late_out');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: SectionCard(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    r.personName,
-                    style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading),
-                  ),
-                ),
-                Text(
-                  _md.format(r.businessDate),
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text.rich(
-              TextSpan(children: [
-                TextSpan(text: '$plan｜'),
-                if (noPunch)
-                  const TextSpan(text: '沒有打卡')
-                else ...[
-                  const TextSpan(text: '打卡 '),
-                  TextSpan(text: _hm(r.firstIn), style: inOff ? TextStyle(color: AppColors.bad, fontWeight: AppFont.label) : null),
-                  const TextSpan(text: '–'),
-                  TextSpan(text: _hm(r.lastOut), style: outOff ? TextStyle(color: AppColors.bad, fontWeight: AppFont.label) : null),
-                ],
-                if (r.punchPending) const TextSpan(text: '（有待確認的卡）'),
-              ]),
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular),
-            ),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, runSpacing: 6, children: [for (final i in r.issues) _pill(r.issueText(i), _issueColor(i))]),
-            _overtimeLine(r),
-            const SizedBox(height: 6),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return RefreshIndicator(
-      onRefresh: () async => reload(),
-      child: FutureBuilder<(List<ScheduleCheckRow>, List<ShiftMarkTime>)>(
-        future: _future,
-        builder: (context, snap) {
-          final rows = snap.data?.$1 ?? const <ScheduleCheckRow>[];
-          final times = snap.data?.$2 ?? const <ShiftMarkTime>[];
-          final counts = <String, int>{};
-          for (final r in rows) {
-            for (final i in r.issues) {
-              counts[i] = (counts[i] ?? 0) + 1;
-            }
-          }
-          final shown = _filter == null ? rows : rows.where((r) => r.issues.contains(_filter)).toList();
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              _spanChips(
-                _span,
-                (s) => setState(() {
-                  _span = s;
-                  _filter = null;
-                  _future = _load();
-                }),
-              ),
-              InfoLine(
-                text: '與班表相差超過 $_grace 分鐘',
-                icon: Icons.info_outline,
-                detail:
-                    '早到、遲到、早退、晚走都是跟班表上的時間比；沒排班（或排休）卻有打卡、有排班卻整天沒打卡也列出來。'
-                    '「不採用」的打卡不算，待確認的照樣比。這裡只是報表，不會改打卡、不影響工時。漏打上班／下班在「異常」分頁處理。',
-              ),
-              if (snap.hasData && _needsVTime(times))
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.warn.withValues(alpha: 0.12),
-                    border: Border.all(color: AppColors.warn),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '「V」還沒設上班時間',
-                        style: TextStyle(color: AppColors.warn, fontSize: AppType.title, fontWeight: AppFont.heading),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '請先設定 V 的時間，才能比對出勤。',
-                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(onPressed: _editTimes, child: const Text('設定班的時間')),
-                      ),
-                    ],
-                  ),
-                ),
-              Row(
-                children: [
-                  TextButton.icon(onPressed: _editTimes, icon: const Icon(Icons.schedule, size: 18), label: const Text('班的時間')),
-                  const Spacer(),
-                  if (rows.isNotEmpty)
-                    TextButton.icon(
-                      onPressed: _exporting ? null : () => _export(rows),
-                      icon: const Icon(Icons.download, size: 18),
-                      label: const Text('匯出報表'),
-                    ),
-                ],
-              ),
-              if (counts.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      SelectChip(
-                        label: Text('全部 ${rows.length}'),
-                        selected: _filter == null,
-                        onSelected: (_) => setState(() => _filter = null),
-                      ),
-                      for (final k in const ['late_in', 'early_out', 'no_punch', 'early_in', 'late_out', 'no_schedule'])
-                        if (counts[k] != null)
-                          SelectChip(
-                            label: Text('${scheduleIssueLabel(k)} ${counts[k]}'),
-                            selected: _filter == k,
-                            onSelected: (_) => setState(() => _filter = _filter == k ? null : k),
-                          ),
-                    ],
-                  ),
-                ),
-              if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: reload),
-              if (!snap.hasData && !snap.hasError)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              if (snap.hasData && rows.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: Text('這段期間打卡都跟班表對得上')),
-                ),
-              for (final r in shown) _rowCard(r),
-            ],
-          );
-        },
-      ),
-    );
   }
 }
 
@@ -555,8 +274,8 @@ class OvertimeCard extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              _pill(o.statusLabel, statusColor),
-              _pill(o.afterTheFact ? '事後申請' : '事先申請', o.afterTheFact ? AppColors.warn : AppColors.muted),
+              attendancePill(o.statusLabel, statusColor),
+              attendancePill(o.afterTheFact ? '事後申請' : '事先申請', o.afterTheFact ? AppColors.warn : AppColors.muted),
             ],
           ),
           const SizedBox(height: 6),

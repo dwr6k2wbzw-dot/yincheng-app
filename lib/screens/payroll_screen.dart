@@ -469,7 +469,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             child: Text(
                 _setTimesHere
                     ? '有 ${e.untimed} 班沒有設時間，沒算進時數。設好後，已有草稿請再按「$payrollPrepareLabel」。'
-                    : '有 ${e.untimed} 班沒有設時間，沒算進時數。到「出勤管理 → 比對班表 → 班的時間」設定。已有草稿請再按「$payrollPrepareLabel」。',
+                    : '有 ${e.untimed} 班沒有設時間，沒算進時數。到「班表 → 班別與上班時間」設定。已有草稿請再按「$payrollPrepareLabel」。',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
         // 公版：沒開打卡的店沒有「出勤管理」可以去，直接在這裡設（班表頁盤點 2026-12-05）

@@ -22,6 +22,7 @@ class AttendanceSettings {
     this.amendOwnerAfter = 3,
     this.managerPayroll = true,
     this.canEdit = false,
+    this.earlyBefore,
   });
 
   /// 讀不到時（還沒更新的資料庫、斷線）照以前的規則：寬限 30、補登 3
@@ -33,7 +34,7 @@ class AttendanceSettings {
   /// 跟班表差幾分鐘以上算異常（5～180）
   final int graceMin;
 
-  /// 異常、比對班表從這天起才列（null＝不限）
+  /// 待處理從這天起才列（null＝不限）
   final DateTime? checkFrom;
 
   /// 同一個人一個月補登核准幾筆以後，要老闆才能核准（null＝不限；0＝每一筆都要老闆）
@@ -45,6 +46,10 @@ class AttendanceSettings {
   /// 這個帳號能不能改（只有老闆）
   final bool canEdit;
 
+  /// 幾點以前上班的算早班（例 16:00；ops 0386）：沒排在班表上也不算異常，同一天後面有排班的兩段分開算。
+  /// null＝沒有這回事，沒排班的打卡都列
+  final String? earlyBefore;
+
   factory AttendanceSettings.fromJson(Map<String, dynamic> j) {
     final from = j['check_from'];
     return AttendanceSettings(
@@ -54,6 +59,7 @@ class AttendanceSettings {
       amendOwnerAfter: (j['amend_owner_after'] as num?)?.toInt(),
       managerPayroll: j['manager_payroll'] != false,
       canEdit: j['can_edit'] == true,
+      earlyBefore: j['early_before'] as String?,
     );
   }
 
@@ -63,6 +69,7 @@ class AttendanceSettings {
     DateTime? Function()? checkFrom,
     int? Function()? amendOwnerAfter,
     bool? managerPayroll,
+    String? Function()? earlyBefore,
   }) => AttendanceSettings(
     enabled: enabled ?? this.enabled,
     graceMin: graceMin ?? this.graceMin,
@@ -72,6 +79,7 @@ class AttendanceSettings {
         : this.amendOwnerAfter,
     managerPayroll: managerPayroll ?? this.managerPayroll,
     canEdit: canEdit,
+    earlyBefore: earlyBefore != null ? earlyBefore() : this.earlyBefore,
   );
 
   /// 跟 [before] 比，只送有改的項目（ops attendance_settings_set 的格式）
@@ -84,6 +92,7 @@ class AttendanceSettings {
       'amend_owner_after': amendOwnerAfter,
     if (managerPayroll != before.managerPayroll)
       'manager_payroll': managerPayroll,
+    if (earlyBefore != before.earlyBefore) 'early_before': earlyBefore,
   };
 
   /// 補登規則的一句話（說明文字用）
