@@ -319,11 +319,11 @@ class _RevenueScreenState extends State<RevenueScreen> with FollowBizDay {
   /// 已扣退款／折讓、含另計的活動收入 [events]（null＝讀不到，不寫合計），跟總覽同一個數字；
   /// 整天沒做生意（全是 0）的日子不算進平均
   Widget _monthTotal(DateTime month, List<RevenueEntry> list, DateTime today, double? events) {
-    final open = [for (final e in list) if (!e.bizDate.isAfter(today) && (e.received != 0 || e.guests > 0)) e];
-    final days = open.length;
+    final past = [for (final e in list) if (!e.bizDate.isAfter(today)) e];
+    final days = past.where((e) => e.received != 0 || e.guests > 0).length;
     final sum = list.fold<double>(0, (a, e) => a + e.netReceived);
-    // 平均只算到今天：先記到以後的（以前記的、匯入的）不能只加錢、不加天數
-    final soFar = open.fold<double>(0, (a, e) => a + e.netReceived);
+    // 平均只算到今天：先記到以後的（以前記的、匯入的）不能只加錢、不加天數。只有退款的那天不算一天，退的錢照樣扣（Codex P2）
+    final soFar = past.fold<double>(0, (a, e) => a + e.netReceived);
     final now = bizMonth();
     final title = month.year == now.year && month.month == now.month ? '本月營收' : '${month.month} 月營收';
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5, fontFeatures: tabular);
