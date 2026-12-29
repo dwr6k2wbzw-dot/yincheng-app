@@ -1,6 +1,7 @@
 // 檢查 tool/sw.js（把 App 一版一版整套存進手機；老闆 2026-12-28）：
 // 第一次打開之後整套存好、第二次不用網路；上新版在背景整套存好才換過去、沒變的檔案不重新下載；
 // 存到一半斷線、剛好碰到上版都不會換到不完整的一版；2026-12-28 以前存的（舊版 sw.js）照樣打得開、換得過來；
+// 手機空間不夠、退回以前的版本、同時開好幾個分頁、換版時網站回 404，都不會卡在舊的或打不開（GPT 驗收 SP29，2026-12-29）；
 // 同一個網域的另一份 App（公版、示範版）、訂位頁、版本檢查、資料庫不動。
 // 跑法：node tool/book_check/sw_check.cjs
 const fs = require('fs');
@@ -24,6 +25,8 @@ function release(v, t, files) {
 const R1 = release('aaaaaaaa', 100, { 'main.dart.js': 'main-1', 'main.dart.js_1.part.js': 'part-1', 'assets/fonts/Icons.otf': 'icons-1', 'assets/logo.png': 'logo', 'manifest.json': '{}' });
 const R2 = release('bbbbbbbb', 200, { 'main.dart.js': 'main-2', 'main.dart.js_1.part.js': 'part-2', 'assets/fonts/Icons.otf': 'icons-2', 'assets/logo.png': 'logo', 'manifest.json': '{}' });
 
+const R3 = release('cccccccc', 300, { 'main.dart.js': 'main-3', 'main.dart.js_1.part.js': 'part-3', 'assets/fonts/Icons.otf': 'icons-3', 'assets/logo.png': 'logo', 'manifest.json': '{}' });
+
 // 瀏覽器的 Cache Storage（同一個網域的 service worker 共用）
 function makeCaches() {
   const boxes = new Map();
@@ -36,13 +39,19 @@ function makeCaches() {
       m,
       async match(k, o) { const u = find(k, o)[0], r = u && m.get(u).clone(); if (all.read) await all.read(key(k)); return r; },
       async matchAll(k, o) { return find(k, o).map((u) => m.get(u).clone()); },
-      async put(k, r) { m.delete(key(k)); m.set(key(k), new Response(await r.arrayBuffer(), { headers: r.headers })); },
+      async put(k, r) {
+        if (all.flaky > 0 || (all.deny && all.deny(key(k)))) { all.flaky--; throw new TypeError('Internal error'); }
+        if (!m.has(key(k)) && m.size >= all.limit) throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' });
+        m.delete(key(k));
+        if (all.lies && all.lies(key(k))) return; // Safari 空間不夠時，有的會說存好了、其實沒有
+        m.set(key(k), new Response(await r.arrayBuffer(), { headers: r.headers }));
+      },
       async keys(k, o) { return (k ? find(k, o) : [...m.keys()]).map((url) => ({ url })); },
       async delete(k) { return m.delete(key(k)); },
     };
   };
   const all = {
-    boxes, era: 0, broken: false,
+    boxes, era: 0, broken: false, limit: Infinity, flaky: 0, // limit：手機放得下幾個檔案；flaky：接下來幾次存不進去
     async open(n) {
       if (all.broken) throw new TypeError('Internal error');
       if (!boxes.has(n)) boxes.set(n, box());
@@ -320,6 +329,224 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
     same(await s.ask('aaaaaaaa', 'aaaaaaaa'), [{ ack: true }, { ok: false }]);
     c.broken = false; n.site = R2;
     same(await s.ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: true }], '好了之後照樣存得進新版');
+  }
+
+  // 13. 手機空間不夠：上了一版打不開的（bbbbbbbb），修好的那一版（cccccccc）存不下，也要換得過去，不能永遠打不開
+  const vOf = (html) => (html.match(/v=(\w+)/) || [])[1];
+  const one = Object.keys(R1).length; // 一整套＋打開用的網頁
+  const stuck = async (limit) => { // 手機裡有 aaaaaaaa、bbbbbbbb 兩版，打開的是 bbbbbbbb；網站上了 cccccccc
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2;
+    await start(c, n).ask('bbbbbbbb', 'aaaaaaaa');
+    n.site = R3; c.limit = limit === undefined ? c.app().length : limit;
+    await start(c, n).open(); // 打不開的那一版：App 沒跑起來，只有 sw.js 在背景問有沒有新版
+    return { c, n };
+  };
+  for (const [why, limit] of [['清掉沒在用的就夠', undefined], ['只放得下一版', one]]) {
+    const { c, n } = await stuck(limit);
+    n.down = true;
+    const s = start(c, n);
+    assert.strictEqual(vOf(await s.open()), 'cccccccc', why + '：下一次打開就是修好的那一版');
+    for (const f of Object.keys(R3).filter((x) => !['index.html', 'version.txt'].includes(x))) {
+      assert.strictEqual(await s.get(f + '?v=cccccccc'), R3[f], why + '：整套都存好了 ' + f);
+    }
+  }
+  for (const limit of [one - 3, 1, 0]) { // 連一版都放不下：每次上網拿最新的，不會停在舊的，也不會混到別版
+    const { c, n } = await stuck(limit);
+    for (const [v, files] of [['cccccccc', R3], ['dddddddd', release('dddddddd', 400, { 'main.dart.js': 'main-4', 'main.dart.js_1.part.js': 'part-4', 'assets/fonts/Icons.otf': 'icons-4' })]]) {
+      n.site = files;
+      for (let i = 0; i < 3; i++) {
+        const s = start(c, n);
+        assert.strictEqual(vOf(await s.open()), v, `放得下 ${limit} 個：第 ${i + 1} 次打開`);
+        for (const f of ['flutter_bootstrap.js', 'main.dart.js', 'main.dart.js_1.part.js', 'assets/fonts/Icons.otf']) {
+          assert.strictEqual(await s.get(f + '?v=' + v), files[f], `放得下 ${limit} 個：${f}`);
+        }
+      }
+    }
+    c.limit = Infinity; // 清出空間之後，照樣存得進整套
+    await start(c, n).open();
+    n.down = true;
+    assert.strictEqual(vOf(await start(c, n).open()), 'dddddddd');
+  }
+  { // 只是偶爾存不進去一次：重開一份就好，正在跑的那一版要留著
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2; c.flaky = 1;
+    same(await start(c, n).ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: true }]);
+    n.down = true;
+    assert.strictEqual(await start(c, n).get('main.dart.js_1.part.js?v=aaaaaaaa'), 'part-1');
+  }
+  { // 空間不夠重試的時候，用剛才下載好的，不重新下載（空間滿的手機通常也沒有瀏覽器自己的暫存）
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2; c.limit = one;
+    const s = start(c, n);
+    same(await s.ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: true }]);
+    same(s.fetched.filter((f, i) => s.fetched.indexOf(f) !== i), []);
+  }
+  { // Safari 空間不夠：說存好了、其實沒有。不能當成整套都有；之後存得進去就補齊
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2; c.lies = (u) => u.includes('main.dart.js_1.part.js?v=bbbbbbbb');
+    same(await start(c, n).ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: false }]);
+    assert.ok(!c.app().includes('/flutter_bootstrap.js?v=bbbbbbbb'));
+    assert.strictEqual(vOf(await start(c, n).open()), 'bbbbbbbb', '上網拿新的');
+    c.lies = null;
+    await start(c, n).open();
+    n.down = true;
+    const s = start(c, n);
+    assert.strictEqual(vOf(await s.open()), 'bbbbbbbb');
+    assert.strictEqual(await s.get('main.dart.js_1.part.js?v=bbbbbbbb'), 'part-2');
+  }
+  { // 空間不夠、連線又斷了：不是存不進去，手機裡那一版照舊留著
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2; n.fail = (f) => f !== 'flutter_bootstrap.js'; c.limit = c.app().length;
+    same(await start(c, n).ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: false }]);
+    n.down = true;
+    assert.strictEqual(vOf(await start(c, n).open()), 'aaaaaaaa');
+  }
+  { // 舊分頁來要它自己那一版：空間不夠就算了，不能為了舊的把新的清掉
+    const c = makeCaches(), n = { site: R2 };
+    await start(c, n).ask('bbbbbbbb', 'bbbbbbbb');
+    n.edge = { aaaaaaaa: R1 }; c.limit = c.app().length;
+    same(await start(c, n).ask('aaaaaaaa', 'aaaaaaaa'), [{ ack: true }, { ok: false }]);
+    n.down = true;
+    const s = start(c, n);
+    assert.strictEqual(vOf(await s.open()), 'bbbbbbbb');
+    assert.strictEqual(await s.get('main.dart.js_1.part.js?v=bbbbbbbb'), 'part-2');
+  }
+
+  { // 清到一半被手機中斷：剩下的不會被當成一整套拿來打開
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2; c.limit = one;
+    const box = c.boxes.get('yc-app'), del = box.delete;
+    let left = 2;
+    box.delete = async (k) => { if (left-- <= 0) await new Promise(() => {}); return del(k); };
+    start(c, n).ask('bbbbbbbb', 'aaaaaaaa'); // 刪了 2 個之後就停在那裡
+    while (left >= 0) await new Promise(setImmediate);
+    box.delete = del; n.fail = (f) => f === 'version.txt'; // 背景還沒接著存之前就要用了
+    const s = start(c, n);
+    assert.strictEqual(vOf(await s.open()), 'bbbbbbbb');
+    assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R2['flutter_bootstrap.js'], '不會拿剩一半的 aaaaaaaa 打開');
+  }
+  { // 舊分頁要它自己那一版、背景在存新版，兩邊同時遇到空間不夠：最後打開的是新版，或上網拿新版
+    for (const limit of [one, one + 2, one - 3]) {
+      const c = makeCaches(), n = { site: R2, edge: { aaaaaaaa: R1 } };
+      c.limit = limit;
+      const s = start(c, n);
+      await Promise.all([s.ask('aaaaaaaa', 'aaaaaaaa'), s.ask('bbbbbbbb', 'aaaaaaaa')]);
+      n.edge = null;
+      for (let i = 0; i < 2; i++) await start(c, n).open();
+      const t = start(c, n);
+      assert.strictEqual(vOf(await t.open()), 'bbbbbbbb', `放得下 ${limit} 個`);
+      for (const f of ['flutter_bootstrap.js', 'main.dart.js', 'main.dart.js_1.part.js', 'assets/fonts/Icons.otf']) {
+        assert.strictEqual(await t.get(f + '?v=bbbbbbbb'), R2[f], `放得下 ${limit} 個：${f}`);
+      }
+    }
+  }
+
+  { // 舊的那一版要清空間、剛讀到「現在打開的是哪一版」，新版就換好了：不能拿過時的結果把新版清掉
+    const c = makeCaches(), n = { site: release('99999999', 50, { 'main.dart.js': 'main-0' }) };
+    await start(c, n).ask('99999999', '99999999');
+    n.site = R2; n.edge = { aaaaaaaa: R1 };
+    let reads = 0;
+    const until = async (ok) => { while (!ok()) await new Promise(setImmediate); };
+    c.deny = (u) => u.includes('v=aaaaaaaa') && reads < 2; // 舊的那一版前兩輪都存不進去
+    n.hold = (rest, v) => v === 'bbbbbbbb' && rest.startsWith('main.dart.js_') && until(() => reads === 2);
+    c.read = async (url) => {
+      if (url !== SCOPE || reads === 2 || ++reads < 2) return;
+      await until(() => c.app().includes('/flutter_bootstrap.js?v=bbbbbbbb'));
+      for (let i = 0; i < 200; i++) await new Promise(setImmediate);
+    };
+    const s = start(c, n);
+    await Promise.all([s.ask('aaaaaaaa', '99999999'), s.ask('bbbbbbbb', '99999999')]);
+    assert.strictEqual(reads, 2);
+    n.down = true;
+    const off = start(c, n);
+    assert.strictEqual(vOf(await off.open()), 'bbbbbbbb');
+    assert.strictEqual(await off.get('main.dart.js_1.part.js?v=bbbbbbbb'), 'part-2');
+  }
+
+  // 14. 同時開兩個分頁，跑的是不同版，一起來要新版：兩個分頁正在跑的都要留著
+  for (const keeps of [['aaaaaaaa', 'bbbbbbbb'], ['bbbbbbbb', 'aaaaaaaa']]) {
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2;
+    await start(c, n).ask('bbbbbbbb', 'aaaaaaaa');
+    n.site = R3;
+    const s = start(c, n);
+    await Promise.all(keeps.map((k) => s.ask('cccccccc', k)));
+    assert.strictEqual(await s.get('main.dart.js_1.part.js?v=aaaaaaaa'), 'part-1', '先後順序 ' + keeps);
+    assert.strictEqual(await s.get('main.dart.js_1.part.js?v=bbbbbbbb'), 'part-2', '先後順序 ' + keeps);
+    // 程式沒下載成，會自己帶著 dart2jsRetry=1 再試一次：手機裡有的照樣找得到，不能拿到網站上別版的
+    assert.strictEqual(await s.get('main.dart.js_1.part.js?dart2jsRetry=1&v=aaaaaaaa'), 'part-1');
+  }
+
+  // 15. 網站退回以前的版本（同一版整個重新發佈，版本號一樣、時間比較新）：手機裡還留著以前那一份的，也要跟著退
+  {
+    const again = release('aaaaaaaa', 400, { 'main.dart.js': 'main-1', 'main.dart.js_1.part.js': 'part-1b', 'assets/fonts/Icons.otf': 'icons-1', 'assets/logo.png': 'logo', 'manifest.json': '{}' });
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = R2;
+    await start(c, n).ask('bbbbbbbb', 'aaaaaaaa');
+    n.site = again; n.edge = { aaaaaaaa: R1 }; // 剛發佈的幾分鐘，網站的快取給的還是以前那一份：什麼都不動
+    const before = c.app();
+    await start(c, n).open();
+    same(c.app(), before);
+    assert.strictEqual(vOf(await start(c, n).open()), 'bbbbbbbb');
+    n.edge = null; n.fail = (f) => f.startsWith('main.dart.js_'); // 換到一半斷線：照舊用 bbbbbbbb
+    await start(c, n).open();
+    assert.strictEqual(vOf(await start(c, n).open()), 'bbbbbbbb');
+    n.fail = null;
+    const s = start(c, n);
+    await s.open();
+    assert.ok(!s.fetched.includes('main.dart.js') && s.fetched.includes('main.dart.js_1.part.js'), '只下載不一樣的');
+    n.down = true;
+    const off = start(c, n);
+    assert.strictEqual(vOf(await off.open()), 'aaaaaaaa', '跟著退回');
+    assert.strictEqual(await off.get('main.dart.js_1.part.js?v=aaaaaaaa'), 'part-1b', '拿的是重新發佈的那一份');
+    assert.strictEqual(await off.get('main.dart.js_1.part.js?v=bbbbbbbb'), 'part-2', '還在跑 bbbbbbbb 的分頁照樣拿得到');
+    // 還在跑 bbbbbbbb 的分頁又來問：不會換回去
+    n.down = false;
+    await start(c, n).ask('bbbbbbbb', 'bbbbbbbb');
+    assert.strictEqual(vOf(await start(c, n).open()), 'aaaaaaaa');
+  }
+
+  // 16. 沒有網路：一個檔案只試一次，不連試三次；已經整套存好的，斷網時照樣說存好了
+  {
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.down = true;
+    for (const [f, broken] of [['main.dart.js_1.part.js?v=eeeeeeee', false], ['legal/terms.html', false], ['main.dart.js?v=aaaaaaaa', true], ['legal/terms.html', true]]) {
+      c.broken = broken;
+      const s = start(c, n);
+      await assert.rejects(s.get(f), /offline/);
+      same(s.fetched, [f.split('?')[0]], (broken ? '暫存區也壞掉：' : '') + f);
+    }
+    c.broken = false;
+    c.app(); await (await c.open('yc-app')).delete(SCOPE);
+    const s = start(c, n);
+    await assert.rejects(s.open(), /offline/);
+    same(s.fetched, ['index.html']);
+    same(await s.ask('aaaaaaaa', 'aaaaaaaa'), [{ ack: true }, { ok: true }]);
+  }
+
+  // 17. 換新版的時候網站剛好出錯（404）：先用手機裡的那一版打開，不會看到 404
+  {
+    const c = makeCaches(), n = { site: R1 };
+    await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+    n.site = { 'version.txt': 'bbbbbbbb\n' };
+    const q = '?u=' + Date.now() + '.bbbbbbbb';
+    assert.strictEqual(vOf(await start(c, n).open(q)), 'aaaaaaaa', '網頁 404');
+    n.site = { 'index.html': R2['index.html'] };
+    const s = start(c, n);
+    assert.strictEqual(vOf(await s.open(q)), 'bbbbbbbb');
+    assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R1['flutter_bootstrap.js'], '啟動檔 404');
+    n.down = true;
+    assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R1['flutter_bootstrap.js'], '拿到網頁之後斷線');
   }
   console.log('sw_check OK');
 })().catch((e) => { console.error(e); process.exit(1); });
