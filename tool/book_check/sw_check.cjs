@@ -86,6 +86,7 @@ function start(caches, net, scope = SCOPE) {
     if (net.hold) await net.hold(rest, v);
     if (net.down || (net.fail && net.fail(rest))) throw new Error('offline');
     const s = ((net.edge && net.edge[v]) || net.site)[rest]; // edge：剛上新版的幾分鐘，網站的快取還拿得到舊版
+    if (net.stall === rest) return new Response(new ReadableStream({ start: (k) => k.enqueue(Buffer.from(s.slice(0, 5))) })); // 標頭到了，內容停在一半
     return s === undefined ? new Response('404', { status: 404 }) : new Response(s);
   };
   vm.runInNewContext(SRC, {
@@ -650,6 +651,11 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
       assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R1['flutter_bootstrap.js'], slow + ' 一直沒回來');
     }
     n.hold = null;
+    n.stall = 'flutter_bootstrap.js';
+    assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R1['flutter_bootstrap.js'], '啟動檔停在一半');
+    n.stall = 'index.html';
+    assert.ok((await s.open('?u=' + Date.now() + '.cccccccc')).includes('v=aaaaaaaa'), '網頁停在一半，先用手機裡的');
+    n.stall = null;
     assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R2['flutter_bootstrap.js'], '網站好了就是新的');
   }
   console.log('sw_check OK');

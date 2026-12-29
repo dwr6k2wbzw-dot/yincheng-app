@@ -118,6 +118,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   late Future<HandoverBoard> _future;
   HandoverBoard? _board;
   bool _started = false, _shown = true;
+  bool _late = false; // 上一次的資料，是人已經切到別的分頁才回來的
   final _seen = <String>{};
   static String _seenKey(HandoverNote n) => '${n.id}#${n.revisions.length}';
   // ops 0192：這家店的重要交接真的會發到 LINE 群組嗎（三份報告 #69：沒接 LINE 也說會發）；null＝不知道
@@ -143,11 +144,12 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   void didChangeDependencies() {
     super.didChangeDependencies();
     _shown = TickerMode.valuesOf(context).enabled;
-    if (!_started) {
+    // 資料回來時人已經切走的，切回來重讀一次：沒看到的不算讀過，看到的也才是最新的（GPT 複查 SP30-13）
+    if (!_started || (_late && _shown)) {
       _started = true;
+      _late = false;
       _future = _load();
     }
-    _markRead();
   }
 
   @override
@@ -165,21 +167,17 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   Future<HandoverBoard> _load() async {
     _refreshHandoverLine();
     final b = await _repo.handoverBoard(_store, withSchedule: _hasSchedule);
-    if (mounted) setState(() => _board = b); // 標題的未讀／待辦數字一起更新
-    _markRead();
-    return b;
-  }
-
-  /// 打開就算讀過（只標一次；失敗不影響畫面）。老闆 2026-12-11 中午：改回「點進來就算已讀」。
-  /// 看得到這一頁才算：資料回來之前就切到別的分頁的，切回來那一下才算（GPT 複查 SP30-13，2026-12-30）
-  void _markRead() {
-    final b = _board;
-    if (b == null || !mounted || !_shown) return;
+    if (!mounted) return b;
+    setState(() => _board = b); // 標題的未讀／待辦數字一起更新
+    _late = !_shown;
+    if (_late) return b;
+    // 打開就算讀過（只標一次；失敗不影響畫面）。老闆 2026-12-11 中午：改回「點進來就算已讀」
     // 被改寫過要再算一次讀過（Codex P2）：記的是「哪一筆的第幾版」，不是只記哪一筆
     final fresh = b.notes.where((n) => n.unreadFor(_me) && !_seen.contains(_seenKey(n))).toList();
-    if (fresh.isEmpty) return;
+    final ids = [for (final n in fresh) n.id];
     _seen.addAll(fresh.map(_seenKey));
-    _repo.markHandoverRead(_store, [for (final n in fresh) n.id]).catchError((_) {});
+    _repo.markHandoverRead(_store, ids).catchError((_) {});
+    return b;
   }
 
   void _reload() => setState(() {

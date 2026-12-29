@@ -257,10 +257,10 @@ void main() {
     repo.offline = false;
     await tester.pump(const Duration(seconds: 30));
     await tester.pumpAndSettle();
-    expect(repo.marked, 0, reason: '人在看班表，沒看到新的交接');
+    expect(repo.marked, isEmpty, reason: '人在看班表，沒看到新的交接');
     await tab(0);
     expect(find.text(noNetworkText), findsNothing, reason: '切回來馬上重讀');
-    expect(repo.marked, 1);
+    expect(repo.marked.single, isNotEmpty);
   });
 
   testWidgets('交接還在讀、資料回來前就切到班表：沒看到的不算讀過，切回來才算（GPT 複查 SP30）', (tester) async {
@@ -289,24 +289,27 @@ void main() {
     await tab(1);
     repo.slow!.complete();
     await tester.pumpAndSettle();
-    expect(repo.marked, 0, reason: '資料回來的時候人在看班表');
+    expect(repo.marked, isEmpty, reason: '資料回來的時候人在看班表');
     await tab(0);
     await tester.pumpAndSettle();
-    expect(repo.marked, 1, reason: '切回來看到了');
+    expect(repo.reads, 2, reason: '切回來重讀一次：同事可能剛改寫，看到的要是最新的');
+    expect(repo.marked.single, isNotEmpty, reason: '切回來看到了');
     await tab(1);
     await tab(0);
     await tester.pumpAndSettle();
-    expect(repo.marked, 1, reason: '同一則只標一次');
+    expect(repo.reads, 2, reason: '看過的不用每次切回來都重讀');
   });
 }
 
 class _Offline extends DemoRepository {
   bool offline = true;
   Completer<void>? slow;
-  int marked = 0;
+  int reads = 0;
+  final marked = <List<String>>[]; // 每一次標成已讀的是哪幾則
 
   @override
   Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false}) async {
+    reads++;
     await slow?.future;
     if (offline) throw Exception('ClientException: Load failed, uri=https://x');
     return super.handoverBoard(storeId, withSchedule: withSchedule);
@@ -314,7 +317,7 @@ class _Offline extends DemoRepository {
 
   @override
   Future<void> markHandoverRead(String storeId, List<String> noteIds) {
-    marked++;
+    marked.add(noteIds);
     return super.markHandoverRead(storeId, noteIds);
   }
 }
