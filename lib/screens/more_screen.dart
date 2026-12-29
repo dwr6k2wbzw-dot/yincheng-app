@@ -132,8 +132,7 @@ class MoreMenuButton extends StatelessWidget {
     final all = {for (final g in groups) for (final i in g) i.key: i};
 
     final screen = MediaQuery.of(context);
-    final rowH = moreRowHeight(
-        screen.size.height - screen.viewPadding.vertical - 32 - (groups.length - 1) * _moreDivider, all.length);
+    final rowH = moreRowHeight(screen.size.height - screen.viewPadding.vertical - 16, [for (final g in groups) g.length]);
     // 有等你處理的（目前只有掌櫃商圈的新邀請、新訊息、新留言）：⋯ 和那一列都亮朱紅小點
     final dot = groups.any((g) => g.any((i) => i.dot));
     return PopupMenuButton<String>(
@@ -173,13 +172,24 @@ class MoreMenuButton extends StatelessWidget {
 
 const _moreDivider = 12.0;
 
-/// 選單一列多高（[room]＝放得下的高度，[rows]＝幾列）：平常 56，螢幕矮一點就縮到 46，全部看得到；
-/// 再矮就讓最後一列露半截，看得出下面還有（第三份報告 2026-12-30：「登出」被切掉，畫面沒有提示）
-double moreRowHeight(double room, int rows) {
-  final each = room / rows;
+/// 選單一列多高（[room]＝選單最高多高，[groups]＝每一段幾列）：平常 56，螢幕矮一點就縮到 46，全部看得到；
+/// 再矮就讓最下面剛好切在一列的中間，看得出下面還有（第三份報告 2026-12-30：「登出」被切掉，畫面沒有提示）。
+/// 上下留白、分隔線都要算：漏掉的話會剛好停在完整的一列（GPT 驗收 ZD30，320×568）
+double moreRowHeight(double room, List<int> groups) {
+  const edge = 8.0; // 選單上下的留白
+  final each = (room - edge * 2 - (groups.length - 1) * _moreDivider) / groups.fold<int>(0, (a, b) => a + b);
   if (each >= 46) return each > 56 ? 56 : each;
-  final shown = (room / 50 - 0.5).floor().clamp(1, rows);
-  return (room / (shown + 0.5)).clamp(44.0, 56.0).toDouble();
+  for (var h = 56.0; h >= 44; h -= 0.5) {
+    var y = edge;
+    for (final (i, n) in groups.indexed) {
+      if (i > 0) y += _moreDivider;
+      for (var k = 0; k < n; k++, y += h) {
+        final seen = (room - y) / h;
+        if (seen >= 0.35 && seen <= 0.65) return h;
+      }
+    }
+  }
+  return 48;
 }
 
 /// 公版右上角 ⋯ 要不要列「信箱與雲端」：有任何一個雲端服務開通了才列（公版正式上線整理 2026-12-09：
