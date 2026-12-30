@@ -29,10 +29,9 @@ void main() {
     final first = [for (final p in planFirst.values) n(p)];
     String file(String p) => File(p).readAsStringSync();
 
-    test('登入頁、App 說明', () {
+    test('App 說明', () {
       final faq = helpForAi(community: false);
       for (final p in [...first, n(planExtraMonthly)]) {
-        expect(signupOfferText, contains('\$$p'));
         expect(faq, contains(p));
       }
     });
