@@ -313,7 +313,8 @@ class _MonthItemsSectionState extends State<MonthItemsSection> {
           items: list,
           ichefDays: widget.ichef,
           missing: MonthItemsCard.missingDays(widget.entries, widget.ichef, _month, _today),
-          coffee: widget.entries.any((e) => e.coffee > 0 && StoreFeatures.ofStore(widget.storeId).ichefHasCoffee(e.bizDate)),
+          coffee: widget.entries
+              .any((e) => e.coffee > 0 && !e.coffeeOutside && StoreFeatures.ofStore(widget.storeId).ichefHasCoffee(e.bizDate)),
         ));
       },
     );

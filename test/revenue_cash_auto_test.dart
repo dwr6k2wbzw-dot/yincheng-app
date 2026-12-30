@@ -26,6 +26,7 @@ class _Repo extends DemoRepository {
   RevenueEntry? saved; // App 送出的
   RevenueEntry? stored; // 資料庫實際存的
   bool empty = false; // 這天還沒有紀錄（新增）
+  RevenueEntry? row; // 這天已經有的紀錄（沒給就用下面那筆）
   bool readFails = false; // 模擬讀回失敗
   Completer<void>? ichefGate; // 模擬讀 iCHEF 很慢：完成前不回應
   int inserts = 0;
@@ -46,6 +47,7 @@ class _Repo extends DemoRepository {
     if (readFails) throw Exception('read timeout');
     if (DateUtils.isSameDay(bizDate, dayB)) return rowB;
     return stored ??
+        row ??
         (empty
             ? null
             : RevenueEntry(
@@ -105,13 +107,14 @@ class _Repo extends DemoRepository {
 
 Future<_Repo> _open(WidgetTester tester,
     {required String store, double? ichef, bool fails = false, bool empty = false,
-    double? drinks, double? food, DateTime? coffeeFrom}) async {
+    double? drinks, double? food, DateTime? coffeeFrom, RevenueEntry? row}) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final repo = _Repo(ichef)
     ..ichefFails = fails
     ..empty = empty
+    ..row = row
     ..ichefDrinks = drinks
     ..ichefFood = food;
   // 功能開關照店的 id 記（ops 0291）；[coffeeFrom]＝iCHEF 從哪一天起含咖啡（ops 0388）
@@ -244,6 +247,25 @@ void main() {
       await tester.tap(find.text('更新'));
       await tester.pumpAndSettle();
       expect([repo.saved!.cash, repo.saved!.coffee, repo.saved!.drinks], [3000, 1500, 6500]);
+    });
+
+    // GPT 審查 2026-12-30：那天忘了打進 iCHEF，資料庫照日報表另外加（coffee_outside）；打開來改不能又算成有打
+    testWidgets('忘了打進 iCHEF 的那天：現金另外加咖啡，酒水照 iCHEF', (tester) async {
+      final repo = await _open(tester,
+          store: '小城外', ichef: 3000, drinks: 4000, food: 1000, coffeeFrom: DateTime(2026),
+          row: RevenueEntry(
+              id: 'r1', bizDate: DateTime(2026, 1, 5), cash: 4500, creditCard: 2000, guests: 6, coffee: 1500, drinks: 4000, food: 1000,
+              reportTotal: 6500, coffeeOutside: true));
+      expect(find.textContaining('咖啡忘了打進去'), findsOneWidget);
+      expect(find.textContaining('咖啡也在裡面'), findsNothing);
+      expect(_autoCashText('4,500'), findsOneWidget);
+      expect(_auto('drinks', '4,000'), findsOneWidget, reason: 'iCHEF 的酒水本來就沒有咖啡，不用扣');
+      expect(find.text('差額'), findsNothing);
+      await tester.enterText(_field('咖啡'), '1600');
+      await tester.tap(find.text('更新'));
+      await tester.pumpAndSettle();
+      final e = repo.saved!;
+      expect([e.cash, e.coffee, e.drinks, e.food], [4600, 1600, 4000, 1000]);
     });
 
     testWidgets('前一天照舊：現金加咖啡，酒水自己填', (tester) async {

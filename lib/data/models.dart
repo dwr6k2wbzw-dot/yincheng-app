@@ -720,7 +720,6 @@ bool sameInstant(String? a, String? b) {
 /// 資料庫還沒更新是空的，全部當作買東西）
 typedef DrawerOut = ({double amount, int count, List<DrawerPart> parts});
 
-/// 一天的營收（對應 daily_revenue 的一列，kind = daily）
 /// 某營業日的 iCHEF：現金，和分得出來的酒水、餐食（只有關帳信、還沒有品項時是 null）
 typedef IchefDay = ({double cash, double? drinks, double? food});
 
@@ -731,6 +730,7 @@ typedef IchefDay = ({double cash, double? drinks, double? food});
   return (drinks: 0, food: food > short ? food - short : 0);
 }
 
+/// 一天的營收（對應 daily_revenue 的一列，kind = daily）
 class RevenueEntry {
   final String? id; // null：新的一天
   final DateTime bizDate;
@@ -785,6 +785,10 @@ class RevenueEntry {
   final DateTime? cashCountedAt;
   /// 這次存檔是重新點過：打烊點現金，或改了點到的金額（ops 0387，只送不讀）
   final bool recount;
+  /// 日報表那天的收款合計，不含拉麵、訂金（ops 0388，只讀）：只有咖啡該打進 iCHEF 的日子有，拿來跟 iCHEF 比
+  final double? reportTotal;
+  /// 這天的咖啡忘了打進 iCHEF，資料庫照日報表另外加進現金（ops 0388，只讀）
+  final bool coffeeOutside;
   /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
   /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
   final String? updatedAt;
@@ -825,8 +829,16 @@ class RevenueEntry {
     this.cashSince = 0,
     this.cashCountedAt,
     this.recount = false,
+    this.reportTotal,
+    this.coffeeOutside = false,
     this.updatedAt,
   });
+
+  /// 日報表比這裡多多少；沒有比較多（或沒有日報表）＝0。有 iCHEF 的日子照 iCHEF，多的要有人看一下
+  double get reportOver {
+    final over = (reportTotal ?? 0) - (cash + creditCard + amex - ramen);
+    return over >= 1 ? over : 0;
+  }
 
   /// 這天要從營收扣的退款（手記＋點單）
   double get refundTotal => refund + posRefund;
@@ -945,6 +957,8 @@ class RevenueEntry {
         cashSince: cashSince,
         cashCountedAt: cashCountedAt,
         recount: recount,
+        reportTotal: reportTotal,
+        coffeeOutside: coffeeOutside,
         updatedAt: updatedAt,
       );
 
@@ -999,6 +1013,8 @@ class RevenueEntry {
         posOpenCash: _d(r['pos_open_cash']),
         cashSince: _d(r['cash_since']),
         cashCountedAt: DateTime.tryParse('${r['cash_counted_at']}')?.toLocal(),
+        reportTotal: (r['report_total'] as num?)?.toDouble(),
+        coffeeOutside: r['coffee_outside'] == true,
         updatedAt: r['updated_at'] as String?,
       );
 

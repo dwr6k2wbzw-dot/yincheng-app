@@ -648,10 +648,12 @@ class SupabaseRepository implements Repository {
       // ops 0197：差額原因、待核對（也只有公版）
       // ops 0288：退款／折讓（手記、點單跨日退款）；ops 0295：手記退款從收銀機退的現金（不讀的話打開再存會被改回 0，Codex P2）
       '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee, refund, pos_refund, pos_refund_cash, refund_cash' : ''}';
-  // 後來才加的欄位，新的在後面：ops 0370 各自費率的手續費、ops 0387 分開付先收的和點完之後進出的現金。
-  // 資料庫還沒有的就少讀那幾欄，營收照常看得到
-  static const _revMore = [', card_own, card_fee', ', pos_open_cash, cash_since, cash_counted_at'];
-  static int _revLevel = AppConfig.selfSignup ? _revMore.length : 0;
+  // 後來才加的欄位，新的在後面：ops 0370 各自費率的手續費、ops 0387 分開付先收的和點完之後進出的現金；
+  // 兩家店是 ops 0388 日報表的合計、咖啡忘了打進 iCHEF。資料庫還沒有的就少讀那幾欄，營收照常看得到
+  static const _revMore = AppConfig.selfSignup
+      ? [', card_own, card_fee', ', pos_open_cash, cash_since, cash_counted_at']
+      : [', report_total, coffee_outside'];
+  static int _revLevel = _revMore.length;
   static String get _revCols => '$_revBase${_revMore.take(_revLevel).join()}';
   Future<T> _revRead<T>(Future<T> Function() read) async {
     while (true) {

@@ -119,7 +119,7 @@ class StoreFeatures {
       ? const StoreFeatures()
       : _loaded[storeId] ?? StoreFeatures.legacy(_names[storeId] ?? '');
 
-  /// 這一天（營業日）的 iCHEF 有沒有含咖啡
+  /// 這一天（營業日）的咖啡該打進 iCHEF 了沒（忘了打的那天看 [RevenueEntry.coffeeOutside]）
   bool ichefHasCoffee(DateTime day) =>
       ichefCoffeeFrom != null && !DateTime(day.year, day.month, day.day).isBefore(ichefCoffeeFrom!);
 

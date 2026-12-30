@@ -288,7 +288,7 @@
   - 沒留電話的客人，提示走 `tellGuestText(phone)`，不要直接寫「請打電話」。
   - 示範版：打開來看的那一份是 `DemoRepository(paidMonth: true)`（前兩個月有一份發布過的薪資，員工和店裡看到同一份）；測試自己建的不帶，每個月都還沒建立。日期的資料用完整的日期當鍵，不要只記幾號（二月填的指休會跑到一月）。客人點餐頁那三格（`zg_demo_qr*`）同一個瀏覽器可能開著兩家示範店，要認店的代號，別家的不要動。
   - 測試 `report_1230_test`、`report_1230_screen_test`、`report_1230b_screen_test`（共用 `report_1230_open.dart`）、`drawer_count_saas_test`、`after_close_guard_test`。
-- 小城外 2027 年起咖啡也打進 iCHEF（ops 0388，老闆 2026-12-30）：哪一天起看 `StoreFeatures.ichefHasCoffee(營業日)`（資料庫 `store_features.ichef_coffee_from`，不要用店名或年份判斷）。那天起、有 iCHEF 的日子，咖啡不再加進現金、從酒水扣掉，不夠扣的從餐食扣（`withoutCoffee`，`lib/data/models.dart`），跟資料庫 `app.daily_revenue_apply_ichef`、`app.import_apply_daily` 同一套，**三份要一起改**。營收表單的現金、酒水、餐食都自動算；iCHEF 的品項還是含咖啡，標題寫「酒水＋咖啡」，小計才對得上上面的數字。測試 `test/revenue_cash_auto_test.dart`、`test/revenue_month_test.dart`。
+- 小城外 2027 年起咖啡也打進 iCHEF（ops 0388，老闆 2026-12-30）：哪一天起看 `StoreFeatures.ichefHasCoffee(營業日)`（資料庫 `store_features.ichef_coffee_from`，不要用店名或年份判斷）。那天起、有 iCHEF 的日子，咖啡不再加進現金、從酒水扣掉，不夠扣的從餐食扣（`withoutCoffee`，`lib/data/models.dart`），跟資料庫 `app.daily_revenue_apply_ichef`、`app.import_apply_daily` 同一套，**三份要一起改**。營收表單的現金、酒水、餐食都自動算；iCHEF 的品項還是含咖啡，標題寫「酒水＋咖啡」，小計才對得上上面的數字。忘了把咖啡打進 iCHEF 的那天，資料庫照日報表的合計看得出來、另外加上去（`RevenueEntry.coffeeOutside`，只讀）：清單寫一行，表單也要照「另外加」算；日報表比較多的那天寫「日報表多 $X」（`reportOver`，只有有 iCHEF 的日子）。測試 `test/revenue_cash_auto_test.dart`、`test/revenue_month_test.dart`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

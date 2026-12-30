@@ -825,6 +825,8 @@ class _RevenueTile extends StatelessWidget {
     final base = d.base;
     final noLines = d.noLines;
     final mismatch = d.mismatch;
+    // 有 iCHEF 的日子照 iCHEF；日報表比較多的寫出來，要有人看一下（ops 0388，只有咖啡該打進 iCHEF 的日子有日報表的合計）
+    final over = ichef ? e.reportOver : 0;
     double share(double v) => base > 0 ? v / base : 0;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -843,9 +845,10 @@ class _RevenueTile extends StatelessWidget {
                   '${StoreFeatures.guestsOff(storeId) ? '' : '${_guestText(e.guests)}${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
                   '${ichef ? '・iCHEF' : StoreFeatures.ofStore(storeId).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (_importedRow(e) ? '・匯入' : '')}'
-                  '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}',
+                  '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}'
+                  '${over > 0 ? '・日報表多 ${ntd(over.round())}' : ''}',
                   style: TextStyle(
-                      color: mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
+                      color: over > 0 || mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
                       fontSize: AppType.small),
                 ),
               ]),
@@ -887,8 +890,13 @@ class _RevenueTile extends StatelessWidget {
             const SizedBox(height: 8),
             MixBar(parts: parts, height: 6, showLegend: false),
           ],
+          if (e.coffeeOutside) ...[
+            const SizedBox(height: 8),
+            Text('咖啡沒打進 iCHEF，照日報表加上去了', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ],
           if (items != null)
-            _ItemSales(items: items!, coffee: e.coffee > 0 && StoreFeatures.ofStore(storeId).ichefHasCoffee(e.bizDate)),
+            _ItemSales(
+                items: items!, coffee: e.coffee > 0 && !e.coffeeOutside && StoreFeatures.ofStore(storeId).ichefHasCoffee(e.bizDate)),
         ]),
       ),
     );
@@ -1447,14 +1455,17 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   /// 資料庫 0096 每次寫入都從 iCHEF 現金重算，所以重存、改、清空咖啡拉麵都不會重複加
   bool get _cashAuto => _ichef != null;
 
-  /// 這天的 iCHEF 已經含咖啡（小城外 2027 年起，ops 0388）：咖啡不再加進現金，從酒水扣掉
-  bool get _coffeeInIchef => _cashAuto && StoreFeatures.ofStore(widget.membership.storeId).ichefHasCoffee(_date!);
+  /// 這天的咖啡該打進 iCHEF 了（小城外 2027 年起，ops 0388）
+  bool get _coffeeDay => _cashAuto && StoreFeatures.ofStore(widget.membership.storeId).ichefHasCoffee(_date!);
+
+  /// 有打進去：咖啡不再加進現金，從酒水扣掉。忘了打的那天資料庫看得出來（coffeeOutside），照舊另外加
+  bool get _coffeeInIchef => _coffeeDay && !(_existing?.coffeeOutside ?? false);
 
   /// 那種日子的酒水、餐食照 iCHEF 自動算；iCHEF 還分不出酒水、餐食時是 null（照舊自己填）
   ({double drinks, double food})? get _autoSplit {
     final i = _ichef;
-    if (i == null || i.drinks == null || !_coffeeInIchef) return null;
-    return withoutCoffee(i.drinks!, i.food ?? 0, _v('coffee'));
+    if (i == null || i.drinks == null || !_coffeeDay) return null;
+    return _coffeeInIchef ? withoutCoffee(i.drinks!, i.food ?? 0, _v('coffee')) : (drinks: i.drinks!, food: i.food ?? 0);
   }
 
   double _v(String f) => double.tryParse(_c[f]!.text.replaceAll(',', '')) ?? 0;
@@ -2186,7 +2197,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
                     _coffeeInIchef
                         ? '這天有 iCHEF 資料，咖啡也在裡面：'
                             '${split == null ? '現金不會再加一次咖啡。' : '酒水自動扣掉咖啡，只要填咖啡、拉麵。'}'
-                        : '這天有 iCHEF 資料：現金會自動算成 iCHEF 現金 ${ntd(_ichef!.cash)}＋咖啡＋拉麵，只要填咖啡、拉麵。',
+                        : _coffeeDay
+                            ? '這天有 iCHEF 資料，但咖啡忘了打進去：現金另外加上咖啡，只要填咖啡、拉麵。'
+                            : '這天有 iCHEF 資料：現金會自動算成 iCHEF 現金 ${ntd(_ichef!.cash)}＋咖啡＋拉麵，只要填咖啡、拉麵。',
                     style: const TextStyle(fontSize: AppType.small))),
           ]),
         ),

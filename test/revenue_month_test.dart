@@ -112,36 +112,75 @@ IconButton _arrow(WidgetTester tester, IconData icon) => tester.widget<IconButto
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
+  /// 小城外的營收頁，這個月 1 號那天是 [e]；iCHEF 從這個月起含咖啡（ops 0388）
+  Future<void> pumpXc(WidgetTester tester, RevenueEntry e, List<ItemSale> items) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _Repo()
+      ..entries[0] = e
+      ..dayItems = items;
+    // 示範版一建立就會把開關設回預設，要放在它後面
+    StoreFeatures.remember('xc', '小城外', StoreFeatures(multiLineRevenue: true, excelSynced: true, ichefCoffeeFrom: _init));
+    addTearDown(() => StoreFeatures.remember('xc', '小城外', null));
+    await tester.pumpWidget(AppScope(
+      state: AppState(repo),
+      child: MaterialApp(
+          theme: buildTheme(StorePalette.gold),
+          home: RevenueScreen(membership: Membership(storeId: 'xc', storeName: '小城外', role: Role.owner, displayName: '測試'))),
+    ));
+    await tester.pumpAndSettle();
+  }
+
   // ops 0388（小城外 2027 年起）：iCHEF 的品項含咖啡，上面的「酒水」已經扣掉咖啡，小計要寫清楚是兩個加起來
   for (final coffee in [4200.0, 0.0]) {
     testWidgets('iCHEF 已經含咖啡、那天咖啡 ${coffee.toInt()}：品項小計對得上上面的數字', (tester) async {
-      tester.view.physicalSize = const Size(800, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final repo = _Repo()
-        ..entries[0] = RevenueEntry(
-            id: 'a', bizDate: _init, cash: 3000, creditCard: 12200, guests: 0, coffee: coffee, drinks: 12200 - coffee, food: 3000, source: 'import')
-        ..dayItems = const [
-          ItemSale(name: '調酒', qty: 20, amount: 8000, listAmount: 8000),
-          ItemSale(name: '拿鐵', qty: 28, amount: 4200, listAmount: 4200),
-          ItemSale(name: '拼盤', isDrink: false, qty: 6, amount: 3000, listAmount: 3000),
-        ];
-      // 示範版一建立就會把開關設回預設，要放在它後面
-      StoreFeatures.remember('xc', '小城外', StoreFeatures(multiLineRevenue: true, excelSynced: true, ichefCoffeeFrom: _init));
-      addTearDown(() => StoreFeatures.remember('xc', '小城外', null));
-      await tester.pumpWidget(AppScope(
-        state: AppState(repo),
-        child: MaterialApp(
-            theme: buildTheme(StorePalette.gold),
-            home: RevenueScreen(membership: Membership(storeId: 'xc', storeName: '小城外', role: Role.owner, displayName: '測試'))),
-      ));
-      await tester.pumpAndSettle();
+      await pumpXc(
+          tester,
+          RevenueEntry(
+              id: 'a', bizDate: _init, cash: 3000, creditCard: 12200, guests: 0, coffee: coffee, drinks: 12200 - coffee, food: 3000, source: 'import'),
+          const [
+            ItemSale(name: '調酒', qty: 20, amount: 8000, listAmount: 8000),
+            ItemSale(name: '拿鐵', qty: 28, amount: 4200, listAmount: 4200),
+            ItemSale(name: '拼盤', isDrink: false, qty: 6, amount: 3000, listAmount: 3000),
+          ]);
       expect(find.text('小計 ${ntd(12200)}'), findsOneWidget);
       // 每日的那一區、當月累計各一個標題
       expect(find.text('酒水＋咖啡'), coffee > 0 ? findsNWidgets(2) : findsNothing);
       expect(find.text('酒水'), coffee > 0 ? findsNothing : findsNWidgets(2));
     });
   }
+
+  // GPT 審查 2026-12-30：忘了把咖啡打進 iCHEF，照 iCHEF 會少算一份、收款跟明細又對得上，畫面上看不出來
+  group('咖啡該打進 iCHEF 的日子，跟日報表比', () {
+    const bar = [ItemSale(name: '調酒', qty: 20, amount: 8000, listAmount: 8000), ItemSale(name: '拼盤', isDrink: false, qty: 6, amount: 3000, listAmount: 3000)];
+    RevenueEntry day({double cash = 3000, double card = 12200, double? report, bool outside = false, double ramen = 0}) => RevenueEntry(
+        id: 'a', bizDate: _init, cash: cash, creditCard: card, guests: 12, coffee: 4200, drinks: 8000, food: 3000, ramen: ramen,
+        source: 'import', reportTotal: report, coffeeOutside: outside);
+
+    testWidgets('忘了打的那天：資料庫照日報表加回去，那天寫一行；品項沒有咖啡，標題不寫咖啡', (tester) async {
+      await pumpXc(tester, day(cash: 6200, card: 9000, report: 15200, outside: true), bar);
+      expect(find.text('咖啡沒打進 iCHEF，照日報表加上去了'), findsOneWidget);
+      expect(find.textContaining('日報表多'), findsNothing, reason: '加回去就跟日報表一樣了');
+      expect(find.text('酒水＋咖啡'), findsNothing);
+      expect(find.text('酒水'), findsNWidgets(2));
+    });
+
+    testWidgets('日報表比較多：那天寫多多少（照 iCHEF，不會自己加）', (tester) async {
+      await pumpXc(tester, day(report: 15550), bar);
+      expect(find.textContaining('・日報表多 ${ntd(350)}'), findsOneWidget);
+      expect(find.textContaining('咖啡沒打進'), findsNothing);
+    });
+
+    testWidgets('對得上、日報表比較少（還沒填完）、日報表還沒來：都不寫', (tester) async {
+      // 拉麵沒有打進 iCHEF、另外加的，日報表的合計不含它
+      for (final e in [day(report: 15200), day(cash: 3600, report: 15200, ramen: 600), day(report: 11000), day()]) {
+        await pumpXc(tester, e, bar);
+        expect(find.textContaining('日報表多'), findsNothing);
+        expect(find.textContaining('咖啡沒打進'), findsNothing);
+      }
+    });
+  });
 
   testWidgets('預設本月；只列這個月的每日營收；不能切到未來', (tester) async {
     final repo = await _pump(tester);
