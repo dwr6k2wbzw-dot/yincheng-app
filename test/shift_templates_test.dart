@@ -107,6 +107,22 @@ void main() {
       h.dispose();
     });
 
+    testWidgets('建店頁：店型下面只寫有哪些功能；套用排班範本才寫人數、班別時間（老闆 2026-12-30）', (t) async {
+      await pump(t, enabled: true, onChanged: (_) {});
+      expect(find.text('線上訂位、座位圖'), findsNWidgets(3)); // 酒吧、咖啡廳、餐廳
+      expect(find.text('點單、掃碼點餐、取餐叫號'), findsOneWidget); // 早餐店、小吃店
+      expect(find.text('點單、掃碼點餐、取餐叫號、杯貼'), findsOneWidget); // 飲料店
+      expect(find.text(ShiftTemplate.commonFeatures), findsNWidgets(5));
+      expect(find.textContaining(RegExp(r'\d')), findsNothing);
+      expect(find.textContaining('營業'), findsNothing);
+      await t.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: ShiftTemplatePicker(selected: 'other', shifts: true, onChanged: (_) {})))));
+      expect(find.textContaining('早班 05:30'), findsOneWidget);
+      expect(find.text(ShiftTemplate.commonFeatures), findsNothing);
+    });
+
     testWidgets('停用時沒有點擊動作', (t) async {
       final h = t.ensureSemantics();
       await pump(t, enabled: false, onChanged: (_) {});

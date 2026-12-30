@@ -3,16 +3,18 @@ import 'package:flutter/material.dart';
 import '../data/shift_templates.dart';
 import '../theme.dart';
 
-/// 選業態（ops 0152，只有公版）：一張卡一種，點了就選；開店畫面、排班條件頁的「套用業態範本」共用。
+/// 選業態（ops 0152，只有公版）：一張卡一種，點了就選。
+/// 建店、新增分店、改店型：寫這種店有哪些功能；排班條件頁的「套用業態範本」（[shifts]）：寫每天幾個人、班別幾點到幾點。
 class ShiftTemplatePicker extends StatelessWidget {
   const ShiftTemplatePicker(
       {super.key,
       required this.selected,
       required this.onChanged,
-      this.enabled = true});
+      this.enabled = true,
+      this.shifts = false});
   final String selected;
   final ValueChanged<String> onChanged;
-  final bool enabled;
+  final bool enabled, shifts;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +22,7 @@ class ShiftTemplatePicker extends StatelessWidget {
       for (final t in shiftTemplates) ...[
         _TemplateCard(
             t: t,
+            lines: shifts ? (t.note, t.summary) : (t.features, ShiftTemplate.commonFeatures),
             selected: t.kind == selected,
             onTap: enabled ? () => onChanged(t.kind) : null),
         const SizedBox(height: 8),
@@ -30,8 +33,9 @@ class ShiftTemplatePicker extends StatelessWidget {
 
 class _TemplateCard extends StatelessWidget {
   const _TemplateCard(
-      {required this.t, required this.selected, required this.onTap});
+      {required this.t, required this.lines, required this.selected, required this.onTap});
   final ShiftTemplate t;
+  final (String, String) lines;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -41,7 +45,7 @@ class _TemplateCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '${t.label}，${t.note}，${t.summary}',
+      label: '${t.label}，${lines.$1}，${lines.$2}',
       enabled: onTap != null,
       // 底下的 InkWell 被 excludeSemantics 蓋掉了，點的動作要掛在這一層，讀螢幕軟體才點得到（Codex P2）
       onTap: onTap,
@@ -73,12 +77,12 @@ class _TemplateCard extends StatelessWidget {
                                 fontSize: AppType.title,
                                 fontWeight: AppFont.heading)),
                         const SizedBox(height: 2),
-                        Text(t.note,
+                        Text(lines.$1,
                             style: TextStyle(
                                 color: AppColors.muted,
                                 fontSize: AppType.small)),
                         const SizedBox(height: 2),
-                        Text(t.summary,
+                        Text(lines.$2,
                             style: TextStyle(
                                 color: AppColors.muted,
                                 fontSize: AppType.caption)),

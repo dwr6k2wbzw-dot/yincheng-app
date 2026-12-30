@@ -41,6 +41,8 @@ import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/terms_consent.dart' show TermsGateView;
 import 'package:yincheng_ops/widgets/format.dart' show ntd;
 
+import 'vendor_purchase_entry_browser.dart' show registerPurchaseButtonTest;
+
 const _store = 'demo-new';
 MemberInfo _person(String id, String name, Role role) => MemberInfo(userId: id, displayName: name, role: role, active: true, email: '$id@demo');
 
@@ -188,6 +190,8 @@ Future<void> _end(WidgetTester tester) async {
 
 void main() {
   if (!AppConfig.selfSignup) return;
+
+  registerPurchaseButtonTest();
 
   group('店家桌面圖示', () {
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
