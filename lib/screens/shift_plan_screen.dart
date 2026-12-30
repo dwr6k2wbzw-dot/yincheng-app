@@ -1013,7 +1013,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
               Text('帶入這類店常見的每天人數、班別和時段，套完可以再改。只能套一次。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 12),
-              ShiftTemplatePicker(selected: kind, onChanged: (k) => set(() => kind = k)),
+              ShiftTemplatePicker(selected: kind, shifts: true, onChanged: (k) => set(() => kind = k)),
               const SizedBox(height: 8),
               FilledButton(
                 onPressed: () => Navigator.pop(c, true),

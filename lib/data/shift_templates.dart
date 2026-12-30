@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config.dart';
+import 'revenue_lines.dart';
 import 'shift_span.dart';
 
 /// 排班的業態範本（ops 0152，只有公版）：開店時選，帶入每天要幾人、班別與上班時間、排班設定，之後店長自己改。
@@ -33,6 +34,14 @@ class ShiftTemplate {
     this.ranges = const [],
     this.marks = const [],
   });
+
+  /// 這種店才有的功能；每一種店都有的在 [commonFeatures]（老闆 2026-12-30：店型的介紹只放有哪些功能）
+  String get features => !isPosKind(kind)
+      ? '線上訂位、座位圖'
+      : kind == 'drink'
+          ? '點單、掃碼點餐、取餐叫號、杯貼'
+          : '點單、掃碼點餐、取餐叫號';
+  static const commonFeatures = '營收損益、進貨庫存、班表、打卡、薪資';
 
   /// 一句話摘要：「平日 2 人・週五六 4 人・兩種班 18:00–01:00、19:00–02:00」
   /// （試用報告 2026-12-02：寫「班別 B、BL」「用 V／休 記號」新店家看不懂代號，改寫成幾點到幾點）
