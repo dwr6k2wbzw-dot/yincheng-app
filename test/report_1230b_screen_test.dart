@@ -15,6 +15,7 @@ import 'package:yincheng_ops/data/payroll.dart' show LsaHours, PayExtras;
 import 'package:yincheng_ops/data/schedule_month_memory.dart';
 import 'package:yincheng_ops/data/subscription.dart';
 import 'package:yincheng_ops/screens/attendance_manage_screen.dart' show editStaffPayRate;
+import 'package:yincheng_ops/screens/more_screen.dart' show moreRowHeight;
 import 'package:yincheng_ops/screens/payroll_screen.dart';
 import 'package:yincheng_ops/screens/pl_settings_screen.dart';
 import 'package:yincheng_ops/screens/purchases_screen.dart';
@@ -300,9 +301,27 @@ void main() {
 
   testWidgets('手機打開右上角「⋯」：登出看得到；螢幕更矮放不下的，最後一列露半截，看得出下面還有（第三份 操作5）', (tester) async {
     if (!AppConfig.selfSignup) return;
-    for (final h in const [760.0, 667.0, 568.0]) {
+    // 各種高度、各種段落（店開了哪些功能，列數不一樣）：不是全部放得下，就是最下面剛好切在一列的中間
+    for (final groups in const [[4, 2, 2, 2], [5, 3, 2, 2], [6, 4, 2, 2], [5, 4, 2, 2], [6, 3, 2, 3], [3, 2]]) {
+      for (var room = 380.0; room < 900; room += 4) {
+        final h = moreRowHeight(room, groups), rows = groups.fold<int>(0, (a, b) => a + b);
+        if (16 + rows * h + (groups.length - 1) * 12 <= room + 0.01) continue;
+        double? seen;
+        var y = 8.0;
+        for (final (i, n) in groups.indexed) {
+          if (i > 0) y += 12;
+          for (var k = 0; k < n; k++, y += h) {
+            if (y < room && y + h > room) seen = (room - y) / h;
+          }
+        }
+        expect(seen, isNotNull, reason: '$groups 高 $room：停在分隔線上，看不出下面還有');
+        expect(seen, inInclusiveRange(0.3, 0.7), reason: '$groups 高 $room');
+        expect(h, inInclusiveRange(44, 56));
+      }
+    }
+    for (final (w, h) in const [(390.0, 760.0), (390.0, 667.0), (390.0, 568.0), (320.0, 568.0)]) {
       await openApp(tester);
-      tester.view.physicalSize = Size(390 * 3, h * 3);
+      tester.view.physicalSize = Size(w * 3, h * 3);
       await settle(tester, 2);
       await tester.tap(find.byKey(const Key('more-menu')));
       await settle(tester, 2);

@@ -739,6 +739,7 @@ String _dayList(int month, List<int> ds) {
 }
 
 /// 檢查一份班表。entries：人 → 日 → 記號（要檢查的整個月；沒列的人不檢查）。
+/// [nobody]：那天這些記號排下去，營業時間裡哪幾段沒人（跟班表頁同一套；沒給、算不出來就不說）。
 PlanCheck validateSchedule({
   required int year,
   required int month,
@@ -751,6 +752,7 @@ PlanCheck validateSchedule({
   Map<int, Map<String, int>> markNeedByDay = const {},
   Map<String, String?> codeTimes = const {},
   Map<String, String> markLabels = const {},
+  List<String> Function(int day, List<String> marks)? nobody,
 }) {
   final days = DateTime(year, month + 1, 0).day;
   int wd(int d) => DateTime(year, month, d).weekday;
@@ -927,6 +929,21 @@ PlanCheck validateSchedule({
     if (fulls[d]! < mf) {
       fullShort += (mf - fulls[d]!) * (mf - fulls[d]!);
       issues.add(PlanIssue('noFull', 2, '${dl(d)}正職只有 ${fulls[d]} 人（至少要 $mf 人）', days: [d]));
+    }
+  }
+
+  // 人數夠、營業時間裡卻有一段沒人（原本公布後班表頁才說；GPT 驗收 ZD30-02）。同一段少人的不再說一次
+  if (nobody != null) {
+    for (var d = 1; d <= days; d++) {
+      final need = needByDay[d] ?? 0;
+      if (need == 0 || staffed[d]! < need) continue; // 那天不用排人；人數本來就少，另外說
+      final none = nobody(d, [for (final p in people) if (work[p.id]!.contains(d)) entries[p.id]![d]!]);
+      if (none.isEmpty) continue;
+      partial[d] = [
+        '${none.join('、')} 沒人上班',
+        for (final g in partial[d] ?? const <String>[])
+          if (!none.any((n) => g.startsWith('$n '))) g
+      ];
     }
   }
 

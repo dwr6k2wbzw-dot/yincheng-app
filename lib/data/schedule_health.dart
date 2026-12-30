@@ -5,6 +5,7 @@
 
 import 'models.dart';
 import 'shift_planner.dart';
+import 'store_hours.dart' show StoreHours;
 
 /// 數字欄：空白＝null；「8」「8.5」「８」「8天」都可以；其他字＝錯（ok=false），不能當成空白存檔。
 /// [negative]：可以填負數（未休／補休的月底結餘，多休了幾天；Codex P2）
@@ -324,6 +325,13 @@ List<String> uncoveredTimes(String? open, String? close, Iterable<String> shifts
   if (c > at && c - at >= 30) gaps.add('${t(at)}–${t(c)}');
   return gaps;
 }
+
+/// 這一天營業時間裡沒人上班的時段：[times] 是那天每個上班的人幾點到幾點（班表頁、自動排班同一套）。
+/// 沒設營業時間、公休、還沒排、有人的班沒設時間（算不出來）都回空的
+List<String> nobodyTimes(StoreHours? hours, DateTime date, List<String?> times) =>
+    hours == null || !hours.hasHours || times.isEmpty || times.any((t) => t == null || t.isEmpty)
+        ? const []
+        : [for (final (o, c) in hours.partsOn(date.weekday)) ...uncoveredTimes(o, c, times.whereType<String>())];
 
 /// 兩個輸入入口與班表同一套跨夜規則。保留分鐘，不把 23:59 誤顯示成 24 小時。
 final _manualRange = RegExp(r'^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$');

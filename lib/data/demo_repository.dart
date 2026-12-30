@@ -6877,6 +6877,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     if (_resRow(storeId) != null) _demoResSettings.putIfAbsent(storeId, () => {})['closed_weekdays'] = c;
     _syncHoursRow(storeId, drop: hadHours && open == null);
     if (_resRow(storeId) != null) await _republishBooking(storeId);
+    if (_posOrdersBy.containsKey(storeId)) _posPublishCall(storeId); // 示範點餐頁也照新的營業時間
     return (await storeHours(storeId))!;
   }
 
@@ -11160,7 +11161,9 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             ? const PayExtras()
             : type == 'monthly'
             ? PayExtras(
-                attendanceBonus: 1000,
+                // 全勤只放在已經發布的那一份（看得到薪資單長什麼樣子）：自己建的月份不放，
+                // 不然先建哪個月，金額會差兩筆全勤，也跟預估對不起來（GPT 驗收 ZD30-01）
+                attendanceBonus: paidMonth && storeId == 'yc' && month == _paidMonth ? 1000 : 0,
                 laborIns: 916,
                 healthIns: 568,
                 dependentsIns: i == 1 ? 568 : 0,
@@ -11386,7 +11389,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
             final hours = type == 'hourly' ? (src.hours * 2).round() / 2 + src.ot + leaveHours : src.hours;
             final row = _payRows[k]?[p.id];
             final extra = type == 'monthly'
-                ? (row?.bonus ?? 0) + (row?.extras.attendanceBonus ?? 1000)
+                ? (row?.bonus ?? 0) + (row?.extras.attendanceBonus ?? 0)
                 : 0.0;
             final sl = _estLsa(month, p.id, type, src.days);
             final emp = type == 'daily' ? null : row?.empDaysOverride ?? src.emp.days;
@@ -13649,6 +13652,7 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
       followHours: v['follow_hours'] as bool?,
       preorder: v['preorder'] as bool?,
     )));
+    if (_posOrdersBy.containsKey(storeId)) _posPublishCall(storeId);
   }
 
   @override
@@ -13775,7 +13779,21 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     // 示範點餐頁下一張單會是幾號、這家店叫什麼（那一頁照這個先給客人看，兩邊一開始就對得上）；飲料店、早餐店分開記
     final next = (_posOrdersBy[storeId] ?? const <PosOrder>[]).fold<int>(0, (m, o) => math.max(m, o.number)) + 1;
     final at = DateTime.now().millisecondsSinceEpoch;
-    _qrShare('zg_demo_qr_next', {key.startsWith('demodrink') ? 'drink' : 'meal': {'n': next, 'at': at, 'store': _posStoreName(storeId)}});
+    // 設了營業時間、開著「休息時間不收單」的，那一頁也照著擋；沒設就整天都收（跟「掃碼點餐」寫的一樣，GPT 驗收 ZD30）
+    final set = _posMenuOf(storeId).settings, open = _demoHours[storeId], closed = _closedOf(storeId);
+    _qrShare('zg_demo_qr_next', {
+      key.startsWith('demodrink') ? 'drink' : 'meal': {
+        'n': next, 'at': at, 'store': _posStoreName(storeId), 'pre': set.preorder ?? false,
+        if ((set.followHours ?? false) && (open != null || closed.isNotEmpty))
+          'hours': {
+            for (var d = 1; d <= 7; d++)
+              '$d': [
+                if (!closed.contains(d))
+                  for (final p in open == null ? const [('00:00', '24:00')] : _demoHoursByDay[storeId]?[d] ?? [open]) [p.$1, p.$2]
+              ]
+          },
+      }
+    });
     // 示範點餐頁送進來的單：做到哪也寫回去，客人那一頁跟著變（_posPullQr）
     if (_posQrOrder.isNotEmpty) {
       final byId = {for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) o.id: o};

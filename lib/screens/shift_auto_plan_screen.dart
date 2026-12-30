@@ -122,6 +122,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   bool? _issuesOpen; // 問題清單：沒按過＝有一定要改、違反條件的才打開
   bool _legendOpen = false;
   List<ShiftMarkTime> _markTimes = const [];
+  StoreHours? _hours;
   late final _hScroll = ScrollController(initialScrollOffset: _offsetFor(_pastDays + 1));
   double _offsetFor(int day) => (_cellW + 2) * (day - 1) +
       [for (var d = 2; d <= day; d++) if (_wd(d) == 1) d].length * 5.0;
@@ -166,6 +167,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       [for (final i in c.issues) if (i.days.isEmpty || i.days.any((d) => d > past)) i],
       c.staffed, c.fulls, c.workDays, c.restDays, c.targets, c.score,
       markStaffed: c.markStaffed,
+      partial: {for (final e in c.partial.entries) if (e.key > past) e.key: e.value},
     );
   }
   int _wd(int d) => DateTime(_m.year, _m.month, d).weekday;
@@ -202,6 +204,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         // 到職日、離職日：到職前、最後工作日之後不排；讀不到照舊
         _repo.shiftPeopleDates(_store).then<Map<String, ({DateTime? hire, DateTime? leave})>>((v) => v,
             onError: (_) => const <String, ({DateTime? hire, DateTime? leave})>{}),
+        // 營業時間（只在公版，跟班表頁一樣）：公布前先說哪一段沒人上班
+        AppConfig.selfSignup ? _repo.storeHours(_store).then<StoreHours?>((v) => v, onError: (_) => null) : Future<StoreHours?>.value(),
         if (AppConfig.selfSignup && !StoreFeatures.ofStore(_store).shiftCodes)
           _repo.shiftMarkTimes(_store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]),
       ]);
@@ -212,7 +216,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       _setup = r[3] as ShiftPlanSetup;
       _version = version;
       _saved = r[4] as ShiftPlanDraft?;
-      if (r.length > 6) _markTimes = r[6] as List<ShiftMarkTime>;
+      _hours = r[6] as StoreHours?;
+      if (r.length > 7) _markTimes = r[7] as List<ShiftMarkTime>;
       _dates = r[5] as Map<String, ({DateTime? hire, DateTime? leave})>;
       _error = null;
       _keep = _cur!.marks.values.any((m) => m.isNotEmpty);
@@ -722,6 +727,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       markNeedByDay: _markNeed,
       codeTimes: _codeTimes,
       markLabels: _markLabels,
+      nobody: (d, marks) => nobodyTimes(_hours, DateTime(_m.year, _m.month, d), [
+        for (final m in marks)
+          ShiftMonth.isRange(m)
+              ? m
+              : _codeHours == null
+                  ? markTimeOn(_markTimes, m, DateTime(_m.year, _m.month, d))
+                  : _codeTimes[m],
+      ]),
     ));
   }
 
@@ -1827,7 +1840,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           ]),
           if (_legendOpen)
             Text(
-              '缺＝人力不足，「!」＝人數夠但有一段時間少人，金框＝與主班表不同，紅框＝要檢查。\n橘點＝指休／不能上，綠點＝可以上，紅點＝另一家店有班。',
+              '缺＝人力不足，「!」＝人數夠但有一段時間少人或沒人，金框＝與主班表不同，紅框＝要檢查。\n橘點＝指休／不能上，綠點＝可以上，紅點＝另一家店有班。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
             ),
         ] else ...[

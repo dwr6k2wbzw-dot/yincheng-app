@@ -53,7 +53,7 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   const book = async (extra = {}) => {
     try {
       return await ctx.YC.rpc('book_reservation', { p_slug: 'demo', p_date: tomorrow, p_time: '23:59', p_party: 2, p_name: '林 小姐',
-        p_phone: '0912' + Math.floor(Math.random() * 1e6), p_email: Math.random() + '@example.com', p_lang: 'zh', ...extra });
+        p_phone: '0912' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'), p_email: Math.random() + '@example.com', p_lang: 'zh', ...extra });
     } catch (e) { return { error: e.message }; }
   };
   const setConf = (settings, special = {}) => {

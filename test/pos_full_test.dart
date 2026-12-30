@@ -405,6 +405,18 @@ void main() {
       await p.reload();
       final next = jsonDecode(p.getString('zg_demo_qr_next')!) as Map;
       expect((next['meal'] as Map)['store'], isNotEmpty);
+      // 設了營業時間、開著「休息時間不收單」：點餐頁也照著擋；沒設、關掉就整天都收（GPT 驗收 ZD30）
+      Future<Object?> hours() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await p.reload();
+        return ((jsonDecode(p.getString('zg_demo_qr_next')!) as Map)['meal'] as Map)['hours'];
+      }
+
+      expect(await hours(), isNull, reason: '還沒設營業時間');
+      await mine.setStoreHours(_store, closed: const [1], open: '11:00', close: '20:00');
+      expect(await hours(), {'1': [], for (var d = 2; d <= 7; d++) '$d': [['11:00', '20:00']]});
+      await mine.setPosSettings(_store, {'follow_hours': false});
+      expect(await hours(), isNull, reason: '關掉就不擋');
     });
   });
 

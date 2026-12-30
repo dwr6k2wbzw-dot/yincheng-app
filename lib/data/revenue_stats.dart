@@ -67,6 +67,9 @@ String? cashDueText(RevenueEntry d, {String drawer = '現金'}) {
   ].join();
 }
 
+/// 點到的跟應該有的差多少：「對得上」「多 \$45」「少 \$45」
+String cashDiffText(double d) => d.abs() < 1 ? '對得上' : d > 0 ? '多 ${ntd(d)}' : '少 ${ntd(-d)}';
+
 /// 點過現金之後，點單又收錢、退款（ops 0387，實測 2026-12-30 B02）：「點完之後又退了 \$45，抽屜現在應該少 \$45」。沒有回 null
 String? cashSinceText(RevenueEntry d) {
   final x = d.cashSince;
