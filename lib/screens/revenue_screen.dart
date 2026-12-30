@@ -802,7 +802,7 @@ String _gapMark(RevenueEntry e, double gap) {
   return '・差 $amt：${r.characters.length > 10 ? '${r.characters.take(10)}…' : r}';
 }
 
-/// 咖啡該打進 iCHEF 的日子，iCHEF 裡的咖啡比咖啡收入少很多（ops 0388；清單、表單共用）
+/// 咖啡該打進 iCHEF 的日子，iCHEF 裡的咖啡比咖啡收入少（ops 0388；清單、表單共用）
 String _coffeeShortText(RevenueEntry e) => 'iCHEF 的咖啡只有 ${ntd(e.ichefCoffee!)}：可能漏打，或品項沒放在「咖啡」類別';
 
 class _RevenueTile extends StatelessWidget {
@@ -895,8 +895,8 @@ class _RevenueTile extends StatelessWidget {
           ],
           if (e.coffeeOutside || e.coffeeShort) ...[
             const SizedBox(height: 8),
-            Text(e.coffeeOutside ? '咖啡沒打進 iCHEF，照日報表加上去了' : _coffeeShortText(e),
-                style: TextStyle(color: e.coffeeShort ? AppColors.warn : AppColors.muted, fontSize: AppType.small)),
+            Text(e.coffeeOutside ? '咖啡 ${ntd(e.report?.coffee ?? e.coffee)} 沒打進 iCHEF，照日報表加上去了' : _coffeeShortText(e),
+                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ],
           if (items != null)
             _ItemSales(

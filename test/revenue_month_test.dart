@@ -163,7 +163,7 @@ void main() {
 
     testWidgets('整份忘了打：資料庫照日報表加回去，那天寫一行；品項沒有咖啡，標題不寫咖啡', (tester) async {
       await pumpXc(tester, day(report: right, ichefCoffee: 0, outside: true), bar);
-      expect(find.text('咖啡沒打進 iCHEF，照日報表加上去了'), findsOneWidget);
+      expect(find.text('咖啡 ${ntd(4200)} 沒打進 iCHEF，照日報表加上去了'), findsOneWidget, reason: '寫出加了多少，加錯了看得出來');
       expect(find.textContaining('・日報表'), findsNothing, reason: '加回去就跟日報表一樣了');
       expect(find.textContaining('iCHEF 的咖啡只有'), findsNothing);
       expect(find.text('酒水＋咖啡'), findsNothing);
@@ -176,24 +176,32 @@ void main() {
       // 日報表的咖啡還沒填：比 iCHEF 少一份咖啡
       await pumpXc(tester, day(report: (cash: 2000, card: 9000, coffee: 0)), bar);
       expect(find.textContaining('・日報表少 ${ntd(4200)}'), findsOneWidget);
-      expect(find.textContaining('咖啡沒打進'), findsNothing);
+      expect(find.textContaining('沒打進 iCHEF'), findsNothing);
     });
 
-    testWidgets('iCHEF 的咖啡比登記的少很多：日報表還沒來也看得到（GPT 複審 IC2-03）', (tester) async {
-      for (final got in [0.0, 600.0]) {
-        await pumpXc(tester, day(cash: 2000, card: 9000 + got, ichefCoffee: got), bar);
-        expect(find.textContaining('iCHEF 的咖啡只有 ${ntd(got)}'), findsOneWidget);
+    testWidgets('iCHEF 的咖啡比咖啡收入少，日報表還沒辦法確認：寫出來（GPT 複審 IC2-03）', (tester) async {
+      for (final (got, report) in [
+        (0.0, null), // 日報表還沒來
+        (2100.0, null),
+        (3900.0, null),
+        (2100.0, (cash: 2000.0, card: 11100.0, coffee: 0.0)), // 日報表的咖啡空白，合計又剛好一樣：不寫的話完全看不出來
+        (600.0, right), // 只打了一部分，日報表比較多
+      ]) {
+        await pumpXc(tester, day(cash: 2000, card: 9000 + got, report: report, ichefCoffee: got), bar);
+        expect(find.textContaining('iCHEF 的咖啡只有 ${ntd(got)}'), findsOneWidget, reason: '$got $report');
       }
     });
 
     testWidgets('對得上、日報表還沒來、只有關帳信看不出來：都不寫', (tester) async {
-      // 拉麵沒有打進 iCHEF、另外加的，日報表的數字不含它；甜點放在別的分類，iCHEF 的咖啡會少一點
       for (final e in [
-        day(report: right), day(cash: 3600, report: right, ramen: 600), day(), day(report: right, ichefCoffee: 3000), day(report: right, ichefCoffee: null)
+        day(report: right), day(cash: 3600, report: right, ramen: 600), day(), // 拉麵沒有打進 iCHEF、另外加的，日報表的數字不含它
+        day(ichefCoffee: 4190), // 服務費照比例分，會差一點點
+        day(report: right, ichefCoffee: 3000), day(report: right, ichefCoffee: 0), // 甜點放在別的分類：日報表有咖啡、合計也一樣，不用寫
+        day(report: right, ichefCoffee: null)
       ]) {
         await pumpXc(tester, e, bar);
         expect(find.textContaining('・日報表'), findsNothing);
-        expect(find.textContaining('咖啡沒打進'), findsNothing);
+        expect(find.textContaining('沒打進 iCHEF'), findsNothing);
         expect(find.textContaining('iCHEF 的咖啡只有'), findsNothing);
       }
     });

@@ -848,8 +848,10 @@ class RevenueEntry {
     return d.abs() < 1 ? 0 : d;
   }
 
-  /// iCHEF 的咖啡不到咖啡收入的一半：漏打，或品項沒放在「咖啡」類別（甜點放別的分類會少一點，不算）
-  bool get coffeeShort => !coffeeOutside && ichefCoffee != null && ichefCoffee! < coffee / 2;
+  /// iCHEF 的咖啡比咖啡收入少：漏打，或品項沒放在「咖啡」類別（服務費是照比例分的，差不到 2% 不算）。
+  /// 日報表填了咖啡、合計也一樣＝沒有少算，不用提醒
+  bool get coffeeShort =>
+      !coffeeOutside && ichefCoffee != null && ichefCoffee! < coffee * .98 && ((report?.coffee ?? 0) <= 0 || reportDiff != 0);
 
   /// 這天要從營收扣的退款（手記＋點單）
   double get refundTotal => refund + posRefund;
