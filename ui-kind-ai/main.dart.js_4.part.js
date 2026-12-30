@@ -42245,8 +42245,8 @@ F(d){var w,v,u,t,s,r,q,p=this,o=x.p,n=A.a([],o)
 for(w=p.e,v=p.c,u=p.f,t=0;t<5;++t){s=C.rO[t]
 if(u)r=new A.z(s.c,s.gx3())
 else{r=s.a
-if(!(r==="other"||r==="drink"))r="\u7dda\u4e0a\u8a02\u4f4d\u3001\u5ea7\u4f4d\u5716"
-else r=r==="drink"?"\u9ede\u55ae\u3001\u6383\u78bc\u9ede\u9910\u3001\u53d6\u9910\u53eb\u865f\u3001\u676f\u8cbc":"\u9ede\u55ae\u3001\u6383\u78bc\u9ede\u9910\u3001\u53d6\u9910\u53eb\u865f"
+if(!(r==="other"||r==="drink"))r="\u7dda\u4e0a\u8a02\u4f4d\u3001AI\xa0\u71df\u2060\u904b\u2060\u9577"
+else r=r==="drink"?"\u9ede\u55ae\u3001\u6383\u78bc\u9ede\u9910\u3001\u53d6\u9910\u53eb\u865f\u3001\u676f\u8cbc\u3001AI\xa0\u71df\u2060\u904b\u2060\u9577":"\u9ede\u55ae\u3001\u6383\u78bc\u9ede\u9910\u3001\u53d6\u9910\u53eb\u865f\u3001AI\xa0\u71df\u2060\u904b\u2060\u9577"
 r=new A.z(r,"\u71df\u6536\u640d\u76ca\u3001\u9032\u8ca8\u5eab\u5b58\u3001\u73ed\u8868\u3001\u6253\u5361\u3001\u85aa\u8cc7")}q=w?new B.bl1(p,s):null
 C.a.n(n,A.a([new B.aBI(s,r,s.a===v,q,null),C.p],o))}return A.J(n,C.y,null,C.d,C.e,0,C.i)}}
 B.aBI.prototype={
@@ -73294,4 +73294,4 @@ w($,"ewX","e04",()=>E.WP("#C00000"))
 w($,"exy","agp",()=>E.By(null,F.vx))
 w($,"eva","aHh",()=>E.By(null,F.vv))
 w($,"esZ","dAr",()=>A.L(2025,1,1,0,0,0,0))})()};
-(a=>{a["LnktfD+vLL//3cnIYDcYyevOu8c="]=a.current})($__dart_deferred_initializers__);
+(a=>{a["fbNLYg4pMuFIqQdZzzvproNBv7U="]=a.current})($__dart_deferred_initializers__);
