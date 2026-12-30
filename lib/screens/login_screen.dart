@@ -390,9 +390,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         height: 120,
                         filterQuality: FilterQuality.medium,
                         semanticLabel: '掌燈'),
-                    const SizedBox(height: 10),
-                    Text('一個人，也能把店顧好。', textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: AppType.body, color: AppColors.muted)),
                     const SizedBox(height: 28),
                     Text(_signUp ? '建立帳號' : '登入', textAlign: TextAlign.center,
                         style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600)),
@@ -457,13 +454,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                 if (_own) consumeInviteLinkCode();
                               }),
                     ),
-                    if (_own) ...[
-                      const SizedBox(height: 10),
-                      Text(signupOfferText,
-                          key: const Key('signup-offer'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
-                    ],
                     const SizedBox(height: 16),
                   ],
                   TextField(
@@ -610,11 +600,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       icon: const Icon(Icons.tablet_mac_outlined, size: 18),
                       label: const Text('這是店裡的平板'),
                     ),
-                    const SizedBox(height: 4),
-                    Text(signupOfferText,
-                        key: const Key('login-offer'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
                     const SizedBox(height: 20),
                     _legal('使用前請先看'),
                   ] else if (!AppConfig.demo || AppConfig.selfSignup) ...[

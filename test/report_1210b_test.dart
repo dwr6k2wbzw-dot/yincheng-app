@@ -35,12 +35,4 @@ void main() {
     expect(open.branchClosed, isFalse);
     expect(open.readOnly, isFalse);
   });
-
-  test('註冊頁寫試用 60 天、不用綁卡、三種價錢', () {
-    expect(signupOfferText, contains('60 天'));
-    expect(signupOfferText, contains('不用綁信用卡'));
-    for (final price in [r'一個月 $990', r'三個月 $2,640', r'一年 $9,900', r'分店每家每月 $690']) {
-      expect(signupOfferText, contains(price));
-    }
-  });
 }

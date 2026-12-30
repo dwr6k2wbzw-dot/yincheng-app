@@ -4,13 +4,10 @@
 library;
 
 /// 第一家店一次付幾個月、多少錢（含稅；老闆 2026-12-28）。分店每家每月 [planExtraMonthly]，付幾個月就乘幾，不打折。
-/// 改價錢要一起改：登入頁那一句、App 說明、條款、官網、平台後台（test/plan_price_test.dart 會一個一個對）、
+/// 改價錢要一起改：App 說明、條款、官網、平台後台（test/plan_price_test.dart 會一個一個對）、
 /// 小燈說明書（ops knowledge.ts）、資料庫 price_first_store／price_extra_store（一個月的價錢，有回就照資料庫的）
 const planFirst = {1: 990, 3: 2640, 12: 9900};
 const planExtraMonthly = 690;
-
-/// 登入頁、開店註冊頁寫的試用和價錢（正式版第二輪實測 12/10 #6）。改試用天數，資料庫 trial_days 和條款要一起改
-const signupOfferText = '免費試用 60 天，不用綁信用卡\n之後一個月 \$990、三個月 \$2,640、一年 \$9,900\n分店每家每月 \$690';
 
 class SubscriptionStatus {
   const SubscriptionStatus({
