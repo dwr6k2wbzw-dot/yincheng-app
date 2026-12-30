@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 建置公版示範版（DEMO＋SELF_SIGNUP：公版畫面＋內建虛構資料，不連任何資料庫、不用帳號）
 # deploy.yml 的示範版（…/demo/）和 saas-preview.yml 的預覽（…/preview/<名稱>/）共用這一支，兩邊建出來才會一樣。
-# 用法：bash tool/build_demo.sh <base-href> <輸出資料夾> <版本號>（SAAS_SITE、SAAS_APP＝新網址 zhangdeng.app 那一份才給，見 tool/build_zhangdeng.sh）
+# 用法：bash tool/build_demo.sh <base-href> <輸出資料夾> <版本號>（環境變數 SAAS_SITE：新網址 zhangdeng.app 那一份才給，見 tool/build_zhangdeng.sh）
 # 要在 web/ 已經產生、tool/patch_index.py 跑過、flutter pub get 之後執行（同 deploy.yml 前面幾步）。
 set -uo pipefail
 base="$1"; out="$2"; v="$3"
@@ -24,7 +24,7 @@ trap 'cp "$pub_bak" pubspec.yaml' EXIT
 sed -i 's#^    - assets/logos/$#    - assets/logos/zhangdeng.png#' pubspec.yaml
 grep -q '^    - assets/logos/zhangdeng.png$' pubspec.yaml || { echo "::error::pubspec 的 logo 設定改不到（tool/build_demo.sh）"; exit 1; }
 flutter build web --release --pwa-strategy=none --base-href "$base" --output "$out" \
-  ${SAAS_SITE:+--dart-define=SAAS_SITE=$SAAS_SITE} ${SAAS_APP:+--dart-define=SAAS_APP=$SAAS_APP} \
+  ${SAAS_SITE:+--dart-define=SAAS_SITE=$SAAS_SITE} \
   --dart-define=DEMO=true --dart-define=SELF_SIGNUP=true > build-demo.txt 2>&1
 rc=$?
 cp "$pub_bak" pubspec.yaml

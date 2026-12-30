@@ -8,16 +8,17 @@
 # 要在 web/ 已經產生、tool/patch_index.py 跑過、flutter pub get 之後執行（同 deploy.yml 前面幾步）。
 set -euo pipefail
 out="$1"; v="$2"
-export SAAS_SITE=https://zhangdeng.app/ SAAS_APP=https://app.zhangdeng.app/
+export SAAS_SITE=https://zhangdeng.app/
+app=https://app.zhangdeng.app/
 rm -rf "$out"; mkdir -p "$out/site"
-bash tool/build_saas.sh / "$out/app" "$v" "$out/site/connect" "$SAAS_APP"
+bash tool/build_saas.sh / "$out/app" "$v" "$out/site/connect" "$app"
 python3 tool/release.py "$out/app"
 mv "$out/app/book" "$out/app/order" "$out/app/call" "$out/site/"
 cp -r "$out/app/legal" "$out/site/legal"
 bash tool/build_demo.sh /demo/ "$out/site/demo" "$v"
 
 # 官網（tool/seo/zhanggui.html）放在最上層，連結換成新網址
-sed "s#\./saas/legal/#./legal/#g; s#\./saas/icons/#./icons/#g; s#\"\./saas/\"#\"$SAAS_APP\"#g" tool/seo/zhanggui.html > "$out/site/index.html"
+sed "s#\./saas/legal/#./legal/#g; s#\./saas/icons/#./icons/#g; s#\"\./saas/\"#\"$app\"#g" tool/seo/zhanggui.html > "$out/site/index.html"
 cp -r tool/seo/zhangdeng "$out/site/zhangdeng"
 mkdir -p "$out/site/icons" && cp "$out/app/icons/zg-touch-180.png" "$out/site/icons/"
 cat > "$out/site/sitemap.xml" <<XML

@@ -36,8 +36,8 @@ class AppConfig {
   /// 取餐叫號螢幕（ops 0285；只有公版）
   static const callBase = '${saasSite}call/';
 
-  /// 公版正式試用（資料存在資料庫）；示範版的歡迎視窗連過去（試用報告 2026-12-04）。新網址那一份是 https://app.zhangdeng.app/
-  static const saasAppUrl = String.fromEnvironment('SAAS_APP', defaultValue: 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/');
+  /// 公版正式試用（資料存在資料庫）；示範版的歡迎視窗連過去（試用報告 2026-12-04）。新的店一律從新網址開始（老闆 2026-12-30）
+  static const saasAppUrl = 'https://app.zhangdeng.app/';
 
   // 每家店的功能開關（班表分頁、以日報表為準、營收四項、銷貨單…）改放資料庫（0116），見 data/store_features.dart
 

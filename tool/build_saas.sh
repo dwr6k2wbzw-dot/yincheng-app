@@ -2,7 +2,7 @@
 # 建置公版（掌燈）那一份：App、客人訂位頁、點餐頁、叫號螢幕、條款頁、接到我的 AI 同意頁，連公版的資料庫 citynorth-saas（2026-12-02）。
 # 舊網址（deploy.yml 的 …/saas/）和新網址（tool/build_zhangdeng.sh 的 zhangdeng.app，老闆 2026-12-30）共用這一支，兩邊建出來才會一樣。
 # 用法：bash tool/build_saas.sh <base-href> <輸出資料夾> <版本號> <同意頁的輸出資料夾> <同意頁連回 App 的網址>
-# 環境變數（都可以不給）：SAAS_TURNSTILE、SAAS_SENTRY_DSN；SAAS_SITE、SAAS_APP＝新網址（lib/config.dart），不給就是舊網址
+# 環境變數（都可以不給）：SAAS_TURNSTILE、SAAS_SENTRY_DSN；SAAS_SITE＝客人的頁面放在哪個網址底下（lib/config.dart），不給就是舊網址
 # 要在 web/ 已經產生、tool/patch_index.py 跑過、flutter pub get 之後執行（同 deploy.yml 前面幾步）。
 base="$1"; out="$2"; v="$3"; connect="$4"; app="$5"
 # 公版專案的網址與公開金鑰（publishable，本來就放在網頁裡）
@@ -14,7 +14,7 @@ sed -i 's#^    - assets/logos/$#    - assets/logos/zhangdeng.png#' pubspec.yaml
 grep -q '^    - assets/logos/zhangdeng.png$' pubspec.yaml || { echo "::error::pubspec 的 logo 設定改不到"; exit 1; }
 flutter build web --release --pwa-strategy=none --base-href "$base" --output "$out" \
   --dart-define=SELF_SIGNUP=true --dart-define=SUPABASE_URL=$SAAS_URL --dart-define=SUPABASE_KEY=$SAAS_KEY \
-  ${SAAS_SITE:+--dart-define=SAAS_SITE=$SAAS_SITE} ${SAAS_APP:+--dart-define=SAAS_APP=$SAAS_APP} \
+  ${SAAS_SITE:+--dart-define=SAAS_SITE=$SAAS_SITE} \
   --dart-define=TURNSTILE_SITE_KEY=$SAAS_TURNSTILE --dart-define=SENTRY_DSN=$SAAS_SENTRY_DSN > build-saas.txt 2>&1
 rc=$?
 cp "$pub_bak" pubspec.yaml
