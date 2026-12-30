@@ -109,9 +109,11 @@ void main() {
 
     testWidgets('建店頁：店型下面只寫有哪些功能；套用排班範本才寫人數、班別時間（老闆 2026-12-30）', (t) async {
       await pump(t, enabled: true, onChanged: (_) {});
-      expect(find.text('線上訂位、座位圖'), findsNWidgets(3)); // 酒吧、咖啡廳、餐廳
-      expect(find.text('點單、掃碼點餐、取餐叫號'), findsOneWidget); // 早餐店、小吃店
-      expect(find.text('點單、掃碼點餐、取餐叫號、杯貼'), findsOneWidget); // 飲料店
+      // 「AI 營運長」中間有不斷行的記號，比對時換掉
+      final shown = [for (final x in t.widgetList<Text>(find.byType(Text))) x.data!.replaceAll('\u2060', '').replaceAll('\u00a0', ' ')];
+      expect(shown.where((x) => x == '線上訂位、AI 營運長'), hasLength(3)); // 酒吧、咖啡廳、餐廳
+      expect(shown, contains('點單、掃碼點餐、取餐叫號、AI 營運長')); // 早餐店、小吃店
+      expect(shown, contains('點單、掃碼點餐、取餐叫號、杯貼、AI 營運長')); // 飲料店
       expect(find.text(ShiftTemplate.commonFeatures), findsNWidgets(5));
       expect(find.textContaining(RegExp(r'\d')), findsNothing);
       expect(find.textContaining('營業'), findsNothing);
