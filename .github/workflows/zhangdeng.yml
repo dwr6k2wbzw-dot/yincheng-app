@@ -1,0 +1,61 @@
+# 掌燈的新網址，放在 Cloudflare（老闆 2026-12-30）：zhangdeng.app＝官網、客人看的頁面、示範版，app.zhangdeng.app＝App（tool/build_zhangdeng.sh）。
+# 每次發佈（deploy.yml）用同一個提交另外建一份放上去，舊網址和新網址一起更新；這裡失敗不影響舊網址。
+# 舊網址（…/yincheng-app/saas/）照舊：原本的店家不用重新登入、不用重新加到桌面。
+# 需要 Secret CLOUDFLARE_API_TOKEN（老闆自己存，只能改 Cloudflare 上的 Workers）。
+# 上了一版有問題要退回：Cloudflare 後台那個 Worker 的 Deployments 按 Rollback，或重跑上一個提交的這個流程。
+name: 掌燈的新網址（zhangdeng.app）
+on:
+  workflow_call:
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: zhangdeng
+  cancel-in-progress: true
+jobs:
+  zhangdeng:
+    if: github.ref == 'refs/heads/main' # 店家正在用的網址，只放已經上線的；要先看的走 …/preview/（saas-preview.yml）
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: "3.50.4" # 跟 deploy.yml 同一版，一起升級
+          cache: true
+      - name: 前置處理（跟 deploy.yml 一樣，兩邊建出來才會一樣）
+        run: |
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng .; git checkout -- pubspec.lock; fi
+          rm -f test/widget_test.dart
+          python3 tool/patch_index.py
+          mkdir -p web/icons && cp tool/icons/Icon-*.png tool/icons/apple-touch-icon.png web/icons/ && cp tool/icons/favicon.png web/favicon.png
+          cp tool/icons/apple-touch-icon.png web/icons/xcw-touch-180-v2.png && cp tool/icons/favicon.png web/icons/xcw-favicon-v2.png
+          sed -i 's/"name": ".*"/"name": "小城外"/; s/"short_name": ".*"/"short_name": "小城外"/; s/"background_color": ".*"/"background_color": "#0A0A09"/; s/"theme_color": ".*"/"theme_color": "#0A0A09"/' web/manifest.json
+      - run: flutter pub get --enforce-lockfile
+      - name: 建置
+        env:
+          SAAS_TURNSTILE: ${{ vars.SAAS_TURNSTILE_SITE_KEY }}
+          SAAS_SENTRY_DSN: ${{ vars.SAAS_SENTRY_DSN }}
+        run: bash tool/build_zhangdeng.sh "$RUNNER_TEMP/zd" "${GITHUB_SHA::8}"
+      - name: 裝 Cloudflare 的工具（固定版本，tool/cloudflare/package-lock.json）
+        run: npm ci --prefix tool/cloudflare --ignore-scripts --no-audit --no-fund
+      - name: 放上 Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          deploy() { # $1 哪一份、$2 網域（第一次會自己掛上去）
+            tool/cloudflare/node_modules/.bin/wrangler deploy --config tool/cloudflare/wrangler.jsonc --name "zhangdeng-$1" --assets "$RUNNER_TEMP/zd/$1" --domain $2
+          }
+          deploy site "zhangdeng.app www.zhangdeng.app"
+          deploy app app.zhangdeng.app
+      - name: 打開來跟剛建好的比，內容一個字都不能差
+        run: |
+          python3 tool/cloudflare/check_live.py "$RUNNER_TEMP/zd/site" https://zhangdeng.app/
+          python3 tool/cloudflare/check_live.py "$RUNNER_TEMP/zd/app" https://app.zhangdeng.app/
