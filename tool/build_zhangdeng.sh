@@ -4,7 +4,7 @@
 #   app.zhangdeng.app  → <輸出資料夾>/app ：App。條款也放一份，App 裡的條款連結照自己的網址找
 #   zhangdeng.app      → <輸出資料夾>/site：官網、訂位頁 book/、點餐頁 order/、叫號螢幕 call/、條款 legal/、接到我的 AI 同意頁 connect/、示範版 demo/
 # 客人看的頁面跟 App 分在兩個網址：客人頁萬一有漏洞，也碰不到 App 的登入。
-# 用法：bash tool/build_zhangdeng.sh <輸出資料夾> <版本號>；PREVIEW=1＝老闆核准前，先不讓搜尋引擎收
+# 用法：bash tool/build_zhangdeng.sh <輸出資料夾> <版本號>
 # 要在 web/ 已經產生、tool/patch_index.py 跑過、flutter pub get 之後執行（同 deploy.yml 前面幾步）。
 set -euo pipefail
 out="$1"; v="$2"
@@ -47,7 +47,7 @@ rules() {
   } > "$d/_headers"
 }
 rules app 'X-Frame-Options: DENY' # 不准被別的網站包在裡面；同意頁也是（騙人按「允許」）
-rules site ${PREVIEW:+"X-Robots-Tag: noindex"}
+rules site
 printf '/connect/*\n  X-Frame-Options: DENY\n' >> "$out/site/_headers"
 
 # 新網址的頁面不能還連到舊網址

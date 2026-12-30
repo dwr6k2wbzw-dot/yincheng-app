@@ -10,8 +10,6 @@ on:
       CLOUDFLARE_API_TOKEN:
         required: true
   workflow_dispatch:
-  push:
-    branches: [ui/zhangdeng-domain] # 老闆核准前的預覽
 permissions:
   contents: read
 concurrency:
@@ -19,6 +17,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   zhangdeng:
+    if: github.ref == 'refs/heads/main' # 店家正在用的網址，只放已經上線的；要先看的走 …/preview/（saas-preview.yml）
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -43,7 +42,6 @@ jobs:
         env:
           SAAS_TURNSTILE: ${{ vars.SAAS_TURNSTILE_SITE_KEY }}
           SAAS_SENTRY_DSN: ${{ vars.SAAS_SENTRY_DSN }}
-          PREVIEW: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
         run: bash tool/build_zhangdeng.sh "$RUNNER_TEMP/zd" "${GITHUB_SHA::8}"
       - name: 裝 Cloudflare 的工具（固定版本，tool/cloudflare/package-lock.json）
         run: npm ci --prefix tool/cloudflare --ignore-scripts --no-audit --no-fund
