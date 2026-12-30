@@ -28,7 +28,7 @@ class _Repo extends DemoRepository {
   @override
   Future<RevenueEntry?> revenueEntryFor(String storeId, DateTime bizDate) async => row;
   @override
-  Future<double?> ichefCash(String storeId, DateTime bizDate) async => null;
+  Future<IchefDay?> ichefDay(String storeId, DateTime bizDate) async => null;
 
   @override
   Future<void> saveRevenueEntry(String storeId, RevenueEntry e) async {

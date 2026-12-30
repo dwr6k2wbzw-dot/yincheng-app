@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/store_features.dart';
 import 'package:yincheng_ops/main.dart';
 import 'package:yincheng_ops/screens/revenue_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -72,8 +73,9 @@ class _Repo extends DemoRepository {
     return [ItemSale(name: '品項${month.year}-${month.month}', qty: 1, amount: 100, listAmount: 100)];
   }
 
+  List<ItemSale> dayItems = const [];
   @override
-  Future<List<ItemSale>> itemSales(String storeId, DateTime bizDate) async => const [];
+  Future<List<ItemSale>> itemSales(String storeId, DateTime bizDate) async => dayItems;
 }
 
 String _label(DateTime m) => '${m.year} 年 ${m.month} 月';
@@ -109,6 +111,101 @@ IconButton _arrow(WidgetTester tester, IconData icon) => tester.widget<IconButto
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
+
+  /// 小城外的營收頁，這個月 1 號那天是 [e]；iCHEF 從這個月起含咖啡（ops 0388）
+  Future<void> pumpXc(WidgetTester tester, RevenueEntry e, List<ItemSale> items) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _Repo()
+      ..entries[0] = e
+      ..dayItems = items;
+    // 示範版一建立就會把開關設回預設，要放在它後面
+    StoreFeatures.remember('xc', '小城外', StoreFeatures(multiLineRevenue: true, excelSynced: true, ichefCoffeeFrom: _init));
+    addTearDown(() => StoreFeatures.remember('xc', '小城外', null));
+    await tester.pumpWidget(const SizedBox());   // 同一個測試看好幾種日子：先關掉，不然還是上一次讀的
+    await tester.pumpWidget(AppScope(
+      state: AppState(repo),
+      child: MaterialApp(
+          theme: buildTheme(StorePalette.gold),
+          home: RevenueScreen(membership: Membership(storeId: 'xc', storeName: '小城外', role: Role.owner, displayName: '測試'))),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  // ops 0388（小城外 2027 年起）：iCHEF 的品項含咖啡，上面的「酒水」已經扣掉咖啡，小計要寫清楚是兩個加起來
+  for (final coffee in [4200.0, 0.0]) {
+    testWidgets('iCHEF 已經含咖啡、那天咖啡 ${coffee.toInt()}：品項小計對得上上面的數字', (tester) async {
+      await pumpXc(
+          tester,
+          RevenueEntry(
+              id: 'a', bizDate: _init, cash: 3000, creditCard: 12200, guests: 0, coffee: coffee, drinks: 12200 - coffee, food: 3000, source: 'import'),
+          const [
+            ItemSale(name: '調酒', qty: 20, amount: 8000, listAmount: 8000),
+            ItemSale(name: '拿鐵', qty: 28, amount: 4200, listAmount: 4200),
+            ItemSale(name: '拼盤', isDrink: false, qty: 6, amount: 3000, listAmount: 3000),
+          ]);
+      expect(find.text('小計 ${ntd(12200)}'), findsOneWidget);
+      // 每日的那一區、當月累計各一個標題
+      expect(find.text('酒水＋咖啡'), coffee > 0 ? findsNWidgets(2) : findsNothing);
+      expect(find.text('酒水'), coffee > 0 ? findsNothing : findsNWidgets(2));
+    });
+  }
+
+  // GPT 審查 2026-12-30：忘了把咖啡打進 iCHEF，照 iCHEF 會少算一份、收款跟明細又對得上，畫面上看不出來
+  group('咖啡該打進 iCHEF 的日子，跟日報表比', () {
+    const bar = [ItemSale(name: '調酒', qty: 20, amount: 8000, listAmount: 8000), ItemSale(name: '拼盤', isDrink: false, qty: 6, amount: 3000, listAmount: 3000)];
+    const right = (cash: 3000.0, card: 12200.0, coffee: 4200.0);
+    RevenueEntry day({double cash = 3000, double card = 12200, DayReport? report, double? ichefCoffee = 4200, bool outside = false, double ramen = 0}) =>
+        RevenueEntry(
+            id: 'a', bizDate: _init, cash: cash, creditCard: card, guests: 12, coffee: 4200, drinks: cash + card - ramen - 7200, food: 3000,
+            ramen: ramen, source: 'import', report: report, ichefCoffee: ichefCoffee, coffeeOutside: outside);
+
+    testWidgets('整份忘了打：資料庫照日報表加回去，那天寫一行；品項沒有咖啡，標題不寫咖啡', (tester) async {
+      await pumpXc(tester, day(report: right, ichefCoffee: 0, outside: true), bar);
+      expect(find.text('咖啡 ${ntd(4200)} 沒打進 iCHEF，照日報表加上去了'), findsOneWidget, reason: '寫出加了多少，加錯了看得出來');
+      expect(find.textContaining(noBreak('日報表')), findsNothing, reason: '加回去就跟日報表一樣了');
+      expect(find.textContaining('iCHEF 的咖啡只有'), findsNothing);
+      expect(find.text('酒水＋咖啡'), findsNothing);
+      expect(find.text('酒水'), findsNWidgets(2));
+    });
+
+    testWidgets('日報表跟 iCHEF 不一樣：多、少都寫多少（照 iCHEF，不會自己改）', (tester) async {
+      await pumpXc(tester, day(report: (cash: 3350, card: 12200, coffee: 4200)), bar);
+      expect(find.textContaining('・${noBreak('日報表多 ${ntd(350)}')}'), findsOneWidget);
+      // 日報表的咖啡還沒填：比 iCHEF 少一份咖啡
+      await pumpXc(tester, day(report: (cash: 2000, card: 9000, coffee: 0)), bar);
+      expect(find.textContaining('・${noBreak('日報表少 ${ntd(4200)}')}'), findsOneWidget);
+      expect(find.textContaining('沒打進 iCHEF'), findsNothing);
+    });
+
+    testWidgets('iCHEF 的咖啡比咖啡收入少，日報表還沒辦法確認：寫出來（GPT 複審 IC2-03）', (tester) async {
+      for (final (got, report) in [
+        (0.0, null), // 日報表還沒來
+        (2100.0, null),
+        (3900.0, null),
+        (2100.0, (cash: 2000.0, card: 11100.0, coffee: 0.0)), // 日報表的咖啡空白，合計又剛好一樣：不寫的話完全看不出來
+        (600.0, right), // 只打了一部分，日報表比較多
+      ]) {
+        await pumpXc(tester, day(cash: 2000, card: 9000 + got, report: report, ichefCoffee: got), bar);
+        expect(find.textContaining('iCHEF 的咖啡只有 ${ntd(got)}'), findsOneWidget, reason: '$got $report');
+      }
+    });
+
+    testWidgets('對得上、日報表還沒來、只有關帳信看不出來：都不寫', (tester) async {
+      for (final e in [
+        day(report: right), day(cash: 3600, report: right, ramen: 600), day(), // 拉麵沒有打進 iCHEF、另外加的，日報表的數字不含它
+        day(ichefCoffee: 4190), // 服務費照比例分，會差一點點
+        day(report: right, ichefCoffee: 3000), day(report: right, ichefCoffee: 0), // 甜點放在別的分類：日報表有咖啡、合計也一樣，不用寫
+        day(report: right, ichefCoffee: null)
+      ]) {
+        await pumpXc(tester, e, bar);
+        expect(find.textContaining(noBreak('日報表')), findsNothing);
+        expect(find.textContaining('沒打進 iCHEF'), findsNothing);
+        expect(find.textContaining('iCHEF 的咖啡只有'), findsNothing);
+      }
+    });
+  });
 
   testWidgets('預設本月；只列這個月的每日營收；不能切到未來', (tester) async {
     final repo = await _pump(tester);

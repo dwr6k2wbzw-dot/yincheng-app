@@ -69,6 +69,20 @@ void main() {
     expect(StoreFeatures.ofStore('s-隱城').showPartUnavailable, isFalse);
   });
 
+  test('iCHEF 從哪一天起含咖啡（ops 0388）：照營業日，當天就算；資料庫還沒有這一欄、空白＝沒有含', () {
+    final f = StoreFeatures.fromRow({'ichef_coffee_from': '2027-01-01'})!;
+    expect([f.ichefHasCoffee(DateTime(2026, 12, 31, 23)), f.ichefHasCoffee(DateTime(2027)), f.ichefHasCoffee(DateTime(2027, 1, 2, 18))],
+        [false, true, true]);
+    for (final row in [<String, dynamic>{}, {'ichef_coffee_from': null}]) {
+      expect(StoreFeatures.fromRow(row)!.ichefHasCoffee(DateTime(2030)), isFalse);
+    }
+    // 改「不記來客數」會整份重抄一次，不能漏掉
+    StoreFeatures.remember('s1', '店', f);
+    addTearDown(() => StoreFeatures.remember('s1', '店', null));
+    StoreFeatures.setNoGuests('s1', true);
+    expect(StoreFeatures.ofStore('s1').ichefHasCoffee(DateTime(2027)), isTrue);
+  });
+
   test('PostgREST 回陣列也讀得到；空的、沒有這個欄位（資料庫還沒更新）照以前寫死的', () {
     Membership.fromRow(_member('新客戶的店', [
       {'schedule': true}

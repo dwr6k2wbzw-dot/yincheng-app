@@ -720,6 +720,19 @@ bool sameInstant(String? a, String? b) {
 /// 資料庫還沒更新是空的，全部當作買東西）
 typedef DrawerOut = ({double amount, int count, List<DrawerPart> parts});
 
+/// 某營業日的 iCHEF：現金，和分得出來的酒水、餐食（只有關帳信、還沒有品項時是 null）
+typedef IchefDay = ({double cash, double? drinks, double? food});
+
+/// 日報表那天原本的現金、刷卡、咖啡，不含拉麵、訂金（ops 0388）
+typedef DayReport = ({double cash, double card, double coffee});
+
+/// iCHEF 已經含咖啡的日子，酒水、餐食扣掉咖啡之後是多少（不夠扣的從餐食扣，合計不變；跟資料庫 0388 同一套）
+({double drinks, double food}) withoutCoffee(double drinks, double food, double coffee) {
+  final short = coffee - drinks;
+  if (short <= 0) return (drinks: drinks - coffee, food: food);
+  return (drinks: 0, food: food > short ? food - short : 0);
+}
+
 /// 一天的營收（對應 daily_revenue 的一列，kind = daily）
 class RevenueEntry {
   final String? id; // null：新的一天
@@ -775,6 +788,12 @@ class RevenueEntry {
   final DateTime? cashCountedAt;
   /// 這次存檔是重新點過：打烊點現金，或改了點到的金額（ops 0387，只送不讀）
   final bool recount;
+  /// 日報表那天原本的數字（ops 0388，只讀）：只有咖啡該打進 iCHEF 的日子有，拿來跟 iCHEF 比
+  final DayReport? report;
+  /// iCHEF 的「咖啡」類別那天賣多少（ops 0388，只讀）：只有咖啡該打進 iCHEF、有品項的日子有
+  final double? ichefCoffee;
+  /// 這天的咖啡整份忘了打進 iCHEF，現金、刷卡照日報表（ops 0388，只讀）
+  final bool coffeeOutside;
   /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
   /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
   final String? updatedAt;
@@ -815,8 +834,24 @@ class RevenueEntry {
     this.cashSince = 0,
     this.cashCountedAt,
     this.recount = false,
+    this.report,
+    this.ichefCoffee,
+    this.coffeeOutside = false,
     this.updatedAt,
   });
+
+  /// 日報表比這裡多（正）、少（負）多少；一樣（或沒有日報表）＝0。有 iCHEF 的日子照 iCHEF，不一樣要有人看一下
+  double get reportDiff {
+    final r = report;
+    if (r == null) return 0;
+    final d = r.cash + r.card - (cash + creditCard + amex - ramen);
+    return d.abs() < 1 ? 0 : d;
+  }
+
+  /// iCHEF 的咖啡比咖啡收入少：漏打，或品項沒放在「咖啡」類別（服務費是照比例分的，差 2% 以內不算）。
+  /// 日報表填了咖啡、合計也一樣＝沒有少算，不用提醒
+  bool get coffeeShort =>
+      !coffeeOutside && ichefCoffee != null && ichefCoffee! < coffee * .98 && ((report?.coffee ?? 0) <= 0 || reportDiff != 0);
 
   /// 這天要從營收扣的退款（手記＋點單）
   double get refundTotal => refund + posRefund;
@@ -935,6 +970,9 @@ class RevenueEntry {
         cashSince: cashSince,
         cashCountedAt: cashCountedAt,
         recount: recount,
+        report: report,
+        ichefCoffee: ichefCoffee,
+        coffeeOutside: coffeeOutside,
         updatedAt: updatedAt,
       );
 
@@ -989,6 +1027,12 @@ class RevenueEntry {
         posOpenCash: _d(r['pos_open_cash']),
         cashSince: _d(r['cash_since']),
         cashCountedAt: DateTime.tryParse('${r['cash_counted_at']}')?.toLocal(),
+        report: switch (r['report']) {
+          final Map m => (cash: _d(m['cash']), card: _d(m['card']), coffee: _d(m['coffee'])),
+          _ => null,
+        },
+        ichefCoffee: (r['ichef_coffee'] as num?)?.toDouble(),
+        coffeeOutside: r['coffee_outside'] == true,
         updatedAt: r['updated_at'] as String?,
       );
 

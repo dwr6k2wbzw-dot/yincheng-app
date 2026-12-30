@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../data/models.dart';
 import '../data/repository.dart' show friendlyError;
+import '../data/store_features.dart';
 import '../theme.dart';
 import 'format.dart';
 import 'retry_online.dart';
@@ -27,8 +28,9 @@ String priceLabel(bool net) => net ? '含服務費' : '原價／尚未分攤';
 /// 每區小計＝上面的酒水／餐食（ops 0101 分配，分毫不差），各自前 3 名，點「全部」展開。
 /// 鎖帳月份沒有分攤的日子改顯示原價，標「品項銷售・原價／尚未分攤」。
 class DayItemsBlock extends StatelessWidget {
-  const DayItemsBlock({super.key, required this.items});
+  const DayItemsBlock({super.key, required this.items, this.coffee = false});
   final List<ItemSale> items;
+  final bool coffee;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +42,7 @@ class DayItemsBlock extends StatelessWidget {
         const SizedBox(height: 10),
         Text('品項銷售・${priceLabel(p.net)}',
             style: TextStyle(color: p.net ? AppColors.muted : AppColors.warn, fontSize: AppType.caption, letterSpacing: 1.2)),
-        ItemSections(items: p.items, top: 3),
+        ItemSections(items: p.items, top: 3, coffee: coffee),
       ]),
     );
   }
@@ -49,9 +51,12 @@ class DayItemsBlock extends StatelessWidget {
 /// 品項分「酒水」「餐食」兩區：每區標題列有小計與份數，區內依金額排序，前 [top] 名、可展開全部。
 /// 每日營收卡片與「當月銷售品項累計」共用。
 class ItemSections extends StatelessWidget {
-  const ItemSections({super.key, required this.items, this.top = 3});
+  const ItemSections({super.key, required this.items, this.top = 3, this.coffee = false});
   final List<ItemSale> items;
   final int top;
+
+  /// iCHEF 已經含咖啡（ops 0388）：營收的「酒水」扣掉了咖啡，這裡的品項沒有，標題寫清楚小計才對得上
+  final bool coffee;
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -59,7 +64,7 @@ class ItemSections extends StatelessWidget {
           if (items.any((x) => x.isDrink == drink))
             _ItemSection(
                 key: ValueKey(drink),
-                title: drink ? '酒水' : '餐食',
+                title: !drink ? '餐食' : coffee ? '酒水＋咖啡' : '酒水',
                 color: drink ? AppColors.primary : ramenColor,
                 items: [for (final x in items) if (x.isDrink == drink) x],
                 top: top),
@@ -156,11 +161,13 @@ String _n(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStrin
 /// 當月銷售品項累計（老闆 2026-11-13）：當月到昨天、含服務費，分酒水／餐食兩區；
 /// 沒有 iCHEF 資料（但有收入）的日子用警告色列出「未計入」。卡片外框由營收頁的 SectionCard 包。
 class MonthItemsCard extends StatelessWidget {
-  const MonthItemsCard({super.key, required this.month, required this.items, required this.ichefDays, this.missing = const []});
+  const MonthItemsCard(
+      {super.key, required this.month, required this.items, required this.ichefDays, this.missing = const [], this.coffee = false});
   final DateTime month;
   final List<ItemSale> items;
   final Set<DateTime> ichefDays;
   final List<DateTime> missing;
+  final bool coffee;
 
   /// 當月、在今天之前、有收入、但沒有 iCHEF 資料的營業日
   static List<DateTime> missingDays(List<RevenueEntry> entries, Set<DateTime> ichef, DateTime month, DateTime today) => [
@@ -212,7 +219,7 @@ class MonthItemsCard extends StatelessWidget {
             Text('未計入（那天沒有 iCHEF 資料）：${ranges(missing)}',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ],
-          ItemSections(items: p.items, top: 5),
+          ItemSections(items: p.items, top: 5, coffee: coffee),
         ]);
   }
 }
@@ -306,6 +313,8 @@ class _MonthItemsSectionState extends State<MonthItemsSection> {
           items: list,
           ichefDays: widget.ichef,
           missing: MonthItemsCard.missingDays(widget.entries, widget.ichef, _month, _today),
+          coffee: widget.entries
+              .any((e) => e.coffee > 0 && !e.coffeeOutside && StoreFeatures.ofStore(widget.storeId).ichefHasCoffee(e.bizDate)),
         ));
       },
     );

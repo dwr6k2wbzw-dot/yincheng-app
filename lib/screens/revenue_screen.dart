@@ -802,6 +802,9 @@ String _gapMark(RevenueEntry e, double gap) {
   return '・差 $amt：${r.characters.length > 10 ? '${r.characters.take(10)}…' : r}';
 }
 
+/// 咖啡該打進 iCHEF 的日子，iCHEF 裡的咖啡比咖啡收入少（ops 0388；清單、表單共用）
+String _coffeeShortText(RevenueEntry e) => 'iCHEF 的咖啡只有 ${ntd(e.ichefCoffee!)}：可能漏打，或品項沒放在「咖啡」類別';
+
 class _RevenueTile extends StatelessWidget {
   const _RevenueTile(
       {required this.e, required this.onTap, required this.storeId, this.lines = RevenueLineSet.empty, this.ichef = false, this.items});
@@ -825,6 +828,8 @@ class _RevenueTile extends StatelessWidget {
     final base = d.base;
     final noLines = d.noLines;
     final mismatch = d.mismatch;
+    // 有 iCHEF 的日子照 iCHEF；日報表不一樣的寫出來，要有人看一下（ops 0388，只有咖啡該打進 iCHEF 的日子有日報表的數字）
+    final off = ichef ? e.reportDiff : 0;
     double share(double v) => base > 0 ? v / base : 0;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -843,9 +848,10 @@ class _RevenueTile extends StatelessWidget {
                   '${StoreFeatures.guestsOff(storeId) ? '' : '${_guestText(e.guests)}${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
                   '${ichef ? '・iCHEF' : StoreFeatures.ofStore(storeId).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (_importedRow(e) ? '・匯入' : '')}'
-                  '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}',
+                  '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}'
+                  '${off == 0 ? '' : '・${noBreak('日報表${off > 0 ? '多' : '少'} ${ntd(off.abs().round())}')}'}',
                   style: TextStyle(
-                      color: mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
+                      color: off != 0 || mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
                       fontSize: AppType.small),
                 ),
               ]),
@@ -887,7 +893,14 @@ class _RevenueTile extends StatelessWidget {
             const SizedBox(height: 8),
             MixBar(parts: parts, height: 6, showLegend: false),
           ],
-          if (items != null) _ItemSales(items: items!),
+          if (e.coffeeOutside || e.coffeeShort) ...[
+            const SizedBox(height: 8),
+            Text(e.coffeeOutside ? '咖啡 ${ntd(e.report?.coffee ?? e.coffee)} 沒打進 iCHEF，照日報表加上去了' : _coffeeShortText(e),
+                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ],
+          if (items != null)
+            _ItemSales(
+                items: items!, coffee: e.coffee > 0 && !e.coffeeOutside && StoreFeatures.ofStore(storeId).ichefHasCoffee(e.bizDate)),
         ]),
       ),
     );
@@ -1132,7 +1145,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   final _lc = <String, TextEditingController>{};
   bool get _useLines => _lineSet.inUse;
   RevenueEntry? _existing; // 這一天已有的紀錄（修改模式）
-  double? _ichefCash; // 小城外這天的 iCHEF 現金（沒有 iCHEF 資料是 null），見 _cashAuto
+  IchefDay? _ichef; // 小城外這天的 iCHEF（沒有 iCHEF 資料是 null），見 _cashAuto
   // 那天從收銀機拿現金付的貨款（ops 0361，只有公版）：應有現金扣掉；讀不到要說，不然會被當成短收
   DrawerOut? _drawerOut;
   bool _drawerFailed = false;
@@ -1363,18 +1376,18 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   /// 讀完才換掉舊值：重試讀取中畫面仍維持「讀不到」（不會短暫變成手動填現金）
   Future<void> _loadIchefCash(DateTime d) async {
     final gen = _dayGen;
-    double? cash;
+    IchefDay? ichef;
     String? error;
     if (_multi && mounted) {
       final repo = AppScope.of(context).repo;
       try {
-        cash = await repo.ichefCash(widget.membership.storeId, d);
+        ichef = await repo.ichefDay(widget.membership.storeId, d);
       } catch (e) {
         error = friendlyError(e);
       }
     }
     if (_stale(gen)) return;
-    _ichefCash = cash;
+    _ichef = ichef;
     _ichefError = error;
   }
 
@@ -1444,7 +1457,22 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
 
   /// 小城外有 iCHEF 的日子：現金＝iCHEF 現金＋咖啡＋拉麵（老闆 2026-11-14），不用手動填。
   /// 資料庫 0096 每次寫入都從 iCHEF 現金重算，所以重存、改、清空咖啡拉麵都不會重複加
-  bool get _cashAuto => _ichefCash != null;
+  bool get _cashAuto => _ichef != null;
+
+  /// 這天的咖啡該打進 iCHEF 了（小城外 2027 年起，ops 0388）
+  bool get _coffeeDay => _cashAuto && StoreFeatures.ofStore(widget.membership.storeId).ichefHasCoffee(_date!);
+
+  /// 整份忘了打進 iCHEF 的那天（資料庫看得出來，coffeeOutside）：現金、刷卡照日報表的
+  DayReport? get _forgot => _coffeeDay && (_existing?.coffeeOutside ?? false) ? _existing!.report : null;
+
+  /// 那種日子的酒水、餐食照 iCHEF 自動算，扣掉咖啡；忘了打的那天，日報表多出來的先算在酒水再扣（跟資料庫同一套）。
+  /// iCHEF 還分不出酒水、餐食時是 null（照舊自己填）
+  ({double drinks, double food})? get _autoSplit {
+    final i = _ichef, r = _forgot;
+    if (i == null || i.drinks == null || !_coffeeDay) return null;
+    final food = i.food ?? 0;
+    return withoutCoffee(r == null ? i.drinks! : r.cash + r.card - food, food, _v('coffee'));
+  }
 
   double _v(String f) => double.tryParse(_c[f]!.text.replaceAll(',', '')) ?? 0;
   double _lv(String id) => double.tryParse(_lc[id]!.text.replaceAll(',', '')) ?? 0;
@@ -1483,13 +1511,13 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       : RevenueEntry(
         id: _existing?.id,
         bizDate: _date!,
-        cash: _cashAuto ? _ichefCash! + _v('coffee') + _v('ramen') : _v('cash'),
+        cash: !_cashAuto ? _v('cash') : _v('ramen') + (_forgot?.cash ?? _ichef!.cash + (_coffeeDay ? 0 : _v('coffee'))),
         creditCard: _v('card'),
         amex: _v('amex'),
         deposit: _v('deposit'),
         guests: _v('guests').round(),
-        drinks: _v('drinks'),
-        food: _v('food'),
+        drinks: _autoSplit?.drinks ?? _v('drinks'),
+        food: _autoSplit?.food ?? _v('food'),
         project: _v('project'),
         coffee: _v('coffee'),
         ramen: _v('ramen'),
@@ -2015,10 +2043,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   }
 
   /// 自動算的現金：只顯示，不能改
-  Widget _autoCash(double cash) => InputDecorator(
-        key: const Key('auto-cash'),
-        decoration: const InputDecoration(labelText: '現金（自動）', prefixText: '\$ ', enabled: false),
-        child: Text(NumberFormat('#,##0.##').format(cash)),
+  Widget _auto(String f, String label, double v) => InputDecorator(
+        key: Key('auto-$f'),
+        decoration: InputDecoration(labelText: '$label（自動）', prefixText: '\$ ', enabled: false),
+        child: Text(NumberFormat('#,##0.##').format(v)),
       );
 
   // 上緣對齊：一格下面出現提示字時，旁邊那格不會被擠到中間（試用報告 2026-12-02 數字欄提示）
@@ -2073,6 +2101,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     final diff = d.received - detail;
     final mismatch = diff.abs() >= 1 && detail > 0;
     final avg = _avgOf(d);
+    final split = _autoSplit;
     return ListView(padding: const EdgeInsets.all(16), children: [
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -2170,7 +2199,15 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             Icon(Icons.auto_awesome_outlined, color: AppColors.primary, size: 20),
             const SizedBox(width: 10),
             Expanded(
-                child: Text('這天有 iCHEF 資料：現金會自動算成 iCHEF 現金 ${ntd(_ichefCash!)}＋咖啡＋拉麵，只要填咖啡、拉麵。',
+                child: Text(
+                    !_coffeeDay
+                        ? '這天有 iCHEF 資料：現金會自動算成 iCHEF 現金 ${ntd(_ichef!.cash)}＋咖啡＋拉麵，只要填咖啡、拉麵。'
+                        : _forgot != null
+                            ? '這天的咖啡沒打進 iCHEF：現金、刷卡照日報表，只要填咖啡、拉麵。'
+                            : _existing?.coffeeShort ?? false
+                                ? _coffeeShortText(_existing!)
+                                : '這天有 iCHEF 資料，咖啡也在裡面：'
+                                    '${split == null ? '現金不會再加一次咖啡。' : '酒水自動扣掉咖啡，只要填咖啡、拉麵。'}',
                     style: const TextStyle(fontSize: AppType.small))),
           ]),
         ),
@@ -2182,7 +2219,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       ] else if (_useLines) ..._lineFields()
       else ...[
       _Label('收款方式', key: _payKey),
-      _pair(_cashAuto ? _autoCash(d.cash) : _num('cash', '現金'), _num('card', '信用卡')),
+      _pair(_cashAuto ? _auto('cash', '現金', d.cash) : _num('cash', '現金'), _num('card', '信用卡')),
       const SizedBox(height: 12),
       _pair(_num('amex', 'AMEX'), _num('deposit', '訂金')),
       if (_payErr != null && d.received <= 0) FieldNote(_payErr!),
@@ -2191,9 +2228,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       const SizedBox(height: 20),
       _Label(_saleLabel),
       if (_multi) ...[
-        _pair(_num('coffee', '咖啡'), _num('drinks', '酒水')),
+        _pair(_num('coffee', '咖啡'), split != null ? _auto('drinks', '酒水', split.drinks) : _num('drinks', '酒水')),
         const SizedBox(height: 12),
-        _pair(_num('food', '餐食'), _num('ramen', '拉麵')),
+        _pair(split != null ? _auto('food', '餐食', split.food) : _num('food', '餐食'), _num('ramen', '拉麵')),
       ] else ...[
         _pair(_num('drinks', '酒水'), _num('food', '餐食')),
         const SizedBox(height: 12),
@@ -2354,8 +2391,9 @@ class _Label extends StatelessWidget {
 
 /// 每日營收卡片裡的品項銷售（畫面在 item_sections.dart 的 DayItemsBlock，測試得到）
 class _ItemSales extends StatelessWidget {
-  const _ItemSales({required this.items});
+  const _ItemSales({required this.items, required this.coffee});
   final Future<List<ItemSale>> items;
+  final bool coffee;
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<ItemSale>>(
@@ -2363,7 +2401,7 @@ class _ItemSales extends StatelessWidget {
         builder: (context, snap) {
           final list = snap.data;
           if (list == null || list.isEmpty) return const SizedBox.shrink();
-          return DayItemsBlock(items: list);
+          return DayItemsBlock(items: list, coffee: coffee);
         },
       );
 }
