@@ -164,7 +164,7 @@ void main() {
     testWidgets('整份忘了打：資料庫照日報表加回去，那天寫一行；品項沒有咖啡，標題不寫咖啡', (tester) async {
       await pumpXc(tester, day(report: right, ichefCoffee: 0, outside: true), bar);
       expect(find.text('咖啡 ${ntd(4200)} 沒打進 iCHEF，照日報表加上去了'), findsOneWidget, reason: '寫出加了多少，加錯了看得出來');
-      expect(find.textContaining('・日報表'), findsNothing, reason: '加回去就跟日報表一樣了');
+      expect(find.textContaining(noBreak('日報表')), findsNothing, reason: '加回去就跟日報表一樣了');
       expect(find.textContaining('iCHEF 的咖啡只有'), findsNothing);
       expect(find.text('酒水＋咖啡'), findsNothing);
       expect(find.text('酒水'), findsNWidgets(2));
@@ -172,10 +172,10 @@ void main() {
 
     testWidgets('日報表跟 iCHEF 不一樣：多、少都寫多少（照 iCHEF，不會自己改）', (tester) async {
       await pumpXc(tester, day(report: (cash: 3350, card: 12200, coffee: 4200)), bar);
-      expect(find.textContaining('・日報表多 ${ntd(350)}'), findsOneWidget);
+      expect(find.textContaining('・${noBreak('日報表多 ${ntd(350)}')}'), findsOneWidget);
       // 日報表的咖啡還沒填：比 iCHEF 少一份咖啡
       await pumpXc(tester, day(report: (cash: 2000, card: 9000, coffee: 0)), bar);
-      expect(find.textContaining('・日報表少 ${ntd(4200)}'), findsOneWidget);
+      expect(find.textContaining('・${noBreak('日報表少 ${ntd(4200)}')}'), findsOneWidget);
       expect(find.textContaining('沒打進 iCHEF'), findsNothing);
     });
 
@@ -200,7 +200,7 @@ void main() {
         day(report: right, ichefCoffee: null)
       ]) {
         await pumpXc(tester, e, bar);
-        expect(find.textContaining('・日報表'), findsNothing);
+        expect(find.textContaining(noBreak('日報表')), findsNothing);
         expect(find.textContaining('沒打進 iCHEF'), findsNothing);
         expect(find.textContaining('iCHEF 的咖啡只有'), findsNothing);
       }

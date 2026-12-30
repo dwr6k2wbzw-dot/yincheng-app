@@ -849,7 +849,7 @@ class _RevenueTile extends StatelessWidget {
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
                   '${ichef ? '・iCHEF' : StoreFeatures.ofStore(storeId).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (_importedRow(e) ? '・匯入' : '')}'
                   '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}'
-                  '${off == 0 ? '' : '・日報表${off > 0 ? '多' : '少'} ${ntd(off.abs().round())}'}',
+                  '${off == 0 ? '' : '・${noBreak('日報表${off > 0 ? '多' : '少'} ${ntd(off.abs().round())}')}'}',
                   style: TextStyle(
                       color: off != 0 || mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
                       fontSize: AppType.small),
