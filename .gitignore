@@ -9,3 +9,5 @@ web/
 build/
 .dart_tool/
 __pycache__/
+tool/cloudflare/node_modules/
+tool/cloudflare/.wrangler/

@@ -1,0 +1,14 @@
+// 掌燈的新網址放在 Cloudflare（老闆 2026-12-30）。兩個 Worker 都只放檔案、沒有程式：
+// zhangdeng-site → zhangdeng.app、zhangdeng-app → app.zhangdeng.app。名字、資料夾、網域由 .github/workflows/zhangdeng.yml 給
+{
+  "account_id": "33ec275a2f0a7a29f8159cef6ec9796a",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    // 照檔名給檔案，不自己轉址：App 整套存在手機裡（tool/sw.js），網頁是轉過址拿到的就打不開。
+    // 打開資料夾要給哪一頁，寫在 tool/build_zhangdeng.sh 產生的 _redirects
+    "html_handling": "none",
+    "not_found_handling": "404-page"
+  }
+}
