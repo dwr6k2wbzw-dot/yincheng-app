@@ -35,12 +35,13 @@ class ShiftTemplate {
     this.marks = const [],
   });
 
-  /// 這種店才有的功能；每一種店都有的在 [commonFeatures]（老闆 2026-12-30：店型的介紹只放有哪些功能）
+  /// 這種店的重點功能，其他的在 [commonFeatures]（老闆 2026-12-30：店型的介紹只放有哪些功能；座位圖改成 AI 營運長，每一種店都有）
   String get features => !isPosKind(kind)
-      ? '線上訂位、座位圖'
+      ? '線上訂位、$_aiHub'
       : kind == 'drink'
-          ? '點單、掃碼點餐、取餐叫號、杯貼'
-          : '點單、掃碼點餐、取餐叫號';
+          ? '點單、掃碼點餐、取餐叫號、杯貼、$_aiHub'
+          : '點單、掃碼點餐、取餐叫號、$_aiHub';
+  static const _aiHub = 'AI\u00a0營\u2060運\u2060長'; // 手機換行時不會拆成兩半
   static const commonFeatures = '營收損益、進貨庫存、班表、打卡、薪資';
 
   /// 一句話摘要：「平日 2 人・週五六 4 人・兩種班 18:00–01:00、19:00–02:00」
