@@ -721,6 +721,16 @@ bool sameInstant(String? a, String? b) {
 typedef DrawerOut = ({double amount, int count, List<DrawerPart> parts});
 
 /// 一天的營收（對應 daily_revenue 的一列，kind = daily）
+/// 某營業日的 iCHEF：現金，和分得出來的酒水、餐食（只有關帳信、還沒有品項時是 null）
+typedef IchefDay = ({double cash, double? drinks, double? food});
+
+/// iCHEF 已經含咖啡的日子，酒水、餐食扣掉咖啡之後是多少（不夠扣的從餐食扣，合計不變；跟資料庫 0388 同一套）
+({double drinks, double food}) withoutCoffee(double drinks, double food, double coffee) {
+  final short = coffee - drinks;
+  if (short <= 0) return (drinks: drinks - coffee, food: food);
+  return (drinks: 0, food: food > short ? food - short : 0);
+}
+
 class RevenueEntry {
   final String? id; // null：新的一天
   final DateTime bizDate;

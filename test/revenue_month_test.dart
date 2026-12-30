@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/store_features.dart';
 import 'package:yincheng_ops/main.dart';
 import 'package:yincheng_ops/screens/revenue_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -72,8 +73,9 @@ class _Repo extends DemoRepository {
     return [ItemSale(name: '品項${month.year}-${month.month}', qty: 1, amount: 100, listAmount: 100)];
   }
 
+  List<ItemSale> dayItems = const [];
   @override
-  Future<List<ItemSale>> itemSales(String storeId, DateTime bizDate) async => const [];
+  Future<List<ItemSale>> itemSales(String storeId, DateTime bizDate) async => dayItems;
 }
 
 String _label(DateTime m) => '${m.year} 年 ${m.month} 月';
@@ -109,6 +111,37 @@ IconButton _arrow(WidgetTester tester, IconData icon) => tester.widget<IconButto
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
+
+  // ops 0388（小城外 2027 年起）：iCHEF 的品項含咖啡，上面的「酒水」已經扣掉咖啡，小計要寫清楚是兩個加起來
+  for (final coffee in [4200.0, 0.0]) {
+    testWidgets('iCHEF 已經含咖啡、那天咖啡 ${coffee.toInt()}：品項小計對得上上面的數字', (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _Repo()
+        ..entries[0] = RevenueEntry(
+            id: 'a', bizDate: _init, cash: 3000, creditCard: 12200, guests: 0, coffee: coffee, drinks: 12200 - coffee, food: 3000, source: 'import')
+        ..dayItems = const [
+          ItemSale(name: '調酒', qty: 20, amount: 8000, listAmount: 8000),
+          ItemSale(name: '拿鐵', qty: 28, amount: 4200, listAmount: 4200),
+          ItemSale(name: '拼盤', isDrink: false, qty: 6, amount: 3000, listAmount: 3000),
+        ];
+      // 示範版一建立就會把開關設回預設，要放在它後面
+      StoreFeatures.remember('xc', '小城外', StoreFeatures(multiLineRevenue: true, excelSynced: true, ichefCoffeeFrom: _init));
+      addTearDown(() => StoreFeatures.remember('xc', '小城外', null));
+      await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(
+            theme: buildTheme(StorePalette.gold),
+            home: RevenueScreen(membership: Membership(storeId: 'xc', storeName: '小城外', role: Role.owner, displayName: '測試'))),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('小計 ${ntd(12200)}'), findsOneWidget);
+      // 每日的那一區、當月累計各一個標題
+      expect(find.text('酒水＋咖啡'), coffee > 0 ? findsNWidgets(2) : findsNothing);
+      expect(find.text('酒水'), coffee > 0 ? findsNothing : findsNWidgets(2));
+    });
+  }
 
   testWidgets('預設本月；只列這個月的每日營收；不能切到未來', (tester) async {
     final repo = await _pump(tester);

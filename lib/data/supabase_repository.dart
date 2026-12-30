@@ -836,14 +836,15 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<double?> ichefCash(String storeId, DateTime bizDate) async {
+  Future<IchefDay?> ichefDay(String storeId, DateTime bizDate) async {
     final r = await _db
         .from('ichef_daily')
-        .select('cash')
+        .select('cash, drinks, food')
         .eq('store_id', storeId)
         .eq('biz_date', _day.format(bizDate))
         .maybeSingle();
-    return r == null ? null : (r['cash'] as num).toDouble();
+    if (r == null) return null;
+    return (cash: (r['cash'] as num).toDouble(), drinks: (r['drinks'] as num?)?.toDouble(), food: (r['food'] as num?)?.toDouble());
   }
 
   @override

@@ -29,6 +29,9 @@ class StoreFeatures {
   /// 公版：店家設定「不記來客數」（ops 0285，收費前報告 操作便利性 1）——日結不顯示來客數、客單價跟相關提醒
   final bool noGuests;
 
+  /// 這家店的 iCHEF 從哪一天（營業日）起也含咖啡（ops 0388，小城外 2027/1/1）；null＝沒有含，咖啡另外加進現金
+  final DateTime? ichefCoffeeFrom;
+
   /// App 內建 logo 的代號（沒有＝不顯示 logo）
   final String? logo;
 
@@ -46,6 +49,7 @@ class StoreFeatures {
     this.showPartUnavailable = false,
     this.payableExtras = true,
     this.noGuests = false,
+    this.ichefCoffeeFrom,
     this.logo,
     this.storeKind,
   });
@@ -88,6 +92,7 @@ class StoreFeatures {
       payableExtras: raw['payable_extras'] != false,
       // 資料庫還沒有 0285 時沒有這一欄：當沒開（照舊記來客數）
       noGuests: raw['no_guests'] == true,
+      ichefCoffeeFrom: DateTime.tryParse(raw['ichef_coffee_from'] as String? ?? ''),
       logo: raw['logo'] as String?,
       storeKind: raw['store_kind'] as String?,
     );
@@ -114,6 +119,10 @@ class StoreFeatures {
       ? const StoreFeatures()
       : _loaded[storeId] ?? StoreFeatures.legacy(_names[storeId] ?? '');
 
+  /// 這一天（營業日）的 iCHEF 有沒有含咖啡
+  bool ichefHasCoffee(DateTime day) =>
+      ichefCoffeeFrom != null && !DateTime(day.year, day.month, day.day).isBefore(ichefCoffeeFrom!);
+
   /// 改了「不記來客數」之後先記在 App 裡，不用重新登入就生效
   static void setNoGuests(String storeId, bool on) {
     final f = ofStore(storeId);
@@ -127,6 +136,7 @@ class StoreFeatures {
       showPartUnavailable: f.showPartUnavailable,
       payableExtras: f.payableExtras,
       noGuests: on,
+      ichefCoffeeFrom: f.ichefCoffeeFrom,
       logo: f.logo,
       storeKind: f.storeKind,
     );
