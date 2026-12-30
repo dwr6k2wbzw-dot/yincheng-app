@@ -288,6 +288,7 @@
   - 沒留電話的客人，提示走 `tellGuestText(phone)`，不要直接寫「請打電話」。
   - 示範版：打開來看的那一份是 `DemoRepository(paidMonth: true)`（前兩個月有一份發布過的薪資，員工和店裡看到同一份）；測試自己建的不帶，每個月都還沒建立。日期的資料用完整的日期當鍵，不要只記幾號（二月填的指休會跑到一月）。客人點餐頁那三格（`zg_demo_qr*`）同一個瀏覽器可能開著兩家示範店，要認店的代號，別家的不要動。
   - 測試 `report_1230_test`、`report_1230_screen_test`、`report_1230b_screen_test`（共用 `report_1230_open.dart`）、`drawer_count_saas_test`、`after_close_guard_test`。
+- 小城外的咖啡有刷卡的（ops 0388，2026-12-30；日報表 2027 年起咖啡也分現金、信用卡）：`RevenueEntry.coffeeCard`（只讀）已經算在 `coffee` 和 `creditCard` 裡，不要再加一次。營收表單有 iCHEF 的日子 現金＝iCHEF 現金＋咖啡＋拉麵−咖啡刷卡，跟資料庫 `app.daily_revenue_apply_ichef` 同一套，要一起改。兩家店後來才加的營收欄位也放 `_revMore`（資料庫還沒有就少讀，營收照常看得到）。測試 `test/revenue_cash_auto_test.dart`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

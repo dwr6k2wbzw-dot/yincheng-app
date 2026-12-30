@@ -102,15 +102,16 @@ class _Repo extends DemoRepository {
 }
 
 Future<_Repo> _open(WidgetTester tester,
-    {required String store, double? ichef, bool fails = false, bool empty = false}) async {
+    {required String store, double? ichef, bool fails = false, bool empty = false, RevenueEntry? stored, Role role = Role.staff}) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final repo = _Repo(ichef)
     ..ichefFails = fails
-    ..empty = empty;
+    ..empty = empty
+    ..stored = stored;
   StoreFeatures.remember('s', store, null); // 功能開關照店的 id 記（ops 0291）
-  final m = Membership(storeId: 's', storeName: store, role: Role.staff, displayName: '測試');
+  final m = Membership(storeId: 's', storeName: store, role: role, displayName: '測試');
   await tester.pumpWidget(AppScope(
     state: AppState(repo),
     child: MaterialApp(theme: buildTheme(StorePalette.gold), home: RevenueFormScreen(membership: m)),
@@ -192,6 +193,44 @@ void main() {
     expect(repo.saved?.cash, 3600, reason: '存的是 iCHEF 現金＋咖啡，不會在原本 3000 上再加');
     expect(repo.saved?.coffee, 600);
     expect(repo.saved?.creditCard, 5000, reason: '刷卡不受影響');
+  });
+
+  // 小城外 2027 年起的日報表，咖啡也分現金、信用卡（ops 0388）：iCHEF 現金 2,300、刷卡 15,400；咖啡 4,200，其中刷卡 3,200
+  RevenueEntry reportDay() => RevenueEntry(
+      id: 'r1', bizDate: DateTime(2026, 1, 5), cash: 3300, creditCard: 18600, guests: 21, drinks: 15100, food: 2600,
+      coffee: 4200, coffeeCard: 3200, source: 'import');
+
+  testWidgets('咖啡有刷卡的那天：刷卡那一份算在信用卡，不會又算進現金', (tester) async {
+    for (final role in [Role.owner, Role.staff]) { // 老闆可以改、正職只能看，數字都要對
+      await _open(tester, store: '小城外', ichef: 2300, stored: reportDay(), role: role);
+      expect(_autoCashText('3,300'), findsOneWidget, reason: '2,300＋咖啡 4,200−刷卡 3,200');
+      expect(find.text('\$21,900'), findsNWidgets(2), reason: '收款合計＝明細合計');
+      expect(find.text('差額'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+    final repo = await _open(tester, store: '小城外', ichef: 2300, stored: reportDay(), role: Role.owner);
+    expect(find.textContaining('咖啡刷卡的 \$3,200 算在信用卡'), findsOneWidget);
+    await tester.enterText(_field('咖啡'), '2000'); // 改得比刷卡那一份還少：最多算到咖啡那麼多，現金不會變少
+    await tester.pump();
+    expect(_autoCashText('2,300'), findsOneWidget);
+    await tester.enterText(_field('咖啡'), '5000');
+    await tester.enterText(_field('酒水'), '15100');
+    await tester.pump();
+    expect(_autoCashText('4,100'), findsOneWidget);
+    await tester.tap(_saveButton());
+    await tester.pumpAndSettle();
+    expect(find.text('收款與明細不符'), findsNothing);
+    await tester.tap(find.text('仍要儲存')); // 日報表匯入的那天，改之前會先問
+    await tester.pumpAndSettle();
+    expect(repo.saved?.cash, 4100);
+  });
+
+  test('資料庫的咖啡刷卡讀得到，換掉差額、現金進出時也留著', () {
+    final e = RevenueEntry.fromRow({'id': 'r1', 'biz_date': '2027-01-02', 'cash': 3300, 'credit_card': 18600, 'coffee_revenue': 4200, 'coffee_card': 3200});
+    expect(e.coffeeCard, 3200);
+    expect(e.withGap(reason: '找零').withDrawer(null).coffeeCard, 3200);
+    expect(RevenueEntry.fromRow({'id': 'r1', 'biz_date': '2026-12-26', 'cash': 100}).coffeeCard, 0, reason: '資料庫還沒有這一欄');
+    expect(e.toValues().containsKey('coffee_card'), isFalse, reason: '由日報表、資料庫記，App 不送');
   });
 
   testWidgets('小城外還沒有 iCHEF：現金照舊手動填', (tester) async {

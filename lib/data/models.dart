@@ -733,6 +733,8 @@ class RevenueEntry {
   final double food;
   final double project; // 專案（成本率計算時併入酒水，與 Excel 相同）
   final double coffee; // 小城外：咖啡
+  /// 咖啡裡面刷卡的那一份（ops 0388，只讀；小城外 2027 年起的日報表才有）：已經算在 [coffee] 和 [creditCard] 裡
+  final double coffeeCard;
   final double ramen; // 小城外：拉麵
   /// 不算成本率的營收分類合計（ops 0185；只有用自己分類的店，資料庫照 lines 算）
   final double other;
@@ -790,6 +792,7 @@ class RevenueEntry {
     this.food = 0,
     this.project = 0,
     this.coffee = 0,
+    this.coffeeCard = 0,
     this.ramen = 0,
     this.other = 0,
     this.lines,
@@ -910,6 +913,7 @@ class RevenueEntry {
         food: food,
         project: project,
         coffee: coffee,
+        coffeeCard: coffeeCard,
         ramen: ramen,
         other: other,
         lines: lines,
@@ -969,6 +973,7 @@ class RevenueEntry {
         food: _d(r['food_revenue']),
         project: _d(r['project_amount']),
         coffee: _d(r['coffee_revenue']),
+        coffeeCard: _d(r['coffee_card']),
         ramen: _d(r['ramen_revenue']),
         other: _d(r['other_revenue']),
         lines: linesFromJson(r['lines']),

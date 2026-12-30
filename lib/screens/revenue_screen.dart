@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter/material.dart';
 import '../data/biz_cutoff.dart';
 import '../data/store_features.dart';
@@ -1446,6 +1448,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   /// 資料庫 0096 每次寫入都從 iCHEF 現金重算，所以重存、改、清空咖啡拉麵都不會重複加
   bool get _cashAuto => _ichefCash != null;
 
+  /// 咖啡裡面刷卡的（ops 0388，日報表記的）：已經算在信用卡，不能再算進現金。
+  /// 咖啡改得比它少，最多算到咖啡那麼多（跟資料庫同一套）
+  double get _coffeeCard => min(_existing?.coffeeCard ?? 0, _v('coffee'));
+
   double _v(String f) => double.tryParse(_c[f]!.text.replaceAll(',', '')) ?? 0;
   double _lv(String id) => double.tryParse(_lc[id]!.text.replaceAll(',', '')) ?? 0;
 
@@ -1483,7 +1489,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       : RevenueEntry(
         id: _existing?.id,
         bizDate: _date!,
-        cash: _cashAuto ? _ichefCash! + _v('coffee') + _v('ramen') : _v('cash'),
+        cash: _cashAuto ? _ichefCash! + _v('coffee') + _v('ramen') - _coffeeCard : _v('cash'),
         creditCard: _v('card'),
         amex: _v('amex'),
         deposit: _v('deposit'),
@@ -2170,7 +2176,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             Icon(Icons.auto_awesome_outlined, color: AppColors.primary, size: 20),
             const SizedBox(width: 10),
             Expanded(
-                child: Text('這天有 iCHEF 資料：現金會自動算成 iCHEF 現金 ${ntd(_ichefCash!)}＋咖啡＋拉麵，只要填咖啡、拉麵。',
+                child: Text(
+                    '這天有 iCHEF 資料：現金會自動算成 iCHEF 現金 ${ntd(_ichefCash!)}＋咖啡＋拉麵，'
+                    '${_coffeeCard > 0 ? '咖啡刷卡的 ${ntd(_coffeeCard)} 算在信用卡，' : ''}只要填咖啡、拉麵。',
                     style: const TextStyle(fontSize: AppType.small))),
           ]),
         ),
