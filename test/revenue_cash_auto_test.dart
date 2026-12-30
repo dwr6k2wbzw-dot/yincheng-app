@@ -16,6 +16,7 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/store_features.dart';
 import 'package:yincheng_ops/screens/revenue_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/format.dart';
 
 class _Repo extends DemoRepository {
   _Repo(this.ichef);
@@ -249,23 +250,48 @@ void main() {
       expect([repo.saved!.cash, repo.saved!.coffee, repo.saved!.drinks], [3000, 1500, 6500]);
     });
 
-    // GPT 審查 2026-12-30：那天忘了打進 iCHEF，資料庫照日報表另外加（coffee_outside）；打開來改不能又算成有打
-    testWidgets('忘了打進 iCHEF 的那天：現金另外加咖啡，酒水照 iCHEF', (tester) async {
+    test('資料庫給的三欄讀得到；還沒有這三欄（或前一年）時是空的', () {
+      final e = RevenueEntry.fromRow({
+        'id': 'r1', 'biz_date': '2027-01-02', 'cash': 2000, 'credit_card': 9000, 'coffee_revenue': 4200, 'ramen_revenue': 300,
+        'report': {'cash': 3000, 'card': 12200.5, 'coffee': 4200}, 'ichef_coffee': 0, 'coffee_outside': false,
+      });
+      expect(e.report, (cash: 3000.0, card: 12200.5, coffee: 4200.0));
+      expect([e.ichefCoffee, e.coffeeOutside, e.coffeeShort, e.reportDiff], [0, false, true, 4500.5], reason: '日報表的數字不含拉麵');
+      expect(e.toValues().keys.where((k) => k.startsWith('report') || k.startsWith('ichef') || k.startsWith('coffee_o')), isEmpty,
+          reason: '這三欄是資料庫自己寫的，App 不送');
+      final old = RevenueEntry.fromRow({'id': 'r2', 'biz_date': '2026-12-27', 'cash': 2000, 'coffee_revenue': 4200});
+      expect([old.report, old.ichefCoffee, old.coffeeOutside, old.coffeeShort, old.reportDiff], [null, null, false, false, 0]);
+    });
+
+    // GPT 審查 2026-12-30：那天整份忘了打進 iCHEF，資料庫照日報表（coffee_outside）；打開來改不能又算成有打
+    testWidgets('整份忘了打進 iCHEF 的那天：現金、刷卡照日報表，改咖啡總額不變', (tester) async {
       final repo = await _open(tester,
           store: '小城外', ichef: 3000, drinks: 4000, food: 1000, coffeeFrom: DateTime(2026),
           row: RevenueEntry(
-              id: 'r1', bizDate: DateTime(2026, 1, 5), cash: 4500, creditCard: 2000, guests: 6, coffee: 1500, drinks: 4000, food: 1000,
-              reportTotal: 6500, coffeeOutside: true));
-      expect(find.textContaining('咖啡忘了打進去'), findsOneWidget);
+              id: 'r1', bizDate: DateTime(2026, 1, 5), cash: 3500, creditCard: 3000, guests: 6, coffee: 1500, drinks: 4000, food: 1000,
+              report: (cash: 3500, card: 3000, coffee: 1500), ichefCoffee: 0, coffeeOutside: true));
+      expect(find.textContaining('咖啡沒打進 iCHEF：現金、刷卡照日報表'), findsOneWidget);
       expect(find.textContaining('咖啡也在裡面'), findsNothing);
-      expect(_autoCashText('4,500'), findsOneWidget);
+      expect(_autoCashText('3,500'), findsOneWidget);
       expect(_auto('drinks', '4,000'), findsOneWidget, reason: 'iCHEF 的酒水本來就沒有咖啡，不用扣');
       expect(find.text('差額'), findsNothing);
       await tester.enterText(_field('咖啡'), '1600');
+      await tester.enterText(_field('拉麵'), '450');
       await tester.tap(find.text('更新'));
       await tester.pumpAndSettle();
       final e = repo.saved!;
-      expect([e.cash, e.coffee, e.drinks, e.food], [4600, 1600, 4000, 1000]);
+      expect([e.cash, e.creditCard, e.coffee, e.drinks, e.food], [3950, 3000, 1600, 3900, 1000], reason: '跟資料庫同一套：改咖啡只動酒水，拉麵另外加');
+    });
+
+    testWidgets('iCHEF 的咖啡比登記的少很多：說清楚裡面只有多少，不寫「咖啡也在裡面」', (tester) async {
+      await _open(tester,
+          store: '小城外', ichef: 3000, drinks: 4000, food: 1000, coffeeFrom: DateTime(2026),
+          row: RevenueEntry(
+              id: 'r1', bizDate: DateTime(2026, 1, 5), cash: 3000, creditCard: 2000, guests: 6, coffee: 1500, drinks: 2500, food: 1000, ichefCoffee: 300));
+      expect(find.textContaining('iCHEF 的咖啡只有 ${ntd(300)}'), findsOneWidget);
+      expect(find.textContaining('咖啡也在裡面'), findsNothing);
+      expect(_autoCashText('3,000'), findsOneWidget);
+      expect(_auto('drinks', '2,500'), findsOneWidget);
     });
 
     testWidgets('前一天照舊：現金加咖啡，酒水自己填', (tester) async {

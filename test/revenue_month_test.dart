@@ -123,6 +123,7 @@ void main() {
     // 示範版一建立就會把開關設回預設，要放在它後面
     StoreFeatures.remember('xc', '小城外', StoreFeatures(multiLineRevenue: true, excelSynced: true, ichefCoffeeFrom: _init));
     addTearDown(() => StoreFeatures.remember('xc', '小城外', null));
+    await tester.pumpWidget(const SizedBox());   // 同一個測試看好幾種日子：先關掉，不然還是上一次讀的
     await tester.pumpWidget(AppScope(
       state: AppState(repo),
       child: MaterialApp(
@@ -154,30 +155,46 @@ void main() {
   // GPT 審查 2026-12-30：忘了把咖啡打進 iCHEF，照 iCHEF 會少算一份、收款跟明細又對得上，畫面上看不出來
   group('咖啡該打進 iCHEF 的日子，跟日報表比', () {
     const bar = [ItemSale(name: '調酒', qty: 20, amount: 8000, listAmount: 8000), ItemSale(name: '拼盤', isDrink: false, qty: 6, amount: 3000, listAmount: 3000)];
-    RevenueEntry day({double cash = 3000, double card = 12200, double? report, bool outside = false, double ramen = 0}) => RevenueEntry(
-        id: 'a', bizDate: _init, cash: cash, creditCard: card, guests: 12, coffee: 4200, drinks: 8000, food: 3000, ramen: ramen,
-        source: 'import', reportTotal: report, coffeeOutside: outside);
+    const right = (cash: 3000.0, card: 12200.0, coffee: 4200.0);
+    RevenueEntry day({double cash = 3000, double card = 12200, DayReport? report, double? ichefCoffee = 4200, bool outside = false, double ramen = 0}) =>
+        RevenueEntry(
+            id: 'a', bizDate: _init, cash: cash, creditCard: card, guests: 12, coffee: 4200, drinks: cash + card - ramen - 7200, food: 3000,
+            ramen: ramen, source: 'import', report: report, ichefCoffee: ichefCoffee, coffeeOutside: outside);
 
-    testWidgets('忘了打的那天：資料庫照日報表加回去，那天寫一行；品項沒有咖啡，標題不寫咖啡', (tester) async {
-      await pumpXc(tester, day(cash: 6200, card: 9000, report: 15200, outside: true), bar);
+    testWidgets('整份忘了打：資料庫照日報表加回去，那天寫一行；品項沒有咖啡，標題不寫咖啡', (tester) async {
+      await pumpXc(tester, day(report: right, ichefCoffee: 0, outside: true), bar);
       expect(find.text('咖啡沒打進 iCHEF，照日報表加上去了'), findsOneWidget);
-      expect(find.textContaining('日報表多'), findsNothing, reason: '加回去就跟日報表一樣了');
+      expect(find.textContaining('・日報表'), findsNothing, reason: '加回去就跟日報表一樣了');
+      expect(find.textContaining('iCHEF 的咖啡只有'), findsNothing);
       expect(find.text('酒水＋咖啡'), findsNothing);
       expect(find.text('酒水'), findsNWidgets(2));
     });
 
-    testWidgets('日報表比較多：那天寫多多少（照 iCHEF，不會自己加）', (tester) async {
-      await pumpXc(tester, day(report: 15550), bar);
+    testWidgets('日報表跟 iCHEF 不一樣：多、少都寫多少（照 iCHEF，不會自己改）', (tester) async {
+      await pumpXc(tester, day(report: (cash: 3350, card: 12200, coffee: 4200)), bar);
       expect(find.textContaining('・日報表多 ${ntd(350)}'), findsOneWidget);
+      // 日報表的咖啡還沒填：比 iCHEF 少一份咖啡
+      await pumpXc(tester, day(report: (cash: 2000, card: 9000, coffee: 0)), bar);
+      expect(find.textContaining('・日報表少 ${ntd(4200)}'), findsOneWidget);
       expect(find.textContaining('咖啡沒打進'), findsNothing);
     });
 
-    testWidgets('對得上、日報表比較少（還沒填完）、日報表還沒來：都不寫', (tester) async {
-      // 拉麵沒有打進 iCHEF、另外加的，日報表的合計不含它
-      for (final e in [day(report: 15200), day(cash: 3600, report: 15200, ramen: 600), day(report: 11000), day()]) {
+    testWidgets('iCHEF 的咖啡比登記的少很多：日報表還沒來也看得到（GPT 複審 IC2-03）', (tester) async {
+      for (final got in [0.0, 600.0]) {
+        await pumpXc(tester, day(cash: 2000, card: 9000 + got, ichefCoffee: got), bar);
+        expect(find.textContaining('iCHEF 的咖啡只有 ${ntd(got)}'), findsOneWidget);
+      }
+    });
+
+    testWidgets('對得上、日報表還沒來、只有關帳信看不出來：都不寫', (tester) async {
+      // 拉麵沒有打進 iCHEF、另外加的，日報表的數字不含它；甜點放在別的分類，iCHEF 的咖啡會少一點
+      for (final e in [
+        day(report: right), day(cash: 3600, report: right, ramen: 600), day(), day(report: right, ichefCoffee: 3000), day(report: right, ichefCoffee: null)
+      ]) {
         await pumpXc(tester, e, bar);
-        expect(find.textContaining('日報表多'), findsNothing);
+        expect(find.textContaining('・日報表'), findsNothing);
         expect(find.textContaining('咖啡沒打進'), findsNothing);
+        expect(find.textContaining('iCHEF 的咖啡只有'), findsNothing);
       }
     });
   });
