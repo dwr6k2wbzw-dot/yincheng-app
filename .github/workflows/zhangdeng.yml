@@ -2,7 +2,6 @@
 # 每次發佈（deploy.yml）用同一個提交另外建一份放上去，舊網址和新網址一起更新；這裡失敗不影響舊網址。
 # 舊網址（…/yincheng-app/saas/）照舊：原本的店家不用重新登入、不用重新加到桌面。
 # 需要 Secret CLOUDFLARE_API_TOKEN（老闆自己存，只能改 Cloudflare 上的 Workers）。
-# 網域掛在哪一個 Worker 是在 Cloudflare 後台設的：zhangdeng-site → zhangdeng.app、zhangdeng-app → app.zhangdeng.app。
 # 上了一版有問題要退回：Cloudflare 後台那個 Worker 的 Deployments 按 Rollback，或重跑上一個提交的這個流程。
 name: 掌燈的新網址（zhangdeng.app）
 on:
@@ -53,9 +52,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
         run: |
-          for w in site app; do
-            tool/cloudflare/node_modules/.bin/wrangler deploy --config tool/cloudflare/wrangler.jsonc --name "zhangdeng-$w" --assets "$RUNNER_TEMP/zd/$w"
-          done
+          deploy() { # $1 哪一份、$2 網域（第一次會自己把網域掛上去）
+            tool/cloudflare/node_modules/.bin/wrangler deploy --config tool/cloudflare/wrangler.jsonc --name "zhangdeng-$1" --assets "$RUNNER_TEMP/zd/$1" --domain "$2"
+          }
+          deploy site zhangdeng.app
+          deploy app app.zhangdeng.app
       - name: 打開來跟剛建好的比，內容一個字都不能差
         run: |
           python3 tool/cloudflare/check_live.py "$RUNNER_TEMP/zd/site" https://zhangdeng.app/

@@ -1,6 +1,5 @@
 // 掌燈的新網址放在 Cloudflare（老闆 2026-12-30）。兩個 Worker 都只放檔案、沒有程式：
-//   zhangdeng-site → zhangdeng.app、zhangdeng-app → app.zhangdeng.app（網域掛在哪一個，在 Cloudflare 後台設，這裡只換檔案）
-// 名字和資料夾由 .github/workflows/zhangdeng.yml 給
+// zhangdeng-site → zhangdeng.app、zhangdeng-app → app.zhangdeng.app。名字、資料夾、網域由 .github/workflows/zhangdeng.yml 給
 {
   "account_id": "33ec275a2f0a7a29f8159cef6ec9796a",
   "compatibility_date": "2026-12-01",
