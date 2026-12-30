@@ -28,18 +28,25 @@ cat > "$out/site/sitemap.xml" <<XML
 XML
 printf 'User-agent: *\nAllow: /\nSitemap: %ssitemap.xml\n' "$SAAS_SITE" > "$out/site/robots.txt"
 
-for d in "$out/app" "$out/site"; do
+# 給 Cloudflare 看的規則：$1 哪一份；後面＝每個檔案另外要帶的標頭
+rules() {
+  local d="$out/$1" cache='Cache-Control: public, max-age=0, must-revalidate'; shift
   cp tool/cloudflare/404.html "$d/"
   # Cloudflare 照檔名給檔案、不自己轉址（tool/cloudflare/wrangler.jsonc）：資料夾要打開哪一頁，一個一個寫清楚
   (cd "$d" && find . -name index.html | sort | sed 's#^\.##; s#index\.html$##' | while read -r p; do
     echo "$p ${p}index.html 200"
     if [ "$p" != / ]; then echo "${p%/} $p 301"; fi
   done > _redirects)
-  printf '/*\n  X-Content-Type-Options: nosniff\n' > "$d/_headers"
-done
-# App、同意頁不准被別的網站包在裡面（騙人按「允許」）
-printf '  X-Frame-Options: DENY\n' >> "$out/app/_headers"
-if [ -n "${PREVIEW:-}" ]; then printf '  X-Robots-Tag: noindex\n' >> "$out/site/_headers"; fi
+  # no-transform：不准 Cloudflare 在網頁裡加東西。它會自己塞一段流量統計的程式，網頁跟指紋對不上，手機就存不了新版的 App。
+  # 不是網頁的不會被塞，照平常讓它壓縮（no-transform 的不壓縮）
+  {
+    echo '/*'
+    printf '  %s\n' 'X-Content-Type-Options: nosniff' "$@" '! Cache-Control' "$cache, no-transform"
+    for x in js css json ttf otf wasm xml txt; do printf '/*.%s\n  ! Cache-Control\n  %s\n' "$x" "$cache"; done
+  } > "$d/_headers"
+}
+rules app 'X-Frame-Options: DENY' # 不准被別的網站包在裡面；同意頁也是（騙人按「允許」）
+rules site ${PREVIEW:+"X-Robots-Tag: noindex"}
 printf '/connect/*\n  X-Frame-Options: DENY\n' >> "$out/site/_headers"
 
 # 新網址的頁面不能還連到舊網址
