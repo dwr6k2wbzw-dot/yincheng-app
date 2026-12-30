@@ -21,6 +21,7 @@ bash tool/build_demo.sh /demo/ "$out/site/demo" "$v"
 sed "s#\./saas/legal/#./legal/#g; s#\./saas/icons/#./icons/#g; s#\"\./saas/\"#\"$app\"#g" tool/seo/zhanggui.html > "$out/site/index.html"
 cp -r tool/seo/zhangdeng "$out/site/zhangdeng"
 mkdir -p "$out/site/icons" && cp "$out/app/icons/zg-touch-180.png" "$out/site/icons/"
+cp tool/seo/google*.html "$out/site/" # Google Search Console 的驗證檔，跟舊網址同一個帳號
 cat > "$out/site/sitemap.xml" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
