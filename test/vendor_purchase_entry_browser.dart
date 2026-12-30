@@ -1,6 +1,7 @@
 // 由 payable_manual_note_test.dart 在 Chrome 執行，使用示範資料。進貨頁只記進貨、看明細，核對在帳務（老闆 2026-12-22）。
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/models.dart';
@@ -23,6 +24,7 @@ class _EmptyPurchaseDemo extends _PurchaseDemo {
 void registerPurchaseButtonTest() {
   // 掌燈原本另外放一張「拍送貨單／手動新增」的卡片，跟兩家店不一樣（老闆 2026-12-30：為什麼不一樣）
   testWidgets('這個月還沒有進貨：掌燈跟兩家店一樣，右下角「新增進貨」', (tester) async {
+    await initializeDateFormatting('zh_TW');
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(960, 1704);
     tester.view.devicePixelRatio = 3;
