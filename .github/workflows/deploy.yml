@@ -61,6 +61,8 @@ jobs:
         run: |
           # Google Search Console 驗證檔與網站地圖（2026-11-04）
           cp -r tool/seo/* build/web/
+          # 掌燈官網搬到 https://zhangdeng.app/（老闆 2026-12-30，zhangdeng.yml）：這裡只留一頁，打開就轉過去
+          rm -r build/web/zhangdeng && cp tool/cloudflare/moved.html build/web/zhanggui.html
           # 接到我的 AI（ops 0238）：App 的說明給外面的 AI 讀（雲端程式 mcp 的 app_help）
           dart run tool/help/export_help.dart build/web/help.json
           mkdir -p build/web/book && cp tool/book/* build/web/book/
@@ -138,8 +140,7 @@ jobs:
           # 接到我的 AI 的同意頁（老闆 2026-12-10）：放在 App 外面，Mac 把 App 加入 Dock 也不會被搶走（tool/connect）
           python3 tool/connect/build.py "$RUNNER_TEMP/booking/connect" https://yfulcyeoqavqarpfnznw.supabase.co sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y "隱城・小城外" "https://dwr6k2wbzw-dot.github.io/${{ github.event.repository.name }}/"
           python3 tool/csp.py "$RUNNER_TEMP/booking/connect/index.html"  # 只准執行頁面自己的程式（資安檢查 2026-12-22）
-          # 掌燈官網只放在主站的網站地圖（測試報告 F-17）；訂位網域那一份只有訂位頁
-          sed "s#https://dwr6k2wbzw-dot.github.io/yincheng-app/book/#$site/#; /zhanggui\.html/d" tool/seo/sitemap.xml > "$RUNNER_TEMP/booking/sitemap.xml"
+          sed "s#https://dwr6k2wbzw-dot.github.io/yincheng-app/book/#$site/#" tool/seo/sitemap.xml > "$RUNNER_TEMP/booking/sitemap.xml"
           grep -q "$site/xcw/" "$RUNNER_TEMP/booking/sitemap.xml"
           if grep -q github.io "$RUNNER_TEMP/booking/sitemap.xml"; then echo "::error::訂位網域的網站地圖有主站的網址"; exit 1; fi
       - uses: actions/upload-artifact@v7
@@ -162,92 +163,17 @@ jobs:
           grep -q "window.ycBuild='$v'" build/web/index.html
       - name: 公版那一份（…/saas/，連公版測試環境的資料庫 citynorth-saas；2026-12-02）
         env:
-          # 公版專案的網址與公開金鑰（publishable，本來就放在網頁裡）
-          SAAS_URL: https://jturaszyuupfxtsehuxw.supabase.co
-          SAAS_KEY: sb_publishable_HdhjoAtSnj5LIUt8bHQ-vQ_V15Px36t
           # 登入／註冊的機器人驗證（Cloudflare Turnstile site key，公開值；repo 變數，沒設＝不驗證）
           SAAS_TURNSTILE: ${{ vars.SAAS_TURNSTILE_SITE_KEY }}
           # App 錯誤回報（Sentry 的 DSN，公開值；repo 變數，老闆自己開 Sentry 帳號後設；沒設＝不回報）。只有公版這一份帶
           SAAS_SENTRY_DSN: ${{ vars.SAAS_SENTRY_DSN }}
         run: |
-          set +e
+          # 跟新網址（zhangdeng.yml）用同一支建置程式，兩邊才會一樣。接到我的 AI 同意頁放 …/connect/，在公版 App（…/saas/）的範圍外面
           v=$(echo "${{ github.sha }}" | cut -c1-8)
-          out="$RUNNER_TEMP/saas"
-          base="/${{ github.event.repository.name }}/saas/"
-          # 公版不打包兩家店的 logo（試用報告 2026-12-02）：建置時 pubspec 只列掌櫃的 logo，建完放回原樣（同 tool/build_demo.sh）
-          pub_bak=$(mktemp); cp pubspec.yaml "$pub_bak"
-          sed -i 's#^    - assets/logos/$#    - assets/logos/zhangdeng.png#' pubspec.yaml
-          grep -q '^    - assets/logos/zhangdeng.png$' pubspec.yaml || { echo "::error::pubspec 的 logo 設定改不到"; exit 1; }
-          flutter build web --release --pwa-strategy=none --base-href "$base" --output "$out" \
-            --dart-define=SELF_SIGNUP=true --dart-define=SUPABASE_URL=$SAAS_URL --dart-define=SUPABASE_KEY=$SAAS_KEY \
-            --dart-define=TURNSTILE_SITE_KEY=$SAAS_TURNSTILE --dart-define=SENTRY_DSN=$SAAS_SENTRY_DSN > build-saas.txt 2>&1
-          rc=$?
-          cp "$pub_bak" pubspec.yaml
-          cat build-saas.txt
-          if [ $rc -ne 0 ]; then
-            msg=$(grep -iE "error" build-saas.txt | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=saas build::${msg}"
-            exit $rc
-          fi
-          set -e
-          # 接到我的 AI（ops 0238）：App 的說明給外面的 AI 讀（雲端程式 mcp 的 app_help）
-          dart run tool/help/export_help.dart "$out/help.json"
-          # 名稱：公版的產品名稱「掌櫃」（老闆 2026-12-02 選）
-          name="掌燈"
-          # 網頁說明、安裝成 App 時的說明與底色（試用報告 2026-12-02：說明只是名稱、安裝的說明還是 Flutter 預設的英文）
-          desc="掌燈：一個人，也能把店顧好。營收、進貨、班表、訂位都在這裡。"
-          sed -i "s#<title>[^<]*</title>#<title>$name</title>#; s#content=\"小城外\"#content=\"$name\"#g; s#小城外・隱城 營運管理（內部使用）#$desc#" "$out/index.html"
-          # 啟動失敗的訊息：公版的店家不知道 Claude 是誰
-          sed -i "s#啟動失敗（請截圖給 Claude）#啟動失敗：請重新整理再試一次；還是不行，請把這個畫面截圖給我們#" "$out/index.html"
-          # 載入畫面換成掌櫃：logo＋進度條＋現在在做什麼（原本是兩家店的 logo；試用報告 2026-12-02：只有「載入中」三個字）
-          python3 tool/saas_boot.py "$out/index.html"
-          sed -i "s/\"name\": \"[^\"]*\"/\"name\": \"$name\"/; s/\"short_name\": \"[^\"]*\"/\"short_name\": \"掌燈\"/; s/\"description\": \"[^\"]*\"/\"description\": \"$desc\"/; s/\"background_color\": \"[^\"]*\"/\"background_color\": \"#0A0A09\"/; s/\"theme_color\": \"[^\"]*\"/\"theme_color\": \"#0A0A09\"/" "$out/manifest.json"
-          # 公版的圖示（掌櫃 logo，tool/icons/saas；原始向量檔 tool/brand）：換掉小城外的圖示
-          cp tool/icons/saas/Icon-*.png "$out/icons/" && cp tool/icons/saas/favicon.png "$out/favicon.png"
-          cp tool/icons/saas/apple-touch-icon.png "$out/icons/zg-touch-180.png" && cp tool/icons/saas/favicon.png "$out/icons/zg-favicon.png"
-          rm -f "$out/icons/xcw-"*
-          sed -i 's#icons/xcw-touch-180-v2.png#icons/zg-touch-180.png#; s#icons/xcw-favicon-v2.png#icons/zg-favicon.png#' "$out/index.html"
-          if grep -q 'xcw-' "$out/index.html"; then echo "::error::公版的 index.html 還有小城外的圖示"; exit 1; fi
-          if grep -q '小城外' "$out/index.html"; then echo "::error::公版的 index.html 還有店名"; exit 1; fi
-          # 版本號（同上面正式版那一步）
-          sed -i "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?v=$v\"#" "$out/index.html"
-          sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$v\"#" "$out/flutter_bootstrap.js"
-          grep -q "main.dart.js?v=$v" "$out/flutter_bootstrap.js"
-          echo "$v" > "$out/version.txt"
-          sed "s/__V__/$v/" tool/sw.js > "$out/sw.js"
-          sed -i "s#</head>#<script>window.ycBuild='$v';</script>\n</head>#" "$out/index.html"
-          # 公版的客人訂位頁：saas/book/?s=<代號>，連公版的資料庫；沒有店家快照、沒有 GA、沒有分享預覽卡
-          # 兩家店的 logo、封面照、分享圖、開場動畫、節慶樣式都不放（試用報告 2026-12-02）
-          rm -rf "$out/book" && mkdir -p "$out/book" && cp tool/book/index.html tool/book/cancel.html tool/book/common.js tool/book/i18n.js tool/book/style.css "$out/book/"
-          sed -i "s#https://yfulcyeoqavqarpfnznw.supabase.co#$SAAS_URL#; s#sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y#$SAAS_KEY#" "$out/book/common.js"
-          sed -i "s#https://yfulcyeoqavqarpfnznw.supabase.co#$SAAS_URL#g" "$out/book/index.html"
-          sed -i -E "s#(href|src)=\"(style\.css|common\.js|i18n\.js)\"#\1=\"\2?v=$v\"#g" "$out/book/"*.html
-          sed -i "s#<!--PRE-->#<script>window.YC_V='$v';window.YC_PRE={};window.YC_SAAS=1;</script>#; s#<!--OG-->#<meta name=\"robots\" content=\"noindex\">#" "$out/book/"*.html
-          if grep -rq 'yfulcyeoqavqarpfnznw' "$out/book" "$out/main.dart.js"; then echo "::error::公版那一份還連到兩家店的資料庫"; exit 1; fi
-          grep -q "$SAAS_URL" "$out/book/common.js"
-          # 拿掉訂位頁裡兩家店專用的程式和註解，再檢查 App 和訂位頁都沒有兩家店的痕跡（tool/saas_check.py）
-          python3 tool/saas_check.py book "$out/book"
-          python3 tool/saas_check.py bundle "$out"
-          # 條款頁（服務條款、隱私權政策、資料處理約定；0188 的同意畫面連到這裡）
-          rm -rf "$out/legal" && cp -r tool/legal "$out/legal"
-          python3 tool/saas_check.py legal "$out/legal"
-          # 早餐店、小吃店的客人點餐頁（ops 0274、0275）：…/saas/order/?k=<店家代號>[&t=<桌子>]
-          rm -rf "$out/order" && mkdir -p "$out/order" && cp tool/order/index.html "$out/order/"
-          sed -i "s#__SUPABASE_URL__#$SAAS_URL#; s#__SUPABASE_KEY__#$SAAS_KEY#" "$out/order/index.html"
-          grep -q "$SAAS_URL" "$out/order/index.html"
-          python3 tool/saas_check.py legal "$out/order"
-          # 取餐叫號螢幕（ops 0285）：…/saas/call/?k=<店家代號>，店裡另一台平板或電視打開
-          rm -rf "$out/call" && mkdir -p "$out/call" && cp tool/call/index.html "$out/call/"
-          sed -i "s#__SUPABASE_URL__#$SAAS_URL#; s#__SUPABASE_KEY__#$SAAS_KEY#" "$out/call/index.html"
-          grep -q "$SAAS_URL" "$out/call/index.html"
-          python3 tool/saas_check.py legal "$out/call"
-          # 客人頁、同意頁、平台後台都跟 App 同一個網址：只准執行頁面自己的程式（資安檢查 2026-12-22）。之後不能再改這幾個 HTML
-          python3 tool/csp.py "$out/book/index.html" "$out/book/cancel.html" "$out/order/index.html" "$out/call/index.html" build/web/zg-admin.html
-          rm -rf build/web/saas && cp -a "$out" build/web/saas
-          # 公版的接到我的 AI 同意頁：…/connect/，在公版 App（…/saas/）的範圍外面（tool/connect）
-          python3 tool/connect/build.py build/web/connect "$SAAS_URL" "$SAAS_KEY" "掌燈" "../saas/" "$SAAS_TURNSTILE"
-          python3 tool/saas_check.py legal build/web/connect
-          python3 tool/csp.py build/web/connect/index.html
+          bash tool/build_saas.sh "/${{ github.event.repository.name }}/saas/" "$RUNNER_TEMP/saas" "$v" "$RUNNER_TEMP/connect" "../saas/"
+          rm -rf build/web/saas build/web/connect
+          cp -a "$RUNNER_TEMP/saas" build/web/saas && cp -a "$RUNNER_TEMP/connect" build/web/connect
+          python3 tool/csp.py build/web/zg-admin.html # 平台後台也跟 App 同一個網址，只准執行頁面自己的程式
           ls build/web/saas build/web/saas/book
       - name: 示範版（…/demo/，公版畫面＋內建虛構資料，不連任何資料庫、不用帳號；給 AI 測試功能與介面，2026-12-02）
         run: |
@@ -308,3 +234,8 @@ jobs:
           if git diff --cached --quiet; then echo "沒有變更"; exit 0; fi
           git -c user.email=ci@noreply -c user.name=ci commit -qm "yincheng-app ${GITHUB_SHA::8}"
           git push -q origin HEAD:main
+  # 掌燈的新網址 zhangdeng.app（老闆 2026-12-30）：同一個提交另外建一份放到 Cloudflare，兩邊一起更新。失敗不影響上面舊網址的部署
+  zhangdeng:
+    uses: ./.github/workflows/zhangdeng.yml
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

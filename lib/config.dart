@@ -23,20 +23,21 @@ class AppConfig {
   /// （deploy.yml 讀 repo 變數 SAAS_TURNSTILE_SITE_KEY）；空的＝不驗證（隱城／小城外、示範版）。
   static const authCaptchaKey = String.fromEnvironment('TURNSTILE_SITE_KEY');
 
-  /// 客人訂位頁放在哪裡：公版那一份放在 …/yincheng-app/saas/book/（連公版的資料庫；2026-12-02 公版測試環境），
-  /// 兩家店這一份照舊 …/yincheng-app/book/。
-  static const bookBase = selfSignup
-      ? 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/book/'
-      : 'https://dwr6k2wbzw-dot.github.io/yincheng-app/book/';
+  /// 公版客人看的頁面（訂位、點餐、叫號）放在哪個網址底下。新網址那一份建置時給 https://zhangdeng.app/（tool/build_zhangdeng.sh，
+  /// 老闆 2026-12-30）；沒給＝舊網址，原本的店家照舊用，不用重新登入、重新加到桌面。
+  static const saasSite = String.fromEnvironment('SAAS_SITE', defaultValue: 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/');
+
+  /// 客人訂位頁：公版在上面那個網址底下（連公版的資料庫；2026-12-02 公版測試環境），兩家店這一份照舊 …/yincheng-app/book/。
+  static const bookBase = selfSignup ? '${saasSite}book/' : 'https://dwr6k2wbzw-dot.github.io/yincheng-app/book/';
 
   /// 客人掃碼點餐頁（早餐店、小吃店，ops 0278；只有公版）
-  static const orderBase = 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/order/';
+  static const orderBase = '${saasSite}order/';
 
   /// 取餐叫號螢幕（ops 0285；只有公版）
-  static const callBase = 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/call/';
+  static const callBase = '${saasSite}call/';
 
-  /// 公版正式試用（資料存在資料庫）；示範版的歡迎視窗連過去（試用報告 2026-12-04）
-  static const saasAppUrl = 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/';
+  /// 公版正式試用（資料存在資料庫）；示範版的歡迎視窗連過去（試用報告 2026-12-04）。新網址那一份是 https://app.zhangdeng.app/
+  static const saasAppUrl = String.fromEnvironment('SAAS_APP', defaultValue: 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/');
 
   // 每家店的功能開關（班表分頁、以日報表為準、營收四項、銷貨單…）改放資料庫（0116），見 data/store_features.dart
 

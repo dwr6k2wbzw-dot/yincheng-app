@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "把掌燈放上 Cloudflare 的工具（.github/workflows/zhangdeng.yml）。升級：npm install --package-lock-only wrangler@版本，兩個檔案一起提交",
+  "dependencies": {
+    "wrangler": "4.177.0"
+  }
+}
