@@ -9,7 +9,7 @@
       "小城外珈琲 Caffé CityNorth",
       "Bar CityNorth"
     ],
-    "description": "大稻埕老宅二樓的調酒酒吧。週六、日下午是咖啡與咖啡調酒時段，每晚 18:00 起是經典酒吧時段。",
+    "description": "大稻埕老宅二樓的調酒酒吧。週六、日下午是咖啡與咖啡調酒時段，晚上是經典酒吧時段，週日至週四 18:00 起、週五、六 18:30 起。",
     "telephone": "+886-2-2559-5560",
     "streetAddress": "民生西路362巷15號2樓",
     "addressLocality": "大同區",
@@ -44,14 +44,14 @@
           "Thursday"
         ],
         "opens": "18:00",
-        "closes": "00:00"
+        "closes": "01:00"
       },
       {
         "days": [
           "Friday",
           "Saturday"
         ],
-        "opens": "18:00",
+        "opens": "18:30",
         "closes": "01:00"
       }
     ],
@@ -67,7 +67,7 @@
     "en": {
       "displayName": "Bar CityNorth",
       "title": "Bar CityNorth 小城外 | Cocktail & coffee bar in a historic house, Dadaocheng, Taipei | Reservations",
-      "description": "A cocktail bar on the second floor of a historic house in Dadaocheng, Taipei. Coffee and coffee cocktails on Saturday and Sunday afternoons; classic cocktails every night from 18:00.",
+      "description": "A cocktail bar on the second floor of a historic house in Dadaocheng, Taipei. Coffee and coffee cocktails on Saturday and Sunday afternoons; classic cocktails in the evening, from 18:00 Sunday to Thursday and from 18:30 on Friday and Saturday.",
       "streetAddress": "2F, No. 15, Lane 362, Minsheng W. Rd.",
       "addressLocality": "Datong District",
       "servesCuisine": [
@@ -126,9 +126,9 @@
         },
         {
           "text": {
-            "en": "Classic bar hours: 18:00–24:00 (Fri–Sat until 01:00)\nOpen every day",
-            "ja": "クラシックバーの営業時間：18:00～24:00（金・土は～01:00）\n定休日なし",
-            "zh": "經典酒吧時段營業時間：18:00～24:00（週五、六～01:00）\n無公休日"
+            "en": "Classic bar hours:\nSun–Thu 18:00–01:00\nFri–Sat 18:30–01:00\nOpen every day",
+            "ja": "クラシックバーの営業時間：\n日〜木 18:00～01:00\n金・土 18:30～01:00\n定休日なし",
+            "zh": "經典酒吧時段營業時間：\n週日至週四 18:00～01:00\n週五、六 18:30～01:00\n無公休日"
           },
           "label": {
             "en": "Bar",
