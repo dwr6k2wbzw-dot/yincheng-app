@@ -14,6 +14,7 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/schedule_month_memory.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
+import 'package:yincheng_ops/screens/shift_auto_plan_screen.dart';
 import 'package:yincheng_ops/screens/shift_plan_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -75,6 +76,20 @@ void main() {
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(find.text('${next.month} 月指休／可以上'), findsOneWidget);
+    });
+
+    testWidgets('看這個月：老闆直接有「自動排下個月班表」，點了打開下個月的自動排班（老闆 2027-01-02）', (tester) async {
+      final (repo, ms) = await signIn(tester);
+      final m = ms.firstWhere((m) => m.role == Role.owner);
+      rememberScheduleMonth(m.storeId, now);
+      addTearDown(() => rememberScheduleMonth(m.storeId, bizMonth()));
+      await pump(tester, repo, ScheduleScreen(membership: m));
+      final tile = find.text('自動排 ${next.month} 月班表');
+      expect(tile, findsOneWidget);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      final screen = tester.widget<ShiftAutoPlanScreen>(find.byType(ShiftAutoPlanScreen));
+      expect(screen.month, next);
     });
 
     testWidgets('老闆替正職劃特休：點日子跳出選單，直接選特休，再點可以取消', (tester) async {
