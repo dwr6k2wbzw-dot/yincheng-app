@@ -176,6 +176,31 @@ class ShiftPlanCard extends StatelessWidget {
     onChanged();
   }
 
+  /// 看這個月時，老闆、店長直接自動排下個月（老闆 2027-01-02：試用店填好 1 月指休，
+  /// 卻只看得到「自動排 12 月」，1 月的自動排班要先切到下個月才找得到）。
+  /// 下個月已經排好就不開，請他切到那個月（那邊有「重新自動排」）。
+  Future<void> _openNextMonthPlan(BuildContext context, DateTime next) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    final repo = AppScope.of(context).repo;
+    try {
+      final r = await Future.wait<Object?>([
+        repo.shiftMonth(membership.storeId, next),
+        shiftPlanSetupWithHours(repo, membership.storeId, next),
+      ]);
+      if (!context.mounted) return;
+      if (isMonthScheduled(r[0] as ShiftMonth, r[1] as ShiftPlanSetup)) {
+        showMessage(context, '${next.month} 月班表已經排好了，切到 ${next.month} 月可以重新自動排');
+        return;
+      }
+    } catch (_) {
+      // 讀不到就照常打開：自動排班頁自己會讀
+      if (!context.mounted) return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ShiftAutoPlanScreen(membership: membership, month: next, markBg: markBg)));
+    onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -249,6 +274,10 @@ class ShiftPlanCard extends StatelessWidget {
       if (nextHint != null)
         tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', unlinked ? unlinkedHint : nextHint,
             () => _openNextMonthRequests(context, next), progress: availability(next)),
+      if (nextHint != null && manager)
+        tile(Icons.auto_awesome_outlined, '自動排 ${next.month} 月班表',
+            '指休、可以上填好了就能排；先出草稿，公布後員工才看得到',
+            () => _openNextMonthPlan(context, next)),
       if (showRequest)
         tile(
             Icons.event_busy_outlined,
