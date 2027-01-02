@@ -6,12 +6,14 @@
 // - 手機空間不夠：先清掉舊的再存；還是存不下就每次上網拿最新的，不會停在舊的那一版（GPT 驗收 SP29，2026-12-29）。
 // - Google 的畫圖引擎、備用字型：存一次，之後一直用。
 // - 其他小檔案（條款頁…）：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的。
-// - 資料庫（Supabase）、客人訂位頁、版本檢查：完全不經過這裡。
+// - 進貨、交接、班表的照片：同一張只下載一次（老闆 2027-01-02）。
+// - 資料庫（Supabase）的其他東西、客人訂位頁、版本檢查：完全不經過這裡。
 // 檢查：node tool/book_check/sw_check.cjs（test/release_test.dart 會跑）
 // V 沒有在用：deploy.yml 會把 __V__ 換成版本號並核對；真正放上網站的是 tool/release.py 再寫一次的、不帶版本號的這一份
 const V = '__V__';
 const APP = 'yc-app';
 const STATIC = 'yc-static-1';
+const PHOTOS = 'yc-photos';
 const PAGE = self.registration.scope; // 網頁本身存在這個位置：打開 App 就是打開它
 const LOW = { priority: 'low' }; // 背景下載讓 App 自己的查詢先走
 
@@ -49,7 +51,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     try {
       for (const k of await caches.keys()) {
-        if (k !== APP && k !== STATIC) await caches.delete(k);
+        if (![APP, STATIC, PHOTOS].includes(k)) await caches.delete(k);
       }
     } catch (e) {}
     await self.clients.claim();
@@ -81,6 +83,13 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (isStatic(url)) { answer(event, () => cacheFirst(req)); return; }
+  if (isPhoto(url)) {
+    // 暫存區在一開始就拿好，斷線自己再下載一次也用同一份：中間登出、整個清掉了，這一份就作廢，
+    // 下載完不會又存回去（Codex P1、GPT 驗收 PH0102-01）
+    const c = caches.open(PHOTOS);
+    answer(event, () => photo(event, url, c));
+    return;
+  }
   const rest = ownPath(url);
   if (rest === null) return;
   if (req.mode === 'navigate' && (rest === '' || rest === 'index.html')) { answer(event, () => page(event, url)); return; }
@@ -136,6 +145,7 @@ async function lookForNew(v) {
     const latest = res.ok ? (await res.text()).trim() : '';
     if (okV(latest)) await store(latest, v);
   } catch (e) {}
+  await caches.open(PHOTOS).then(tidyPhotos).catch(() => {}); // 過期的照片：不用等存了新的才清
 }
 
 // 啟動檔：手機裡沒有這一版，但有別的一版整套的 → 先用那一版打開，這一版在背景存好再換（老闆 2026-12-09「公版載入很慢」）。
@@ -278,6 +288,7 @@ async function saveRelease(v, keeps) {
       return true;
     } catch (e) {
       if (!e.full) throw e;
+      await caches.delete(PHOTOS).catch(() => {}); // 看過的照片先讓出來，再看到再下載就好
       opened = null; // 也可能只是拿在手上的那一份失效了：重開一份再試
       c = await app();
     }
@@ -388,6 +399,47 @@ async function cacheFirst(req) {
   const res = await online(req);
   if (res.ok || res.type === 'opaque') { try { await c.put(req, res.clone()); } catch (e) {} }
   return res;
+}
+
+// 進貨、交接、班表的照片（老闆 2027-01-02：兩家店的免費流量六成是重複下載照片）：看過的存在手機裡，再看不用下載。
+// 每次打開，網址帶的通行碼（token）都不一樣，瀏覽器會當成另一張，所以只看檔案位置；檔名不會重複用，內容不會換。
+// 看不看得到照舊由資料庫決定：沒有權限就拿不到網址，不會問到這裡。登出會整個清掉（lib/services/photo_cache.dart）
+const PHOTO_MAX = 300; // 一張約 0.8 MB
+const PHOTO_DAYS = 62; // 網站上的照片也只留 2 個月
+const isPhoto = (url) => url.hostname.endsWith('.supabase.co') && url.pathname.startsWith('/storage/v1/object/sign/receipts/');
+const fresh = (res) => Date.now() - res.headers.get('x-yc-at') < PHOTO_DAYS * 864e5;
+const loading = new Map(); // 正在下載、正在存的：小圖還沒出來就點開大圖，等同一份
+
+async function photo(event, url, opening) {
+  const key = url.origin + url.pathname;
+  const c = await opening;
+  const saved = await c.match(key);
+  if (saved && fresh(saved)) return saved;
+  let job = loading.get(key);
+  if (!job) {
+    job = fully(event.request);
+    loading.set(key, job);
+    const done = () => loading.delete(key);
+    event.waitUntil(job.then((res) => res.ok && keepPhoto(c, key, res.clone())).then(done, done));
+  }
+  return (await job).clone();
+}
+
+async function keepPhoto(c, key, res) {
+  try {
+    await c.put(key, new Response(await res.arrayBuffer(), { headers: { 'content-type': res.headers.get('content-type') || 'image/jpeg', 'x-yc-at': String(Date.now()) } }));
+    await tidyPhotos(c);
+  } catch (e) { await caches.delete(PHOTOS).catch(() => {}); } // 手機空間不夠：整批清掉，後來看的接著存
+}
+
+// 先存的在前面：從最舊的開始清，清到張數、天數都沒有超過
+async function tidyPhotos(c) {
+  const keys = await c.keys();
+  for (let i = 0; i < keys.length; i++) {
+    const old = keys.length - i <= PHOTO_MAX && await c.match(keys[i]);
+    if (old && fresh(old)) break;
+    await c.delete(keys[i]);
+  }
 }
 
 async function networkFirst(req) {

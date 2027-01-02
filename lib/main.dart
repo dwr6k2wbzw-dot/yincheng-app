@@ -25,6 +25,7 @@ import 'services/browser_theme_color.dart';
 import 'services/error_report.dart';
 import 'services/load_timing.dart';
 import 'services/missed_punch.dart';
+import 'services/photo_cache.dart';
 import 'services/theme_pref.dart';
 import 'theme.dart';
 import 'widgets/after_close_guard.dart';
@@ -261,9 +262,12 @@ class _AuthGateState extends State<AuthGate> {
       _tablet = state.repo.isPairedKioskAccount;
       state.loadMemberships();
       state.startRoleWatch();
+    } else {
+      clearPhotoCache();
     }
     state.repo.signedInChanges.listen((v) {
       if (!mounted || v == _signedIn) return;
+      clearPhotoCache(); // 登出、換人登入都清
       if (!v && _tablet) Navigator.of(context).popUntil((r) => r.isFirst);
       setState(() {
         _signedIn = v;

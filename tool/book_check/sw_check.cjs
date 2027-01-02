@@ -2,7 +2,8 @@
 // 第一次打開之後整套存好、第二次不用網路；上新版在背景整套存好才換過去、沒變的檔案不重新下載；
 // 存到一半斷線、剛好碰到上版都不會換到不完整的一版；2026-12-28 以前存的（舊版 sw.js）照樣打得開、換得過來；
 // 手機空間不夠、退回以前的版本、同時開好幾個分頁、換版時網站回 404，都不會卡在舊的或打不開（GPT 驗收 SP29，2026-12-29）；
-// 同一個網域的另一份 App（公版、示範版）、訂位頁、版本檢查、資料庫不動。
+// 同一個網域的另一份 App（公版、示範版）、訂位頁、版本檢查、資料庫不動；
+// 進貨、交接、班表的照片同一張只下載一次（老闆 2027-01-02）。
 // 跑法：node tool/book_check/sw_check.cjs
 const fs = require('fs');
 const vm = require('vm');
@@ -40,8 +41,10 @@ function makeCaches() {
       async match(k, o) { const u = find(k, o)[0], r = u && m.get(u).clone(); if (all.read) await all.read(key(k)); return r; },
       async matchAll(k, o) { return find(k, o).map((u) => m.get(u).clone()); },
       async put(k, r) {
+        if (all.write) await all.write(key(k));
         if (all.flaky > 0 || (all.deny && all.deny(key(k)))) { all.flaky--; throw new TypeError('Internal error'); }
-        if (!m.has(key(k)) && m.size >= all.limit) throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' });
+        const used = [...boxes.values()].reduce((n, b) => n + b.m.size, 0);
+        if (!m.has(key(k)) && (m.size >= all.limit || used >= all.total)) throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' });
         const lie = all.lies && all.lies(key(k)); // Safari 空間不夠時，有的會說存好了、其實沒有（'old'＝原本那一份還在）
         if (lie !== 'old') m.delete(key(k));
         if (lie) return;
@@ -52,7 +55,7 @@ function makeCaches() {
     };
   };
   const all = {
-    boxes, era: 0, broken: false, limit: Infinity, flaky: 0, // limit：手機放得下幾個檔案；flaky：接下來幾次存不進去
+    boxes, era: 0, broken: false, limit: Infinity, total: Infinity, flaky: 0, // limit：App 放得下幾個檔案（total：連照片一起算）；flaky：接下來幾次存不進去
     async open(n) {
       if (all.broken) throw new TypeError('Internal error');
       if (!boxes.has(n)) boxes.set(n, box());
@@ -87,6 +90,7 @@ function start(caches, net, scope = SCOPE) {
     if (net.down || (net.fail && net.fail(rest))) throw new Error('offline');
     const s = ((net.edge && net.edge[v]) || net.site)[rest]; // edge：剛上新版的幾分鐘，網站的快取還拿得到舊版
     if (net.stall === rest) return new Response(new ReadableStream({ start: (k) => k.enqueue(Buffer.from(s.slice(0, 5))) })); // 標頭到了，內容停在一半
+    if (net.cut === rest) return new Response(new ReadableStream({ start: (k) => { k.enqueue(Buffer.from(s.slice(0, 5))); k.error(new Error('cut')); } })); // 送到一半斷線
     return s === undefined ? new Response('404', { status: 404 }) : new Response(s);
   };
   vm.runInNewContext(SRC, {
@@ -657,6 +661,133 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
     assert.ok((await s.open('?u=' + Date.now() + '.cccccccc')).includes('v=aaaaaaaa'), '網頁停在一半，先用手機裡的');
     n.stall = null;
     assert.strictEqual(await s.get('flutter_bootstrap.js?v=bbbbbbbb'), R2['flutter_bootstrap.js'], '網站好了就是新的');
+  }
+  // 18. 進貨、交接、班表的照片：同一張只下載一次（老闆 2027-01-02：兩家店的免費流量六成是重複下載照片）
+  {
+    const HOST = 'https://abc.supabase.co', DIR = '/storage/v1/object/sign/receipts/s1/slips/';
+    const many = (k) => Object.fromEntries(Array.from({ length: k }, (_, i) => [`${DIR}${i}.jpg`, 'photo-' + i]));
+    const look = (s, i, token) => s.get(`${HOST}${DIR}${i}.jpg?token=${token}`, 'cors');
+    const kept = (c) => (c.boxes.get('yc-photos') ? [...c.boxes.get('yc-photos').m.keys()] : []);
+    { // 每次打開，網址的通行碼都不一樣：照樣認得是同一張，關掉 App 再開也是
+      const c = makeCaches(), n = { site: { ...R1, ...many(3) } };
+      let s = start(c, n);
+      for (const t of ['t1', 't2', 't3']) assert.strictEqual(await look(s, 0, t), 'photo-0');
+      assert.strictEqual(await look(s, 1, 't1'), 'photo-1', '別張照片不會拿錯');
+      same(s.fetched, [`${DIR}0.jpg`, `${DIR}1.jpg`], '一張只下載一次');
+      await s.activate();
+      n.down = true;
+      s = start(c, n);
+      assert.strictEqual(await look(s, 0, 't9'), 'photo-0', 'App 換新版之後還在');
+      await assert.rejects(look(s, 2, 't1'), /offline/, '沒看過的照舊要上網');
+      assert.ok(kept(c).every((u) => !u.includes('token')), '通行碼不留在手機裡');
+    }
+    { // 小圖還沒出來就點開大圖：等同一份，不會下載兩次
+      const s = start(makeCaches(), { site: { ...R1, ...many(1) } });
+      same(await Promise.all(['t1', 't2'].map((t) => look(s, 0, t))), ['photo-0', 'photo-0']);
+      same(s.fetched, [`${DIR}0.jpg`]);
+    }
+    { // 拿不到的（過期、刪掉了）、只下載到一半的都不存，也不動到已經存好的；之後拿得到就照樣存
+      const c = makeCaches(), n = { site: { ...R1, ...many(3) } };
+      const s = start(c, n);
+      await look(s, 2, 't1');
+      n.site = { ...R1, [`${DIR}1.jpg`]: 'photo-1' }; n.cut = `${DIR}1.jpg`;
+      assert.strictEqual(await look(s, 0, 'old'), '404');
+      await assert.rejects(look(s, 1, 't1'));
+      same(kept(c), [`${HOST}${DIR}2.jpg`]);
+      n.cut = null; n.site = { ...R1, ...many(3) };
+      for (const i of [0, 1]) assert.strictEqual(await look(s, i, 't2'), 'photo-' + i);
+      same(kept(c), [2, 0, 1].map((i) => `${HOST}${DIR}${i}.jpg`));
+    }
+    { // 只管這一種照片：文件庫的合約、別的資料、別的網站都不經過這裡
+      const s = start(makeCaches(), { site: R1 });
+      for (const u of ['/storage/v1/object/sign/store-docs/s1/a.jpg?token=t', '/storage/v1/object/public/pos-images/s1/a.jpg', '/rest/v1/purchases?select=*']) {
+        assert.strictEqual(await s.get(HOST + u, 'cors'), null, u);
+      }
+      assert.strictEqual(await s.get('https://x.example.com' + DIR + '0.jpg?token=t', 'cors'), null);
+    }
+    { // 最多 300 張，先存的先清；伺服器上只留 2 個月，手機裡的也一樣
+      const c = makeCaches(), n = { site: { ...R1, ...many(302) } };
+      const s = start(c, n);
+      for (let i = 0; i < 301; i++) await look(s, i, 't');
+      assert.strictEqual(kept(c).length, 300);
+      assert.ok(!kept(c).includes(`${HOST}${DIR}0.jpg`) && kept(c).includes(`${HOST}${DIR}1.jpg`), '最早的那一張先清');
+      const box = c.boxes.get('yc-photos').m, old = new Response('x', { headers: { 'x-yc-at': String(Date.now() - 63 * 864e5) } });
+      for (const i of [1, 2]) box.set(`${HOST}${DIR}${i}.jpg`, old.clone());
+      await look(s, 301, 't');
+      assert.ok(![1, 2].some((i) => kept(c).includes(`${HOST}${DIR}${i}.jpg`)) && kept(c).includes(`${HOST}${DIR}3.jpg`), '超過 2 個月的清掉');
+    }
+    { // 下載到一半登出（整個清掉了）：下載完的那張不會又存回去（Codex P1）
+      const c = makeCaches(), n = { site: { ...R1, ...many(2) } };
+      const s = start(c, n);
+      await look(s, 0, 't1');
+      let go; n.hold = () => new Promise((ok) => { go = ok; });
+      const slow = look(s, 1, 't1');
+      while (!go) await new Promise(setImmediate);
+      await c.delete('yc-photos');
+      go();
+      assert.strictEqual(await slow, 'photo-1');
+      same(kept(c), []);
+    }
+    for (const out of [false, true]) { // 下載到一半換了網路（店裡的 Wi-Fi 換成行動網路）：自己再下載一次，照片照樣出來；
+      const c = makeCaches(), n = { site: { ...R1, ...many(2) } }; // 中間登出了的，再下載的那一次也不能存回去（GPT 驗收 PH0102-01）
+      const s = start(c, n);
+      await look(s, 0, 't1');
+      let go; n.hold = () => (go ? (n.cut = null) : new Promise((ok) => { go = ok; }));
+      const slow = look(s, 1, 't1');
+      while (!go) await new Promise(setImmediate);
+      if (out) await c.delete('yc-photos');
+      n.cut = `${DIR}1.jpg`;
+      go();
+      assert.strictEqual(await slow, 'photo-1');
+      same(kept(c), (out ? [] : [0, 1]).map((i) => `${HOST}${DIR}${i}.jpg`), out ? '登出了還存回去' : '沒有登出的照樣存起來');
+    }
+    { // 下載好了、還沒存好，這時候又要看同一張：不用再下載一次（GPT 驗收 PH0102-03）
+      const c = makeCaches(), s = start(c, { site: { ...R1, ...many(1) } });
+      let go; c.write = () => (go ? null : new Promise((ok) => { go = ok; }));
+      const first = look(s, 0, 't1');
+      while (!go) await new Promise(setImmediate);
+      assert.strictEqual(await look(s, 0, 't2'), 'photo-0');
+      go();
+      assert.strictEqual(await first, 'photo-0');
+      same(s.fetched, [`${DIR}0.jpg`]);
+      await look(s, 0, 't3');
+      same(s.fetched, [`${DIR}0.jpg`], '存好之後從手機裡讀');
+    }
+    { // 超過 2 個月的：網站上也刪了，不再給看；打開 App 就清掉，不用等存了新的（Codex P2）
+      const c = makeCaches(), n = { site: { ...R1, ...many(2) } };
+      const s = start(c, n), old = () => new Response('old', { headers: { 'x-yc-at': String(Date.now() - 63 * 864e5) } });
+      for (const i of [0, 1]) await look(s, i, 't1');
+      c.boxes.get('yc-photos').m.set(`${HOST}${DIR}0.jpg`, old());
+      n.site = R1;
+      assert.strictEqual(await look(s, 0, 't2'), '404');
+      assert.strictEqual(await look(s, 1, 't2'), 'photo-1');
+      c.boxes.get('yc-photos').m.set(`${HOST}${DIR}0.jpg`, old());
+      await s.open();
+      same(kept(c).filter((u) => u.endsWith('/0.jpg')), []);
+      assert.strictEqual(await look(s, 1, 't3'), 'photo-1', '還沒過期的留著');
+    }
+    { // 手機空間不夠：照片照樣看得到，舊的整批清掉、後來看的接著存；要存 App 新版的時候，照片先讓出來
+      const c = makeCaches(), n = { site: { ...R1, ...many(5) } };
+      await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');
+      c.total = one + 2; // 放了一版 App，只剩兩張照片的位置
+      let s = start(c, n);
+      for (let i = 0; i < 5; i++) assert.strictEqual(await look(s, i, 't'), 'photo-' + i);
+      same(kept(c), [3, 4].map((i) => `${HOST}${DIR}${i}.jpg`));
+      await works(c, n, 'aaaaaaaa', R1, '照片存不下，App 照樣打得開');
+      c.total = one * 2; // 放得下兩版 App，沒有照片的位置
+      n.site = R2;
+      same(await start(c, n).ask('bbbbbbbb', 'aaaaaaaa'), [{ ack: true }, { ok: true }]);
+      same(kept(c), [], '照片先讓出來');
+      n.down = true;
+      s = start(c, n);
+      assert.strictEqual(await s.get('main.dart.js?v=aaaaaaaa'), 'main-1', '正在跑的那一版沒有被清掉');
+      assert.strictEqual(vOf(await s.open()), 'bbbbbbbb');
+    }
+    { // 暫存區整個壞掉（Safari 偶爾會）：直接上網拿
+      const c = makeCaches(), n = { site: { ...R1, ...many(1) } };
+      c.broken = true;
+      assert.strictEqual(await look(start(c, n), 0, 't'), 'photo-0');
+    }
   }
   console.log('sw_check OK');
   finished = true;
