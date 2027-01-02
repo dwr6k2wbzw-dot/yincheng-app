@@ -83,7 +83,13 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (isStatic(url)) { answer(event, () => cacheFirst(req)); return; }
-  if (isPhoto(url)) { answer(event, () => (url.searchParams.get('old') ? fully(req).then(qaCount) : photo(event, url))); return; }
+  if (isPhoto(url)) {
+    // 暫存區在一開始就拿好，斷線自己再下載一次也用同一份：中間登出、整個清掉了，這一份就作廢，
+    // 下載完不會又存回去（Codex P1、GPT 驗收 PH0102-01）
+    const c = caches.open(PHOTOS);
+    answer(event, () => (url.searchParams.get('old') ? fully(req).then(qaCount) : photo(event, url, c)));
+    return;
+  }
   const rest = ownPath(url);
   if (rest === null) return;
   if (req.mode === 'navigate' && (rest === '' || rest === 'index.html')) { answer(event, () => page(event, url)); return; }
@@ -404,18 +410,19 @@ const PHOTO_DAYS = 62; // 網站上的照片也只留 2 個月
 const isPhoto = (url) => url.pathname.includes('/qa/storage/v1/object/sign/receipts/');
 const qaCount = async (res) => { const n = (await res.clone().arrayBuffer()).byteLength; for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage({ type: 'yc-qa', n, ok: res.ok }); return res; };
 const fresh = (res) => Date.now() - res.headers.get('x-yc-at') < PHOTO_DAYS * 864e5;
-const loading = new Map(); // 正在下載的：小圖還沒出來就點開大圖，等同一份
+const loading = new Map(); // 正在下載、正在存的：小圖還沒出來就點開大圖，等同一份
 
-async function photo(event, url) {
+async function photo(event, url, opening) {
   const key = url.origin + url.pathname;
-  const c = await caches.open(PHOTOS); // 下載到一半登出、整個清掉了：這一份跟著作廢，下載完不會又存回去（Codex P1）
+  const c = await opening;
   const saved = await c.match(key);
   if (saved && fresh(saved)) return saved;
   let job = loading.get(key);
   if (!job) {
-    job = fully(event.request).then(qaCount).finally(() => loading.delete(key));
+    job = fully(event.request).then(qaCount);
     loading.set(key, job);
-    event.waitUntil(job.then((res) => res.ok && keepPhoto(c, key, res.clone()), () => {}));
+    const done = () => loading.delete(key);
+    event.waitUntil(job.then((res) => res.ok && keepPhoto(c, key, res.clone())).then(done, done));
   }
   return (await job).clone();
 }
