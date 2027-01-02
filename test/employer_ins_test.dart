@@ -33,10 +33,10 @@ void main() {
     expect(injuryGradesOf(insuranceTableOn(DateTime(2027, 2))!).first, 30900);
   });
 
-  test('2027 年正職填了比第 1 級低的照 30,900 算、標成還沒核對；2026 年以前、沒填都不算', () {
+  test('2027 年正職填了比第 1 級低的照 30,900 算；2026 年以前、沒填都不算', () {
     final c = calcEmployerInsurance(DateTime(2027, 2), 29500, fullTime: true)!;
     expect(c.laborGrade, 30900);
-    expect(c.verified, isFalse);
+    expect(c.verified, isTrue, reason: '健保署、勞動部的公告出來、逐級核對過（2027-01-02）');
     expect(calcEmployerInsurance(DateTime(2025, 12), 29500, fullTime: true), isNull);
     expect(calcEmployerInsurance(may, null), isNull);
   });
