@@ -41,6 +41,7 @@ function makeCaches() {
       async match(k, o) { const u = find(k, o)[0], r = u && m.get(u).clone(); if (all.read) await all.read(key(k)); return r; },
       async matchAll(k, o) { return find(k, o).map((u) => m.get(u).clone()); },
       async put(k, r) {
+        if (all.write) await all.write(key(k));
         if (all.flaky > 0 || (all.deny && all.deny(key(k)))) { all.flaky--; throw new TypeError('Internal error'); }
         const used = [...boxes.values()].reduce((n, b) => n + b.m.size, 0);
         if (!m.has(key(k)) && (m.size >= all.limit || used >= all.total)) throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' });
@@ -726,6 +727,31 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
       go();
       assert.strictEqual(await slow, 'photo-1');
       same(kept(c), []);
+    }
+    for (const out of [false, true]) { // 下載到一半換了網路（店裡的 Wi-Fi 換成行動網路）：自己再下載一次，照片照樣出來；
+      const c = makeCaches(), n = { site: { ...R1, ...many(2) } }; // 中間登出了的，再下載的那一次也不能存回去（GPT 驗收 PH0102-01）
+      const s = start(c, n);
+      await look(s, 0, 't1');
+      let go; n.hold = () => (go ? (n.cut = null) : new Promise((ok) => { go = ok; }));
+      const slow = look(s, 1, 't1');
+      while (!go) await new Promise(setImmediate);
+      if (out) await c.delete('yc-photos');
+      n.cut = `${DIR}1.jpg`;
+      go();
+      assert.strictEqual(await slow, 'photo-1');
+      same(kept(c), (out ? [] : [0, 1]).map((i) => `${HOST}${DIR}${i}.jpg`), out ? '登出了還存回去' : '沒有登出的照樣存起來');
+    }
+    { // 下載好了、還沒存好，這時候又要看同一張：不用再下載一次（GPT 驗收 PH0102-03）
+      const c = makeCaches(), s = start(c, { site: { ...R1, ...many(1) } });
+      let go; c.write = () => (go ? null : new Promise((ok) => { go = ok; }));
+      const first = look(s, 0, 't1');
+      while (!go) await new Promise(setImmediate);
+      assert.strictEqual(await look(s, 0, 't2'), 'photo-0');
+      go();
+      assert.strictEqual(await first, 'photo-0');
+      same(s.fetched, [`${DIR}0.jpg`]);
+      await look(s, 0, 't3');
+      same(s.fetched, [`${DIR}0.jpg`], '存好之後從手機裡讀');
     }
     { // 超過 2 個月的：網站上也刪了，不再給看；打開 App 就清掉，不用等存了新的（Codex P2）
       const c = makeCaches(), n = { site: { ...R1, ...many(2) } };
