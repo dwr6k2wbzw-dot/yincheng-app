@@ -139,6 +139,7 @@ async function lookForNew(v) {
     const latest = res.ok ? (await res.text()).trim() : '';
     if (okV(latest)) await store(latest, v);
   } catch (e) {}
+  await caches.open(PHOTOS).then(tidyPhotos).catch(() => {}); // 過期的照片：不用等存了新的才清
 }
 
 // 啟動檔：手機裡沒有這一版，但有別的一版整套的 → 先用那一版打開，這一版在背景存好再換（老闆 2026-12-09「公版載入很慢」）。
@@ -400,32 +401,38 @@ async function cacheFirst(req) {
 const PHOTO_MAX = 300; // 一張約 0.8 MB
 const PHOTO_DAYS = 62; // 網站上的照片也只留 2 個月
 const isPhoto = (url) => url.hostname.endsWith('.supabase.co') && url.pathname.startsWith('/storage/v1/object/sign/receipts/');
+const fresh = (res) => Date.now() - res.headers.get('x-yc-at') < PHOTO_DAYS * 864e5;
 const loading = new Map(); // 正在下載的：小圖還沒出來就點開大圖，等同一份
 
 async function photo(event, url) {
   const key = url.origin + url.pathname;
-  const saved = await (await caches.open(PHOTOS)).match(key);
-  if (saved) return saved;
+  const c = await caches.open(PHOTOS); // 下載到一半登出、整個清掉了：這一份跟著作廢，下載完不會又存回去（Codex P1）
+  const saved = await c.match(key);
+  if (saved && fresh(saved)) return saved;
   let job = loading.get(key);
   if (!job) {
     job = fully(event.request).finally(() => loading.delete(key));
     loading.set(key, job);
-    event.waitUntil(job.then((res) => res.ok && keepPhoto(key, res.clone()), () => {}));
+    event.waitUntil(job.then((res) => res.ok && keepPhoto(c, key, res.clone()), () => {}));
   }
   return (await job).clone();
 }
 
-async function keepPhoto(key, res) {
+async function keepPhoto(c, key, res) {
   try {
-    const c = await caches.open(PHOTOS);
     await c.put(key, new Response(await res.arrayBuffer(), { headers: { 'content-type': res.headers.get('content-type') || 'image/jpeg', 'x-yc-at': String(Date.now()) } }));
-    const keys = await c.keys(); // 先存的在前面：從最舊的開始清，清到張數、天數都沒有超過
-    for (let i = 0; i < keys.length; i++) {
-      const old = keys.length - i <= PHOTO_MAX && await c.match(keys[i]);
-      if (old && Date.now() - old.headers.get('x-yc-at') < PHOTO_DAYS * 864e5) break;
-      await c.delete(keys[i]);
-    }
+    await tidyPhotos(c);
   } catch (e) { await caches.delete(PHOTOS).catch(() => {}); } // 手機空間不夠：整批清掉，後來看的接著存
+}
+
+// 先存的在前面：從最舊的開始清，清到張數、天數都沒有超過
+async function tidyPhotos(c) {
+  const keys = await c.keys();
+  for (let i = 0; i < keys.length; i++) {
+    const old = keys.length - i <= PHOTO_MAX && await c.match(keys[i]);
+    if (old && fresh(old)) break;
+    await c.delete(keys[i]);
+  }
 }
 
 async function networkFirst(req) {

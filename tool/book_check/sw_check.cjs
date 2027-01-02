@@ -715,6 +715,31 @@ const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify
       await look(s, 301, 't');
       assert.ok(![1, 2].some((i) => kept(c).includes(`${HOST}${DIR}${i}.jpg`)) && kept(c).includes(`${HOST}${DIR}3.jpg`), '超過 2 個月的清掉');
     }
+    { // 下載到一半登出（整個清掉了）：下載完的那張不會又存回去（Codex P1）
+      const c = makeCaches(), n = { site: { ...R1, ...many(2) } };
+      const s = start(c, n);
+      await look(s, 0, 't1');
+      let go; n.hold = () => new Promise((ok) => { go = ok; });
+      const slow = look(s, 1, 't1');
+      while (!go) await new Promise(setImmediate);
+      await c.delete('yc-photos');
+      go();
+      assert.strictEqual(await slow, 'photo-1');
+      same(kept(c), []);
+    }
+    { // 超過 2 個月的：網站上也刪了，不再給看；打開 App 就清掉，不用等存了新的（Codex P2）
+      const c = makeCaches(), n = { site: { ...R1, ...many(2) } };
+      const s = start(c, n), old = () => new Response('old', { headers: { 'x-yc-at': String(Date.now() - 63 * 864e5) } });
+      for (const i of [0, 1]) await look(s, i, 't1');
+      c.boxes.get('yc-photos').m.set(`${HOST}${DIR}0.jpg`, old());
+      n.site = R1;
+      assert.strictEqual(await look(s, 0, 't2'), '404');
+      assert.strictEqual(await look(s, 1, 't2'), 'photo-1');
+      c.boxes.get('yc-photos').m.set(`${HOST}${DIR}0.jpg`, old());
+      await s.open();
+      same(kept(c).filter((u) => u.endsWith('/0.jpg')), []);
+      assert.strictEqual(await look(s, 1, 't3'), 'photo-1', '還沒過期的留著');
+    }
     { // 手機空間不夠：照片照樣看得到，舊的整批清掉、後來看的接著存；要存 App 新版的時候，照片先讓出來
       const c = makeCaches(), n = { site: { ...R1, ...many(5) } };
       await start(c, n).ask('aaaaaaaa', 'aaaaaaaa');

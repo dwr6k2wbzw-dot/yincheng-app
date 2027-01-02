@@ -267,6 +267,7 @@ class _AuthGateState extends State<AuthGate> {
     }
     state.repo.signedInChanges.listen((v) {
       if (!mounted || v == _signedIn) return;
+      clearPhotoCache(); // 登出、換人登入都清
       if (!v && _tablet) Navigator.of(context).popUntil((r) => r.isFirst);
       setState(() {
         _signedIn = v;
@@ -278,7 +279,6 @@ class _AuthGateState extends State<AuthGate> {
       } else {
         state.stopRoleWatch();
         state.clear();
-        clearPhotoCache();
       }
     });
   }

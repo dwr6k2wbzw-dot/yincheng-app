@@ -19,7 +19,7 @@ Future<bool> _hasPhotos(WidgetTester t) async =>
     (await t.runAsync(() async => (await web.window.caches.has('yc-photos').toDart).toDart))!;
 
 void main() {
-  testWidgets('登入的時候照片留著，登出就清掉；打開時沒有人登入也清掉', (t) async {
+  testWidgets('登入的時候照片留著；登出、換人登入、打開時沒有人登入，都清掉', (t) async {
     SharedPreferences.setMockInitialValues({});
     await _savePhotos(t);
     final repo = DemoRepository();
@@ -27,8 +27,10 @@ void main() {
     await t.pump();
     expect(await _hasPhotos(t), isFalse, reason: '打開時停在登入頁');
 
+    await _savePhotos(t);
     await t.runAsync(() => repo.signIn('owner@demo.tw', 'x'));
     await t.pump();
+    expect(await _hasPhotos(t), isFalse, reason: '換人登入：上一個人的不留給他');
     await _savePhotos(t);
     for (var i = 0; i < 8; i++) {
       await t.pump(const Duration(milliseconds: 100));
