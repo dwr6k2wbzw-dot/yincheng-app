@@ -167,7 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _clearErrs();
       _emailErr = _checkEmail(email);
-      _pwErr = _password.text.length < 8 ? '密碼至少 8 個字' : null;
+      _pwErr = _password.text.length < 8 ? '密碼至少 8 碼' : null;
       // 收尾清單 #5：密碼太短時也一起說兩次不一樣（一次列出所有問題）
       _pw2Err = _password.text != _password2.text ? '兩次輸入的密碼不一樣' : null;
       _codeErr = !_own && code.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length != 10 ? '請輸入老闆給你的 10 碼邀請碼' : null;
@@ -480,8 +480,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       if (_pwErr != null || _formErr != null) setState(() => _pwErr = _formErr = null);
                     },
                     onSubmitted: (_) => _signUp ? null : _submit(),
-                    // 收尾清單 #6：320 寬時標籤被截斷，「至少 8 個字」移到欄位下面
-                    decoration: _pwDeco(_signUp ? '設定密碼' : '密碼', _pwErr, helper: _signUp ? '至少 8 個字' : null),
+                    // 收尾清單 #6：320 寬時標籤被截斷，「至少 8 碼」移到欄位下面
+                    decoration: _pwDeco(_signUp ? '設定密碼' : '密碼', _pwErr, helper: _signUp ? '至少 8 碼' : null),
                   ),
                   // 忘記密碼：公版才有（兩家店由老闆幫員工重設，ops 0172）
                   if (!_signUp && AppConfig.selfSignup)

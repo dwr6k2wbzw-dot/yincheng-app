@@ -13,7 +13,7 @@ void main() {
 
   test('只是太短：照舊說太短', () {
     final e = AuthWeakPasswordException(message: 'Password should be at least 8 characters.', statusCode: '422', reasons: ['length']);
-    expect(friendlyError(e), '密碼太短，請至少 8 個字。');
+    expect(friendlyError(e), '密碼太短，請至少 8 碼。');
     expect(isLeakedPassword('$e'), isFalse);
   });
 
