@@ -122,7 +122,8 @@ class ShiftPlanCard extends StatelessWidget {
   final VoidCallback onChanged;
 
   /// LINE 群組提醒填指休（0098）：LINE 發到群組照群組人數算則數，所以按了才發
-  Future<void> _remind(BuildContext context) async {
+  Future<void> _remind(BuildContext context, [DateTime? month]) async {
+    final viewMonth = month ?? this.viewMonth;
     if (AppConfig.selfSignup) return remindShiftGroup(context, membership, viewMonth);
     final ok = await showDialog<bool>(
       context: context,
@@ -275,9 +276,22 @@ class ShiftPlanCard extends StatelessWidget {
         tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', unlinked ? unlinkedHint : nextHint,
             () => _openNextMonthRequests(context, next), progress: availability(next)),
       if (nextHint != null && manager)
-        tile(Icons.auto_awesome_outlined, '自動排 ${next.month} 月班表',
-            '指休、可以上填好了就能排；先出草稿，公布後員工才看得到',
-            () => _openNextMonthPlan(context, next)),
+        _NextMonthPlan(
+          key: ValueKey((AppScope.of(context).repo, membership.storeId, next, data)),
+          repo: AppScope.of(context).repo,
+          store: membership.storeId,
+          month: next,
+          tiles: (draft) => [
+            tile(
+                Icons.auto_awesome_outlined,
+                draft ? '繼續編輯 ${next.month} 月草稿' : '自動排 ${next.month} 月班表',
+                draft ? '草稿尚未公布，員工看不到' : '指休、可以上填好了就能排；先出草稿，公布後員工才看得到',
+                () => _openNextMonthPlan(context, next)),
+            tile(Icons.campaign_outlined, '提醒大家填 ${next.month} 月指休',
+                AppConfig.selfSignup ? '發到 LINE 工作群組，或複製文字自己貼' : '發一則到工作群組（一個月份最多 2 次）',
+                () => _remind(context, next)),
+          ],
+        ),
       if (showRequest)
         tile(
             Icons.event_busy_outlined,
@@ -318,12 +332,64 @@ class ShiftPlanCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
         child: Column(children: [
           for (final (i, t) in tiles.indexed) ...[
-            if (i > 0) Divider(height: 8, color: AppColors.cardHigh),
+            // 下個月那一塊自己決定要不要出現，分隔線放在它裡面（排好了整塊收起來，不留一條線）
+            if (i > 0 && t is! _NextMonthPlan) Divider(height: 8, color: AppColors.cardHigh),
             t,
           ],
         ]),
       ),
     );
+  }
+}
+
+/// 看這個月時，下個月的「自動排班」「提醒大家填指休」（老闆 2027-01-02）：
+/// 下個月已經排好就整塊收起來；有還沒公布的草稿就寫「繼續編輯」。讀的時候、讀不到都先照沒有草稿顯示。
+class _NextMonthPlan extends StatefulWidget {
+  const _NextMonthPlan(
+      {super.key, required this.repo, required this.store, required this.month, required this.tiles});
+  final Repository repo;
+  final String store;
+  final DateTime month;
+  final List<Widget> Function(bool draft) tiles;
+
+  @override
+  State<_NextMonthPlan> createState() => _NextMonthPlanState();
+}
+
+class _NextMonthPlanState extends State<_NextMonthPlan> {
+  bool _scheduled = false, _draft = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final repo = widget.repo, store = widget.store, m = widget.month;
+    try {
+      final r = await Future.wait<Object?>([
+        repo.shiftMonth(store, m),
+        shiftPlanSetupWithHours(repo, store, m),
+        Future<ShiftPlanDraft?>.sync(() => repo.shiftPlanDraft(store, m))
+            .then<ShiftPlanDraft?>((v) => v, onError: (_) => null),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _scheduled = isMonthScheduled(r[0] as ShiftMonth, r[1] as ShiftPlanSetup);
+        _draft = r[2] != null;
+      });
+    } catch (_) {
+      // 讀不到就照沒有草稿顯示；點了自動排班頁自己會讀
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_scheduled) return const SizedBox.shrink();
+    return Column(children: [
+      for (final t in widget.tiles(_draft)) ...[Divider(height: 8, color: AppColors.cardHigh), t],
+    ]);
   }
 }
 
