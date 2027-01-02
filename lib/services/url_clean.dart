@@ -1,5 +1,7 @@
 import 'dart:js_interop';
 
+import '../data/invite_link.dart' show startLink;
+
 @JS('history.replaceState')
 external void _replaceState(JSAny? data, JSString unused, JSString url);
 
@@ -32,3 +34,9 @@ void dropPairParam() => _drop(['pair']);
 
 /// 邀請連結的邀請碼：加入了、或說不要之後重新整理，不會又問一次「要加入嗎」（測試報告 A-01）
 void dropInviteParam() => _drop(['invite']);
+
+/// 官網「免費試用」過來的：回到登入、或登入了就不算，之後登出、重新整理不會又跳到建立帳號
+void forgetStartLink() {
+  startLink = false;
+  _drop(['start']);
+}

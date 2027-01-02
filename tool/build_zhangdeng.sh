@@ -18,7 +18,7 @@ cp -r "$out/app/legal" "$out/site/legal"
 bash tool/build_demo.sh /demo/ "$out/site/demo" "$v"
 
 # 官網（tool/seo/zhanggui.html）放在最上層，連結換成新網址
-sed "s#\./saas/legal/#./legal/#g; s#\./saas/icons/#./icons/#g; s#\"\./saas/\"#\"$app\"#g" tool/seo/zhanggui.html > "$out/site/index.html"
+sed "s#\./saas/legal/#./legal/#g; s#\./saas/icons/#./icons/#g; s#\"\./saas/\"#\"$app\"#g; s#\"\./saas/?start=1\"#\"$app?start=1\"#g" tool/seo/zhanggui.html > "$out/site/index.html"
 cp -r tool/seo/zhangdeng "$out/site/zhangdeng"
 mkdir -p "$out/site/icons" && cp "$out/app/icons/zg-touch-180.png" "$out/site/icons/"
 cp tool/seo/google*.html "$out/site/" # Google Search Console 的驗證檔，跟舊網址同一個帳號

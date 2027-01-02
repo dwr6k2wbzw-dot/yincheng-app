@@ -13,7 +13,7 @@ import '../widgets/install_app.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import 'attendance_screen.dart' show pendingPunch;
-import '../services/url_clean.dart' show dropInviteParam, dropPairParam;
+import '../services/url_clean.dart' show dropInviteParam, dropPairParam, forgetStartLink;
 import '../services/auth_captcha.dart';
 import '../data/signup_mail.dart';
 import '../widgets/resend_signup_mail.dart';
@@ -78,11 +78,11 @@ class _LoginScreenState extends State<LoginScreen> {
       });
     }
     final code = inviteLinkCode;
-    if (code != null) {
-      _fromLink = true;
+    if (code != null || startLink) {
+      _fromLink = code != null;
       _signUp = true;
-      _own = false;
-      _code.text = code;
+      _own = code == null;
+      _code.text = code ?? '';
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _signUp) _rememberSignUp();
       });
@@ -101,6 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (route == null) return;
     final e = LocalHistoryEntry(onRemove: () {
       _signUpEntry = null;
+      forgetStartLink();
       if (mounted && _signUp) {
         setState(() {
           _signUp = false;
