@@ -20,6 +20,7 @@ import 'package:yincheng_ops/screens/payroll_screen.dart';
 import 'package:yincheng_ops/screens/purchases_screen.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/screens/store_ledger_screen.dart';
+import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/common.dart' show SectionCard, SelectChip;
 
@@ -247,7 +248,8 @@ void main() {
 
   testWidgets('早班 8–16 點只排到 12 點：格子標「!」、下面寫幾點到幾點少人，公布前也說（A02，只有照班別設人數的店）', (tester) async {
     if (!AppConfig.selfSignup) return;
-    final now = bizToday(), next = DateTime(now.year, now.month + 1); // 下個月，不會碰到「已經過去的日子」
+    // 下個月，不會碰到「已經過去的日子」。照日曆算，不照營業日：每月 1 號半夜營業日還在上個月，那樣算的「下個月」示範版已經排了班
+    final now = taipeiNow(), next = DateTime(now.year, now.month + 1);
     late String who;
     const cafe = '示範咖啡館';
     final (state, repo) = await openApp(tester, home: (_) => const SizedBox(), before: (repo) async {

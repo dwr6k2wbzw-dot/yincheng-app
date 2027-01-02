@@ -81,9 +81,9 @@ void main() {
 
   test('示範版按「正式試用」接著帶過去，連點進來的時間一起', () async {
     await rememberSignupFrom(app, now: t0);
-    expect(trialUrl(now: t0), AppConfig.saasAppUrl);
+    expect(trialUrl(now: t0), '${AppConfig.saasAppUrl}?start=1', reason: '直接到建立帳號');
     await rememberSignupFrom(from('fb'), now: t0);
-    expect(trialUrl(now: day(1)), 'https://app.zhangdeng.app/?from=fb&at=${t0.millisecondsSinceEpoch}');
+    expect(trialUrl(now: day(1)), 'https://app.zhangdeng.app/?start=1&from=fb&at=${t0.millisecondsSinceEpoch}');
   });
 
   test('存在帳號上：只記自己開店的，用邀請碼加入的員工不記', () {
@@ -105,6 +105,21 @@ void main() {
     expect(site, contains(r"KEY = 'flutter.signup_from', CODE = /^[a-z0-9_-]{1,20}$/"), reason: '跟示範版共用同一格');
     expect(site, contains(r'/^([a-z0-9_-]{1,20}) (\d{13})$/'));
     expect(site, contains('age > -3e5 && age < 30 * 864e5'), reason: '一樣記 30 天、未來的不算');
-    expect(site, contains(r'?from=${from}&at=${at}'));
+    expect(site, contains(r"${to.includes('?') ? '&' : '?'}from=${from}&at=${at}"), reason: '連結本來就有參數的接在後面');
+  });
+
+  test('官網「免費試用」直接到建立帳號（?start=1），「登入」照舊；放上新網址時兩種都換得過去', () {
+    final site = File('tool/seo/zhanggui.html').readAsStringSync();
+    final links = [for (final m in RegExp('<a [^>]*href="(\\./saas/[^"]*)"[^>]*>([^<]+)</a>').allMatches(site)) '${m[2]} ${m[1]}'];
+    expect(links.where((x) => x.startsWith('免費試用')), hasLength(4));
+    expect(links.where((x) => x.startsWith('免費試用')), everyElement(endsWith(' ./saas/?start=1')));
+    expect(links.where((x) => x.startsWith('登入')), ['登入 ./saas/']);
+    // 建置時換網址的那一行（只換這兩種寫法，換不掉的最後會擋下來）
+    final build = File('tool/build_zhangdeng.sh').readAsStringSync();
+    final sed = RegExp(r'sed "([^\n]+)" tool/seo/zhanggui\.html').firstMatch(build)![1]!.replaceAll(r'\"', '"').replaceAll(r'$app', 'https://app.zhangdeng.app/');
+    final out = Process.runSync('sed', [sed, 'tool/seo/zhanggui.html']).stdout as String;
+    expect(RegExp('href="https://app\\.zhangdeng\\.app/\\?start=1"').allMatches(out), hasLength(4));
+    expect(RegExp('href="https://app\\.zhangdeng\\.app/"').allMatches(out), hasLength(1));
+    expect(out, isNot(contains('"./saas/')));
   });
 }

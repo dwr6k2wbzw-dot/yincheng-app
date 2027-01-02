@@ -24,6 +24,10 @@ String? _linkCode = AppConfig.selfSignup ? normalizeInviteCode(Uri.base.queryPar
 String? get inviteLinkCode => _linkCode;
 void consumeInviteLinkCode() => _linkCode = null;
 
+/// 官網、示範版按「免費試用」過來的（?start=1，只有公版）：登入頁直接打開「建立帳號・我要開店」，不用自己找
+/// （老闆 2027-01-02，開放前總檢查）。用過了叫 forgetStartLink（services/url_clean.dart）
+bool startLink = AppConfig.selfSignup && Uri.base.queryParameters['start'] == '1';
+
 /// 傳給同事的邀請訊息。公版：連結帶邀請碼、按鈕名稱照登入頁（建立帳號並加入）；隱城／小城外這一份照舊
 String inviteMessage(
     {required String name,

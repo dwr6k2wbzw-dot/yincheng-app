@@ -23,6 +23,7 @@ import 'package:yincheng_ops/screens/start_todo.dart';
 import 'package:yincheng_ops/theme.dart';
 
 import 'manager_booking_browser.dart';
+import 'start_link_browser.dart';
 
 const _store = 'demo-new';
 
@@ -145,6 +146,7 @@ void main() {
     test('要用 --dart-define=SELF_SIGNUP=true 跑', () {}, skip: '沒加公版的建置參數');
     return;
   }
+  startLinkTests(); // 要最先跑：網址只在第一次用到時讀
   registerManagerBookingTests();
 
   testWidgets('建立帳號時記的邀請碼在別台用過了：已經在店裡就不說「無效」；以前帶「-」的碼也一樣', (tester) async {

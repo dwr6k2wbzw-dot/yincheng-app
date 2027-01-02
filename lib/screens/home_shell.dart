@@ -19,7 +19,7 @@ import '../later.dart' as later;
 import '../config.dart';
 import 'cloud_links_screen.dart';
 import '../services/home_icon.dart';
-import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams, dropInviteParam;
+import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams, dropInviteParam, forgetStartLink;
 import 'more_screen.dart';
 import 'ai_connect_screen.dart';
 import 'dashboard_screen.dart';
@@ -272,6 +272,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         if (mounted) enterInviteCode(context, prefill: link).whenComplete(dropInviteParam);
       });
     }
+    if (startLink) forgetStartLink(); // 已經登入的人按了官網的「免費試用」
   }
 
   @override

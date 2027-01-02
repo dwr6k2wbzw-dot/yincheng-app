@@ -178,12 +178,12 @@ void main() {
       await t.enterText(field('再輸入一次密碼'), '456');
       await t.tap(find.widgetWithText(FilledButton, '建立帳號並加入'));
       await t.pumpAndSettle();
-      expect(find.text('密碼至少 8 個字'), findsOneWidget);
+      expect(find.text('密碼至少 8 碼'), findsOneWidget);
       expect(find.text('兩次輸入的密碼不一樣'), findsOneWidget);
 
       await t.tap(find.text('已經有帳號？回到登入'));
       await t.pumpAndSettle();
-      expect(find.text('密碼至少 8 個字'), findsNothing);
+      expect(find.text('密碼至少 8 碼'), findsNothing);
       expect(find.text('兩次輸入的密碼不一樣'), findsNothing);
       expect(obscured(t, '密碼'), isTrue);
     });

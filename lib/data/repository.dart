@@ -1581,7 +1581,7 @@ String friendlyError(Object e) {
   // 公版登入／註冊的機器人驗證（Supabase Auth 回 captcha protection／captcha verification…）
   if (msg.toLowerCase().contains('captcha')) return '機器人驗證沒有通過，請再試一次。';
   if (msg.contains('Signups not allowed') || msg.contains('signups are disabled')) return '目前沒有開放建立帳號，請聯絡老闆。';
-  if (msg.contains('Password should be')) return '密碼太短，請至少 8 個字。';
+  if (msg.contains('Password should be')) return '密碼太短，請至少 8 碼。';
   if (isLeakedPassword(s)) return leakedPasswordText;
   if (msg.contains('change_requests_title_check')) return '第一行請寫個簡短的標題。';
   if (msg.contains('staff_pay_rates_person_id_effective_from_key')) return '這個生效日已經有一筆薪資了，請直接點那一筆修改。';

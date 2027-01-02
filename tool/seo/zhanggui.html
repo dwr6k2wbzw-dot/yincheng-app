@@ -375,7 +375,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     <a class="plain sec" href="#price">價錢</a>
     <a class="plain sec" href="#faq">常見問題</a>
     <a class="plain" href="./saas/">登入</a>
-    <a class="try" href="./saas/">免費試用</a>
+    <a class="try" href="./saas/?start=1">免費試用</a>
   </div>
 </header>
 
@@ -385,7 +385,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     <h1 id="t1">你招呼客人<span class="c">，</span><br>掌燈顧店。</h1>
     <p class="what">餐廳、酒吧、咖啡店的營運 App</p>
     <div class="go">
-      <a class="btn btn--go" href="./saas/">免費試用 60 天</a>
+      <a class="btn btn--go" href="./saas/?start=1">免費試用 60 天</a>
       <a class="btn btn--look" href="./demo/">看示範店</a>
     </div>
     <div class="crowd" id="crowd" aria-hidden="true"></div>
@@ -457,7 +457,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   <section class="room dark" id="price" data-room="6" aria-labelledby="t6">
     <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s6m.webp" width="1014" height="2382"><img src="zhangdeng/img/s6d.webp" srcset="zhangdeng/img/s6d-1440.webp 1440w, zhangdeng/img/s6d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="" loading="lazy"></picture>
     <div class="say"><h2 id="t6">全部都劃，<br>也是 990。</h2><p>一家店一個月，含稅。分店每月 690。</p><p>不綁約，也不用綁信用卡。</p>
-      <a class="btn btn--go" href="./saas/">免費試用 60 天</a></div>
+      <a class="btn btn--go" href="./saas/?start=1">免費試用 60 天</a></div>
     <fieldset class="slip wait" id="slip"><legend class="sr">劃單：要用哪些功能</legend>
       <ul>
         <li><label>訂位<input type="checkbox" id="m0" checked><span class="box" style="--i:0"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M12 33 C16 36 20 42 23 48 C30 32 40 18 56 7"/></svg></span></label></li>
@@ -483,7 +483,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   <section class="room dark" id="close" data-room="7" aria-labelledby="t7">
     <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s7m.webp" width="1014" height="1976"><img src="zhangdeng/img/s7d.webp" srcset="zhangdeng/img/s7d-1440.webp 1440w, zhangdeng/img/s7d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="打烊後的店，只剩吧台上的一盞燈，和站在後面的紅色掌燈" loading="lazy"></picture>
     <div class="say"><h2 id="t7">你可以<br>先下班了。</h2>
-      <a class="btn btn--go" href="./saas/">免費試用 60 天</a></div>
+      <a class="btn btn--go" href="./saas/?start=1">免費試用 60 天</a></div>
   </section>
 
   <section class="ask" id="faq" aria-labelledby="t8">
@@ -520,7 +520,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
       [from, at] = age > -3e5 && age < 30 * 864e5 ? [code, ms] : []; // 過了 30 天、時間在未來的不算
       if (!from) localStorage.removeItem(KEY);
     } catch {} // 瀏覽器不給存：只認這一次網址上的
-    ways.forEach(([a, to]) => { a.href = from ? `${to}?from=${from}&at=${at}` : to; });
+    ways.forEach(([a, to]) => { a.href = from ? `${to}${to.includes('?') ? '&' : '?'}from=${from}&at=${at}` : to; });
   };
   try { if (CODE.test(clicked)) localStorage.setItem(KEY, JSON.stringify(`${clicked} ${came}`)); } catch {}
   mark();

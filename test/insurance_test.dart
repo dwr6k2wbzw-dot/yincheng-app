@@ -152,14 +152,14 @@ void main() {
     expect(calcInsurance(m2026, 29500, employment: false)!.labor, 679);
   });
 
-  test('2027：勞保 12%＋就保 1%、第 1 級 30,900（30,300 刪掉）；健保第 1 級 30,900（未驗證）', () {
+  test('2027：勞保 12%＋就保 1%、第 1 級 30,900（30,300 刪掉）；健保第 1 級 30,900', () {
     final m = DateTime(2027, 1, 1);
     final low = calcInsurance(m, 30300)!;
     expect(low.laborGrade, 30900);
     expect(low.labor, 804); // 742＋62
     expect(low.healthGrade, 30900);
     expect(low.healthPerPerson, 479);
-    expect(low.verified, isFalse);
+    expect(low.verified, isTrue, reason: '健保署的表出來、逐級核對過（2027-01-02）');
     // 最高級 45,800：每月自付 1,191（新聞：最高多 46 元＝1,145＋46）
     expect(calcInsurance(m, 50000)!.labor, 1191);
     expect(calcInsurance(m2026, 50000)!.verified, isTrue);

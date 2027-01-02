@@ -46,6 +46,6 @@ String? get signupFrom => signupHit()?.code;
 
 /// 示範版「正式試用」的網址：從哪裡來的、什麼時候來的接著帶過去（示範版跟 App 不同網址，各存各的）
 String trialUrl({DateTime? now}) => switch (signupHit(now: now)) {
-      null => AppConfig.saasAppUrl,
-      final h => '${AppConfig.saasAppUrl}?from=${h.code}&at=${h.at.millisecondsSinceEpoch}',
+      null => '${AppConfig.saasAppUrl}?start=1',
+      final h => '${AppConfig.saasAppUrl}?start=1&from=${h.code}&at=${h.at.millisecondsSinceEpoch}',
     };

@@ -69,7 +69,7 @@ class EmployerInsMonth {
   bool get summaryMissing => rows.any((r) => r.isSummary && r.missing);
   List<EmployerInsRow> get counted => [for (final r in rows) if (!r.isSummary && !r.missing) r];
   List<String> get missingNames => [for (final r in rows) if (!r.isSummary && r.missing) r.name];
-  /// 用到還沒跟官方表逐級核對過的年份（2027）
+  /// 用到還沒跟官方表逐級核對過的年份（資料庫 app.ins_rate_years 的 verified）
   bool get unverified => rows.any((r) => (r.isSummary || !r.missing) && !r.verified);
 
   /// 算進損益的金額（關掉自動算＝0）
