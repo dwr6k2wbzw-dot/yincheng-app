@@ -91,6 +91,21 @@ void main() {
       expect(screen.month, next);
     });
 
+    testWidgets('看這個月：老闆直接有「提醒大家填下個月指休」，點了問的是下個月（老闆 2027-01-02）', (tester) async {
+      final (repo, ms) = await signIn(tester);
+      final m = ms.firstWhere((m) => m.role == Role.owner);
+      rememberScheduleMonth(m.storeId, now);
+      addTearDown(() => rememberScheduleMonth(m.storeId, bizMonth()));
+      await pump(tester, repo, ScheduleScreen(membership: m));
+      final tile = find.text('提醒大家填 ${next.month} 月指休');
+      expect(tile, findsOneWidget);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.text('提醒大家填 ${next.month} 月指休？'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('老闆替正職劃特休：點日子跳出選單，直接選特休，再點可以取消', (tester) async {
       final (repo, ms) = await signIn(tester);
       final m = ms.firstWhere((m) => m.role == Role.owner);
