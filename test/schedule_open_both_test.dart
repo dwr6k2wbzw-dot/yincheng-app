@@ -14,7 +14,6 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/schedule_month_memory.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
-import 'package:yincheng_ops/screens/shift_auto_plan_screen.dart';
 import 'package:yincheng_ops/screens/shift_plan_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
