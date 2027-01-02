@@ -31,7 +31,8 @@ Future<void> rememberSignupFrom(Uri opened, {DateTime? now}) async {
   try {
     final q = opened.queryParameters;
     // 官網、示範版帶過來的有點進來那一次的時間（at），照那個算，換到 App 不會重新起算；沒有的從現在算
-    _hit = parseSignupHit('${q['from']} ${q['at'] ?? t.millisecondsSinceEpoch}', t);
+    final code = q['from'];
+    if (code != null) _hit = parseSignupHit('$code ${q['at'] ?? t.millisecondsSinceEpoch}', t);
     final p = await SharedPreferences.getInstance();
     final old = parseSignupHit(p.getString(_key), t);
     if (old != null && (_hit == null || old.at.isAfter(_hit!.at))) _hit = old;
