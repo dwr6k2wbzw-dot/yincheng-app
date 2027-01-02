@@ -83,9 +83,12 @@ class _LoginScreenState extends State<LoginScreen> {
       _signUp = true;
       _own = code == null;
       _code.text = code ?? '';
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _signUp) _rememberSignUp();
-      });
+      // 從官網按過來的不記：按返回就是回官網，不用先經過登入頁
+      if (!startLink) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _signUp) _rememberSignUp();
+        });
+      }
     }
   }
 
@@ -101,7 +104,6 @@ class _LoginScreenState extends State<LoginScreen> {
     if (route == null) return;
     final e = LocalHistoryEntry(onRemove: () {
       _signUpEntry = null;
-      forgetStartLink();
       if (mounted && _signUp) {
         setState(() {
           _signUp = false;
@@ -114,6 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _forgetSignUp() {
+    if (startLink) forgetStartLink();
     final e = _signUpEntry;
     _signUpEntry = null;
     e?.remove();

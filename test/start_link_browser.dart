@@ -69,15 +69,22 @@ void startLinkTests() {
     await _close(t, repo);
   });
 
-  testWidgets('免費試用：按手機的返回，回到登入，不會離開 App', (t) async {
+  testWidgets('免費試用：按返回就是回官網，不用先經過登入頁；自己從登入頁按「我要開店」的照舊回到登入', (t) async {
     _open();
     startLink = true;
     final repo = await _app(t);
     expect(_signUp, findsOneWidget);
+    expect(await t.binding.handlePopRoute(), isFalse, reason: 'App 不攔，瀏覽器回上一頁');
+    await t.ensureVisible(find.text('已經有帳號？回到登入'));
+    await t.tap(find.text('已經有帳號？回到登入'));
+    await _settle(t);
+    await t.ensureVisible(find.text('我要開店'));
+    await t.tap(find.text('我要開店'));
+    await _settle(t);
+    expect(_signUp, findsOneWidget);
     expect(await t.binding.handlePopRoute(), isTrue);
     await _settle(t);
     expect(_login, findsOneWidget);
-    expect((startLink, _inUrl), (false, false));
     await _close(t, repo);
   });
 
