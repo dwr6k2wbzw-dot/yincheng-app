@@ -490,11 +490,11 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     <h2 id="t8">先問清楚，<br>再試用。</h2>
     <div>
       <details><summary>有 POS 了，要再打一次嗎？</summary><p>POS 照用，金額不用重打。把報表傳到「營收」，看過再存。iCHEF 的關帳報表能直接讀，來客數和分類自己補。Eats365、肚肚的還在確認，先試一天的。</p></details>
-      <details><summary>員工看得到營收嗎？</summary><p>老闆和店長看得到。正職只看得到昨天和今天的，兼職看不到。店長看不到損益和待匯款。老闆可以替每個人單獨調整。</p></details>
-      <details><summary>資料會不會不見？</summary><p>每天自動備份，每週再另外存一份，還會還原一次確定能用。照片沒有備份，單據請自己留著。別家店看不到你的資料。</p></details>
+      <details><summary>員工看得到營收嗎？</summary><p>預設老闆和店長看得到，正職只看得到昨天和今天的，兼職看不到。店長看不到損益和待匯款。老闆可以替每個人單獨調整。</p></details>
+      <details><summary>資料會不會不見？</summary><p>每天自動備份，每週再另外存一份，還會還原一次確定能用。照片沒有備份，單據請自己留著。別家店看不到你的營收、薪資和訂位。</p></details>
       <details><summary>60 天到了會扣錢嗎？</summary><p>不會，也沒有要你綁信用卡。沒續用就只能看和匯出，不能新增、修改或點單，員工照常打卡。再過 14 天，線上不再收新的訂位。</p></details>
       <details><summary>不用了，資料怎麼辦？</summary><p>隨時能下載成 Excel，薪資和打卡紀錄在各自的頁面下載。停用以後至少再留 90 天，刪掉前會寄信通知你。打卡紀錄依法要留 5 年，停用前記得存一份。</p></details>
-      <details><summary>出問題找誰？</summary><p>不會用，按右上角的「小燈」問。要回報問題，老闆或店長請小燈寫成需求單，或在「說明」按「寫信給我們」，兩個工作天內回你。</p></details>
+      <details><summary>出問題找誰？</summary><p>不會用，按右上角的「小燈」問。要回報問題，老闆或店長請小燈寫成需求單，看過按「送出」，或在「說明」按「寫信給我們」，兩個工作天內回你。</p></details>
       <details><summary>現在做不到什麼？</summary><p>月費還不能刷卡，要從 App 寫信開通，付款後開發票給你。開給客人的電子發票還沒接，照你原本的開。賣掉的不會自動扣庫存，要自己盤點。待匯款只幫你記，不會幫你轉帳。</p></details>
     </div>
   </section>
@@ -508,19 +508,23 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 39.99rem)');
 
   // ---- 從哪裡來的：zhangdeng.app/ig、/fb、/yt… 轉過來帶 ?from=，接著帶給 App 和示範版（建立帳號時存下來，平台後台看得到）。
-  // 第一次進來就記在這個瀏覽器，30 天內自己打網址回來也認得；示範版同一個網址，共用這一格（lib/data/signup_from.dart）。
+  // 記在這個瀏覽器，從點進來那一次算 30 天；at＝那一次的時間，一起帶過去，換到 App 不會重新起算。
+  // 示範版同一個網址，共用這一格（格式跟 lib/data/signup_from.dart 一樣，兩邊一起改）。
   // 網址列上的留著：從 IG 裡面改用手機瀏覽器打開，換過去才還認得 ----
-  const KEY = 'flutter.signup_from', CODE = /^[a-z0-9_-]{1,20}$/;
-  let from = new URLSearchParams(location.search).get('from') || '';
-  try {
-    if (CODE.test(from)) localStorage.setItem(KEY, JSON.stringify(from + ' ' + Date.now()));
-    else {
-      const m = /^([a-z0-9_-]{1,20}) (\d{13})$/.exec(JSON.parse(localStorage.getItem(KEY)) || '');
-      from = m && Date.now() - m[2] < 30 * 864e5 ? m[1] : '';
+  const KEY = 'flutter.signup_from', CODE = /^[a-z0-9_-]{1,20}$/, came = Date.now(), clicked = new URLSearchParams(location.search).get('from') || '';
+  const ways = $$('a[href^="./"], a[href^="https://app."]').filter((a) => !/\.html$/.test(a.pathname)).map((a) => [a, a.getAttribute('href')]);
+  const mark = () => {
+    let [from, at] = CODE.test(clicked) ? [clicked, came] : [];
+    try {
+      const [, code, ms] = /^([a-z0-9_-]{1,20}) (\d{13})$/.exec(JSON.parse(localStorage.getItem(KEY))) || [], age = Date.now() - ms;
+      [from, at] = age > -3e5 && age < 30 * 864e5 ? [code, ms] : []; // 過了 30 天、時間在未來的不算
       if (!from) localStorage.removeItem(KEY);
-    }
-  } catch {} // 瀏覽器不給存：只認這一次網址上的
-  if (CODE.test(from)) $$('a[href^="./"], a[href^="https://app."]').forEach((a) => { const u = new URL(a.href); if (/\.html$/.test(u.pathname)) return; u.searchParams.set('from', from); a.href = u; });
+    } catch {} // 瀏覽器不給存：只認這一次網址上的
+    ways.forEach(([a, to]) => { a.href = from ? `${to}?from=${from}&at=${at}` : to; });
+  };
+  try { if (CODE.test(clicked)) localStorage.setItem(KEY, JSON.stringify(`${clicked} ${came}`)); } catch {}
+  mark();
+  addEventListener('storage', mark); // 另一個分頁又從別的地方點進來：這一頁的連結跟著換
 
   // ---- 劃單：全部都包含，劃幾項價錢都一樣 ----
   const slip = $('#slip');
