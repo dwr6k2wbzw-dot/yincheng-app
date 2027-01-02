@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../data/models.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
 import '../data/shift_templates.dart';
 import '../data/signup.dart';
+import '../data/signup_from.dart' show trialUrl;
 import '../data/store_features.dart';
 import '../data/store_owner.dart' show branchCopyChoices;
 import '../data/subscription.dart';
@@ -233,7 +233,7 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
               if (_demo) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: () => openExternal(AppConfig.saasAppUrl),
+                  onPressed: () => openExternal(trialUrl),
                   icon: const Icon(Icons.open_in_new, size: 18),
                   label: const Text('正式試用（另開分頁）'),
                 ),

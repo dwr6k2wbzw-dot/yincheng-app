@@ -100,6 +100,7 @@ button, input, select { font: inherit; }
 .figs .v { font-size: 1.75rem; font-weight: 500; line-height: 1.3; white-space: nowrap; }
 .figs .v small { margin-left: 5px; font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); }
 .figs .v.na { font-size: var(--text-lg); line-height: 2.02; color: var(--color-muted); }
+.src { margin: var(--space-sm) 0 0; }
 .figs .s { font-size: var(--text-xs); color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who { color: var(--color-ink); font-weight: 600; text-decoration: none; }
 .who:hover { text-decoration: underline; text-decoration-color: var(--color-accent); }
@@ -503,6 +504,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   <section class="wrap" id="board" hidden>
     <h1 class="vh">店家</h1>
     <dl class="figs" id="figs"></dl>
+    <p class="note src" id="src" hidden></p>
     <div class="tools" id="tools" hidden>
       <input class="search" id="q" type="search" name="q" placeholder="找店名或 Email" aria-label="找店名或老闆 Email" autocomplete="off">
       <select class="sort" id="flt" aria-label="只看哪一類"></select>
@@ -654,6 +656,16 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var w = ai.limit > 0 ? Math.min(100, a.used / ai.limit * 100) : 0;
     return '<div class="meter' + (aiHot(a) ? ' warn' : '') + '" role="img" aria-label="每月 ' + ai.limit + ' 次，用了 ' + a.used + ' 次"><i style="width:' + w.toFixed(1) + '%"></i></div>';
   }
+  // 從哪裡來（0392）：建立帳號前點的是哪一個短網址（zhangdeng.app/ig…，代號在 tool/build_zhangdeng.sh）。沒列到的代號照原樣寫。
+  // 直接打網址、用搜尋找到的，和 2027-01 以前加入的，都沒有紀錄
+  var FROM = { ig: 'IG', fb: '臉書', yt: 'YouTube', line: 'LINE', th: 'Threads' }, NOFROM = '沒有紀錄', src = {};
+  function fromOf(s) { var c = src[s.id]; return !c ? '' : Object.prototype.hasOwnProperty.call(FROM, c) ? FROM[c] : String(c); }
+  function renderFrom(st) {
+    var by = Object.create(null), known = 0;
+    st.forEach(function (s) { var n = fromOf(s); if (n) known++; n = n || NOFROM; by[n] = (by[n] || 0) + 1; });
+    $('src').hidden = !known;
+    $('src').textContent = '從哪裡來：' + Object.keys(by).sort(function (a, b) { return (a === NOFROM) - (b === NOFROM) || by[b] - by[a]; }).map(function (n) { return n + ' ' + by[n] + ' 家'; }).join('、');
+  }
   function customers() { return data.stores.filter(function (s) { return !tag(s); }); }
 
   // 狀態：短的字、清單上那一句、顏色、篩選分類。late＝付到的那天過了還沒續（匯款客戶沒有自動扣款，不能寫扣款失敗）
@@ -709,6 +721,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     $('figs').innerHTML = figs.map(function (f) {
       return '<div><dt>' + f[0] + '</dt><dd class="v' + (f[1] == null ? ' na">讀不到' : '">' + esc(f[1]) + (f[2] ? '<small>' + f[2] + '</small>' : '')) + '</dd><dd class="s" title="' + esc(f[3]) + '">' + esc(f[3]) + '</dd></div>';
     }).join('');
+    renderFrom(st);
   }
 
   // 要處理：快到期、到期沒付、付款過期、申請刪除、加入了還沒開始用、7 天沒動。不用處理的回 null；rank 小的急
@@ -859,7 +872,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     justPaid = null;
     return '<section class="shead" aria-label="店家和帳號狀態"><div><h1 tabindex="-1" id="sName">' + esc(s.name) + badges(s) + '</h1>' +
       '<p class="sstat"><b class="' + st.c + '">' + esc(big) + '</b>' + esc(sub) + '</p>' +
-      '<p class="smeta"><span>' + esc(KINDS[s.kind] || '沒選店型') + '</span><span>' + dy(s.created_at) + '加入</span>' + (n > 1 ? '<span>同一個老闆有 ' + n + ' 家店</span>' : '') + '</p>' +
+      '<p class="smeta"><span>' + esc(KINDS[s.kind] || '沒選店型') + '</span><span>' + dy(s.created_at) + '加入' + (fromOf(s) ? '，從' + esc(fromOf(s).replace(/^[\x21-\x7e]+$/, ' $& ')) + '來' : '') + '</span>' + (n > 1 ? '<span>同一個老闆有 ' + n + ' 家店</span>' : '') + '</p>' +
       '<p class="smeta">' + ((s.owners || []).map(function (e) { return '<span>' + esc(e) + '</span>' + copyBtn(e, '複製 Email', ' quiet'); }).join('') || '<span>沒有在職老闆</span>') + '</p></div>' +
       (can ? '<button type="button" class="btn' + (st.due || (st.k === 'trial' && st.left <= SOON) ? ' primary' : '') + '" data-payform aria-expanded="false" aria-controls="pay-' + id + '">收到匯款，開通</button>' : '') +
       (s.delete_after ? '<p class="note payform">申請刪除中，要先請老闆在 App 的「方案與付款」恢復，才能開通。</p>' : '') +
@@ -1132,9 +1145,9 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     details = {}; $('refresh').disabled = true; $('updated').textContent = '更新中…';
     view = 'stores';
     if (data) { show(current ? 'store' : 'board'); $(current ? 'store' : 'board').setAttribute('aria-busy', 'true'); }
-    else { show('board'); $('figs').innerHTML = ''; $('tools').hidden = true; $('ledger').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>'; }
+    else { show('board'); $('figs').innerHTML = ''; $('src').hidden = $('tools').hidden = true; $('ledger').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>'; }
     try {
-      var rs = await Promise.all([sb.rpc('platform_admin_overview'), sb.auth.getSession(), sb.rpc('platform_admin_own_orgs'), sb.rpc('platform_admin_ai_usage')]), r = rs[0], o = rs[2], u = rs[1].data && rs[1].data.session && rs[1].data.session.user;
+      var rs = await Promise.all([sb.rpc('platform_admin_overview'), sb.auth.getSession(), sb.rpc('platform_admin_own_orgs'), sb.rpc('platform_admin_ai_usage'), sb.rpc('platform_admin_sources')]), r = rs[0], o = rs[2], u = rs[1].data && rs[1].data.session && rs[1].data.session.user;
       if (view !== 'stores') return; // 等資料時切到別頁了
       if (r.error) {
         if (r.error.code === '42501') { data = null; show('notAdmin'); return; }
@@ -1146,12 +1159,13 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       me = String((u && u.email) || '').toLowerCase();
       data = r.data || { stores: [] }; data.stores = data.stores || [];
       ai = rs[3].error ? null : rs[3].data; // AI 次數讀不到不擋其他的，那一欄寫「讀不到」
+      src = (!rs[4].error && rs[4].data) || {}; // 資料庫還沒有 0392、讀不到：不寫從哪裡來
       render();
       loadRepCount(); loadTkCount();
     } catch (e) {
       if (view !== 'stores') return;
       data = null; show('board'); $('updated').textContent = '重新整理';
-      $('figs').innerHTML = ''; $('tools').hidden = true;
+      $('figs').innerHTML = ''; $('src').hidden = $('tools').hidden = true;
       $('ledger').innerHTML = '<div class="state"><h2>讀不到資料</h2><p>' + esc(e && e.message ? e.message : '連線失敗') + '</p><button class="btn" type="button" id="retry">再試一次</button></div>';
       var b = $('retry'); if (b) b.addEventListener('click', load);
     } finally { $('board').removeAttribute('aria-busy'); $('store').removeAttribute('aria-busy'); if (view === 'stores') $('refresh').disabled = false; }
@@ -1227,7 +1241,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-28b';
+  var ADMIN_VERSION = '2027-01-02';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });

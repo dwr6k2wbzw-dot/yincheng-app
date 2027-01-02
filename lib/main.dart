@@ -14,6 +14,7 @@ import 'data/models.dart' show Membership;
 import 'data/pos.dart' show posFullKey;
 import 'data/repository.dart';
 import 'data/row_cache.dart';
+import 'data/signup_from.dart' show rememberSignupFrom;
 import 'data/supabase_repository.dart';
 import 'later.dart' as later;
 import 'screens/attendance_screen.dart';
@@ -73,6 +74,7 @@ Future<void> _start() async {
     }
     await RowCache.load(); // 上次讀到的資料（先顯示、背景更新）
     await loadThemeChoice(); // 外觀：跟手機／深色／淺色（修改清單 #54；兩家店也有）
+    if (AppConfig.selfSignup) await rememberSignupFrom(Uri.base); // 從 IG、臉書還是哪裡點進來的
     _ycStage = 'Supabase 完成，開始畫畫面';
     markLoad('連上資料庫');
     // 員工用手機相機掃打卡機的 QR → 開 App 網址 #/punch?…：登入後自動打卡

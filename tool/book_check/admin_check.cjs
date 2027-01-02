@@ -109,6 +109,21 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     await p.context().close();
   }
   {
+    // 從哪裡來（0392）：上面一行加總只算客戶、沒有紀錄的排最後；單店頁寫從哪裡來；代號沒列到、剛好是程式內建的名字都照原樣寫；讀不到就不寫
+    let p = await open('');
+    ok((await text(p, '#src')) === '從哪裡來：IG 2 家、臉書 1 家、YouTube 1 家、沒有紀錄 5 家', '從哪裡來：加總只算客戶', await text(p, '#src'));
+    await p.context().close();
+    for (const [id, want] of [['s-river', /加入，從 IG 來$/], ['s-braise', /加入，從臉書來$/], ['s-kapok', /加入$/]]) {
+      p = await open('?s=' + id); const t = await text(p, '.smeta span:nth-child(2)'); ok(want.test(t), '單店頁：' + t, t); await p.context().close();
+    }
+    p = await open('', { patch: "window.zgSrc = { 's-river': 'constructor', 's-north': '<img src=x onerror=window.bad=1>' };" });
+    ok((await text(p, '#src')) === '從哪裡來：constructor 1 家、<img src=x onerror=window.bad=1> 1 家、沒有紀錄 7 家' && !(await p.evaluate('window.bad')), '沒列到的代號照原樣寫，不會被執行', await text(p, '#src'));
+    await p.context().close();
+    p = await open('', { err: ['platform_admin_sources', { code: 'PGRST202', message: 'no function' }] });
+    ok(!(await p.isVisible('#src')) && (await rows(p)).length === 9 && !p.errs.length, '資料庫還沒有 0392：那一行不出現，其他照常', p.errs);
+    await p.context().close();
+  }
+  {
     // 店名叫「實測店」、Email 看不出是測試的，也要當成測試用的店（2026-12-22 正式資料真的有一家，被算成客戶）
     let p = await open('', { patch: "shops[0].name = '實測店 0901';" });
     ok((await text(p, '#figs .v')) === '8家' && (await text(p, '[data-own]')).includes('4 家') && !(await rows(p)).includes('實測店 0901'), '「實測」的店也算測試用的，不算客戶、不列進要處理', [await text(p, '#figs .v'), await rows(p)]);
