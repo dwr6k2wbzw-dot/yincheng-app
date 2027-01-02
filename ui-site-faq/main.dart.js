@@ -41849,19 +41849,18 @@ i=new A.I(j,0,!1)
 $.aeR=null
 q=3
 o=a.geQ()
-j=J.a0(o,"from")
-l=J.a0(o,"at")
-$.aeR=A.dGA(A.D(j)+" "+A.D(l==null?i.a:l),i)
-s=6
+n=J.a0(o,"from")
+if(n!=null){j=J.a0(o,"at")
+$.aeR=A.dGA(n+" "+A.D(j==null?i.a:j),i)}s=6
 return A.c(A.dr(),$async$aGO)
-case 6:n=c
-m=A.dGA(A.bf(J.a0(n.a,"signup_from")),i)
-if(m!=null){j=$.aeR
-j=j==null||m.a.b3(j.a)}else j=!1
-if(j)$.aeR=m
+case 6:m=c
+l=A.dGA(A.bf(J.a0(m.a,"signup_from")),i)
+if(l!=null){j=$.aeR
+j=j==null||l.a.b3(j.a)}else j=!1
+if(j)$.aeR=l
 j=$.aeR
 s=7
-return A.c(j==null?J.io(n,"signup_from"):n.dj("String","signup_from",A.dSy(j)),$async$aGO)
+return A.c(j==null?J.io(m,"signup_from"):m.dj("String","signup_from",A.dSy(j)),$async$aGO)
 case 7:q=1
 s=5
 break
