@@ -47,6 +47,7 @@ import 'pos.dart';
 import 'pos_menu_photo.dart';
 import 'pos_preset.dart';
 import 'schedule_publish.dart';
+import 'signup_from.dart' show signupFrom;
 import 'signup_mail.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
@@ -227,7 +228,7 @@ class SupabaseRepository implements Repository {
         password: password,
         emailRedirectTo: back,
         captchaToken: captchaToken,
-        data: AppConfig.selfSignup ? signupMetaFor(inviteCode: inviteCode, terms: terms) : null);
+        data: AppConfig.selfSignup ? signupMetaFor(inviteCode: inviteCode, terms: terms, from: signupFrom) : null);
     return r.session != null;
   }
 

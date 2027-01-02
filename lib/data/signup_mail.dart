@@ -44,12 +44,14 @@ String resendMailErrorText(String message, {String? statusCode}) {
 }
 
 /// 建立帳號時要存在帳號上的資料。[terms]＝註冊頁勾同意時畫面上的條款版本（測試報告 A-02）：
-/// 第一次登入就照這個記同意，不用再看一次「條款有更新」
-Map<String, dynamic> signupMetaFor({String? inviteCode, List<String> terms = const []}) {
+/// 第一次登入就照這個記同意，不用再看一次「條款有更新」。
+/// [from]＝從哪裡來的（signup_from.dart），只記自己開店的；用邀請碼加入的是員工，不是從廣告、貼文來的
+Map<String, dynamic> signupMetaFor({String? inviteCode, List<String> terms = const [], String? from}) {
   final code = normalizeInviteCode(inviteCode);
   return {
     if (code == null) 'signup': 'own' else ...{'signup': 'join', 'invite_code': code},
     if (terms.isNotEmpty) 'terms': terms.join(','),
+    if (code == null && from != null) 'from': from,
   };
 }
 

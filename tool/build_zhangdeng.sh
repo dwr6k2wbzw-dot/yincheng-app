@@ -51,6 +51,10 @@ rules app 'X-Frame-Options: DENY' # 不准被別的網站包在裡面；同意�
 rules site
 printf '/connect/*\n  X-Frame-Options: DENY\n' >> "$out/site/_headers"
 
+# 每個放網址的地方各一個短網址（zhangdeng.app/ig…），才分得出試用的店從哪裡來（老闆 2027-01-02）：轉到首頁帶 ?from=。
+# 代號的中文名稱在 tool/seo/zg-admin.html 的 FROM；多一個就兩邊一起加（test/signup_from_test.dart 會對）
+for x in ig fb yt line th; do printf '/%s /?from=%s 302\n/%s/ /?from=%s 302\n' "$x" "$x" "$x" "$x"; done >> "$out/site/_redirects"
+
 # 新網址的頁面不能還連到舊網址
 if grep -rnIoE '.{0,60}(dwr6k2wbzw-dot|yincheng-app|"\./saas/).{0,40}' "$out" --include='*.html' --include='*.js' --include='*.json' --include='*.xml' --include='*.txt'; then
   echo "::error::新網址的檔案裡還有舊網址（tool/build_zhangdeng.sh）"; exit 1
