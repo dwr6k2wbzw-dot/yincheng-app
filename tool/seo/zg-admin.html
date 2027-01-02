@@ -658,13 +658,13 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   }
   // 從哪裡來（0392）：建立帳號前點的是哪一個短網址（zhangdeng.app/ig…，代號在 tool/build_zhangdeng.sh）。沒列到的代號照原樣寫。
   // 直接打網址、用搜尋找到的，和 2027-01 以前加入的，都沒有紀錄
-  var FROM = { ig: 'IG', fb: '臉書', yt: 'YouTube', line: 'LINE', th: 'Threads' }, NOFROM = '沒有紀錄', src = {};
-  function fromOf(s) { var c = src[s.id]; return !c ? '' : Object.prototype.hasOwnProperty.call(FROM, c) ? FROM[c] : String(c); }
+  var FROM = { ig: 'IG', fb: '臉書', yt: 'YouTube', line: 'LINE', th: 'Threads' }, NOFROM = '沒有紀錄', src = {}; // src 是 null＝讀不到
+  function fromOf(s) { var c = src && src[s.id]; return !c ? '' : Object.prototype.hasOwnProperty.call(FROM, c) ? FROM[c] : String(c); }
   function renderFrom(st) {
     var by = Object.create(null), known = 0;
     st.forEach(function (s) { var n = fromOf(s); if (n) known++; n = n || NOFROM; by[n] = (by[n] || 0) + 1; });
-    $('src').hidden = !known;
-    $('src').textContent = '從哪裡來：' + Object.keys(by).sort(function (a, b) { return (a === NOFROM) - (b === NOFROM) || by[b] - by[a]; }).map(function (n) { return n + ' ' + by[n] + ' 家'; }).join('、');
+    $('src').hidden = !!src && !known;
+    $('src').textContent = !src ? '店家從哪裡來：讀不到，請重新整理再試一次。' : st.length + ' 家客戶從哪裡來：' + Object.keys(by).sort(function (a, b) { return (a === NOFROM) - (b === NOFROM) || by[b] - by[a]; }).map(function (n) { return n + ' ' + by[n]; }).join('、');
   }
   function customers() { return data.stores.filter(function (s) { return !tag(s); }); }
 
@@ -1159,7 +1159,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       me = String((u && u.email) || '').toLowerCase();
       data = r.data || { stores: [] }; data.stores = data.stores || [];
       ai = rs[3].error ? null : rs[3].data; // AI 次數讀不到不擋其他的，那一欄寫「讀不到」
-      src = (!rs[4].error && rs[4].data) || {}; // 資料庫還沒有 0392、讀不到：不寫從哪裡來
+      src = !rs[4].error ? rs[4].data || {} : rs[4].error.code === 'PGRST202' ? {} : null; // 資料庫還沒有 0392 就不寫從哪裡來；其他錯誤要說讀不到
       render();
       loadRepCount(); loadTkCount();
     } catch (e) {

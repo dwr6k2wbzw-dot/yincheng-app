@@ -111,16 +111,19 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
   {
     // 從哪裡來（0392）：上面一行加總只算客戶、沒有紀錄的排最後；單店頁寫從哪裡來；代號沒列到、剛好是程式內建的名字都照原樣寫；讀不到就不寫
     let p = await open('');
-    ok((await text(p, '#src')) === '從哪裡來：IG 2 家、臉書 1 家、YouTube 1 家、沒有紀錄 5 家', '從哪裡來：加總只算客戶', await text(p, '#src'));
+    ok((await text(p, '#src')) === '9 家客戶從哪裡來：IG 2、臉書 1、YouTube 1、沒有紀錄 5', '從哪裡來：加總只算客戶、寫出一共幾家', await text(p, '#src'));
     await p.context().close();
     for (const [id, want] of [['s-river', /加入，從 IG 來$/], ['s-braise', /加入，從臉書來$/], ['s-kapok', /加入$/]]) {
       p = await open('?s=' + id); const t = await text(p, '.smeta span:nth-child(2)'); ok(want.test(t), '單店頁：' + t, t); await p.context().close();
     }
     p = await open('', { patch: "window.zgSrc = { 's-river': 'constructor', 's-north': '<img src=x onerror=window.bad=1>' };" });
-    ok((await text(p, '#src')) === '從哪裡來：constructor 1 家、<img src=x onerror=window.bad=1> 1 家、沒有紀錄 7 家' && !(await p.evaluate('window.bad')), '沒列到的代號照原樣寫，不會被執行', await text(p, '#src'));
+    ok((await text(p, '#src')) === '9 家客戶從哪裡來：constructor 1、<img src=x onerror=window.bad=1> 1、沒有紀錄 7' && !(await p.evaluate('window.bad')), '沒列到的代號照原樣寫，不會被執行', await text(p, '#src'));
     await p.context().close();
     p = await open('', { err: ['platform_admin_sources', { code: 'PGRST202', message: 'no function' }] });
     ok(!(await p.isVisible('#src')) && (await rows(p)).length === 9 && !p.errs.length, '資料庫還沒有 0392：那一行不出現，其他照常', p.errs);
+    await p.context().close();
+    p = await open('', { err: ['platform_admin_sources', { code: '57014', message: 'timeout' }] });
+    ok(/讀不到/.test(await text(p, '#src')) && await p.isVisible('#src') && (await rows(p)).length === 9 && !p.errs.length, '讀不到會說，不會看起來像都沒有紀錄', await text(p, '#src'));
     await p.context().close();
   }
   {

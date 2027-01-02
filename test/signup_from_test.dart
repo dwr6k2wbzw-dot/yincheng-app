@@ -11,6 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final app = Uri.parse('https://app.zhangdeng.app/');
   Uri from(String v) => app.replace(queryParameters: {'from': v});
+  final t0 = DateTime(2027, 1, 18, 12);
   Future<String?> saved() async => (await SharedPreferences.getInstance()).getString('signup_from');
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -25,22 +26,31 @@ void main() {
   });
 
   test('過幾天才回來的也認得；又從別的地方點進來，用新的', () async {
-    await rememberSignupFrom(app);
+    await rememberSignupFrom(app, now: t0);
     expect((signupFrom, await saved()), (null, null), reason: '直接打網址的沒有紀錄');
-    await rememberSignupFrom(from('ig'));
-    expect((signupFrom, await saved()), ('ig', 'ig'));
-    await rememberSignupFrom(app);
+    await rememberSignupFrom(from('ig'), now: t0);
+    expect((signupFrom, await saved()), ('ig', 'ig ${t0.millisecondsSinceEpoch}'));
+    await rememberSignupFrom(app, now: t0.add(const Duration(days: 29)));
     expect(signupFrom, 'ig', reason: '網址上沒有，用上次記的');
-    await rememberSignupFrom(from('yt'));
-    expect((signupFrom, await saved()), ('yt', 'yt'));
+    await rememberSignupFrom(from('yt'), now: t0.add(const Duration(days: 29)));
+    expect(signupFrom, 'yt');
+    await rememberSignupFrom(app, now: t0.add(const Duration(days: 58)));
+    expect(signupFrom, 'yt', reason: '從最近一次點進來開始算');
+  });
+
+  test('記 30 天，過了就忘記、也從瀏覽器拿掉', () async {
+    await rememberSignupFrom(from('ig'), now: t0);
+    await rememberSignupFrom(app, now: t0.add(const Duration(days: 30)));
+    expect((signupFrom, await saved()), (null, null));
   });
 
   test('亂填的網址、瀏覽器裡被改壞的都當沒有', () async {
     await rememberSignupFrom(from('<img src=x>'));
     expect((signupFrom, await saved()), (null, null));
-    SharedPreferences.setMockInitialValues({'signup_from': '<img src=x>'});
-    await rememberSignupFrom(app);
-    expect(signupFrom, isNull);
+    for (final x in ['<img src=x>', 'ig', 'IG 1798000000000', 'ig 17', 'ig 1798000000000 x']) {
+      expect(savedSignupFrom(x, DateTime.fromMillisecondsSinceEpoch(1798000000001)), isNull, reason: x);
+    }
+    expect(savedSignupFrom('ig 1798000000000', DateTime.fromMillisecondsSinceEpoch(1798000000001)), 'ig');
     await rememberSignupFrom(Uri.parse('https://app.zhangdeng.app/?from=%ff'));
     expect(signupFrom, isNull, reason: '網址壞掉，App 照常開');
   });
@@ -67,6 +77,9 @@ void main() {
     for (final c in codes) {
       expect(signupFromCode(c), c);
     }
-    expect(file('tool/seo/zhanggui.html'), contains(r'/^[a-z0-9_-]{1,20}$/.test(from)'));
+    final site = file('tool/seo/zhanggui.html');
+    expect(site, contains(r"KEY = 'flutter.signup_from', CODE = /^[a-z0-9_-]{1,20}$/"), reason: '跟示範版共用同一格');
+    expect(site, contains(r'/^([a-z0-9_-]{1,20}) (\d{13})$/'));
+    expect(site, contains('30 * 864e5'), reason: '一樣記 30 天');
   });
 }
