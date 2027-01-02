@@ -72,7 +72,7 @@ class _DemoWelcome extends StatelessWidget {
             child: Text(fresh ? '看範例店（另開分頁）' : '自己開一家（另開分頁）'),
           ),
           TextButton(
-            onPressed: () => _openInNewTab(context, trialUrl, '已在新分頁打開正式試用'),
+            onPressed: () => _openInNewTab(context, trialUrl(), '已在新分頁打開正式試用'),
             child: const Text('正式試用（另開分頁）'),
           ),
           FilledButton(onPressed: () => Navigator.pop(context), child: const Text('先在這裡看看')),

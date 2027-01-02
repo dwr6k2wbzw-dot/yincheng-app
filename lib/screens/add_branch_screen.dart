@@ -233,7 +233,7 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
               if (_demo) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: () => openExternal(trialUrl),
+                  onPressed: () => openExternal(trialUrl()),
                   icon: const Icon(Icons.open_in_new, size: 18),
                   label: const Text('正式試用（另開分頁）'),
                 ),
