@@ -276,7 +276,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
 .ask summary::after { transform: rotate(90deg); }
 .ask [open] summary::after { transform: none; }
 @media (hover: hover) { .ask summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .35em; } }
-.ask details p { max-width: 39em; padding: 0 var(--space-2xl) var(--space-lg) 0; font-size: max(1rem, calc(19 * var(--u))); line-height: 1.85; text-wrap: pretty; }
+.ask details p { max-width: 40em; padding: 0 var(--space-2xl) var(--space-lg) 0; font-size: max(1rem, calc(19 * var(--u))); line-height: 1.85; text-wrap: pretty; }
 .ask [open] p { animation: answer var(--dur-short) var(--ease-out); }
 @keyframes answer { 0% { opacity: 0; } }
 
@@ -489,13 +489,13 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   <section class="ask" id="faq" aria-labelledby="t8">
     <h2 id="t8">先問清楚，<br>再試用。</h2>
     <div>
-      <details><summary>有 POS 了，要再打一次嗎？</summary><p>不用。從 POS 下載報表，在「營收」上傳，看過再存。iCHEF 的關帳報表可以直接讀。Eats365、肚肚還沒用真的檔案對過，請先拿一兩天的試。</p></details>
-      <details><summary>員工看得到營收嗎？</summary><p>老闆看得到全部。店長看不到損益和待匯款，正職只看得到昨天和今天的營收，兼職看不到營收。老闆可以替每個人單獨調整。</p></details>
+      <details><summary>有 POS 了，要再打一次嗎？</summary><p>POS 照用，金額不用重打。把報表傳到「營收」，看過再存。iCHEF 的關帳報表能直接讀，來客數和分類自己補。Eats365、肚肚的還在確認，先試一天的。</p></details>
+      <details><summary>員工看得到營收嗎？</summary><p>老闆和店長看得到。正職只看得到昨天和今天的，兼職看不到。店長看不到損益和待匯款。老闆可以替每個人單獨調整。</p></details>
       <details><summary>資料會不會不見？</summary><p>每天自動備份，每週再另外存一份，還會還原一次確定能用。照片沒有備份，單據請自己留著。別家店看不到你的資料。</p></details>
-      <details><summary>60 天到了會扣錢嗎？</summary><p>不會，也沒有要你綁信用卡。沒續用就只能看，不能新增或修改，員工照常打卡。再過 14 天，線上訂位會先暫停。</p></details>
-      <details><summary>不用了，資料怎麼辦？</summary><p>隨時能下載成 Excel。停用以後至少再留 90 天，刪掉前會寄信通知你。打卡紀錄依法要留 5 年，停用前記得自己存一份。</p></details>
-      <details><summary>出問題找誰？</summary><p>按 App 右上角的「小燈」，怎麼用、數字怎麼算都能問。壞了也跟它說，它會寫成單子，你按送出就寄給我們，兩個工作天內回你。</p></details>
-      <details><summary>現在做不到什麼？</summary><p>月費還不能刷卡，要從 App 寫信來開通。電子發票還沒接。賣掉的不會自動扣庫存，要自己盤點。待匯款只幫你記，不會幫你轉帳。</p></details>
+      <details><summary>60 天到了會扣錢嗎？</summary><p>不會，也沒有要你綁信用卡。沒續用就只能看和匯出，不能新增、修改或點單，員工照常打卡。再過 14 天，線上不再收新的訂位。</p></details>
+      <details><summary>不用了，資料怎麼辦？</summary><p>隨時能下載成 Excel，薪資和打卡紀錄在各自的頁面下載。停用以後至少再留 90 天，刪掉前會寄信通知你。打卡紀錄依法要留 5 年，停用前記得存一份。</p></details>
+      <details><summary>出問題找誰？</summary><p>不會用，按右上角的「小燈」問。要回報問題，老闆或店長請小燈寫成需求單，或在「說明」按「寫信給我們」，兩個工作天內回你。</p></details>
+      <details><summary>現在做不到什麼？</summary><p>月費還不能刷卡，要從 App 寫信開通，付款後開發票給你。開給客人的電子發票還沒接，照你原本的開。賣掉的不會自動扣庫存，要自己盤點。待匯款只幫你記，不會幫你轉帳。</p></details>
     </div>
   </section>
 </main>
@@ -507,12 +507,20 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (t) => t * t * (3 - 2 * t);
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 39.99rem)');
 
-  // ---- 從哪裡來的：zhangdeng.app/ig、/fb、/yt… 轉過來帶 ?from=，接著帶給 App 和示範版（建立帳號時記下來，平台後台看得到）。
+  // ---- 從哪裡來的：zhangdeng.app/ig、/fb、/yt… 轉過來帶 ?from=，接著帶給 App 和示範版（建立帳號時存下來，平台後台看得到）。
+  // 第一次進來就記在這個瀏覽器，30 天內自己打網址回來也認得；示範版同一個網址，共用這一格（lib/data/signup_from.dart）。
   // 網址列上的留著：從 IG 裡面改用手機瀏覽器打開，換過去才還認得 ----
-  const from = new URLSearchParams(location.search).get('from') || '';
-  if (/^[a-z0-9_-]{1,20}$/.test(from)) {
-    $$('a[href^="./"], a[href^="https://app."]').forEach((a) => { const u = new URL(a.href); if (/\.html$/.test(u.pathname)) return; u.searchParams.set('from', from); a.href = u; });
-  }
+  const KEY = 'flutter.signup_from', CODE = /^[a-z0-9_-]{1,20}$/;
+  let from = new URLSearchParams(location.search).get('from') || '';
+  try {
+    if (CODE.test(from)) localStorage.setItem(KEY, JSON.stringify(from + ' ' + Date.now()));
+    else {
+      const m = /^([a-z0-9_-]{1,20}) (\d{13})$/.exec(JSON.parse(localStorage.getItem(KEY)) || '');
+      from = m && Date.now() - m[2] < 30 * 864e5 ? m[1] : '';
+      if (!from) localStorage.removeItem(KEY);
+    }
+  } catch {} // 瀏覽器不給存：只認這一次網址上的
+  if (CODE.test(from)) $$('a[href^="./"], a[href^="https://app."]').forEach((a) => { const u = new URL(a.href); if (/\.html$/.test(u.pathname)) return; u.searchParams.set('from', from); a.href = u; });
 
   // ---- 劃單：全部都包含，劃幾項價錢都一樣 ----
   const slip = $('#slip');
