@@ -15,6 +15,8 @@ if [[ "$base" == */preview/ui-stores-* ]]; then
   sed -i "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?v=$v\"#; s#</head>#<meta name=\"robots\" content=\"noindex\"><script>window.ycBuild='$v';</script>\n</head>#" "$out/index.html"
   sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$v\"#" "$out/flutter_bootstrap.js"
   python3 tool/release.py "$out"
+  python3 -m pip install --quiet --break-system-packages pillow || true
+  python3 tool/qa/photos.py "$out/qa/storage/v1/object/sign/receipts" && cp tool/qa/qa.js "$out/qa.js"
   exit
 fi
 # 公版（含示範版）不打包兩家店的 logo（試用報告 2026-12-02：公開網址下載得到 assets/logos/xcw.png、yincheng.png）：

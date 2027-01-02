@@ -665,11 +665,11 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   ),
               ]),
             ),
-          if (n.photoPath != null)
+          if (n.id.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: OutlinedButton.icon(
-                onPressed: () => _showPhoto(n.photoPath!),
+                onPressed: () => _showPhoto(n.photoPath ?? 'qa/handover/${n.id}.jpg'),
                 icon: const Icon(Icons.image_outlined, size: 18),
                 label: const Text('看照片'),
               ),

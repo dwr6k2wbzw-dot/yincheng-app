@@ -1449,7 +1449,15 @@ class DemoRepository with DemoBooks implements Repository, VendorPayableDemoSour
     return _demoDrafts.removeWhere((_, v) => v.id == draftId);
   }
   @override
-  Future<String> shiftPhotoUrl(String path) async => '';
+  int _photoAsk = 0;
+  // 只給驗收用：照片放在這個預覽自己的資料夾（tool/qa/photos.py 產生的假照片），一筆一張
+  Future<String> shiftPhotoUrl(String path) async {
+    final id = path.split('/').last.replaceAll('.jpg', '');
+    final i = _purchases.indexWhere((p) => p.id == id);
+    final n = i >= 0 ? i + 1 : 60 + id.codeUnits.fold(0, (a, b) => (a * 31 + b) % 20);
+    final old = Uri.base.queryParameters['old'] == '1' ? '&old=1' : '';
+    return '${Uri.base.resolve('qa/storage/v1/object/sign/receipts/')}$n.jpg?token=t${_photoAsk++}x${DateTime.now().microsecondsSinceEpoch}$old';
+  }
 
   // 自動排班（示範：只存在記憶體）
   // 用完整的日期記：原本只記幾號，填二月的，一月、三月也跟著變（全店實測 2026-12-30 C01）

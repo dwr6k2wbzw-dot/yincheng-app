@@ -83,7 +83,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (isStatic(url)) { answer(event, () => cacheFirst(req)); return; }
-  if (isPhoto(url)) { answer(event, () => photo(event, url)); return; }
+  if (isPhoto(url)) { answer(event, () => (url.searchParams.get('old') ? fully(req).then(qaCount) : photo(event, url))); return; }
   const rest = ownPath(url);
   if (rest === null) return;
   if (req.mode === 'navigate' && (rest === '' || rest === 'index.html')) { answer(event, () => page(event, url)); return; }
@@ -400,7 +400,9 @@ async function cacheFirst(req) {
 // 看不看得到照舊由資料庫決定：沒有權限就拿不到網址，不會問到這裡。登出會整個清掉（lib/services/photo_cache.dart）
 const PHOTO_MAX = 300; // 一張約 0.8 MB
 const PHOTO_DAYS = 62; // 網站上的照片也只留 2 個月
-const isPhoto = (url) => url.hostname.endsWith('.supabase.co') && url.pathname.startsWith('/storage/v1/object/sign/receipts/');
+// 驗收版：照片放在這個預覽自己的資料夾，其他跟要上線的一模一樣
+const isPhoto = (url) => url.pathname.includes('/qa/storage/v1/object/sign/receipts/');
+const qaCount = async (res) => { const n = (await res.clone().arrayBuffer()).byteLength; for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage({ type: 'yc-qa', n, ok: res.ok }); return res; };
 const fresh = (res) => Date.now() - res.headers.get('x-yc-at') < PHOTO_DAYS * 864e5;
 const loading = new Map(); // 正在下載的：小圖還沒出來就點開大圖，等同一份
 
@@ -411,7 +413,7 @@ async function photo(event, url) {
   if (saved && fresh(saved)) return saved;
   let job = loading.get(key);
   if (!job) {
-    job = fully(event.request).finally(() => loading.delete(key));
+    job = fully(event.request).then(qaCount).finally(() => loading.delete(key));
     loading.set(key, job);
     event.waitUntil(job.then((res) => res.ok && keepPhoto(c, key, res.clone()), () => {}));
   }

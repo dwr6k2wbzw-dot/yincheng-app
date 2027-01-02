@@ -912,7 +912,7 @@ class _PurchaseTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
           child: Row(children: [
             // 送貨單／發票照片（老闆 2026-10-16：銷貨單照片併到進貨），點了看大圖
-            if (p.photoPath != null) ...[
+            if ((p.photoPath ??= 'qa/slips/${p.id}.jpg').isNotEmpty) ...[
               PhotoThumb(
                   key: ValueKey(p.photoPath), path: p.photoPath!, size: 44),
               const SizedBox(width: 12),

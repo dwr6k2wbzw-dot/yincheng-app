@@ -19,7 +19,7 @@ banner = (
     'font:600 10px/14px -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.04em">'
     + ('預覽版・示範資料，重新整理會重來' if demo else '預覽版・資料是真的，請小心操作') + '</div>'
 )
-s = s.replace("</body>", banner + "\n</body>", 1)
+s = s.replace("</body>", banner + '\n<script src="qa.js"></script>\n</body>', 1)
 # 對外白名單（CSP，健檢 2026-11-01，Codex 審查 PR #137）：預覽版跑的是「還沒經老闆核准」的程式、用的是真資料。
 # check_patch.py 擋得住寫明的網址，擋不住用程式拼出來的；這裡讓瀏覽器本身只准跟這幾個地方往來。
 # default-src 'self' 收掉所有沒列到的出口（圖片、字型、影音、內嵌頁、表單、prefetch…），
