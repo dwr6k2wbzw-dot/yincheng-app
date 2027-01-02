@@ -26,7 +26,7 @@
 <script>document.documentElement.classList.add('js');</script>
 <style>
 /* Hallmark · shape: 一間店的平面圖，一個房間一屏 · genre: editorial · theme: custom · job: sign up · idea: "整個官網是一間店從正上方看下去，往下捲就是往店裡走，紅色的掌燈每一間都先到，天黑了由他點燈" · vibe: "午後走到點燈，安靜、有光、好玩"
- * brand: 掌燈（標誌沿用 tool/brand，字換掉，2026-12-22） · paper: oklch(76.6% 0.016 82) 素石材 · accent: oklch(50.2% 0.175 29) 標誌的朱紅 · display: ZG Sans (LINE Seed TW) · body: ZG Sans · hero: 平面圖當畫面，標題漆在地板上 · nav: 招牌，跟牆同一片黑 · footer: 沒有（老闆 2027-01-02 拿掉），停在「你」走出門 · imagery: 自己建模算圖的店 7 間、桌上的 App 畫面（座位圖、班表、損益照 App 排出來、會當場示範，庫存是截圖） · signature: 你就是那顆黑球，掌燈是吧台後面的紅球；走到價目那一間，燈才點亮
+ * brand: 掌燈（標誌沿用 tool/brand，字換掉，2026-12-22） · paper: oklch(76.6% 0.016 82) 素石材 · accent: oklch(50.2% 0.175 29) 標誌的朱紅 · display: ZG Sans (LINE Seed TW) · body: ZG Sans · hero: 平面圖當畫面，標題漆在地板上 · nav: 招牌，跟牆同一片黑 · footer: 沒有（老闆 2027-01-02 拿掉），「你」走出門之後是常見問題 · imagery: 自己建模算圖的店 7 間、桌上的 App 畫面（座位圖、班表、損益照 App 排出來、會當場示範，庫存是截圖） · signature: 你就是那顆黑球，掌燈是吧台後面的紅球；走到價目那一間，燈才點亮
  * hero-review: in-thread · 4 findings · 4 resolved（字距、副標壓線、左下陰影、銅條） · finish-review: in-thread · 5 findings · 5 resolved（班表右側空白、紙太暗、小字對比、你踩到標題、頁尾斷行） · gap: none
  * axes: mid/geometric-sans/warm · posture: Full palette (石材、牆黑、象牙白、朱紅) · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V5 · weakest: E，走動的人和烘好的光要對得上；每個房間另外算一張光照表，走進太陽才變亮 */
@@ -54,6 +54,7 @@
   --color-focus: oklch(50.2% 0.175 29);
   --color-slip: oklch(86% 0.035 78);         /* 劃單的紙，圖沒載到時墊底 */
   --color-night: oklch(13.5% 0.022 255);     /* 還沒點燈的房間 */
+  --color-moon: oklch(30.2% 0.026 240);      /* 店門外的月光 */
   --app-bg: #161512; --app-high: #211e19; --app-line: #2b2822; --app-text: #f2eee6; --app-muted: #9c968a;   /* App 自己的顏色，照 lib/theme.dart */
   --app-gold: #d3b16e; --app-on-gold: #0a0a09; --app-good: #7fc8a0; --app-bad: #e58a7a; --app-off: #674d28; --app-shift: #3c3526;
   --font-app: "ZG App Latin", "ZG App TC", var(--font-body);
@@ -264,6 +265,22 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
 #close .say { left: 0; right: 0; top: calc(452 * var(--u)); text-align: center; }
 #close .btn { margin-top: calc(34 * var(--u)); }
 
+/* 走出店門：月光下的常見問題 */
+.ask { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: calc(56 * var(--u)); align-items: start; padding: calc(112 * var(--u)) calc(64 * var(--u)); color: var(--color-ivory); --color-focus: var(--color-ivory); background: radial-gradient(ellipse 74% 86% at 50% 0, var(--color-moon), var(--color-wall)); }
+.ask h2 { position: sticky; top: calc(var(--nav-h) + var(--space-2xl)); font-size: max(2.375rem, calc(76 * var(--u))); }
+.ask details { border-top: 1px solid color-mix(in oklab, var(--color-ivory) 28%, transparent); }
+.ask details:last-child { border-bottom: 1px solid color-mix(in oklab, var(--color-ivory) 28%, transparent); }
+.ask summary { position: relative; display: flex; align-items: center; min-height: max(60px, calc(72 * var(--u))); padding: var(--space-md) var(--space-2xl) var(--space-md) 0; font-size: max(1.125rem, calc(24 * var(--u))); font-weight: 700; line-height: 1.4; list-style: none; cursor: pointer; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary::before, .ask summary::after { content: ""; position: absolute; right: var(--space-2xs); top: 50%; width: 18px; height: 2px; margin-top: -1px; background: currentColor; transition: transform var(--dur-short) var(--ease-out); }
+.ask summary::after { transform: rotate(90deg); }
+.ask [open] summary::after { transform: none; }
+@media (hover: hover) { .ask summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .35em; } }
+.ask details p { max-width: 40em; padding: 0 var(--space-2xl) var(--space-lg) 0; font-size: max(1rem, calc(19 * var(--u))); line-height: 1.85; text-wrap: pretty; }
+.ask [open] p { animation: answer var(--dur-short) var(--ease-out); }
+@keyframes answer { 0% { opacity: 0; } }
+
+
 @media (min-width: 56.25rem), (min-width: 40rem) and (max-height: 30rem) { :root { --house-w: clamp(640px, (100svh - var(--nav-h)) * 1.7225, min(100%, 1600px)); } }
 
 /* 手機：另一套平面圖 */
@@ -325,6 +342,10 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   #close .say { top: calc(352 * var(--u)); }
   #close .say h2 { font-size: calc(58 * var(--u)); }
   #close .btn { margin-top: calc(26 * var(--u)); }
+  .ask { grid-template-columns: minmax(0, 1fr); gap: calc(26 * var(--u)); padding: calc(64 * var(--u)) calc(20 * var(--u)); background: radial-gradient(ellipse 130% 60% at 50% 0, var(--color-moon), var(--color-wall)); }
+  .ask h2 { position: static; font-size: calc(46 * var(--u)); }
+  .ask summary { min-height: 60px; padding-right: var(--space-xl); font-size: max(1.125rem, calc(20 * var(--u))); }
+  .ask details p { padding-right: 0; font-size: max(1rem, calc(17 * var(--u))); }
 }
 @media (max-width: 22rem) { .r1 .go .btn { padding-inline: var(--space-md); font-size: 1rem; } }
 @media (min-width: 40rem) { .wall1, .r1 h1 br, #close h2 br { display: none; } }
@@ -352,8 +373,9 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     </a>
     <a class="plain sec" href="./">示範店</a>
     <a class="plain sec" href="#price">價錢</a>
+    <a class="plain sec" href="#faq">常見問題</a>
     <a class="plain" href="./">登入</a>
-    <a class="try" href="./">免費試用</a>
+    <a class="try" href="./?start=1">免費試用</a>
   </div>
 </header>
 
@@ -363,7 +385,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     <h1 id="t1">你招呼客人<span class="c">，</span><br>掌燈顧店。</h1>
     <p class="what">餐廳、酒吧、咖啡店的營運 App</p>
     <div class="go">
-      <a class="btn btn--go" href="./">免費試用 60 天</a>
+      <a class="btn btn--go" href="./?start=1">免費試用 60 天</a>
       <a class="btn btn--look" href="./">看示範店</a>
     </div>
     <div class="crowd" id="crowd" aria-hidden="true"></div>
@@ -435,7 +457,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   <section class="room dark" id="price" data-room="6" aria-labelledby="t6">
     <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s6m.webp" width="1014" height="2382"><img src="zhangdeng/img/s6d.webp" srcset="zhangdeng/img/s6d-1440.webp 1440w, zhangdeng/img/s6d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="" loading="lazy"></picture>
     <div class="say"><h2 id="t6">全部都劃，<br>也是 990。</h2><p>一家店一個月，含稅。分店每月 690。</p><p>不綁約，也不用綁信用卡。</p>
-      <a class="btn btn--go" href="./">免費試用 60 天</a></div>
+      <a class="btn btn--go" href="./?start=1">免費試用 60 天</a></div>
     <fieldset class="slip wait" id="slip"><legend class="sr">劃單：要用哪些功能</legend>
       <ul>
         <li><label>訂位<input type="checkbox" id="m0" checked><span class="box" style="--i:0"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M12 33 C16 36 20 42 23 48 C30 32 40 18 56 7"/></svg></span></label></li>
@@ -461,7 +483,20 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   <section class="room dark" id="close" data-room="7" aria-labelledby="t7">
     <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s7m.webp" width="1014" height="1976"><img src="zhangdeng/img/s7d.webp" srcset="zhangdeng/img/s7d-1440.webp 1440w, zhangdeng/img/s7d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="打烊後的店，只剩吧台上的一盞燈，和站在後面的紅色掌燈" loading="lazy"></picture>
     <div class="say"><h2 id="t7">你可以<br>先下班了。</h2>
-      <a class="btn btn--go" href="./">免費試用 60 天</a></div>
+      <a class="btn btn--go" href="./?start=1">免費試用 60 天</a></div>
+  </section>
+
+  <section class="ask" id="faq" aria-labelledby="t8">
+    <h2 id="t8">先問清楚，<br>再試用。</h2>
+    <div>
+      <details><summary>有 POS 了，要再打一次嗎？</summary><p>POS 照用，金額不用重打。把報表傳到「營收」，看過再存。iCHEF 的關帳報表能直接讀，來客數和分類自己補。Eats365、肚肚的還在確認，先試一天的。</p></details>
+      <details><summary>員工看得到營收嗎？</summary><p>預設老闆和店長看得到，正職只看得到昨天和今天的，兼職看不到。店長看不到損益和待匯款。老闆可以替每個人單獨調整。</p></details>
+      <details><summary>資料會不會不見？</summary><p>每天自動備份，每週再另外存一份，還會還原一次確定能用。照片沒有備份，單據請自己留著。別家店看不到你的營收、薪資和訂位。</p></details>
+      <details><summary>60 天到了會扣錢嗎？</summary><p>不會，也沒有要你綁信用卡。沒續用就只能看和匯出，不能新增、修改或點單，員工照常打卡。再過 14 天，線上不再收新的訂位。</p></details>
+      <details><summary>不用了，資料怎麼辦？</summary><p>隨時能下載成 Excel，薪資和打卡紀錄在各自的頁面下載。停用以後至少再留 90 天，刪掉前會寄信通知你。打卡紀錄依法要留 5 年，停用前記得存一份。</p></details>
+      <details><summary>出問題找誰？</summary><p>不會用，按右上角的「小燈」問。要回報問題，老闆或店長請小燈寫成需求單，看過按「送出」，或在「說明」按「寫信給我們」，兩個工作天內回你。</p></details>
+      <details><summary>現在做不到什麼？</summary><p>月費還不能刷卡，要從 App 寫信開通，付款後開發票給你。開給客人的電子發票還沒接，照你原本的開。賣掉的不會自動扣庫存，要自己盤點。待匯款只幫你記，不會幫你轉帳。</p></details>
+    </div>
   </section>
 </main>
 
@@ -471,6 +506,25 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (t) => t * t * (3 - 2 * t);
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 39.99rem)');
+
+  // ---- 從哪裡來的：zhangdeng.app/ig、/fb、/yt… 轉過來帶 ?from=，接著帶給 App 和示範版（建立帳號時存下來，平台後台看得到）。
+  // 記在這個瀏覽器，從點進來那一次算 30 天；at＝那一次的時間，一起帶過去，換到 App 不會重新起算。
+  // 示範版同一個網址，共用這一格（格式跟 lib/data/signup_from.dart 一樣，兩邊一起改）。
+  // 網址列上的留著：從 IG 裡面改用手機瀏覽器打開，換過去才還認得 ----
+  const KEY = 'flutter.signup_from', CODE = /^[a-z0-9_-]{1,20}$/, came = Date.now(), clicked = new URLSearchParams(location.search).get('from') || '';
+  const ways = $$('a[href^="./"], a[href^="https://app."]').filter((a) => !/\.html$/.test(a.pathname)).map((a) => [a, a.getAttribute('href')]);
+  const mark = () => {
+    let [from, at] = CODE.test(clicked) ? [clicked, came] : [];
+    try {
+      const [, code, ms] = /^([a-z0-9_-]{1,20}) (\d{13})$/.exec(JSON.parse(localStorage.getItem(KEY))) || [], age = Date.now() - ms;
+      [from, at] = age > -3e5 && age < 30 * 864e5 ? [code, ms] : []; // 過了 30 天、時間在未來的不算
+      if (!from) localStorage.removeItem(KEY);
+    } catch {} // 瀏覽器不給存：只認這一次網址上的
+    ways.forEach(([a, to]) => { a.href = from ? `${to}${to.includes('?') ? '&' : '?'}from=${from}&at=${at}` : to; });
+  };
+  try { if (CODE.test(clicked)) localStorage.setItem(KEY, JSON.stringify(`${clicked} ${came}`)); } catch {}
+  mark();
+  addEventListener('storage', mark); // 另一個分頁又從別的地方點進來：這一頁的連結跟著換
 
   // ---- 劃單：全部都包含，劃幾項價錢都一樣 ----
   const slip = $('#slip');

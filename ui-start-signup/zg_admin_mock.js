@@ -27,7 +27,7 @@
     Object.assign({}, D, { area: '台北市大同區', status: 'active', joined_at: iso(now - 3 * d), pilot: true, rules_ok: true, posts_30d: 1, open_reports: 1 }),
   ];
 
-  // ---- 店家頁（platform_admin_overview／ai_usage／store_detail／store_more／activate）----
+  // ---- 店家頁（platform_admin_overview／ai_usage／sources／store_detail／store_more／activate）----
   // 欄位跟資料庫 0281、0385、0233、0236 回的一樣。每家店用 a（每天平均操作幾次）、quiet（幾天沒動）長出一致的數字。
   var ME = 'admin@demo.tw';
   function day0(ms) { return new Date(ms + 8 * h).toISOString().slice(0, 10); }
@@ -153,6 +153,7 @@
     switch (name) {
       case 'platform_admin_overview': return ok({ generated_at: iso(Date.now()), price_first: 990, price_extra: 690, stores: JSON.parse(JSON.stringify(shops)) });
       case 'platform_admin_ai_usage': return ok(aiUsage());
+      case 'platform_admin_sources': return ok(window.zgSrc || { 's-alley': 'ig', 's-river': 'ig', 's-braise': 'fb', 's-north': 'yt', 's-t1': 'ig' }); // 0392（zgSrc 給自動檢查換）
       case 'platform_admin_store_detail': return ok(detailOf(shopOf(p.p_store)));
       case 'platform_admin_store_more': return ok(moreOf(shopOf(p.p_store)));
       case 'platform_admin_activate': return ok(activateShop(p));
