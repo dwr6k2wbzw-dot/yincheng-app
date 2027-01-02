@@ -3,6 +3,7 @@
 
 用法：python3 tool/cloudflare/check_live.py <資料夾> <網址>
 - 真的換成這一版了（換過去要幾秒，最多等 3 分鐘）。
+- 短網址（zhangdeng.app/ig…，tool/build_zhangdeng.sh）都轉得到：社群和貼文放的是這個，壞了就全部連不到。
 - 內容一個字都沒有被改：Cloudflare 有些功能會自己在網頁裡加程式（流量統計、Email 遮罩），那樣手機照指紋就存不了新版的 App，
   客人頁的安全規則也會擋它。比對不過就到 Cloudflare 後台把那個功能關掉。
 """
@@ -44,12 +45,15 @@ def main(folder, base):
     paths = [p for p in paths if 'canvaskit/' not in p and p != '404.html']
     if 'index.html' not in paths:
         sys.exit(f'::error::{folder} 裡沒有網頁')
+    short = [x.split()[:2] for x in (folder / '_redirects').read_text().splitlines() if '?from=' in x]
     start = time.time()
     while True:
         with ThreadPoolExecutor(8) as pool:
             bad = [x for x in pool.map(lambda p: problem(folder, base, p), paths) if x]
         if not bad and get(base + 'no-such-page')[0] != 404:
             bad = [base + 'no-such-page 應該要回 404']
+        if not bad:
+            bad = [f'{base}{a[1:]} 沒有轉到 {b}' for a, b in short if get(base + a[1:])[:2] != (200, base + b[1:])]
         if not bad:
             print(f'{base} 是這一版，{len(paths)} 個檔案一個字都沒有變（{time.time() - start:.0f} 秒）')
             return
